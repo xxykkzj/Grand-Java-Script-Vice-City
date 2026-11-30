@@ -8,6 +8,24 @@ import { createGlow } from '../world/glow.js';
 import { VTYPES, BATCHED, shapeOf, pickWeighted, PARKED_WEIGHTS, proxyGeometry } from './types.js';
 import { quality } from '../core/quality.js';
 import { lampPatch } from '../world/lamplight.js';
+import { shadowTag } from '../world/shadows.js';
+import { envMaterial, envU } from '../world/envlight.js';
+
+// High: a cheap reflection on the paint from the environment cube (world/envlight.js): a faint gloss face-on,
+// stronger at grazing angles (Fresnel), blurred by sampling a lower mip. Added before the lamp patch.
+function envPaint(sh) {
+  sh.uniforms.uEnvCube = envU.uEnvCube;
+  sh.fragmentShader = '#ifdef NC_ENV\nuniform samplerCube uEnvCube;\n#endif\n' + sh.fragmentShader.replace('#include <opaque_fragment>', `
+    #ifdef NC_ENV
+    {
+      vec3 vv = normalize(vViewPosition);
+      vec3 rv = inverseTransformDirection(reflect(-vv, normal), viewMatrix);
+      float fr = pow(1.0 - clamp(dot(normal, vv), 0.0, 1.0), 4.0);
+      outgoingLight += textureCube(uEnvCube, rv, 1.2).rgb * (0.05 + 0.4 * fr) * clamp(dot(diffuseColor.rgb, vec3(0.6)) + 0.25, 0.0, 1.0);
+    }
+    #endif
+    #include <opaque_fragment>`);
+}
 
 export const CAP = 110;
 const POLICE = 6, BIKES = 16, HELIS = 2;
@@ -57,7 +75,7 @@ export function bodyDist(v, x, z) {
 export function createVehicles(scene, L, fx, audio) {
   const solids = L.solids, surf = L.surf;
   const glowU = { value: 0 };
-  const carMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const carMat = envMaterial(shadowTag(new THREE.MeshLambertMaterial({ vertexColors: true }), true, true));
   carMat.customProgramCacheKey = () => 'vehicle-car';
   carMat.onBeforeCompile = (sh) => {
     sh.uniforms.uGlow = glowU;
@@ -71,6 +89,7 @@ export function createVehicles(scene, L, fx, audio) {
       transformed.x += aDmg * lowB * step(2.1, abs(position.z)) * 0.08;`);
     sh.fragmentShader = 'uniform float uGlow;\n' + sh.fragmentShader.replace(
       '#include <color_fragment>', '#include <color_fragment>\n  totalEmissiveRadiance += diffuseColor.rgb * uGlow;');
+    envPaint(sh);
     lampPatch(sh);
   };
   const carGeo = carGeometry(), dentCar = new THREE.InstancedBufferAttribute(new Float32Array(CAP), 1);
@@ -89,7 +108,7 @@ export function createVehicles(scene, L, fx, audio) {
   bikeMesh.frustumCulled = false; bikeMesh.count = 0;
   scene.add(bikeMesh);
   let nBikes = 0;
-  const kit = new THREE.InstancedMesh(patrolKitGeometry(), new THREE.MeshLambertMaterial({ vertexColors: true }), POLICE);
+  const kit = new THREE.InstancedMesh(patrolKitGeometry(), shadowTag(new THREE.MeshLambertMaterial({ vertexColors: true }), true, false), POLICE);
   kit.frustumCulled = false;
   for (let i = 0; i < POLICE; i++) kit.setColorAt(i, new THREE.Color(1, 1, 1));
   scene.add(kit);
@@ -104,7 +123,7 @@ export function createVehicles(scene, L, fx, audio) {
     const T = VTYPES[id]; kitGeo[id] = T.geo ? T.geo() : kitGeometry(T.kit, { scale: T.s, flags: true }); kv += kitGeo[id].attributes.position.count;
     if (T.kind === 'car') { loGeo[id] = proxyGeometry(id, kitGeo[id]); kv += loGeo[id].attributes.position.count; }
   }
-  const kitMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const kitMat = envMaterial(shadowTag(new THREE.MeshLambertMaterial({ vertexColors: true }), true, true));
   kitMat.customProgramCacheKey = () => 'vehicle-kit';
   kitMat.onBeforeCompile = (sh) => {
     sh.vertexShader = 'attribute float aFlag;\n' + sh.vertexShader.replace('#include <color_vertex>', `#include <color_vertex>
@@ -112,6 +131,7 @@ export function createVehicles(scene, L, fx, audio) {
         vec4 bc = getBatchingColor( getIndirectIndex( gl_DrawID ) );
         vColor.rgb = mix(color.rgb, bc.rgb, step(0.5, mod(aFlag, 2.0))) * bc.a;
       #endif`);
+    envPaint(sh);
     lampPatch(sh);
   };
   const kitMesh = new THREE.BatchedMesh(CAP + BIKES, kv + 16, 0, kitMat);
@@ -165,6 +185,7 @@ export function createVehicles(scene, L, fx, audio) {
     color: 0x000000, transparent: true, opacity: 0.28, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
   }), CAP);
   shadows.frustumCulled = false; shadows.renderOrder = 1;
+  shadows.material.userData.blob = 0.28;    // fades out while the real sun shadow is on (High, world/shadows.js)
   scene.add(shadows);
 
   // 5 sprites per car, then tank (2), helicopters (2 each), shells (4)

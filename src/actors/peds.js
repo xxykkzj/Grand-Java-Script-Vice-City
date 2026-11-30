@@ -120,6 +120,7 @@ export function createPeds(scene, R, grid, game) {
   const shadow = new THREE.InstancedMesh(new THREE.CircleGeometry(0.42, 10).rotateX(-PI / 2), new THREE.MeshBasicMaterial({
     color: 0, transparent: true, opacity: 0.26, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), N + BN);
   shadow.frustumCulled = false; shadow.renderOrder = 1; scene.add(shadow);
+  shadow.material.userData.blob = 0.26;     // fades out while the real sun shadow is on (High, world/shadows.js)
 
   const ZERO0 = new THREE.Matrix4().makeScale(0, 0, 0);
   const col = new THREE.Color(), pick = (a) => a[Math.floor(Math.random() * a.length)];

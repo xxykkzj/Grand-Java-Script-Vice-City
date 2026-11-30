@@ -189,6 +189,7 @@ export function createPlayer(scene, L) {
   const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.5, 16).rotateX(-PI / 2), new THREE.MeshBasicMaterial({
     color: 0, transparent: true, opacity: 0.3, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
   }));
+  shadow.material.userData.blob = 0.3;      // fades out while the real sun shadow is on (High, world/shadows.js)
   shadow.renderOrder = 1;
   scene.add(shadow);
 

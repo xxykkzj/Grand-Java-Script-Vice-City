@@ -14,6 +14,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { timeU } from '../core/util.js';
 import { lampPatch } from '../world/lamplight.js';
+import { shadowTag } from '../world/shadows.js';
 
 export const CELL = 16, COLS = 8;
 export const PX = 0.02;                                   // world size of one fabric pixel
@@ -288,6 +289,7 @@ export function blockyMaterial({ atlas, basic = false, inst = false, face = fals
   const M = basic ? new THREE.MeshBasicMaterial({ vertexColors: true, fog: false }) : new THREE.MeshLambertMaterial({ vertexColors: true });
   const U = { uAtlas: { value: atlas.tex }, uGrid: { value: new THREE.Vector2(COLS, atlas.rows) }, uFace: { value: new THREE.Vector2(0, row) }, uTime: timeU };
   M.userData.face = U.uFace.value;
+  if (!basic && !rim) shadowTag(M, true, true);     // outdoor characters cast (High; see world/shadows.js)
   M.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, U);
     if (rim) sh.uniforms.uRim = rim;

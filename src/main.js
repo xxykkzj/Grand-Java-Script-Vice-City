@@ -52,9 +52,11 @@ import { createMarine } from './actors/marine.js';
 import { createSinking } from './vehicles/sinking.js';
 import { createBoats } from './vehicles/boats.js';
 import { WL, bedAt, depthAt, islandDist } from './world/sea.js';
-import { quality } from './core/quality.js';
+import { quality, hdr } from './core/quality.js';
 import { createAdaptive } from './core/adaptive.js';
-import { createBloom } from './world/bloom.js';
+import { createPost } from './world/post.js';
+import { createEnvLight } from './world/envlight.js';
+import { createShadows } from './world/shadows.js';
 import { createMotes } from './world/motes.js';
 import { createCinematic } from './game/cinematic.js';
 import { createSpire } from './game/spire.js';
@@ -103,10 +105,11 @@ async function boot() {
   canvas.addEventListener('webglcontextrestored', () => {
     if (ctxHooks.restored) ctxHooks.restored(); else location.reload();   // still loading: start over
   }, false);
-  renderer.info.autoReset = false;            // reset once per frame (draw()), so the count includes the bloom passes
+  renderer.info.autoReset = false;            // reset once per frame (draw()), so the count includes the post passes
   // adaptive resolution (core/adaptive.js): the pixel ratio follows the frame time
   const adaptive = createAdaptive(() => fit(), 0.6);
-  const bloom = createBloom(renderer);
+  // High: the HDR target, bloom and tone curve (world/post.js); multisampled on desktop only
+  const bloom = createPost(renderer, { msaa: !coarse() });
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(62, 1, 0.25, 2600);
   const cockpit = createCockpit(scene);     // first-person dashboards, fixed to the vehicle
@@ -124,6 +127,7 @@ async function boot() {
     fitKey = key;
     renderer.setPixelRatio(pr);
     renderer.setSize(w, h, false);
+    bloom.setMax(w * adaptive.base, h * adaptive.base);    // the post targets: allocated once at the full ratio
     redraw = true;
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
@@ -181,8 +185,16 @@ async function boot() {
   for (const k in L.venues) { const p = L.venues[k]; if (p.isle !== 'key' && !p.hidden) DOORS.push({ what: p.name + ' shopfront door', x: p.b.cx + p.along, z: p.b.z1 }); }
   const motes = createMotes(scene, L, camera, env);
   // graphics quality: the bloom, the neon pools on the street, the shoreline foam, the moths and fireflies
+  // High: real sun shadows (world/shadows.js) and the procedural environment for reflections (world/envlight.js)
+  const shadows = createShadows(renderer, scene, env.sun, { touch: coarse() });
+  const envLight = createEnvLight(renderer, scene);
+  const blobs = [];
   const applyQuality = () => {
     bloom.set(quality.high);
+    shadows.set(quality.high); envLight.set(quality.high);
+    // the lamp-pool roll-off: Low clips at 1.0 on the screen, High has headroom and a tone curve after it
+    hdr.neon = quality.high && bloom.hdr ? 0.8 : 0;
+    lampU.uKnee.value = quality.high ? 0.6 : 0.55; lampU.uKneeR.value = quality.high ? 0.42 : 0.33;
     ocean.uniforms.uFoam.value = quality.high ? 1 : 0;
     L.lampMap.repaint(); L.key.lampMap.repaint();
     redraw = true;
@@ -198,7 +210,7 @@ async function boot() {
   game = {
     mode: 'foot', paused: false, vehicle: null, started: false,
     input, hud, audio, music, env, vehicles, player, L, cam, camera, renderer, scene, fx, R, grid, wanted: 0, busy: null, districts, adaptive, bloom, motes, quality, ocean,
-    city, focus: () => (game.vehicle ? game.vehicle : player.pos),
+    city, focus: () => (game.vehicle ? game.vehicle : player.pos), shadows, envLight,
     heading: () => (game.vehicle ? game.vehicle.yaw : player.yaw),
   };
   await progress(0.84, 'FILLING THE STREETS…');
@@ -339,7 +351,7 @@ async function boot() {
     nightLight: (x, z) => ({ lampTerm: L.lampMap.sample(x, z) * LAMP_GAIN * nightU.value, mapValue: L.lampMap.sample(x, z), night: nightU.value, hemi: env.hemi.intensity }),
     drawCalls: () => renderer.info.render.calls,
     // ---- graphics (automated checks)
-    gfx: (l) => { if (l) quality.set(l, false); return { level: quality.level, bloom: bloom.on, bloomPasses: bloom.stats.passes, foam: ocean.uniforms.uFoam.value, pools: quality.high && L.neonPools.length, calls: renderer.info.render.calls }; },
+    gfx: (l) => { if (l) quality.set(l, false); return { level: quality.level, bloom: bloom.on, bloomPasses: bloom.stats.passes, hdr: bloom.on && bloom.hdr, msaa: bloom.on && bloom.msaa, allocs: bloom.stats.allocs, shadows: shadows.on, shadowK: +shadows.k.toFixed(2), shadowMaps: shadows.stats.maps, shadowHalf: shadows.stats.half, env: envLight.on, envBuilds: envLight.stats.builds, environment: !!scene.environment, foam: ocean.uniforms.uFoam.value, pools: quality.high && L.neonPools.length, calls: renderer.info.render.calls }; },
     adaptive: () => ({ scale: +adaptive.scale.toFixed(3), ratio: +adaptive.ratio().toFixed(3), drops: adaptive.drops, rises: adaptive.rises, avg: +adaptive.avg.toFixed(1), enabled: adaptive.enabled, base: adaptive.base, dpr: renderer.getPixelRatio() }),
     motes: () => motes.stats(),
     cine: () => ({ active: cine.active, hud: getComputedStyle($('hud')).display, bars: $('cine').classList.contains('cm') }),
@@ -600,9 +612,11 @@ async function boot() {
   const hudState = { env, game, vehicles, counts: [0, peds.count], blips: [], focus: null, heading: 0, camYaw: 0, inVehicle: null };
   // one frame's drawing: the scene, then (High) the bloom over it. A home with a view: first the town (or only the
   // sky) from where the room really is, then the room on top (game/homerooms.js view)
-  const _vo = new THREE.Vector3();
+  const _vo = new THREE.Vector3(), _sc = new THREE.Vector3(), _sd = new THREE.Vector3();
   function draw() {
     renderer.info.reset();
+    // High: the frame goes into the HDR target (world/post.js), Low straight to the screen as always
+    if (bloom.on) bloom.begin();
     const vr = game.inside && game.inside.room && game.inside.room.view;
     if (vr) {
       const r = game.inside.room, rv = player.model.root.visible;
@@ -615,10 +629,11 @@ async function boot() {
       camera.position.sub(_vo); camera.updateMatrixWorld();
       r.group.visible = true; player.model.root.visible = rv;
       camera.layers.set(1); env.lightPass(false);
+      if (bloom.on) bloom.keep();
       renderer.autoClear = false; renderer.clearDepth(); renderer.render(scene, camera); renderer.autoClear = true;
     } else renderer.render(scene, camera);
     // a room can tone the bloom down (Zigzag Threads' pale walls would glow otherwise)
-    if (bloom.on) bloom.render(nightU.value * (game.inside && game.inside.room && game.inside.room.bloomK != null ? game.inside.room.bloomK : 1), game.inside ? 0 : env.glare);
+    if (bloom.on) bloom.end(nightU.value * (game.inside && game.inside.room && game.inside.room.bloomK != null ? game.inside.room.bloomK : 1), game.inside ? 0 : env.glare);
   }
   function frame(now) {
     raf = requestAnimationFrame(frame);
@@ -728,6 +743,23 @@ async function boot() {
     pointScaleU.value = renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360));
     lampU.uLampOn.value = game.inside && !env.roomLit ? 0 : 1;
     env.update(dt);
+    // High: the sun's shadow round the player (or what the camera looks at, a little ahead of it), off by night and
+    // indoors; the blob shadows fade out while it is on. The environment cube follows the sky (every few seconds).
+    if (shadows.on) {
+      const f = game.focus(), air = !!(v && v.kind === 'heli');
+      _sc.set(camera.position.x - f.x, 0, camera.position.z - f.z);
+      const back = _sc.length();
+      camera.getWorldDirection(_sd); _sd.y = 0; if (_sd.lengthSq() > 1e-6) _sd.normalize();
+      // centre: the player when the camera is close behind; otherwise (a fixed or far camera) part way to where it looks
+      if (back < 30) _sc.set(f.x + _sd.x * 8, air ? 0 : (f.y || 0), f.z + _sd.z * 8);
+      else _sc.set(camera.position.x + _sd.x * 22, game.inside ? f.y : Math.max(0, (f.y || 0)), camera.position.z + _sd.z * 22);
+      const sy = env.sunDir.y, sunK = Math.min(1, Math.max(0, (sy - 0.02) / 0.12));
+      const want = game.inside ? 0 : sunK * sunK * (3 - 2 * sunK) * (1 - 0.7 * env.w.cloud) * (1 - env.w.fog) * (1 - 0.6 * env.w.rain);
+      shadows.update(env.sunAim, _sc, speed, air, want, raw);
+    }
+    if (blobs.length) { const k = 1 - shadows.k; for (const m of blobs) m.opacity = m.userData.blob * k; }
+    envLight.update(raw, env, env.sunDir, nightU.value, !!game.inside);
+    envLight.ambient(env.hemi, env.hemiBase);
     horizon.update(env);
     sea.update(dt);
     marine.update(dt);
@@ -760,7 +792,7 @@ async function boot() {
       hudState.counts[0] = traffic.count(); hudState.counts[1] = peds.active; hudState.blips = rules.blips;
       hudState.counts[2] = traffic.target; hudState.counts[3] = peds.target; hudState.counts[4] = animals.count();
       hudState.res = adaptive.scale.toFixed(2) + 'x (' + adaptive.ratio().toFixed(2) + ' px)' + (adaptive.enabled ? '' : ' FIXED');
-      hudState.gfx = quality.level.toUpperCase() + (bloom.on ? ' + BLOOM' : '');
+      hudState.gfx = quality.level.toUpperCase() + (bloom.on ? ' + HDR BLOOM' : '') + (shadows.k > 0 ? ' + SHADOWS' : '');
       hudState.districts = (districts.showA ? 'OLD TOWN ' : '') + (districts.showB ? 'SOLANO KEY' : '');
       hud.update(dt, hudState);
       touch.update();
@@ -803,6 +835,10 @@ async function boot() {
     input.endFrame();
   }
 
+  // what casts and receives the sun's shadow on High (materials tagged with world/shadows.js shadowTag), and the
+  // blob shadows that fade while it is on
+  shadows.tagScene();
+  scene.traverse((o) => { const m = o.material; if (m && !Array.isArray(m) && m.userData.blob != null && !blobs.includes(m)) blobs.push(m); });
   // compile shaders + draw one frame behind the title card before declaring ready
   env.update(0);
   horizon.update(env);
@@ -829,6 +865,8 @@ async function boot() {
     // three.js re-creates its GL state and re-uploads buffers and textures on its own; draw one frame to prove it
     try {
       ctxLost = false; adaptive.reset(); fitKey = ''; fit();
+      envLight.lost(); renderer.shadowMap.needsUpdate = true;   // their render targets come back empty
+      envLight.update(0, env, env.sunDir, nightU.value, !!game.inside);
       draw(); ctxNote(false);
       last = performance.now(); redraw = true;
       if (!document.hidden && !raf) raf = requestAnimationFrame(frame);

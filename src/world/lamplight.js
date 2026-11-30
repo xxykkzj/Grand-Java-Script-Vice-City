@@ -15,6 +15,9 @@ export const lampU = {
   uLampOld: { value: blackTex() }, uLampKey: { value: blackTex() },
   uLampROld: { value: new THREE.Vector4(0, 0, 1, 1) }, uLampRKey: { value: new THREE.Vector4(0, 0, 1, 1) },
   uLampOn: { value: 1 }, uNight: nightU, uGlare: glareU,
+  // the soft roll-off of lamp-lit colours (and the ground's): knee and range. Low: 0.55 / 0.33 (the screen clips at
+  // 1.0, so it has to roll off early); High (an HDR target with a tone curve after it) lets more through
+  uKnee: { value: 0.55 }, uKneeR: { value: 0.33 },
   // raised decks with their own lights (the Solstice Terrace's string lights 114 m up, Starlight Pier's bulbs and
   // lamps out over the sea): x0, z0, x1, z1 of the deck, its floor height and a warm light colour * strength.
   // Characters on a deck pick it up relative to the floor they stand on (not to the street), plus a soft fill.
@@ -42,7 +45,7 @@ export function lampPatch(sh) {
       #endif
       vLWP = (modelMatrix * lw).xyz;
     }`);
-  sh.fragmentShader = 'varying vec3 vLWP; uniform sampler2D uLampOld, uLampKey; uniform vec4 uLampROld, uLampRKey; uniform float uLampOn, uNight, uGlare; uniform vec4 uDeck[2]; uniform float uDeckY[2]; uniform vec3 uDeckC[2];\n'
+  sh.fragmentShader = 'varying vec3 vLWP; uniform sampler2D uLampOld, uLampKey; uniform vec4 uLampROld, uLampRKey; uniform float uLampOn, uNight, uGlare, uKnee, uKneeR; uniform vec4 uDeck[2]; uniform float uDeckY[2]; uniform vec3 uDeckC[2];\n'
     + sh.fragmentShader.replace('#include <opaque_fragment>', `
     {
       float lk = uLampOn * uNight * (1.0 - 0.85 * uGlare);
@@ -63,7 +66,7 @@ export function lampPatch(sh) {
         float b0 = dot(before, vec3(0.299, 0.587, 0.114));
         outgoingLight += diffuseColor.rgb * lampL * lk * hk * (1.0 - 0.55 * clamp(b0, 0.0, 1.0)) * ${LAMP_GAIN_CHAR.toFixed(2)};
         float pk = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b)), p0 = max(before.r, max(before.g, before.b));
-        if (pk > 0.55 && pk > p0) outgoingLight *= max(0.55 + 0.33 * (1.0 - exp(-(pk - 0.55) * 1.8)), p0) / pk;
+        if (pk > uKnee && pk > p0) outgoingLight *= max(uKnee + uKneeR * (1.0 - exp(-(pk - uKnee) * 1.8)), p0) / pk;
       }
     }
     #include <opaque_fragment>`);

@@ -13,6 +13,7 @@ import { VENUE_DEFS, DOORS } from './layout.js';
 import { kitGeometry } from './kits.js';
 import { groundMaterial, palmMesh, smallCopy } from './city.js';
 import { setLampMap } from './lamplight.js';
+import { shadowTag } from './shadows.js';
 import { addSpire, addSpireBody } from './spire.js';
 import { addKeyscape, KEY_SHOPS } from './keyscape.js';
 import { streetAtlasMesh } from './streetscape.js';
@@ -20,7 +21,7 @@ import { createStreetTrees } from './streettrees.js';
 import { createGlow } from './glow.js';
 import { rampParts } from './rampGeo.js';
 import { neonPools } from './neonpools.js';
-import { quality, texScale } from '../core/quality.js';
+import { quality, texScale, hdr } from '../core/quality.js';
 import { LADDERS, LADDER_GAP } from './sea.js';
 import { footprint, footBox } from './layout.js';
 
@@ -547,7 +548,7 @@ export function buildKey(scene, L, renderer, adSigns) {
 
   // ---------------------------------------------------------------- the solid mesh: one material, windows from the shader
   const litU = { value: 0 }, glassU = { value: new THREE.Color('#2c5f7a') };
-  const bodyMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const bodyMat = shadowTag(new THREE.MeshLambertMaterial({ vertexColors: true }), true, true);
   bodyMat.customProgramCacheKey = () => 'key-body';
   bodyMat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, { uLit: litU, uNight: nightU, uGlass: glassU, uSky: reflU.sky });
@@ -640,7 +641,7 @@ export function buildKey(scene, L, renderer, adSigns) {
   return {
     group, groundCanvas: smallCopy(gc), bodyMat,
     update(cam) { if (group.visible) lampLod(cam); if (L.streetTreeMeshes) L.streetTreeMeshes.lod(cam); },
-    setLights(neonK, lit, glassC) { neonMat.color.setScalar(0.5 + neonK * 0.9); litU.value = lit; glassU.value.copy(glassC); if (keyShops) keyShops.userData.neonK.value = neonK * 0.9; },
+    setLights(neonK, lit, glassC) { neonMat.color.setScalar((0.5 + neonK * 0.9) * (1 + hdr.neon * neonK)); litU.value = lit; glassU.value.copy(glassC); if (keyShops) keyShops.userData.neonK.value = neonK * 0.9; },
   };
 }
 // the key's own billboards start from the far end of the ad list (the old town's wall ads start at the front)

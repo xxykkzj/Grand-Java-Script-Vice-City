@@ -3,11 +3,16 @@
 // Everything is built from boxes and a canvas texture; no asset files.
 import * as THREE from 'three';
 import { EYE } from './camera.js';
+import { chromeMaterial } from '../world/envlight.js';
 
 const TAU = Math.PI * 2;
 
+// High: the procedural environment (world/envlight.js) lights the cockpit like the town; the chrome, the mirrors
+// and the bike's tank also reflect it (their own envMap)
 function mat(color, opts = {}) {
-  return new THREE.MeshStandardMaterial({ color, roughness: 0.75, metalness: 0.15, fog: false, depthTest: false, depthWrite: false, transparent: true, ...opts });
+  const m = new THREE.MeshStandardMaterial({ color, roughness: 0.75, metalness: 0.15, fog: false, depthTest: false, depthWrite: false, transparent: true, ...opts });
+  if (m.metalness >= 0.4) { m.envMapIntensity = 0.9; chromeMaterial(m); }
+  return m;
 }
 function box(w, h, d, m, x, y, z, rx = 0, ry = 0, rz = 0) {
   const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);

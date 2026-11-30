@@ -169,7 +169,7 @@ export function createEnvironment(scene, sky, ocean, city, camera, audio) {
 
   const outL = { hc: new THREE.Color(), hg: new THREE.Color(), hi: 1, si: 1 };
   const env = {
-    hemi, rain, splash, lightPos,
+    hemi, sun, sunDir, moonDir, hemiBase: 1, sunAim: new THREE.Vector3(0, 1, 0), rain, splash, lightPos,
     tod: 19, day: 1, target: null, ffRate: null, viewFog: 1, speed: 1, indoor: false, roomLit: false, flash: 0, cur,
     glare: 0, weather: 'clear', w: { cloud: 0.12, rain: 0, bolt: 0, fog: 0 }, wxTimer: 2.5, wet: 0,
     nextBolt: 4, pendingThunder: -1, phase: 'DUSK',
@@ -306,7 +306,9 @@ export function createEnvironment(scene, sky, ocean, city, camera, audio) {
       sun.position.copy(lightDir).multiplyScalar(100);
       // lift the light a little when it is low so façades are not completely side-lit
       sun.position.y = Math.max(sun.position.y, 32);
-      hemi.color.copy(cur.hemiS); hemi.groundColor.copy(cur.hemiG); hemi.intensity = cur.hemiI * (1 - cover * 0.25) + fl * 2.5;
+      env.sunAim.copy(sun.position);   // the light's direction (world/shadows.js moves the light itself to the player)
+      env.hemiBase = cur.hemiI * (1 - cover * 0.25);   // without the lightning (world/envlight.js shares it with the IBL)
+      hemi.color.copy(cur.hemiS); hemi.groundColor.copy(cur.hemiG); hemi.intensity = env.hemiBase + fl * 2.5;
 
       nightU.value = clamp(cur.neon * 1.15 - 0.1 + (w.fog + cover) * 0.25 * (1 - cur.neon), 0, 1);
       reflU.sky.value.copy(cur.hor).lerp(cur.mid, 0.5).multiplyScalar(0.8 + fl * 2);

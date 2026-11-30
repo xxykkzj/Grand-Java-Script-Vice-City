@@ -2,7 +2,9 @@
 // windows, signs, lamps, palms, pier and beach furniture. Everything is merged
 // or instanced, so the entire city is roughly a dozen draw calls.
 import * as THREE from 'three';
-import { setLampMap } from './lamplight.js';
+import { setLampMap, lampU } from './lamplight.js';
+import { shadowTag } from './shadows.js';
+import { envMaterial, envU } from './envlight.js';
 import { box, cyl, tint, merge, timeU, fogU, FOG_PARS, PI, rng, wetU, rainU, reflU, nightU, glareU } from '../core/util.js';
 import { HX, HZ, PIER, SIGN_NAMES, ADS, EDGE_SIGNS } from './layout.js';
 import { LADDERS, LADDER_GAP, shelfGeometry } from './sea.js';
@@ -14,7 +16,7 @@ import { createGlow } from './glow.js';
 import { rampParts } from './rampGeo.js';
 import { neonPools } from './neonpools.js';
 import { createBeachFx } from './beach.js';
-import { quality } from '../core/quality.js';
+import { quality, hdr } from '../core/quality.js';
 
 function roundedShape(w, d, r) {
   const s = new THREE.Shape();
@@ -89,15 +91,16 @@ float pnoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * 
 // canvases cover; streaks: the old town's boulevard lamps make reflections (their positions are a formula).
 export function groundMaterial(tex, lampTex, x0, z0, W, H, streaks) {
   const mat = new THREE.MeshLambertMaterial({ map: tex });
+  shadowTag(mat, false, true); envMaterial(mat);
   // The rectangle and the streaks are baked into the shader text, so each ground needs its own program.
   // Without this key three.js shares one program between grounds (the cache key defaults to the source of
   // onBeforeCompile, identical for both), and Solano Key sampled its lamp map with the old town's
   // rectangle: its street-light pools never showed and its roads went black at night.
   mat.customProgramCacheKey = () => `ground:${x0},${z0},${W},${H},${streaks ? 1 : 0}`;
   mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { uWet: wetU, uRain: rainU, uNight: nightU, uGlare: glareU, uTime: timeU, uSkyC: reflU.sky, uSunC: reflU.sun, uSunD: reflU.dir, uLampMap: { value: lampTex } });
+    Object.assign(sh.uniforms, { uWet: wetU, uRain: rainU, uNight: nightU, uGlare: glareU, uTime: timeU, uSkyC: reflU.sky, uSunC: reflU.sun, uSunD: reflU.dir, uLampMap: { value: lampTex }, uKnee: lampU.uKnee, uKneeR: lampU.uKneeR, uEnvCube: envU.uEnvCube });
     sh.vertexShader = 'varying vec3 vWP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vWP = (modelMatrix * vec4(position, 1.0)).xyz;');
-    sh.fragmentShader = 'uniform float uWet, uRain, uNight, uGlare, uTime; uniform vec3 uSkyC, uSunC, uSunD; uniform sampler2D uLampMap; varying vec3 vWP;\n' + PUDDLE_GLSL + sh.fragmentShader
+    sh.fragmentShader = 'uniform float uWet, uRain, uNight, uGlare, uTime, uKnee, uKneeR; uniform vec3 uSkyC, uSunC, uSunD; uniform sampler2D uLampMap; varying vec3 vWP;\n#ifdef NC_ENV\nuniform samplerCube uEnvCube;\n#endif\n' + PUDDLE_GLSL + sh.fragmentShader
       .replace('#include <map_fragment>', /* glsl */`#include <map_fragment>
         float wetK = uWet * (0.5 + 0.5 * smoothstep(0.45, 0.12, dot(diffuseColor.rgb, vec3(0.333))));
         // puddles: a two-octave noise mask on the paved (darker) ground. They grow as it rains and shrink as it
@@ -116,11 +119,18 @@ export function groundMaterial(tex, lampTex, x0, z0, W, H, streaks) {
         float baseL = dot(outgoingLight, vec3(0.299, 0.587, 0.114));
         outgoingLight += diffuseColor.rgb * lampL * uNight * (1.0 - 0.85 * uGlare) * (1.0 - 0.55 * clamp(baseL, 0.0, 1.0)) * ${LAMP_GAIN.toFixed(2)};
         float pk = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b));
-        if (pk > 0.55) outgoingLight *= (0.55 + 0.33 * (1.0 - exp(-(pk - 0.55) * 1.8))) / pk;
+        if (pk > uKnee) outgoingLight *= (uKnee + uKneeR * (1.0 - exp(-(pk - uKnee) * 1.8))) / pk;
         if (uWet > 0.01) {
           vec3 V = normalize(cameraPosition - vWP);
           vec3 N = normalize(vec3(sin(vWP.x * 3.1 + sin(vWP.z * 2.3)) * 0.03, 1.0, cos(vWP.x * 2.2 + vWP.z * 3.3) * 0.03));
-          vec3 refl = uSkyC * pow(1.0 - max(dot(V, N), 0.0), 4.0) * 0.7;
+          // High: the wet sheen and the puddles mirror the environment cube (world/envlight.js: the sky's own
+          // gradient, the sun's glow, the town's neon on the horizon at night) instead of one flat sky colour
+          #ifdef NC_ENV
+            vec3 envR = textureCube(uEnvCube, reflect(-V, N), 1.0).rgb * 0.85;
+          #else
+            vec3 envR = uSkyC;
+          #endif
+          vec3 refl = envR * pow(1.0 - max(dot(V, N), 0.0), 4.0) * 0.7;
           vec3 lampC = vec3(1.0, 0.76, 0.46) * uNight;
           ${streaks ? `for (int r = 0; r < 2; r++) {
             float lz = r == 0 ? 44.05 : 61.95, lx = r == 0 ? -285.0 : -270.0;
@@ -141,7 +151,7 @@ export function groundMaterial(tex, lampTex, x0, z0, W, H, streaks) {
             vec3 st = vec3(0.0);
             for (int k = 1; k <= 4; k++) { float d = float(k) * 1.9; vec2 q = vWP.xz + away * d + side * sin(uTime * 3.0 + d) * 0.12 * uRain;
               st += texture2D(uLampMap, vec2((q.x - ${x0.toFixed(1)}) / ${W.toFixed(1)}, (q.y - ${z0.toFixed(1)}) / ${H.toFixed(1)})).rgb * (1.1 - float(k) * 0.18); }
-            vec3 sky = uSkyC * (0.25 + 0.55 * pow(1.0 - max(V.y, 0.0), 3.0));
+            vec3 sky = envR * (0.25 + 0.55 * pow(1.0 - max(V.y, 0.0), 3.0));
             refl += pud * (sky + st * vec3(1.0, 0.85, 0.7) * uNight * 0.16 * rip) / max(wetK, 0.35);
           }
           vec2 cell = floor(vWP.xz * 2.5);
@@ -355,7 +365,7 @@ export function buildCity(scene0, L) {
   }
 
   // --- merged meshes
-  const bodyMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const bodyMat = shadowTag(new THREE.MeshLambertMaterial({ vertexColors: true }), true, true);
   const body = new THREE.Mesh(merge(solid), bodyMat);
   scene.add(body);
   const neonMat = new THREE.MeshBasicMaterial({ vertexColors: true });
@@ -453,7 +463,7 @@ export function buildCity(scene0, L) {
   const umbGeo = merge([cg, cyl(0.04, 0.04, 2.5, 5, 0, 1.25, 0, '#ffffff'), box(0.7, 0.04, 1.9, 0.9, 0.03, 0.3, '#ffffff'),
     box(0.66, 0.08, 1.3, -1.05, 0.3, 0.25, '#ffffff'), box(0.62, 0.08, 0.75, -1.05, 0.55, -0.62, '#ffffff', 0.75),
     ...[[-1.32, 0.8], [-0.78, 0.8], [-1.32, -0.9], [-0.78, -0.9]].map(([x, z]) => box(0.05, 0.3, 0.05, x, 0.13, z, '#e8e0d0'))]);
-  const umbs = new THREE.InstancedMesh(umbGeo, new THREE.MeshLambertMaterial({ vertexColors: true }), L.umbrellas.length);
+  const umbs = new THREE.InstancedMesh(umbGeo, shadowTag(new THREE.MeshLambertMaterial({ vertexColors: true }), true, false), L.umbrellas.length);
   const col = new THREE.Color();
   L.umbrellas.forEach((u, i) => {
     m4.compose(v.set(u.x, 0, u.z), q.setFromAxisAngle(UP, u.yaw), sc.set(1, 1, 1));
@@ -494,7 +504,7 @@ export function buildCity(scene0, L) {
       glow.commit(); L.lampMap.repaint();
     },
     setLights(neonK, lit, glass) {
-      neonMat.color.setScalar(0.5 + neonK * 0.9);
+      neonMat.color.setScalar((0.5 + neonK * 0.9) * (1 + hdr.neon * neonK));
       if (street) street.userData.neonK.value = neonK * 0.9;
       signMat.color.setScalar(0.4 + neonK * 0.9);
       winU.uLit.value = lit;
@@ -530,7 +540,7 @@ export function palmMesh(list) {
     }
     palmParts.push(tint(new THREE.SphereGeometry(0.34, 6, 4).translate(1.2, 6.9, 0), '#7a5a3a'));
     palmGeo = merge(palmParts);
-    palmMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+    palmMat = shadowTag(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), true, false);
     palmMat.customProgramCacheKey = () => 'palm';
     palmMat.onBeforeCompile = (sh) => {
       sh.uniforms.uTime = timeU;

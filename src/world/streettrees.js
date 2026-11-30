@@ -14,6 +14,7 @@
 import * as THREE from 'three';
 import { tint, merge, rng, PI, timeU, VIEW } from '../core/util.js';
 import { quality } from '../core/quality.js';
+import { shadowTag } from './shadows.js';
 
 export const SPECIES = ['royal', 'coconut', 'fan', 'ficus', 'jacaranda', 'seagrape', 'cypress'];
 // the shade of foliage each species varies around (multiplied into the leaf colour per instance)
@@ -118,7 +119,7 @@ export function pickSpecies(mix, r) {
 // trees: [{ x, z, sp, s, yaw }]; returns { meshes, counts }
 export function createStreetTrees(scene, trees) {
   const r = rng(8181), meshes = [], counts = {};
-  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  const mat = shadowTag(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), true, false);
   mat.customProgramCacheKey = () => 'streettrees';
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uTime = timeU;

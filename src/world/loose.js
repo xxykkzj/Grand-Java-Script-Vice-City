@@ -15,6 +15,7 @@
 // spatial grid. Knocked props, lamps and palms go back to their spot a few minutes later, once nobody
 // is looking. Nothing here ever raises the heat.
 import * as THREE from 'three';
+import { shadowTag } from './shadows.js';
 import { box, cyl, tint, merge, PI, nightU, unseen, pushOut } from '../core/util.js';
 import { clampToWorld, onRoad } from './layout.js';
 import { circlesOf } from '../vehicles/vehicles.js';
@@ -134,7 +135,7 @@ export function createLoose(scene, game, city, fx, audio) {
   const pA = new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage), nA = new THREE.BufferAttribute(nor, 3).setUsage(THREE.DynamicDrawUsage);
   geo.setAttribute('position', pA); geo.setAttribute('normal', nA);
   geo.setAttribute('color', new THREE.BufferAttribute(colr, 3)); geo.setAttribute('aGlow', new THREE.BufferAttribute(glw, 1));
-  const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const mat = shadowTag(new THREE.MeshLambertMaterial({ vertexColors: true }), true, false);
   mat.customProgramCacheKey = () => 'loose';
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uNight = nightU;
