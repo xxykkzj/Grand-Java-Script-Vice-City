@@ -17,6 +17,10 @@
 //                                                              before the rival's meter (rises `rival` % a second) fills
 // Any step can carry `checkpoint: true`: a failed job restarts from the latest one.
 // Place keys: bar (The Velvet Flamingo) · club (Club Prism) · wear (Zigzag Threads) · mart (Pelican Pantry 24)
+// Act II (its seven jobs, the eleven side jobs, the new step types, the landmarks and the new cast) lives in
+// story2.js; this file merges it in below (STORY_LINE is Act I followed by Act II).
+import { CAST2, ACT2_JOBS, SIDE_JOBS, ACT2_OUTFITS } from './story2.js';
+export { ACT2_JOBS, SIDE_JOBS, LANDMARKS, FOLLOW_PATHS, PERKS, COUNTER_LINES_ACT2, BARK_AFTER } from './story2.js';
 
 export const CAST = {
   SKYE: { name: 'SKYE', color: '#27e8ff', voice: 1.25 },
@@ -45,6 +49,8 @@ export const CAST = {
   OFFICER: { name: 'OFFICER DUARTE', color: '#19d8c8', voice: 0.8 },
   SHOPPER: { name: 'SHOPPER', color: '#ffd166', voice: 1.2 },
   SHOPKEEP: { name: 'SHOPKEEPER', color: '#ff9ac8', voice: 1.05 },
+  // Act II (story2.js): BEEP-86, Coraline, Vex Navarro, Marmalade
+  ...CAST2,
 };
 
 export const MISSIONS = [
@@ -186,6 +192,11 @@ export const MISSIONS = [
   },
 ];
 
+// the main line: Act I, then Act II (save.story counts through both)
+export const ACT1_LEN = MISSIONS.length;
+export const STORY_LINE = [...MISSIONS, ...ACT2_JOBS];
+export const ALL_JOBS = [...STORY_LINE, ...SIDE_JOBS];
+
 // The repeatable odd job Dee hands out between (and after) the story jobs.
 export const ODD_JOB = {
   title: 'SPECIAL DELIVERY',
@@ -274,6 +285,8 @@ export const OUTFITS = [
   { id: 'ruby', shop: 'boutique', name: 'RUBY COCKTAIL DRESS', note: 'Red satin, gold trim, cut for dancing.', price: 480, bottom: 'dress', jacket: '#c0103a', trim: '#ffcf3a', light: '#fff6ec', skirt: '#c0103a', len: 0.4, flare: 0.22, boot: '#ffcf3a', bag: '#ffcf3a' },
   { id: 'stage', shop: 'boutique', name: 'GOLD STAGE SEQUINS', note: 'A sequinned gold showstopper. The spotlight finds you by itself.', price: 850, bottom: 'dress', jacket: '#e8c040', trim: '#ff2bd1', light: '#fff6ec', skirt: '#e8c040', len: 0.34, flare: 0.3, sequin: true, boot: '#ff2bd1', bag: '#ff2bd1' },
   { id: 'royale', name: 'FLAMINGO ROYALE', note: "Dee's 1979 roller-disco jacket. Pink and gold.", price: 750, jacket: '#ff5fa8', trim: '#ffcf3a', light: '#fff6ec', bag: '#ffcf3a', gift: 'Finish the story and Dee gives it to you' },
+  // Act II (story2.js): the Broadcast Bomber, the Rhinestone Cowboy vest, the Chrome Roller
+  ...ACT2_OUTFITS,
 ];
 
 // Pelican Pantry 24

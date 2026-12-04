@@ -66,6 +66,8 @@ const FISH = [['SPECKLED SNAPPER', 24], ['NEON TETRA (LOST?)', 5], ['SILVER MULL
 const SUNSET = 19.5, NIGHT = 22;
 
 export function createHomes(game) {
+  // Act II perks take a share off (game/jobs2.js homeDiscount: the penthouse 20%, the houseboat and the villa 15%)
+  const priceOf = (h) => Math.round(h.price * (1 - (game.story && game.story.homeDiscount ? game.story.homeDiscount(h.id) : 0)) / 50) * 50;
   const { player, hud, audio, save, env, camera, cut } = game;
   const stats = { bought: 0, tours: 0, sleeps: 0, showers: 0, snacks: 0, tv: 0, songs: 0, waits: 0, casts: 0, catches: 0, safe: 0, stored: 0, restored: 0, swims: 0, soaks: 0, outfits: 0 };
   const owned = (k) => save.homes.includes(k);
@@ -110,7 +112,7 @@ export function createHomes(game) {
       c.fillStyle = '#7fe0ff'; c.fillRect(0, 140, W, 10); c.fillStyle = '#ff9ad5'; c.fillRect(110, 34, 100, 2);
     }
     c.fillStyle = 'rgba(10,6,24,.72)'; c.fillRect(0, Hh - 22, W, 22); c.fillStyle = '#ffe14a'; c.font = 'bold 13px monospace'; c.textAlign = 'left'; c.fillText(H[id].name, 8, Hh - 7);
-    c.textAlign = 'right'; c.fillStyle = owned(id) ? '#8dff5a' : '#fff'; c.fillText(owned(id) ? 'YOURS' : '$' + H[id].price.toLocaleString('en-US'), W - 8, Hh - 7);
+    c.textAlign = 'right'; c.fillStyle = owned(id) ? '#8dff5a' : '#fff'; c.fillText(owned(id) ? 'YOURS' : '$' + priceOf(H[id]).toLocaleString('en-US'), W - 8, Hh - 7);
   }
   const showPhoto = (on) => { const e = photoEl(); e.style.display = on ? 'block' : 'none'; };
 
@@ -126,9 +128,9 @@ export function createHomes(game) {
       close() { showPhoto(false); menuMode = 'top'; cur = null; },
       greet: () => say(ag, ag === 'realty' ? 'Four homes on the books, sugar, two of them mine to brag about. Pick one and I will walk you through.' : 'Four residences currently available. The two on Solano Key are, naturally, ours.'),
       items() {
-        if (menuMode === 'top') return listOf(ag).map((h) => ({ name: h.name, note: `${h.district} · ${h.tier}${h.agency === ag ? ' · OUR LISTING' : ''} · ${h.features}`, tag: owned(h.id) ? 'YOURS' : '$' + h.price.toLocaleString('en-US'), home: h }));
+        if (menuMode === 'top') return listOf(ag).map((h) => ({ name: h.name, note: `${h.district} · ${h.tier}${h.agency === ag ? ' · OUR LISTING' : ''} · ${h.features}`, tag: owned(h.id) ? 'YOURS' : '$' + priceOf(h).toLocaleString('en-US'), home: h }));
         return [{ name: 'VIEW', note: 'A short tour of the place (X skips). Back here afterwards.', tag: 'TOUR', act: 'view' },
-          { name: owned(cur.id) ? 'ALREADY YOURS' : 'BUY', note: owned(cur.id) ? 'The keys are on your ring.' : `Pay $${cur.price.toLocaleString('en-US')} and move in today. A house goes on your map.`, tag: owned(cur.id) ? 'OWNED' : '$' + cur.price.toLocaleString('en-US'), act: 'buy' },
+          { name: owned(cur.id) ? 'ALREADY YOURS' : 'BUY', note: owned(cur.id) ? 'The keys are on your ring.' : `Pay $${priceOf(cur).toLocaleString('en-US')} and move in today. A house goes on your map.`, tag: owned(cur.id) ? 'OWNED' : '$' + priceOf(cur).toLocaleString('en-US'), act: 'buy' },
           { name: 'BACK', note: 'The other listings.', tag: '', act: 'back' }];
       },
       preview(o) { if (o && o.home) paint(o.home.id); },
@@ -137,7 +139,7 @@ export function createHomes(game) {
         if (o.act === 'back') { menuMode = 'top'; menuSel = HOMES.indexOf(cur) >= 0 ? listOf(ag).indexOf(cur) : 0; return ''; }
         if (o.act === 'view') { const h = cur; game.places.closeShop(); tour(h.id, ag); return null; }
         if (owned(cur.id)) { audio.blip(false); return 'IT IS ALREADY YOURS'; }
-        if (game.money < cur.price) { audio.blip(false); return `NOT ENOUGH CASH: ${cur.name} IS $${cur.price.toLocaleString('en-US')} (YOU HAVE $${Math.floor(game.money).toLocaleString('en-US')})`; }
+        if (game.money < priceOf(cur)) { audio.blip(false); return `NOT ENOUGH CASH: ${cur.name} IS $${priceOf(cur).toLocaleString('en-US')} (YOU HAVE $${Math.floor(game.money).toLocaleString('en-US')})`; }
         return buy(cur.id, ag);
       },
       takeSel() { const k = menuSel; menuSel = null; return k; },
@@ -152,7 +154,7 @@ export function createHomes(game) {
   };
   function buy(id, ag) {
     const h = H[id];
-    game.money -= h.price; save.homes.push(id); save.lastHome = id; stats.bought++;
+    game.money -= priceOf(h); save.homes.push(id); save.lastHome = id; stats.bought++;
     audio.cash(); audio.pickup(); game.persist();
     hud.toast('SOLD! ' + h.name, `THE KEYS ARE YOURS · A HOUSE ON THE MAP MARKS THE DOOR${h.bay ? ' · IT HAS A PARKING BAY' : ''}`);
     paint(id);
@@ -487,7 +489,7 @@ export function createHomes(game) {
     get act() { return S.act; },
     menu: (kind) => MENUS[kind] || null,
     bark(key) { if (H[key]) return owned(key) ? `${H[key].name}: HOME SWEET HOME · E AT THINGS TO USE THEM` : ''; return ''; },
-    forSale(q) { const h = H[q.key]; if (!h) return; audio.blip(false); hud.toast('FOR SALE: ' + h.name, `$${h.price.toLocaleString('en-US')} · ASK AT ${AGENCY[h.agency].name}${h.agency === 'realty' ? ' (LUMINA BOULEVARD)' : ' (STADIUM WAY)'}`); },
+    forSale(q) { const h = H[q.key]; if (!h) return; audio.blip(false); hud.toast('FOR SALE: ' + h.name, `$${priceOf(h).toLocaleString('en-US')} · ASK AT ${AGENCY[h.agency].name}${h.agency === 'realty' ? ' (LUMINA BOULEVARD)' : ' (STADIUM WAY)'}`); },
     themeFor,
     get water() { return S.water || 0; },
     get waves() { const k = homeKey(); return k === 'houseboat' ? (S.act && S.act.kind === 'sleep' ? 1 : 0.4) : 0; },
@@ -629,7 +631,7 @@ export function createHomes(game) {
       beats.push({
         dur: reducedMotion ? 1.2 : 2.2,
         start() {
-          if (i === 0) { places.enterRoom(id, ...(homeR.spawn || [0, homeR.hz - 2.6])); player.yaw = homeR.faceIn ?? PI; cut.fade(false); hud.toast('VIEWING: ' + h.name, `${h.district} · $${h.price.toLocaleString('en-US')} · X SKIPS`); }
+          if (i === 0) { places.enterRoom(id, ...(homeR.spawn || [0, homeR.hz - 2.6])); player.yaw = homeR.faceIn ?? PI; cut.fade(false); hud.toast('VIEWING: ' + h.name, `${h.district} · $${priceOf(h).toLocaleString('en-US')} · X SKIPS`); }
           cut.setFov(56);
         },
         tick(k) {

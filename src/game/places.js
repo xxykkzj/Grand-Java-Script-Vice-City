@@ -100,7 +100,14 @@ export function createPlaces(game, scene, camera) {
     }
     return rooms[p.key];
   };
-  const bark = (key) => { const b = BARKS[key]; if (!b) return game.homes ? game.homes.bark(key) : ''; return `${key === 'boutique' ? 'LAURENT' : CAST[b[0]].name}: “${b[1][barkN++ % b[1].length]}”`; };
+  const bark = (key) => {
+    // Act II adds lines (and speakers: BEEP-86 at the Flamingo, Coraline upstairs) once their job is done (game/jobs2.js)
+    const ex = game.story && game.story.barkPool ? game.story.barkPool(key) : [];
+    const b = BARKS[key]; if (!b && !ex.length) return game.homes ? game.homes.bark(key) : '';
+    const pool = [...(b ? b[1].map((l) => [key === 'boutique' ? 'LAURENT' : CAST[b[0]].name, l]) : []), ...ex.map(([k, l]) => [CAST[k] ? CAST[k].name : k, l])];
+    const [who, line] = pool[barkN++ % pool.length];
+    return `${who}: “${line}”`;
+  };
 
   function setInside(p, x, z) {
     const r = p.room = room(p);
@@ -117,6 +124,7 @@ export function createPlaces(game, scene, camera) {
     const u0 = usesOf(r)[0];
     if (u0) useMark.position.set(r.ox + u0.x, OY, r.oz + u0.z);
     if (game.venues) game.venues.entered(p);
+    if (game.story && game.story.dress) game.story.dress(r);      // who is in the room (Act II guests, game/jobs2.js)
   }
   function putOutside(x, z, yaw = 0) {
     if (game.boats) game.boats.drop();
@@ -157,6 +165,7 @@ export function createPlaces(game, scene, camera) {
   // then either a conversation (ev = { lines, leave, done }) or you get the run of the place.
   function enter(p, ev) {
     if (game.act) game.act.reset();
+    if (game.story) game.story.cue = ev ? ev.lines : null;
     const r = room(p), b = p.b, T1 = ev ? 2.4 : 1.5;
     const goal = ev ? r.me : r.spawn || [0, r.hz - 2.6], from = r.entry || [0, r.hz - 1];
     // street-side staging in the door's own frame: a along the face (t), b out from it (n)
@@ -210,6 +219,7 @@ export function createPlaces(game, scene, camera) {
   function talk(ev) {
     const p = game.inside;
     if (game.act) game.act.reset();
+    if (game.story && game.story.dress) { game.story.cue = ev.lines; game.story.dress(p.room); }
     cut.run(cut.talkBeats(p.room, ev.lines), () => after(p, ev), !!ev.leave);
   }
   function leave() {
@@ -224,7 +234,10 @@ export function createPlaces(game, scene, camera) {
   const el = { box: $('shop'), t: $('shopt'), l: $('shopl'), f: $('shopf') };
   // a venue menu (game/venues.js): { title, items(), pick(item, i), label, foot, greet() }
   const prov = () => (game.venues ? game.venues.menu(shop) : null);
-  const items = () => { const v = prov(); return v ? v.items() : shop === 'wear' ? OUTFITS.filter((o) => !o.shop) : shop === 'boutique' ? OUTFITS.filter((o) => o.shop === 'boutique') : shop === 'vend' ? VEND[vend.brand] || VEND.coolwave : shop === 'arms' ? ARMS : SNACKS; };
+  const items0 = () => { const v = prov(); return v ? v.items() : shop === 'wear' ? OUTFITS.filter((o) => !o.shop) : shop === 'boutique' ? OUTFITS.filter((o) => o.shop === 'boutique') : shop === 'vend' ? VEND[vend.brand] || VEND.coolwave : shop === 'arms' ? ARMS : SNACKS; };
+  // a one-off line a story step wants you to buy here (Act II's buy step, game/jobs2.js: { story: true, ... })
+  const items = () => { const x = game.story && game.story.shopExtra ? game.story.shopExtra(shop) : null; return x ? [...items0(), x] : items0(); };
+  const tryOn = (o) => { if (!o.story) player.model.setOutfit(o); };
   function render() {
     const wear = isWear(shop), arms = shop === 'arms', list = items(), inv = game.arms, v = prov();
     if (sel >= list.length) sel = 0;
@@ -233,12 +246,12 @@ export function createPlaces(game, scene, camera) {
     list.forEach((o, i) => {
       const li = document.createElement('li'), b = document.createElement('b'), s = document.createElement('span'), pr = document.createElement('i');
       b.textContent = o.name; s.textContent = o.note;
-      pr.textContent = v ? (o.tag ?? (o.price ? '$' + o.price : '')) : wear ? (save.outfit === o.id ? 'WEARING' : owns(o) ? 'OWNED' : '$' + o.price) : arms && inv.owned[o.id] ? `+${o.ammo} AMMO · $${o.refill}` : '$' + o.price;
+      pr.textContent = o.story ? '$' + o.price : v ? (o.tag ?? (o.price ? '$' + o.price : '')) : wear ? (save.outfit === o.id ? 'WEARING' : owns(o) ? 'OWNED' : '$' + o.price) : arms && inv.owned[o.id] ? `+${o.ammo} AMMO · $${o.refill}` : '$' + o.price;
       if (wear && o.gift && !owns(o)) s.textContent += ' (' + o.gift + ', or buy it)';
       if (arms) s.textContent += ` ${statLine(o)}${inv.owned[o.id] ? ` · CARRYING ${inv.ammo[o.id]}` : ''}`;
       if (i === sel) li.className = 'sel';
       // tap / click: the first tap picks, a tap on the picked line buys or wears it
-      li.addEventListener('click', () => { if (!shop) return; if (sel === i) buy(); else { sel = i; msg = ''; audio.step(1); if (wear) player.model.setOutfit(items()[i]); const pv = prov(); if (pv && pv.preview) pv.preview(items()[i]); render(); } });
+      li.addEventListener('click', () => { if (!shop) return; if (sel === i) buy(); else { sel = i; msg = ''; audio.step(1); if (wear) tryOn(items()[i]); const pv = prov(); if (pv && pv.preview) pv.preview(items()[i]); render(); } });
       li.append(b, pr, s); el.l.appendChild(li);
     });
     // a long list (the salon's styles) keeps the picked line in view
@@ -286,6 +299,7 @@ export function createPlaces(game, scene, camera) {
   }
   function buy() {
     const v = prov();
+    { const o = items()[sel]; if (o && o.story) { if (game.money < o.price) { msg = `NOT ENOUGH CASH: ${o.name} IS $${o.price}`; audio.blip(false); return render(); } game.money -= o.price; audio.cash(); audio.pickup(); closeShop(); game.story.bought(o); return; } }
     if (v) { const m = v.pick(items()[sel], sel); if (!shop) return; msg = m || ''; if (v.takeSel) { const k = v.takeSel(); if (k !== null && k !== undefined) sel = k; } return render(); }
     if (isWear(shop)) {
       const o = items()[sel];
@@ -350,7 +364,7 @@ export function createPlaces(game, scene, camera) {
       else if (e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'KeyE' || e.code === 'Space') return buy();
       else return;
       msg = ''; audio.step(1);
-      if (isWear(shop)) player.model.setOutfit(items()[sel]);
+      if (isWear(shop)) tryOn(items()[sel]);
       { const v = prov(); if (v && v.preview) v.preview(items()[sel]); }
       render();
     },
@@ -386,7 +400,7 @@ export function createPlaces(game, scene, camera) {
         // door rings on the street
         const show = game.busy !== BUSY.CUT && game.busy !== BUSY.DOOR;
         for (const q of list) {
-          const shut = q.home && !(game.homes && game.homes.owned(q.key));
+          const shut = q.home && !(game.homes && game.homes.owned(q.key)) && !(game.story.opens && game.story.opens(q.key));
           q.mark.visible = show && !shut;
           const d = Math.hypot(player.pos.x - q.x, player.pos.z - q.z);
           if (!q.armed) { if (d > 3) q.armed = true; continue; }

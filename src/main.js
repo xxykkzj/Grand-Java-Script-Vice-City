@@ -191,6 +191,8 @@ async function boot() {
   const sinking = game.sinking = createSinking(game);
   // boats and jet skis: the dealer's craft, your berths, the rentals, the bay's traffic, the wakes and spray
   const boats = game.boats = createBoats(game, scene);
+  // Act II's props, cast, scenes and perks (game/jobs2.js) dress systems made above
+  story.init();
   // indoors the camera renders layer 1 only: the room, the courier, the rings and the lights
   scene.traverse((o) => { if (o.isLight) o.layers.enable(1); });
   sky.mesh.layers.enable(2);                  // the villa's courtyard: only the sky behind the room
@@ -219,7 +221,7 @@ async function boot() {
     if (game.inside) { places.use(); return; }
     if (!v && spire.on && spire.use()) return;
     if (!v && pier.use()) return;
-    if (!v && cat.canPat() && cat.pat()) return;
+    if (!v && cat.canPat() && cat.pat()) { story.onPat(); return; }
     if (v) {
       const floor = v.floor || 0;
       if (v.kind === 'heli' && v.y - floor > 0.6) { hud.toast('LAND FIRST', 'HOLD C TO DESCEND'); return; }

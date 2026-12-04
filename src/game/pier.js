@@ -36,6 +36,8 @@ const opens = (h) => h >= 9 || h < 2;              // the rides run 9:00 to 2:00
 const standOpen = (h) => h >= 10 || h < 0.5;
 
 export function createPier(game, scene) {
+  // the Act II VIP pass (game/jobs2.js) makes the wheel free
+  const ticket = () => (game.story && game.story.perk && game.story.perk('wheelpass') ? 0 : TICKET);
   const { L, player, hud, audio, env, cam, cut, camera, input } = game;
   const fx = createPierFx(scene, L);
   // the bulbs and lamps over the deck light the people on it, out over the sea too (world/lamplight.js)
@@ -256,8 +258,8 @@ export function createPier(game, scene) {
   const onPier = () => !game.inside && !game.vehicle && player.pos.x > APIER.x0 && player.pos.x < APIER.x1 && player.pos.z > APIER.z0 - 2 && player.pos.z < APIER.z1;
   function nearUse() {
     if (game.busy || game.vehicle || game.inside || (game.act && game.act.mode) || S.phase) return null;
-    if (dist(TICKET_SPOT) < 1.5) return { kind: 'board', label: 'RIDE', hint: `buy a ticket for the Starlight Wheel ($${TICKET})` };
-    if (dist(QUEUE_END) < 1.6 || inLane()) return { kind: 'board', label: 'RIDE', hint: `queue for the Starlight Wheel ($${TICKET})` };
+    if (dist(TICKET_SPOT) < 1.5) return { kind: 'board', label: 'RIDE', hint: ticket() ? `buy a ticket for the Starlight Wheel ($${ticket()})` : 'ride the Starlight Wheel (VIP PASS)' };
+    if (dist(QUEUE_END) < 1.6 || inLane()) return { kind: 'board', label: 'RIDE', hint: `queue for the Starlight Wheel (${ticket() ? '$' + ticket() : 'VIP PASS'})` };
     if (dist(CANDY_SPOT) < 1.9) return { kind: 'candy', label: 'BUY', hint: 'buy candy floss and popcorn' };
     return null;
   }
@@ -280,8 +282,9 @@ export function createPier(game, scene) {
     if (game.wanted > 0) { hud.toast('THE ATTENDANT SHAKES HIS HEAD', 'NOT WITH COAST PATROL ON YOUR TAIL'); audio.blip(false); return true; }
     if (env.weather === 'storm') { hud.toast('THE WHEEL IS CLOSED', 'NOT IN A THUNDERSTORM'); audio.blip(false); return true; }
     if (!opens(h)) { hud.toast('THE WHEEL IS CLOSED', 'RIDES FROM 9:00 TO 2:00'); audio.blip(false); return true; }
-    if (game.money < TICKET) { hud.toast(`A RIDE IS $${TICKET}`, 'NOT ENOUGH CASH'); audio.blip(false); return true; }
-    game.money -= TICKET; stats.tickets += TICKET; stats.boards++; audio.cash();
+    const tk = ticket();
+    if (game.money < tk) { hud.toast(`A RIDE IS $${tk}`, 'NOT ENOUGH CASH'); audio.blip(false); return true; }
+    game.money -= tk; stats.tickets += tk; stats.boards++; if (tk) audio.cash();
     game.act.reset(); Q.serve = 1.6;
     // whoever is ahead of you boards first, one gondola each: the one walking through the gate, then the line front
     // to back. The gondolas in the order they come round to the bottom, skipping any with someone in already.

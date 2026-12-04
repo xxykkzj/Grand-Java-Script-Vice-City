@@ -233,6 +233,8 @@ export function createActivity(game) {
       if (onFloor()) { startDance(false); return true; }
       const rd = game.roofs && game.roofs.near();
       if (rd) { game.roofs.down(rd); return true; }
+      const ru = game.roofs && game.roofs.upNear();
+      if (ru) { game.roofs.up(ru); return true; }
       const vm = !game.inside && game.loose && game.loose.vendNear(player.pos);
       if (vm) { game.places.openVend(vm); return true; }
       // the Coconut Shack on the beach (actors/beachgoers.js knows whether it is open)
@@ -271,6 +273,7 @@ export function createActivity(game) {
       if (game.vehicle || !player.onGround || (game.swim && game.swim.wet)) return null;
       if (onFloor()) return ['F', 'dance'];
       if (game.roofs && game.roofs.near()) return ['F', 'stairs down'];
+      { const ru = game.roofs && game.roofs.upNear(); if (ru) return ['F', ru.hint || 'stairs up']; }
       if (!game.inside && game.loose && game.loose.vendNear(player.pos)) return ['F', 'buy'];
       if (!game.inside && game.peds && game.peds.beach.kioskNear(player.pos)) return ['F', 'buy'];
       if (!game.inside && game.animals && game.animals.canPat(player.pos)) return ['F', 'pat'];

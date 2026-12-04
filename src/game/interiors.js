@@ -12,6 +12,7 @@ import { REDRESS } from './redress.js';
 import { VENUE_BUILD, VENUE_LOOKS } from './venuerooms.js';
 import { HOME_BUILD, HOME_LOOKS } from './homerooms.js';
 import { quality } from '../core/quality.js';
+import { ACT2_LOOKS, makeBeep } from '../actors/act2cast.js';
 
 export const OY = -90;
 const NEON = ['#ff2bd1', '#18f0ff', '#ffe14a', '#8dff5a', '#ff6a3d', '#b388ff'];
@@ -114,7 +115,7 @@ const LOOKS = {
         K.B(0.1, 0.1, 0.06, 0.12, 0.4, 0.07, '#ff2bd1'), K.B(0.04, 0.04, 0.02, 0.12, 0.4, 0.105, '#ffe14a'));
     } },
 };
-Object.assign(LOOKS, VENUE_LOOKS, HOME_LOOKS);
+Object.assign(LOOKS, VENUE_LOOKS, HOME_LOOKS, ACT2_LOOKS);
 
 // Characters indoors are lit (Lambert) with a soft rim light so they stand out from light walls too.
 export const rimU = { value: new THREE.Color('#000000') };
@@ -134,6 +135,7 @@ export function addRim(mat) {
 }
 export const makeCastNPC = (key) => makeNPC(key);
 function makeNPC(key) {
+  if (key === 'BEEP') return makeBeep(addRim);           // BEEP-86, the camera-bot (Act II, actors/act2cast.js)
   const o = LOOKS[key], g = new THREE.Group(), atlas = castAtlas(), K = kit(atlas);
   const mat = blockyMaterial({ atlas, row: CAST_ROW[key], rim: rimU });
   const pivot = (x, y, z, parent = g) => { const p = new THREE.Group(); p.position.set(x, y, z); parent.add(p); return p; };
@@ -891,6 +893,16 @@ export function inflateParts(list) {
   }
 }
 
+// [x, z, yaw] in each room (Act II): see buildRoom
+export const EXTRA_CAST = {
+  bar: { BEEP: [-1.35, 0.45, 2.3], ZIZI: [2.3, 0.35, -2.1], KILO: [2.9, -0.55, -1.8] },
+  club: { BEEP: [2.2, -2.2, -0.6] },
+  bait: { MARISOL: [0.9, -1.75, -2.4] },
+  boats: { RUDY: [1.7, -1.3, 1.6] },
+  barber: { BIRDIE: [-1.0, -1.4, 0.9] },
+  spire: { JUNE: [1.9, -2.6, -0.5] },
+  boutique: { CORALINE: [1.2, -2.5, 0.25] },
+};
 export function buildRoom(place, scene, game) {
   const mat = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false });
   const room = { key: place.key, mat, npc: {}, extras: [], ox: place.b.cx, oz: place.b.cz, game, idle() {}, lights: null, pools: [], hiPools: [], ticks: [] };
@@ -907,9 +919,16 @@ export function buildRoom(place, scene, game) {
   if (hi) room.ticks.push(() => { hi.visible = quality.high; });
   room.drawn = () => { let n = 0; group.traverseVisible((o) => { if (o.isMesh) n++; }); return n; };
   room.geo = null;
+  // Act II's guests (EXTRA_CAST): people who only show up in this room for a scene (Zizi and Kilowatt at the
+  // Flamingo...) or who live here once a job is done (BEEP-86 at the Flamingo); hidden until game/jobs2.js dresses
+  // the room for its scene
+  const extra = EXTRA_CAST[place.key] || {};
+  if (!room.cast) room.cast = {};
+  for (const key in extra) if (!room.cast[key]) room.cast[key] = extra[key];
   for (const key in room.cast) {
     const [x, z, yaw, y = 0] = room.cast[key], n = room.npc[key] = makeNPC(key);
     Object.assign(n, { x, y, z, yaw, home: yaw, homeAt: [x, z, yaw, y] });
+    if (extra[key]) { n.extra = true; n.g.visible = false; }
     n.g.position.set(x, y, z); n.g.rotation.y = yaw;
     group.add(n.g);
   }

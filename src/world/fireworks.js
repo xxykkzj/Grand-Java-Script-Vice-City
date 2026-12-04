@@ -178,7 +178,9 @@ export function createFireworks(game, scene) {
   // a show's running order: openers, a middle with doubles and triples, a quiet beat, then the finale
   function program(dur) {
     const P = [], TYPES = ['peony', 'chrys', 'peony', 'ring', 'willow', 'crackle', 'chrys', 'strobe'];
-    const pick = () => TYPES[Math.floor(R() * TYPES.length)], pal = () => PAL[Math.floor(R() * PAL.length)];
+    // the pink-and-teal palette (Act II perk, game/jobs2.js sets api.palette)
+    const PL = api.palette || PAL;
+    const pick = () => TYPES[Math.floor(R() * TYPES.length)], pal = () => PL[Math.floor(R() * PL.length)];
     const pos = (spread = 1) => [FW.x + (R() - 0.5) * 260 * spread, 130 + R() * 100, FW.z + (R() - 0.5) * 60];
     let t = 0.5;
     const fin = dur - 16;

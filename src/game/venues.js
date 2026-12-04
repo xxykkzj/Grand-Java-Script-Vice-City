@@ -24,6 +24,10 @@ export function createVenues(game) {
   let n = 0, jukeI = 0, wishN = 0, triviaN = 0, trivia = null, sitSeen = null;
   const stats = { meals: 0, songs: 0, wishes: 0, sleeps: 0, saves: 0, trivia: 0, right: 0, games: 0, lastScore: 0 };
   // buy it, then eat or drink it (game/eat.js): it heals, or at full health it refreshes you instead
+  const perk = (id) => !!(game.story && game.story.perk && game.story.perk(id));      // Act II perks (game/jobs2.js)
+  const free = (list, id) => (perk(id) ? list.map((o) => (o.price ? { ...o, price: 0, tag: 'FREE' } : o)) : list);
+  // the Night Owl rate at the Moonlite (Act II): sleep till 22:00 too
+  const NIGHT_OWL = { id: 'night', name: 'SLEEP TILL NIGHT', note: "Hazel's Night Owl rate: wake at 22:00, the neon on. Saves your cash and the clock.", tag: '22:00', to: 22 };
   const feed = (o) => {
     if (game.money < o.price) { audio.blip(false); return `NOT ENOUGH CASH: ${o.name} IS $${o.price}`; }
     game.money -= o.price; audio.cash(); audio.pickup(); stats.meals++;
@@ -41,12 +45,12 @@ export function createVenues(game) {
     },
     motel: {
       title: 'MOONLITE · ROOM 7', label: 'REST',
-      items: () => MOTEL_MENU, greet: () => say('motel', n++),
+      items: () => (perk('nightowl') ? [...MOTEL_MENU.slice(0, 2), NIGHT_OWL, ...MOTEL_MENU.slice(2)] : MOTEL_MENU), greet: () => say('motel', n++),
       pick: (o) => { api.closeMenu(); sleep(o.to); return null; },
     },
     cart: {
       title: "KIKI'S KNOTS", label: 'BUY',
-      items: () => PRETZELS.filter((o) => o.id !== 'wish'), greet: () => say('mall', n++),
+      items: () => free(PRETZELS.filter((o) => o.id !== 'wish'), 'freepretzels'), greet: () => say('mall', n++),
       pick: (o) => feed(o),
     },
     lounge: {
@@ -61,7 +65,7 @@ export function createVenues(game) {
     },
     skybar: {
       title: 'THE AFTERGLOW BAR · FLOOR 33', label: 'ORDER',
-      items: () => SKYBAR_MENU, greet: () => (game.spire ? game.spire.greet() : ''),
+      items: () => free(SKYBAR_MENU, 'freemocktails'), greet: () => (game.spire ? game.spire.greet() : ''),
       pick: (o) => feed(o),
     },
     pier: {
@@ -273,7 +277,12 @@ export function createVenues(game) {
       if (!from) return false;
       const r0 = from.room, O = { x: r0.ox, z: r0.oz }, OYc = player.pos.y;
       stats.escalator = (stats.escalator || 0) + 1;
-      const done = () => { if (up) places.enterRoom('boutique', 0, 2.6); else places.enterRoom('mall', 7.8, 4.4); player.yaw = up ? PI : 0; hud.toast(up ? 'VELVET ROPE COUTURE' : 'SEAFOAM GALLERIA', up ? 'UPPER LEVEL · STEP ONTO THE PODIUM TO TRY THINGS ON' : 'BACK DOWN IN THE ATRIUM'); };
+      const done = () => {
+        if (up) places.enterRoom('boutique', 0, 2.6); else places.enterRoom('mall', 7.8, 4.4); player.yaw = up ? PI : 0; hud.toast(up ? 'VELVET ROPE COUTURE' : 'SEAFOAM GALLERIA', up ? 'UPPER LEVEL · STEP ONTO THE PODIUM TO TRY THINGS ON' : 'BACK DOWN IN THE ATRIUM');
+        // a story scene upstairs (Act II: Coraline)
+        const ev = up && game.story && game.story.onEnter('boutique');
+        if (ev) setTimeout(() => { if (game.inside && game.inside.key === 'boutique' && !game.busy) places.talk({ ...ev, leave: false }); }, 60);
+      };
       if (!up) { cut.fade(true); game.busy = BUSY.DOOR; setTimeout(() => { done(); game.busy = null; setTimeout(() => cut.fade(false), 60); }, 340); return true; }
       game.act.reset();
       cut.run([

@@ -255,6 +255,16 @@ export function installDebug(game, ctx) {
     lum: () => { draw(); const gl = renderer.getContext(), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, px = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px); let s2 = 0, n = 0, cr = 0, cg = 0, cb = 0; for (let i = 0; i < px.length; i += 4 * 7) { s2 += 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2]; cr += px[i]; cg += px[i + 1]; cb += px[i + 2]; n++; } return { mean: +(s2 / n).toFixed(1), rgb: [cr / n | 0, cg / n | 0, cb / n | 0], calls: renderer.info.render.calls, tris: renderer.info.render.triangles }; },
     boats: boats.debug,
     evtGo: (off = 0.6) => { const t = events.target(); if (!t) return null; const v = game.vehicle; if (v) { v.x = t.x + off; v.z = t.z; v.vx = v.vz = 0; } else player.pos.set(t.x + off, 0, t.z); return t; },
+    // ---- the story (Act I and II, side jobs): start a job by id (at step n), jump to a step, finish the current step,
+    // a fail + retry from the checkpoint, the state, the perks
+    job: (id, n = 0) => story.debugJob(id, n),
+    step: (n) => story.debugStep(n),
+    finish: () => story.debugFinish(),
+    retry: () => story.debugRetry(),
+    jobState: () => story.debugState(),
+    chapter: (n) => { if (n !== undefined) save.story = n; return save.story; },
+    perks: () => ({ perks: [...(save.perks || [])], side: [...(save.side || [])], story: save.story }),
+    act2: () => ({ ...story.J.stats, targets: story.J.targets.map((q) => ({ x: +q.x.toFixed(1), y: +q.y.toFixed(1), z: +q.z.toFixed(1), alive: q.alive })), npcs: Object.keys(story.J.npcs).filter((k) => story.J.npcs[k].g.visible) }),
     // the player's mode (game/playerState.js) and its last few changes
     playerState: () => ({ mode: state.mode, reason: state.reason, history: [...state.history] }),
   };

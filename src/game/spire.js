@@ -275,6 +275,8 @@ export function createSpire(game, scene) {
           camera.lookAt(X + TT.lift.x - 1.2, Y + 1.3, Z);
         } },
     ];
+    // the VIP lift key (Act II perk, game/jobs2.js): no waiting at the doors, an express ride
+    if (game.story && game.story.perk && game.story.perk('liftkey')) { beats.splice(0, 2); beats[0].dur = reducedMotion ? 0.4 : 0.9; }
     cut.run(beats, () => toRoof(true), true);
   }
   function rideDown() {
@@ -385,7 +387,7 @@ export function createSpire(game, scene) {
       game.places.openShop('skybar'); stats.drinks++;
       return true;
     },
-    greet() { return SKYBAR_GREET[S.greetN++ % SKYBAR_GREET.length]; },
+    greet() { const ex = game.story && game.story.barkPool ? game.story.barkPool('skybar').map(([, l]) => `JUNE: “${l}”`) : [], pool = [...SKYBAR_GREET, ...ex]; return pool[S.greetN++ % pool.length]; },
     // F on the terrace: the nearest free seat in reach
     seatNear(p) {
       if (!S.on) return null;

@@ -48,7 +48,8 @@ export function createSalon(game) {
           { id: 'done', name: 'ALL DONE', note: 'Thank Dolly and get up.', tag: '' },
         ];
       }
-      return LISTS[mode].map((o) => ({ ...o, tag: h[mode] === o.id ? 'CURRENT' : '$' + o.price }));
+      const free = (game.story && game.story.perk && game.story.perk('freecuts'));          // Act II perk: Dolly's cuts are on Birdie's tab
+      return LISTS[mode].map((o) => ({ ...o, price: free ? 0 : o.price, tag: h[mode] === o.id ? 'CURRENT' : free ? 'FREE' : '$' + o.price }));
     },
     greet() { const b = BARKS.barber; return `${CAST[b[0]].name}: “${b[1][n++ % b[1].length]}”`; },
     open() { mode = 'top'; want = null; const r = room(); if (r) r.cutting = true; show(cur()); },

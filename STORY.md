@@ -27,6 +27,10 @@ Saturday is the Neon Coast Dance-Off at Club Prism. The prize is $5,000. Dee has
 | **Vaughn Castellane** | Skyline Estates, Solano Key | Estate agent. Charcoal double-breasted suit, silver side part, a gold watch. Does not sell homes, he sells "views with walls"; everyone asks him about the penthouse. |
 | **Officer Duarte** | Coast Patrol, in a patrol car | The friendly voice on the patrol car's loudspeaker during street events. Pays a reward for a good tackle. The Coast Patrol only ever appears in its cars. |
 | **Patrol Dispatch** | the radio | Calls in the street events: alarms at shops, suspects on foot. |
+| **BEEP-86** (Act II) | Velvet Flamingo, from Camera Shy on | Marty's former camera-bot: a tripod on three rollers, a big lens for a face, a red tally light that blinks when it talks or frets. Cries at slow jams. Has Marty on tape. |
+| **Coraline** (Act II) | Velvet Rope Couture, Seafoam Galleria upper level | The boutique's owner (Laurent works for her). Silver bob, a black-and-gold power suit, pearl drops. Respects good stationery. |
+| **Vex Navarro** (Act II) | the Solstice Terrace, the Sunbowl film set | The director Marty hired. Red beret, purple turtleneck, a viewfinder on a cord. Wants movement, neon and slow zooms. |
+| **Marmalade** (Act II speaker) | her windowsill in the midtown alley | The alley cat (see README). In Act II she has things to say, in brackets. |
 
 ## The arc
 
@@ -36,6 +40,20 @@ Saturday is the Neon Coast Dance-Off at Club Prism. The prize is $5,000. Dee has
 4. **Last Dance.** Saturday night. DJ Kilowatt reads the cards over the PA, the crowd takes over the judging, and Skye dances for the Velvet Flamingo on skates. The prize goes home to Dee. Paid in full.
 
 Payoff: the Flamingo keeps its lease, Skye gets a cut of the prize and Dee's 1979 jacket (the Flamingo Royale outfit at Zigzag Threads), and Dee's odd jobs pay better from then on.
+
+### Act II: Chrome & Thunder
+
+Opens when Last Dance is passed (the pass card says so; Dee has the first job). A week after the Dance-Off, Dee's 1979 roller-disco trophy, the Golden Roller, vanishes from behind the taps.
+
+5. **Whisker Witness.** Sardines from Gus buy Marmalade's testimony: a studio call sheet with Marty's name on it. Skye crosses the causeway to the Spire.
+6. **Camera Shy.** Leo points Skye at the camera-bot Marty dumped at Tradewind Docks. She zaps the gate's latches and brings BEEP-86 home to the Flamingo.
+7. **Skyline Static.** A booster from Coraline, a tune from Kilowatt, a chopper run through Marty's three jamming dishes over Glasswater, and a photo from the helipad: Marty plans to pave Driftwood Pier for a "Glitzwalk".
+8. **High Angle.** From the top of the Starlight Wheel Skye spots Marty's barge and his purple convertible, tails him to the marina without being seen, and hears from Marisol that a squall is due.
+9. **Storm Chaser.** In the storm, on Marisol's runabout, Skye snatches the trophy off the prop barge, beaches by Driftwood Pier and hands it back to Dee. Beepy has a better idea than the patrol: swap the broadcast tape.
+10. **Cut and Run.** June distracts Vex at the Afterglow Bar; Skye swaps the reel in his camera rig, Marty catches her, she beats his crew down the lift and across the key to the Moonlite.
+11. **Live at the Sunbowl.** Fireworks, Kilowatt's decks, the light-up stage, the confetti decoy, the blooper reel on the jumbotron, a dance-off with Marty live on air. Vex fires Marty; Driftwood Pier stays.
+
+Side stories (small stars on the minimap at their givers' doors): Cap'n Rudy and Marisol (Bell of the Bay, Solano Regatta), Dolly and Birdie (Tease and Please, Last Call Serenade), Hazel and Kiki (Vacancy Sign, Pretzel Express), Zizi (Glitter Calibration, Pyro Express), Leo and June (Views With Walls, Last Garnish, Skyline Encore). Every job ends with a perk as well as cash (see the script below and README).
 
 ## Club Prism fills up with the story
 
@@ -78,6 +96,8 @@ Every line is in `src/game/events.js`; the voices are in the cast list in `src/g
 - Steps marked as checkpoints are where a retry puts you. Run out of time, get knocked out or get caught and you see JOB BLOWN: `Enter` retries from the last checkpoint, `Esc` drops the job (it is offered again at the same door).
 - Finish the last step and the pass card shows the reward.
 - In a scene, `Space`, `Enter`, a click or a tap finishes the line being typed, then moves to the next one; otherwise a line stays up for about 1 s plus 60 ms a character once it is fully shown. `X` skips the scene.
+
+Act II adds new kinds of steps (game/jobs2.js): **boat runs** (water rings at the helm; Marisol lends the craft), **the Starlight Wheel** (ride it once round), **tailing** a car (stay between the two distances shown under the minimap), **photos** (a viewfinder appears near the subject: frame it in the yellow box and hold still for a second; works the same on touch), **waiting** for the night, a storm or the fireworks (`N` skips time, sleeping works too), **buying** a one-off item at a counter, **diving** to a spot on the reef, **zapping** target props with a blaster (Zizi lends a Zap Popper if you carry none; the clock starts when you get there), **Skate Surge** to a score, and the light-up tiles and dance-off outdoors on the Sunbowl stage. Rings up on a roof tell you how to get there: the Spire's lift, or `F` at Glasswater Tower's street door (stairs up to the helipad). A step's lines play on the spot with whoever is there; at the helm, on a bike or in the chopper they come in as radio toasts.
 
 ## Full script
 
@@ -203,6 +223,644 @@ Every line is in `src/game/events.js`; the voices are in the cast list in `src/g
 > **DEE:** It's called Flamingo Royale, and Mimi's holding it for you at Zigzag Threads. Now go. This coast isn't going to deliver itself.  
 
 **Pass card:** PAID IN FULL
+
+## Act II: Chrome & Thunder
+
+### 5. Whisker Witness
+
+*Dee's 1979 roller-disco trophy vanished. Bribe the only witness on the block.* Giver: `bar`. Reward: $500 + Unlocked: Marmalade Alley Rooftop Shortcut.
+
+> **DEE:** Skye, look behind the taps. My Golden Roller Trophy is gone!  
+> **SKYE:** Tell me you didn't lend it to Gus as a paperweight.  
+> **DEE:** Locked up at midnight. Only Marmalade saw who popped the latch.  
+> **SKYE:** Great. A witness who only testifies for canned fish.  
+> **DEE:** Hit Pelican Pantry for sardines, then check Marmalade's sill.  
+
+**Step 1.** Pick up deluxe sardines from Gus at Pelican Pantry 24 (*VISIT* · mart · checkpoint)
+
+> **GUS:** Before you ask, I didn't touch the trophy! My alibi is solid!  
+> **SKYE:** Relax, Gus. I just need your stinkiest tin of sardines.  
+> **GUS:** Whoa—also, a silver van tore past here toward Halcyon Causeway.  
+> **GUS:** Guy inside had a purple cufflink shining like a disco ball.  
+> **SKYE:** Classic Marty. Toss the tin—I've got a cat to interview.  
+
+**Step 2.** Bring the sardines to Marmalade on the alley windowsill (*DROP* · MARMALADE'S WINDOWSILL · checkpoint)
+
+> **MARMALADE:** Mrrp. (Slow blink. Sniffs tin. Approves.)  
+> **SKYE:** Trade you lunch for clues, boss. What did purple-suit drop?  
+> **MARMALADE:** Prrr-t! (Paws a shiny studio call sheet off the ledge.)  
+> **SKYE:** "Sunbowl Shoot — Exec Producer M. Glitz. Report to Solstice Spire."  
+> **SKYE:** Bridge time. Let's see what Marty's cooking on Solano Key.  
+
+**Step 3.** Skate or drive across Halcyon Causeway to Solstice Spire (*ROUTE* · HALCYON CAUSEWAY ARCH → CAUSEWAY MIDSPAN → SOLANO TOLL GATE → SOLSTICE SPIRE FORECOURT · 75 s (+10 a ring))
+
+**Pass card:** FOLLOW THE PURPLE THREAD
+
+### 6. Camera Shy
+
+*Rescue Marty's discarded studio camera-bot from Tradewind Docks.* Giver: `spire`. Reward: $700 + Companion: BEEP-86 parked at the Velvet Flamingo.
+
+> **LEO:** Ah, Miss Skye. Looking for a gentleman in an aggressively purple suit?  
+> **SKYE:** Depends. Did he check in with a stolen roller-skate trophy?  
+> **LEO:** He booked the terrace with director Vex Navarro—and fired his camera-bot.  
+> **LEO:** Said the poor machine wept during rehearsal. Dumped it at Tradewind Docks.  
+> **SKYE:** He threw out a robot with feelings? Watch me rescue a new best friend.  
+
+**Step 1.** Search Tradewind Docks near Crane 2 for the discarded bot (*DROP* · TRADEWIND DOCKS, CRANE 2 · checkpoint)
+
+> **BEEP-86:** *whirrr-sniff* Please don't scrap me. My focus motor gets nervous!  
+> **SKYE:** Hey, easy, little lens. Nobody's scrapping you on my shift.  
+> **BEEP-86:** Mr. Glitz locked the crane gate so I couldn't leak his backstage tape!  
+> **SKYE:** Backstage tape? Oh, Marty messed up. Back up—I've got a blaster.  
+> **BEEP-86:** Zap the three red dock latches! Careful, I'm ticklish on channel four!  
+
+**Step 2.** Zap the 3 magnetic gate latches with your neon blaster (*ZAP* · TRADEWIND DOCKS, CONTAINER GATE · 45 s · checkpoint)
+
+**Step 3.** Escort BEEP-86 back to Dee's bar before Marty's crew notices (*VISIT* · bar · 110 s)
+
+> **DEE:** Skye, why is there a tripod on rollers hiding behind my jukebox?  
+> **BEEP-86:** Hello! I am BEEP-86! Your neon lighting is very flattering!  
+> **SKYE:** Dee, meet our star witness. Marty stole your trophy on his tape.  
+> **BEEP-86:** Bad news: Mr. Glitz scrambled my reel with his Glasswater relays.  
+> **DEE:** Get that tape unscrambled, Skye. I'll get Beepy a fresh polish.  
+
+**Pass card:** EVERY BOT DESERVES A CREW
+
+### 7. Skyline Static
+
+*Grab a signal booster at the mall and knock out Marty's rooftop dishes.* Giver: `bar`. Reward: $900 + Outfit: Broadcast Bomber Jacket.
+
+> **BEEP-86:** *bzzzt* My playback is all snow! Marty's Glasswater dishes jam me!  
+> **SKYE:** Kilo can decode anything if we clear the airwaves first.  
+> **DEE:** Word is Coraline at Seafoam Galleria seized Marty's spare booster.  
+> **SKYE:** Unpaid wardrobe tab? Sounds like vintage Glitz.  
+> **DEE:** Swing by Velvet Rope Couture, then let Kilo tune it at Club Prism.  
+
+**Step 1.** Visit Coraline at Velvet Rope Couture (Seafoam Galleria, up the escalator) (*VISIT* · boutique · checkpoint)
+
+> **CORALINE:** Darling, those skates are tragic, yet somehow structurally daring.  
+> **SKYE:** Flattery gets you everywhere. Got a studio booster Marty forgot to pay for?  
+> **CORALINE:** Take the ghastly box. He tried to pay me in "Sunbowl exposure."  
+> **SKYE:** You're a lifesaver, Coraline. I'll leave your velvet ropes intact.  
+> **CORALINE:** Run it to DJ Kilowatt. Tell him his bassline rattled my mannequins.  
+
+**Step 2.** Bring the booster to DJ Kilowatt at Club Prism (*VISIT* · club · checkpoint)
+
+> **DJ KILOWATT:** Marty's jamming frequencies? After the smoke-machine crime?!  
+> **SKYE:** Give it a tune, Kilo. Where are his relays parked?  
+> **DJ KILOWATT:** Three Glasswater rooftops. Grab a chopper and buzz their dishes!  
+> **DJ KILOWATT:** When you hit the helipad, snap a photo of whatever he's building.  
+> **SKYE:** Big air and industrial espionage. My favorite Tuesday.  
+
+**Step 3.** Fly a chopper (the beach pad or Glasswater Tower) through Marty's 3 relay dishes (*ROUTE* · GLASSWATER GARAGE RAMP → TURQUOISE ROOF DISH → SOLANO TOWER JUMP → GLASSWATER TOWER HELIPAD (AIR) · 90 s (+12 a ring) · checkpoint)
+
+**Step 4.** Photograph Marty's secret "Glitzwalk" banner across the Sunbowl field (*PHOTO* · GLASSWATER TOWER HELIPAD · SUNBOWL GLITZWALK BANNER)
+
+> **SKYE:** Whoa. "GLITZWALK LIVE: REPLACING OLD TOWN PIER THIS FALL?!"  
+> **SKYE:** Marty isn't just filming a video—he's pitching to pave Driftwood Pier!  
+> **SKYE:** Wait till Dee and Kilo see this shot. Let's roll back to Prism.  
+
+**Pass card:** SIGNAL LOUD AND CLEAR
+
+### 8. High Angle
+
+*Scout Marty's trophy barge from the Starlight Wheel and tail his car.* Giver: `club`. Reward: $1,000 + Free VIP Ride Pass: Starlight Pier.
+
+> **DJ KILOWATT:** BEEP-86's tape is crystal clear! Marty hid the trophy on a sound barge!  
+> **BEEP-86:** Inside a hollow speaker! He patted it and called himself a genius!  
+> **SKYE:** Where's the barge anchored? I'll swim out right now.  
+> **DJ KILOWATT:** Moving between Starlight Pier and Starboard Marina under cover.  
+> **DJ KILOWATT:** Hop the Starlight Wheel for high ground, then tail Marty's car!  
+
+**Step 1.** Ride the Starlight Wheel on Starlight Pier to spot the trophy barge (*WHEEL* · STARLIGHT PIER FERRIS WHEEL · checkpoint)
+
+> **SKYE:** Nice view up there. Neon bay, pastel sky—and one tacky glitter barge.  
+> **SKYE:** Bingo! There's Marty's purple convertible pulling off the pier road.  
+> **SKYE:** Time to drop down and play shadow all the way to the marina.  
+
+**Step 2.** Tail Marty's convertible across the causeway without being spotted (*FOLLOW* · MARTY'S CONVERTIBLE · checkpoint)
+
+**Step 3.** Check in with Marisol at Seaglass Marine about the barge (*VISIT* · boats)
+
+> **MARISOL:** Saw purple-shades barking orders at a barge crew ten minutes ago.  
+> **SKYE:** He's moving Dee's trophy to the Sunbowl before tomorrow's shoot.  
+> **MARISOL:** Weather radio says a squall hits tonight. Perfect cover for a snatch.  
+> **SKYE:** Think your fastest runabout likes choppy water?  
+> **MARISOL:** She lives for it. Meet me on the dock when the storm rolls in.  
+
+**Pass card:** EYES ON THE HORIZON
+
+### 9. Storm Chaser
+
+*Intercept Marty's prop barge in a storm and bring the trophy home.* Giver: `boats`. Reward: $1,250 + Boat Skin: Neon Flash Runabout.
+
+> **MARISOL:** Sky's turning bruised purple—and not the Marty kind. Ready to get wet?  
+> **SKYE:** Born waterproof. How fast is that glitter barge moving?  
+> **MARISOL:** Slow as a sofa, but Coast Patrol is sweeping the bay for storm runners.  
+> **SKYE:** Good thing Officer Duarte loves a polite chase. I'll grab the trophy.  
+> **MARISOL:** Wait for the squall to break, then carve through the bay buoys!  
+
+**Step 1.** Wait at Starboard Marina for the summer squall to roll in (*WAIT UNTIL* · STORM NIGHT · checkpoint)
+
+**Step 2.** Race Marisol's runabout through the storm buoys to Marty's prop barge (*BOAT ROUTE* · MARINA MOUTH → CHANNEL BUOY 4 → CORAL REEF MARKER → PROP BARGE STERN · 70 s (+10 a ring) · checkpoint)
+
+> **SKYE:** Got it! One hollow speaker, one genuine Golden Roller Trophy!  
+> **OFFICER DUARTE:** Attention speedboat! Kindly pull over, the rain is ruining my wax!  
+> **SKYE:** Raincheck, Officer Duarte! Driftwood Pier, here we come!  
+
+**Step 3.** Outrun the patrol and beach the runabout by Driftwood Pier (*DROP* · DRIFTWOOD PIER JETTY · 65 s · checkpoint)
+
+**Step 4.** Deliver the trophy to Dee at the Velvet Flamingo (*VISIT* · bar)
+
+> **DEE:** My baby! Not even a scratch on the chrome wheel!  
+> **ZIZI SPARKS:** And that crate you left on the barge? My confetti-popper decoy!  
+> **SKYE:** Wait—if he opens that on live TV, he'll still spin it as a stunt.  
+> **BEEP-86:** Not if we swap Vex's broadcast tape with my Marty blooper reel!  
+> **ZIZI SPARKS:** Ooh, I like this robot! Come by my shop when you're ready to climb.  
+
+**Pass card:** TROPHY BACK IN SAFE HANDS
+
+### 10. Cut And Run
+
+*Swap Vex's master broadcast reel atop the Solstice Spire and skate for it.* Giver: `arms`. Reward: $1,500 + Discount: 20% off the Skyline Penthouse.
+
+> **ZIZI SPARKS:** Here's Beepy's edited master tape. Three minutes of Marty tripping on cones.  
+> **SKYE:** Pure cinema. Where's Vex keeping the real broadcast reel?  
+> **ZIZI SPARKS:** In his camera rig up on the Solstice Terrace—113 meters up!  
+> **ZIZI SPARKS:** June promised to distract Vex at Afterglow Bar with a flaming mocktail.  
+> **SKYE:** Ride the glass lift, swap the reel, skate for it. Easy.  
+
+**Step 1.** Take the Solstice Spire lift up to Afterglow Bar and cue June (*DROP* · AFTERGLOW BAR · checkpoint)
+
+> **JUNE:** One "Volcano Sunrise" for the visionary director—hold the eyebrows!  
+> **VEX NAVARRO:** Magnificent flame! Give me a slow zoom on that pineapple, darling!  
+> **JUNE:** He's hooked, Skye. His camera rig is over by the east rail.  
+> **SKYE:** Owe you a huge tip, June. Time for a little reel diplomacy.  
+
+**Step 2.** Swap the broadcast tape in Vex's camera rig (*DROP* · VEX'S CAMERA RIG · 35 s · checkpoint)
+
+> **MARTY GLITZ:** Hey! Roller-girl! Step away from my Emmy-winning videotape!  
+> **SKYE:** Relax, Marty, I just improved your lighting. Catch me if you can!  
+> **MARTY GLITZ:** Security! Grab the rental scooters—cover the lobby!  
+> **SKYE:** Then I'll beat them down the lift. Express, go!  
+
+**Step 3.** Ride the lift down and escape Marty's scooter crew to the Moonlite (*ROUTE* · SOLSTICE LIFT → SOLSTICE FORECOURT → SUNBOWL PARKING RAMP → MOONLITE LOT · 75 s (+10 a ring) · checkpoint)
+
+**Step 4.** Duck into Moonlite Motor Inn to let the buzz cool down (*VISIT* · motel)
+
+> **HAZEL:** Honey, you came through my parking lot like a firework! My perm jumped!  
+> **SKYE:** Sorry, Hazel! Tell me the ice machine still works—I'm melting.  
+> **HAZEL:** Sit tight till the sirens fade. Marty's big Sunbowl show is tonight.  
+> **SKYE:** Oh, I wouldn't miss the premiere for the world. Back to Dee's!  
+
+**Pass card:** THAT IS A WRAP, MARTY
+
+### 11. Live At The Sunbowl
+
+*Crash Marty's fireworks broadcast and win the Sunbowl for Old Town.* Giver: `bar`. Reward: $2,000 + Unlocked: Sunbowl VIP Skate Rink & Chrome Roller Outfit.
+
+> **DEE:** Whole town's packed into the Sunbowl. Marty's going live at fireworks.  
+> **BEEP-86:** My tape is queued on the jumbotron! I even wore my lucky sunglasses!  
+> **SKYE:** Looking sharp, Beepy. One confetti pop, one blooper reel, zero Glitzwalk.  
+> **DEE:** Grab Kilo's mobile synth rig at Club Prism when the fireworks start!  
+> **SKYE:** Let's give Neon Coast a broadcast they'll talk about till 1996.  
+
+**Step 1.** Wait for Marty's 21:00 fireworks to light up the bay (*WAIT UNTIL* · FIREWORKS · checkpoint)
+
+**Step 2.** Pick up DJ Kilowatt and BEEP-86 at Club Prism for the entrance (*VISIT* · club · checkpoint)
+
+> **DJ KILOWATT:** Portable decks loaded! Marty's speakers are about to feel real bass!  
+> **BEEP-86:** No stage fright tonight! Roll camera on Old Town, Skye!  
+> **SKYE:** Next stop: Sunbowl center stage. Hang on to your cables!  
+
+**Step 3.** Light up the Sunbowl stage tiles during the live feed (*TILES* · SUNBOWL CENTER STAGE · 45 s · checkpoint)
+
+> **MARTY GLITZ:** Behold my Golden Roller—*POP!* Why is my suit full of pink glitter?!  
+> **VEX NAVARRO:** CUT—no, WAIT! The blooper reel is gold! Keep rolling on the skater!  
+> **MARTY GLITZ:** Fine! You want airtime, Skye?! Dance-Off! Right here, right now!  
+> **SKYE:** Careful, Marty. You're already 0-for-1 in front of this crowd.  
+
+**Step 4.** Out-dance Marty Glitz live under the Sunbowl fireworks (*DANCE* · SUNBOWL CENTER STAGE · 100 · 50 s · checkpoint)
+
+> **VEX NAVARRO:** Sensational! Marty, you're fired—skater girl and the crying bot are stars!  
+> **BEEP-86:** *happy chime* Did you hear that, Skye?! I'm Lead Camera!  
+> **MARTY GLITZ:** My mirrored shades! My brand! ...At least keep my good side in frame.  
+> **SKYE:** Driftwood Pier stays untouched, Marty. Come on—drinks are on Dee!  
+
+**Step 5.** Return to the Velvet Flamingo for Old Town's victory toast (*VISIT* · bar)
+
+> **DEE:** To Old Town, to Solano Key, and to the fastest skates on the coast!  
+> **DJ KILOWATT:** Crowd's still chanting! Even Officer Duarte asked for a vinyl copy!  
+> **BEEP-86:** I saved the whole night in hi-fi! Nobody's ever erasing this tape!  
+> **SKYE:** Summer '86 just hit its stride. Who needs a favour next?  
+
+**Pass card:** NEON COAST BELONGS TO THE NIGHT
+
+## Act II side stories
+
+### S1. Bell Of The Bay
+
+*Dive Coral Beach reef to settle Cap'n Rudy's 30-year bet with Marisol.* Giver: `bait`. Reward: $650 + Unlocked: Gold Fin Snorkel Vest. Opens when Act II starts.
+
+> **CAP'N RUDY:** The Coral Queen's brass bell sits off Coral Beach reef! Dropped in '54!  
+> **MARISOL:** Old man, you've been pointing at a rusty hubcap since I was ten.  
+> **CAP'N RUDY:** Skye! Fetch that bell and Marisol owes me a year of free dock slips!  
+> **SKYE:** Sounds like a job for a snorkel vest. Grab me a marker buoy, Marisol.  
+
+**Step 1.** Pick up a dive buoy from Marisol at Seaglass Marine (*VISIT* · boats · checkpoint)
+
+> **MARISOL:** Here's the buoy—and a towel for when you surface with a hubcap.  
+> **SKYE:** Never bet against Rudy's sea trivia. Coral Beach reef, right?  
+> **MARISOL:** Just past the lifeguard huts. Watch out for nosy parrotfish.  
+
+**Step 2.** Swim out past the west lifeguard hut and dive Coral Beach reef for the bell (*DIVE* · CORAL BEACH REEF · CORAL QUEEN BRASS BELL · checkpoint)
+
+**Step 3.** Haul the brass bell back to Cap'n Rudy's counter (*VISIT* · bait)
+
+> **CAP'N RUDY:** Hah! Solid naval brass! Hear that ring, Marisol?!  
+> **MARISOL:** Unbelievable. Fine—dock slip's yours, and I'm using that bell tomorrow.  
+> **SKYE:** Using it for what?  
+> **MARISOL:** Starting gong for the Solano Bay Jet Ski Scramble. You're entered!  
+
+**Pass card:** RUDY WAS RIGHT ALL ALONG
+
+### S2. Solano Regatta
+
+*Race a jet ski around the bay buoys to win the harbor pennant.* Giver: `boats`. Reward: $1,100 + Boat Skin: Flamingo Stripe Jet Ski. Opens after brass_bell.
+
+> **MARISOL:** Vaughn's yacht-club crowd thinks nobody from Old Town can hold a wake.  
+> **SKYE:** Let me guess—they wear sweaters tied around their necks on jet skis?  
+> **MARISOL:** Worse. Monogrammed visors. Beat their clock and the pink paint's yours.  
+> **SKYE:** Tell Rudy to ring that bell. Let's soak some visors.  
+
+**Step 1.** Signal Cap'n Rudy to ring the starting bell at the marina (*VISIT* · bait · checkpoint)
+
+> **CAP'N RUDY:** Wind's east-southeast at eight knots! Hug the Halcyon pillars tight!  
+> **CAP'N RUDY:** *CLANG!* That's the gun, Skye! Tear up the tide!  
+
+**Step 2.** Hit every bay buoy on the jet ski before the regatta clock runs out (*BOAT ROUTE* · MARINA START BUOY → HALCYON PILLAR 2 → DRIFTWOOD POINT → STARLIGHT PIER BUOY → MARINA FINISH · 80 s (+12 a ring) · checkpoint)
+
+**Step 3.** Dock at Seaglass Marine to claim the harbor pennant (*VISIT* · boats)
+
+> **MARISOL:** Shattered the course record by nine seconds! Vaughn just dropped his tea!  
+> **CAP'N RUDY:** Best wake I've seen since the hurricane of '68!  
+> **SKYE:** Flamingo stripes do make everything faster. See you on the water!  
+
+**Pass card:** QUEEN OF THE WAKE
+
+### S3. Tease And Please
+
+*Track down the last tin of Cloud Nine hairspray before Birdie's gig.* Giver: `barber`. Reward: $450 + Free Haircuts at Fade & Fringe. Opens when Act II starts.
+
+> **DOLLY:** Code red, honey! Birdie's beehive is sinking and my spray can is dry!  
+> **SKYE:** On a scale of one to hurricane, how bad are we talking?  
+> **DOLLY:** She's got a jazz-country headline at nine! Check Pelican Pantry first!  
+> **SKYE:** Hold the bobby pins, Dolly. I'll find your rocket fuel.  
+
+**Step 1.** Ask Gus at Pelican Pantry 24 for Cloud Nine hairspray (*VISIT* · mart · checkpoint)
+
+> **GUS:** Cloud Nine? Mimi Zig just bought my last can two minutes ago!  
+> **SKYE:** What does Mimi need mega-hold lacquer for?  
+> **GUS:** She said her mannequin bangs were "lacking attitude." Try Zigzag Threads!  
+
+**Step 2.** Convince Mimi at Zigzag Threads to spare the hairspray (*VISIT* · wear · checkpoint)
+
+> **MIMI:** Those shorts again, Skye? Brave. No, you can't have my Cloud Nine.  
+> **SKYE:** It's for Birdie's stage hair, Mimi! Think of the neon silhouette!  
+> **MIMI:** Hmph. Birdie does tip well. Take it—and tell Dolly I want front row.  
+> **SKYE:** Deal! Don't blink, Dolly, reinforcement is inbound!  
+
+**Step 3.** Rush the hairspray back to Dolly before Birdie's curl drops (*VISIT* · barber · 50 s)
+
+> **DOLLY:** *psssshhh!* Oh, bless your wheels! That crown could stop a seagull!  
+> **BIRDIE:** Mighty obliged, darlin'. Any cut on Dolly's chart is on my tab.  
+> **BIRDIE:** Swing by Blue Pelican Lounge after—my bass player's gone missing.  
+
+**Pass card:** GRAVITY NEVER STOOD A CHANCE
+
+### S4. Last Call Serenade
+
+*Recruit a retired studio bassist from Coral Beach in time for showtime.* Giver: `lounge`. Reward: $850 + Outfit: Rhinestone Cowboy Vest. Opens after big_hair.
+
+> **BIRDIE:** Bass player missed the bridge bus and the room's already packed, sugar.  
+> **SKYE:** Need me to slap an upright bass? Because I mostly slap curb rails.  
+> **BIRDIE:** Dot at Sunset Strip Diner knows a retired pro down by Coral Beach.  
+> **BIRDIE:** Grab a slice of her cherry pie as bait and haul him here fast!  
+
+**Step 1.** Pick up a cherry pie bribe from Dot at Sunset Strip Diner (*VISIT* · diner · checkpoint)
+
+> **DOT:** Hon, nobody says no to warm cherry pie—especially not Sal on bass.  
+> **SKYE:** Where's Sal hanging out tonight?  
+> **DOT:** Coral Beach fire pit, humming chords to the surf. Keep the box level!  
+
+**Step 2.** Deliver Dot's cherry pie to the bassist at Coral Beach fire pit (*DROP* · CORAL BEACH FIRE PIT · checkpoint)
+
+> **SKYE:** One warm cherry pie—price is one four-song set at Blue Pelican.  
+> **SKYE:** He's already loading his bass into the cab! Clear the avenue!  
+
+**Step 3.** Lead the bassist's cab back to Blue Pelican Lounge before downbeat (*ROUTE* · CORAL BEACH ROAD → LUMINA BOULEVARD → DRIFTWOOD CORNER → BLUE PELICAN ALLEY · 65 s (+8 a ring))
+
+**Step 4.** Walk the bassist into the Blue Pelican Lounge (*VISIT* · lounge)
+
+> **BIRDIE:** Right on the four-count! Hear that bassline purr, Skye?  
+> **SKYE:** Cherry pie and cowboy hats. Old Town never misses a beat.  
+> **BIRDIE:** Grab this rhinestone vest off the rack—you earned your spotlight.  
+
+**Pass card:** SWINGING PAST MIDNIGHT
+
+### S5. Vacancy Sign
+
+*Catch whatever keeps blinking Hazel's neon sign into "FANCY" at night.* Giver: `motel`. Reward: $600 + Night Owl Rate: sleep till 22:00 at the Moonlite. Opens after cat_burglar.
+
+> **HAZEL:** Every midnight my FAMILY VACANCY sign goes dark but five letters: FANCY!  
+> **SKYE:** Honestly, Hazel, "FANCY" sounds like you can charge double.  
+> **HAZEL:** Yacht folks keep asking for truffle pillows! Catch the culprit tonight!  
+> **SKYE:** Stakeout in the Moonlite lot. Wait for dark and snap the saboteur.  
+
+**Step 1.** Wait until nightfall outside Moonlite Motor Inn (*WAIT UNTIL* · NIGHT · checkpoint)
+
+**Step 2.** Photograph whatever is messing with Hazel's neon sign (*PHOTO* · MOONLITE SIGN · MOONLITE SIGN · checkpoint)
+
+> **MARMALADE:** Meow? (Dangling from a garlic-pretzel bag tied to the sign wire.)  
+> **SKYE:** Marmalade! And a Seafoam Galleria pretzel bag? Kiki has explaining to do.  
+
+**Step 3.** Show the photo to Kiki at her Seafoam Galleria pretzel cart (*VISIT* · mall)
+
+> **KIKI:** Oops! My delivery hook snagged Hazel's sign box during the lunch rush!  
+> **SKYE:** And a very pleased ginger cat turned it into a midnight trapeze.  
+> **KIKI:** I'll fix the wire—and bake a peace-offering batch if you'll deliver it!  
+
+**Pass card:** NEON FIXED, MYSTERY SOLVED
+
+### S6. Pretzel Express
+
+*Deliver Kiki's piping-hot pretzel route across both islands by scooter.* Giver: `mall`. Reward: $750 + Unlimited Free Pretzels at Kiki's Cart. Opens after room_nine.
+
+> **KIKI:** Four VIP orders plus Hazel's apology box—and the mustard dip is hot!  
+> **SKYE:** Let me guess: if it cools down, the cheese turns into surf wax?  
+> **KIKI:** Worse. Take my yellow scooter out front and hit every drop fast!  
+> **SKYE:** Hot dough, tight turns. Point me at the causeway.  
+
+**Step 1.** Hop on Kiki's mustard-yellow scooter outside Seafoam Galleria (E) (*MOUNT* · checkpoint)
+
+**Step 2.** Deliver the hot pretzels to all 4 stops before they cool (*ROUTE* · SKYLINE ESTATES → CORAL BEACH LIFEGUARD HUT → DRIFTWOOD PIER KIOSK → MOONLITE MOTOR INN · 100 s (+20 a ring) · checkpoint)
+
+**Step 3.** Hand Hazel the peace-offering pretzel box at Moonlite Motor Inn (*VISIT* · motel)
+
+> **HAZEL:** Garlic knots with extra salt? Tell Kiki all is forgiven, sugar!  
+> **SKYE:** Plus your sign says "VACANCY" again. No more truffle pillow requests.  
+> **HAZEL:** Room 7 is yours whenever you need a nap, Skye. Stay breezy!  
+
+**Pass card:** HOT, SALTY, ON TIME
+
+### S7. Glitter Calibration
+
+*Prove Zizi's new toy-grade blaster coil is safe in front of Coast Patrol.* Giver: `arms`. Reward: $800 + Upgrade: Turbo Neon Blaster Capacitor. Opens after tin_heart.
+
+> **ZIZI SPARKS:** Officer Duarte won't stamp my new blaster coil without a live prop test!  
+> **SKYE:** Tell him it's certified toy-grade. Barely pops a beach ball.  
+> **ZIZI SPARKS:** He wants proof! Grab Brenda's inflatable palms and zap 'em on Coral Beach.  
+> **SKYE:** Target practice in the sun? I'll pick up the inflatables from Brenda.  
+
+**Step 1.** Borrow 5 inflatable palm trees from Brenda at Coral Keys Realty (*VISIT* · realty · checkpoint)
+
+> **BRENDA SHORE:** Take all five, sugar! They blew over during my last bungalow showing.  
+> **SKYE:** Just need 'em for a certified sparkle demo on the volleyball sand.  
+> **BRENDA SHORE:** Tell Officer Duarte I've got a lovely fixer-upper near the precinct!  
+
+**Step 2.** Zap all 5 inflatable palms while Officer Duarte observes (*ZAP* · CORAL BEACH VOLLEYBALL COURT · 45 s · checkpoint)
+
+> **OFFICER DUARTE:** Five clean pops, zero singed sandcastles! Permit approved!  
+> **SKYE:** Told you—strictly toy-grade! Back to Volt & Spark for the upgrade.  
+
+**Step 3.** Return to Zizi at Volt & Spark Supply for your blaster upgrade (*VISIT* · arms)
+
+> **ZIZI SPARKS:** Stamped and sealed! Slapped my turbo capacitor right into your blaster.  
+> **SKYE:** Ooh, it hums in C-major now. What's next on your workbench?  
+> **ZIZI SPARKS:** The bay fireworks barge! Swing back when you're ready to fly.  
+
+**Pass card:** CERTIFIED SPARKLE SAFE
+
+### S8. Pyro Express
+
+*Fly wireless spark fuses to the bay buoys before the fireworks show.* Giver: `arms`. Reward: $1,100 + Unlocked: Custom Pink & Teal Bay Fireworks. Opens after spark_test.
+
+> **ZIZI SPARKS:** Panic alert! The fireworks barge relays shorted out before showtime!  
+> **SKYE:** Can't we boat the new relays out?  
+> **ZIZI SPARKS:** Too slow! Grab my borrowed chopper on Glasswater helipad and air-drop 'em!  
+> **SKYE:** Helicopter delivery over Neon Bay? Now you're talking my language.  
+
+**Step 1.** Take the stairs up Glasswater Tower to Zizi's borrowed helicopter (*DROP* · GLASSWATER TOWER HELIPAD · checkpoint)
+
+**Step 2.** Fly low over the 3 bay markers to drop Zizi's wireless spark fuses (*ROUTE* · BUOY ALPHA → BUOY BRAVO → FIREWORKS BARGE DECK · 70 s (+12 a ring) · checkpoint)
+
+**Step 3.** Watch your custom pink-and-teal finale burst over Neon Bay (21:00) (*WAIT UNTIL* · FIREWORKS)
+
+> **ZIZI SPARKS:** *over radio* Pink palm bursts! Teal comets! Skye, you're a genius!  
+> **SKYE:** Best seat in town is right up here in the rotors, Zizi!  
+
+**Pass card:** THE SKY OWES YOU ONE
+
+### S9. Views With Walls
+
+*Retrieve Afterglow Bar's ice crusher from a mistakenly locked penthouse.* Giver: `spire`. Reward: $900 + VIP Lift Key: Instant Solstice Terrace Access. Opens after tin_heart.
+
+> **LEO:** A minor catastrophe, Miss Skye. June's chrome ice crusher is locked away.  
+> **SKYE:** Locked where? Don't tell me Marty rented a vault.  
+> **LEO:** Worse. Vaughn Castellane lent the penthouse show fob to a synth trio.  
+> **LEO:** Fetch the master fob from Skyline Estates and rescue our ice machine.  
+
+**Step 1.** Get the penthouse master fob from Vaughn at Skyline Estates (*VISIT* · estates · checkpoint)
+
+> **VAUGHN CASTELLANE:** I don't make errors, Skye. I curate unexpected spatial experiences.  
+> **SKYE:** Sure, Vaughn. Hand over the fob before June serves lukewarm soda.  
+> **VAUGHN CASTELLANE:** Fine. Admire the ocean-facing glass while you're in the penthouse.  
+
+**Step 2.** Unlock the Solano Key penthouse and grab June's ice crusher (*VISIT* · penthouse · checkpoint)
+
+> **SKYE:** One chrome ice crusher—and a neon keytar under the sofa. Rock and roll.  
+
+**Step 3.** Return the ice crusher to Leo in the Solstice Spire lobby (*VISIT* · spire)
+
+> **LEO:** Impeccable timing. June can hear the crushed ice singing from here.  
+> **SKYE:** Also found a stray neon keytar under the sofa. Yours?  
+> **LEO:** Keep the VIP lift key, Skye—June wants your help up on the terrace.  
+
+**Pass card:** LOBBY CRISIS AVERTED
+
+### S10. Last Garnish
+
+*Source starfruit and neon swizzle sticks for June's rooftop mocktail.* Giver: `spire`. Reward: $950 + Free Rooftop Mocktails at Afterglow Bar. Opens after penthouse_key.
+
+> **JUNE:** Skyline gala starts at sundown and my "Halcyon Sunset" is missing sparkle.  
+> **SKYE:** Point me at the ingredients. I skate faster than any delivery van.  
+> **JUNE:** Fresh starfruit from Driftwood Pier kiosk, plus Token's neon swizzles.  
+> **SKYE:** Fair warning: Token never hands over swag without an arcade challenge.  
+> **JUNE:** Show him who owns the scoreboard, then rocket back up to 113 meters!  
+
+**Step 1.** Pick up the last crate of starfruit at Driftwood Pier kiosk (*DROP* · DRIFTWOOD PIER KIOSK · checkpoint)
+
+**Step 2.** Score 1,500 on Skate Surge at Seahorse Arcade for Token's swizzles (*ARCADE* · arcade · 1500 points · checkpoint)
+
+> **TOKEN:** Whoa, clean combo! Take the glow-swizzles—my cabinet is smoking!  
+> **SKYE:** Tell June the secret garnish is half starfruit, half wrist reflex.  
+
+**Step 3.** Deliver the starfruit and glow-swizzles to June at Afterglow Bar (*DROP* · AFTERGLOW BAR)
+
+> **JUNE:** Look at that coral gradient! Tastes like a postcard in a glass!  
+> **SKYE:** Save me a sip—wait, why is Leo sprinting across the terrace?  
+> **LEO:** The wind just stole my gold VIP guest ledger off the balcony!  
+
+**Pass card:** SHAKEN AT ALTITUDE
+
+### S11. Skyline Encore
+
+*Chase Leo's windblown VIP ledger pages across Glasswater.* Giver: `spire`. Reward: $1,400 + Discount: 15% off the Houseboat & the Villa. Opens after sunset_shaker.
+
+> **LEO:** Four pages of the Solstice guest ledger just sailed toward Glasswater!  
+> **SKYE:** How much trouble if the VIPs find out?  
+> **LEO:** Enough to wrinkle my lapels permanently. Please, catch the pages!  
+> **JUNE:** Grab a fresh satin ribbon at the mall to rebind it on your way back!  
+
+**Step 1.** Snag all 4 fluttering gold ledger pages before the breeze takes them (*ROUTE* · SOLSTICE LOWER LEDGE → GLASSWATER ATRIUM ROOF → TRADEWIND OVERPASS → SOLSTICE FORECOURT · 75 s (+10 a ring) · checkpoint)
+
+**Step 2.** Buy a gold satin ribbon at Velvet Rope Couture (Seafoam Galleria, up the escalator) (*BUY* · boutique · SATIN LEDGER RIBBON · checkpoint)
+
+> **CORALINE:** Gold satin? Finally, someone in this town respects stationery.  
+> **SKYE:** Saving Leo's reputation at 113 meters. Keep the change!  
+
+**Step 3.** Return the rebound guest ledger to Leo and June at Solstice Spire (*VISIT* · spire)
+
+> **LEO:** Not a smudge on the gold leaf! Miss Skye, you are a coastal treasure.  
+> **JUNE:** Toast to the skyline—and Vaughn even threw in a real-estate discount.  
+> **SKYE:** Cheers to 113 meters. Best breeze on Neon Coast.  
+
+**Pass card:** CLASS AT 113 METERS
+
+### Act II counter one-liners
+
+*Each speaker's new lines join their usual ones once the job in brackets is done.*
+
+**DEE** (after squall_line)
+
+- Trophy's bolted down now—and BEEP-86 blinks red if anyone sneezes near it.
+- Still can't balance a ledger, Skye, but business hasn't been this bright since '82.
+- If Marty asks for a tab, hand him a mop and point at the dance floor.
+
+**BEEP-86** (after tin_heart)
+
+- *happy whir* Good lighting today, Skye! Shall I shoot you in slow motion?
+- Dee gave me a coaster for my wheels! I have never felt so included!
+- My lens is dry now! Only happy tears when the jukebox plays slow jams.
+
+**MARTY GLITZ** (after sunbowl_encore)
+
+- I didn't lose the Sunbowl—I pivoted to avant-garde confetti theatre!
+- Don't touch the purple lapel. It's still drying from the fireworks show.
+- Wait till you see my autumn concept: floating roller rink. Totally legal.
+
+**GUS** (after tin_heart)
+
+- Comet's tuned up and the freezer's empty of secrets. Mostly popsicles now.
+- Saw that little robot rolling past—waved at me! Polite, unlike Marty.
+
+**DJ KILOWATT** (after sunbowl_encore)
+
+- Sunbowl remix is already spinning on three bay stations! Zero smoke machines!
+- Need a beat? My turntables are hotter than the causeway at noon.
+
+**MIMI** (after sunbowl_encore)
+
+- Still wearing those shorts? Fine—you made them iconic at the Sunbowl.
+- Chrome bomber jackets just sold out. You owe me a modeling fee, Skye.
+
+**ZIZI SPARKS** (after sky_bloom)
+
+- Everything on this counter is certified toy-grade and 110 percent fabulous!
+- Saw your pink comets over the bay—even Coast Patrol clapped!
+
+**DOT** (after blue_notes)
+
+- Cherry pie's fresh out of the oven, hon. Sit down before your skates melt.
+- Sal plays at Birdie's every Friday now. Never underestimate good pastry.
+
+**TOKEN** (after sunset_shaker)
+
+- Your Skate Surge initials are still top of the cabinet. Kids are furious!
+- Quarter up, Skye—unless you're busy saving another pier.
+
+**HAZEL** (after salty_sprint)
+
+- Sign's been steady all week—not a single "FANCY" blink since the pretzel peace!
+- My lilac perm survived a parking-lot getaway, honey. Nothing shakes the Moonlite.
+
+**KIKI** (after salty_sprint)
+
+- Fresh garlic knots! And I triple-tied the bags so Marmalade stays grounded.
+- People keep asking for the "Skye Special"—extra mustard, zero chill.
+
+**CAP'N RUDY** (after brass_bell)
+
+- Coral Queen bell rings sweeter than a harbour foghorn! Tide's high at six.
+- Fun fact: pelicans know when a storm's coming two hours before the radio.
+
+**MARISOL** (after bay_dash)
+
+- Yacht club boys still ask how you cleared Pillar 2 on a jet ski.
+- Water's glassy today—take a runabout out before the afternoon chop hits.
+
+**BIRDIE** (after blue_notes)
+
+- Come on in, sugar—band's tight and my beehive's holding steady at ten inches.
+- Old Town sounds better when nobody's trying to pave the waterfront.
+
+**LEO** (after starlight_toast)
+
+- Lift's polished and the guest ledger is firmly indoors, Miss Skye.
+- A quiet lobby is a triumph. Though your visits are always a welcome breeze.
+
+**JUNE** (after sunset_shaker)
+
+- Halcyon Sunsets are flying off the bar—every tourist wants the glow-swizzle.
+- Best view of the fireworks is right here at 113 meters. Pull up a stool.
+
+**DOLLY** (after big_hair)
+
+- Need a trim, a tease, or a wind-tunnel test? Chair's always open for you!
+- Mimi finally admitted Birdie's hair stole the show. Worth every ounce of spray.
+
+**BRENDA SHORE** (after spark_test)
+
+- Houseboat market's sizzling, sugar! Buy now before the flamingos raise rent!
+- Five inflatable palms returned without a single tear—you're a dream tenant.
+
+**VAUGHN CASTELLANE** (after penthouse_key)
+
+- Glass, skyline, altitude. I don't sell walls, Skye—I sell horizon.
+- If you're looking at the penthouse, kindly wipe your skate wheels first.
+
+**CORALINE** (after velvet_signal)
+
+- Marty's cheque bounced higher than your rooftop jumps, darling.
+- Satin ribbon, shoulder pads, sharp wit—three things that never go out of style.
+
+**VEX NAVARRO** (after sunbowl_encore)
+
+- Give me movement! Give me neon! Give me that adorable camera-bot on track two!
+- Skye, sweetheart, call me when you want a sequel. Sunset lighting only.
+
+**MARMALADE** (after cat_burglar)
+
+- Prrr. (Inspects your skates. Grants one regal head-bonk.)
+- Mrrp! (Stares meaningfully toward Pelican Pantry's sardine aisle.)
+
+**OFFICER DUARTE** (after sunbowl_encore)
+
+- Keep it under mach one on Lumina Boulevard, Skye! Waxed the cruiser today!
+- Great show at the Sunbowl—just remember boats yield right of way to buoys!
+
+
+## Odd jobs, counters and shops
 
 ### Odd jobs (repeatable)
 

@@ -339,7 +339,7 @@ export function createBoats(game, scene) {
     if (D.t > 25 && !b.driven && unseen(camera, b.x, b.z, 50) && !(S.aboard && S.aboard.boat === b)) { home(b); stats.salvaged++; if (b.role === 'own') hud.toast('SALVAGED: ' + b.spec.model, 'BACK AT ITS BERTH, GOOD AS NEW'); }
   }
   function home(b) {
-    b.down = null; resetDamage(b); b.mat.color.setScalar(1);
+    b.down = null; resetDamage(b); b.mat.color.set(b.tint || '#ffffff');
     if (b.role === 'test') { b.off = true; return; }
     const h = b.home; Object.assign(b, { x: h.x, z: h.z, yaw: h.yaw, vx: 0, vz: 0, yawRate: 0, heave: 0, tx: 0, tz: 0, air: false, rentedT: 0 });
     b.wk.last = null;
@@ -533,9 +533,28 @@ export function createBoats(game, scene) {
       hud.toast('TEST RIDE: ' + T.model, `${TEST_S} SECONDS ON THE HOUSE · E ENDS IT`);
     }, reducedMotion ? 200 : 450);
   }
+  // a craft lent for a story step (game/jobs2.js): a test ride with no clock, waiting where the step wants it;
+  // stepping off it (or the job ending) just leaves it, and it is taken away once nobody is looking
+  function loan(id, at) {
+    const b = tests[id] || (tests[id] = make(id, 'test', TEST_SPOT));
+    if (S.test && S.test !== b) endTest();
+    const p = at || TEST_SPOT;
+    resetDamage(b); b.down = null; b.mat.color.set(b.tint || '#ffffff');
+    Object.assign(b, { off: false, loanGone: false, x: p.x, z: p.z, yaw: p.yaw ?? 0, vx: 0, vz: 0, yawRate: 0, heave: 0, tx: 0, tz: 0, air: false }); b.wk.last = null;
+    S.test = b; S.testT = 1e9; S.loan = true; stats.tests++;
+    game.busy = BUSY.DOOR; game.cut.fade(true);
+    setTimeout(() => {
+      game.places.putOutside(b.x, b.z, b.yaw);
+      takeHelm(b);
+      game.busy = null; setTimeout(() => game.cut.fade(false), 80);
+      hud.toast(BOAT_TYPES[id].model + ' · ON LOAN', 'MARISOL: “BRING HER BACK IN ONE PIECE!”');
+    }, reducedMotion ? 200 : 450);
+    return b;
+  }
   function endTest() {
     const b = S.test; if (!b) return;
     S.test = null;
+    if (S.loan) { S.loan = false; b.loanGone = true; return; }
     const p = game.places.byKey('boats');
     if (game.vehicle === b) { b.driven = false; game.vehicle = null; game.mode = 'foot'; }
     if (S.aboard && S.aboard.boat === b) S.aboard = null;
@@ -739,6 +758,7 @@ export function createBoats(game, scene) {
       if (away && far > 150) { b.awayT = (b.awayT || 0) + dt; if (b.awayT > 40 && unseen(camera, b.x, b.z, 60)) { home(b); b.awayT = 0; } } else b.awayT = 0;
     }
     if (S.test) { S.testT -= dt; if (S.testT <= 0 && !game.busy) endTest(); }
+    for (const id in tests) { const b = tests[id]; if (b.loanGone && !b.off && !b.driven && !(S.aboard && S.aboard.boat === b) && unseen(camera, b.x, b.z, 30)) { b.off = true; b.loanGone = false; } }
     if (S.aboard && S.aboard.boat.off) S.aboard = null;
     if (S.dove && timeU.value - S.dove.t > 600) S.dove = null;
     // the rings at your berths, the rental stands
@@ -847,7 +867,7 @@ export function createBoats(game, scene) {
     if (game.busy || game.act.mode) return false;
     const v = game.vehicle;
     if (v && v.boat) {
-      if (v === S.test) { endTest(); return true; }
+      if (v === S.test && !S.loan) { endTest(); return true; }
       if (v === S.rent) { const si = nearRentalReturn(v); if (si >= 0) { returnRental(v, si); return true; } }
       if (v.spec.deck) { leaveHelm(v); return true; }
       // the jet ski: step off onto a dock if there is one in reach, else slide off into the sea
@@ -880,7 +900,7 @@ export function createBoats(game, scene) {
     if (v && v.boat) {
       const out = [['W S', 'throttle / reverse'], ['A D', 'steer']];
       if (v.spec.kind === 'jetski') out.push(['Space', 'jump']);
-      if (v === S.test) out.push(['E', `end the test ride (${Math.max(0, Math.ceil(S.testT))} s)`]);
+      if (v === S.test && !S.loan) out.push(['E', `end the test ride (${Math.max(0, Math.ceil(S.testT))} s)`]);
       else if (v === S.rent && nearRentalReturn(v) >= 0) out.push(['E', 'return the jet ski']);
       else out.push(['E', v.spec.deck ? 'leave the helm' : 'get off']);
       out.push(['V', 'camera view']);
@@ -900,7 +920,7 @@ export function createBoats(game, scene) {
   }
   function touchButtons() {
     const v = game.vehicle;
-    if (v && v.boat) return [['KeyS', 'REVERSE'], ['KeyE', v === S.test ? 'END' : v === S.rent && nearRentalReturn(v) >= 0 ? 'RETURN' : v.spec.deck ? 'LEAVE HELM' : 'GET OFF'], ...(v.spec.kind === 'jetski' ? [['Space', 'JUMP']] : [])];
+    if (v && v.boat) return [['KeyS', 'REVERSE'], ['KeyE', v === S.test && !S.loan ? 'END' : v === S.rent && nearRentalReturn(v) >= 0 ? 'RETURN' : v.spec.deck ? 'LEAVE HELM' : 'GET OFF'], ...(v.spec.kind === 'jetski' ? [['Space', 'JUMP']] : [])];
     if (v) return null;
     if (game.swim && game.swim.wet) { const b = ladderNear(player.pos.x, player.pos.z); return b ? [['KeyE', 'CLIMB ABOARD'], ...game.swim.touchButtons().filter((q) => q[0] !== 'KeyE')] : null; }
     if (S.aboard) {
@@ -950,6 +970,11 @@ export function createBoats(game, scene) {
   const api = {
     water, boats, own, rentals, ai, stats, S, MENUS,
     menu: (k) => MENUS[k] || null,
+    loan, endLoan() { if (S.test && S.loan) endTest(); },
+    get loaned() { return S.loan ? S.test : null; },
+    // an Act II perk (game/jobs2.js): the craft is yours (at your berth) and painted
+    gift(id, tint) { if (!owns(id)) { if (!save.boats) save.boats = []; save.boats.push(id); ensureOwned(); home(own[id]); } api.tint(id, tint); return true; },
+    tint(id, c) { const b = own[id]; if (!b) return false; b.tint = c; b.mat.color.set(c); return true; },
     update, deck, pose, camLate, interact, hint, touchButtons, blips, seatNear, seatedView, wait, aboardOwned, resumeAboard, toWorld, ensureOwned,
     // put somewhere else entirely (a respawn, a warp, a door, a scene): off the boat, the boat stays where she is
     drop() { const v = game.vehicle; if (v && v.boat) { v.driven = false; game.vehicle = null; game.mode = 'foot'; } if (S.aboard) { S.aboard = null; if (game.act.mode) game.act.reset(); } player.setHidden(false); },

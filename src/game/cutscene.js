@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp, lerp, angleDelta, timeU, PI, reducedMotion } from '../core/util.js';
 import { CAST } from './story.js';
-import { OY } from './interiors.js';
+import { OY as OYR } from './interiors.js';
 import { BUSY } from './playerState.js';
 
 const $ = (id) => document.getElementById(id);
@@ -39,7 +39,7 @@ export function createDirector(camera, game) {
   // ---- conversation staging
   // talk(room, lines) -> beats. Actors: the courier at room.me plus the room's cast.
   function talkBeats(room, lines) {
-    const O = { x: room.ox, z: room.oz }, T = room.talk;      // T: seated staging (Club Prism's lounge booth)
+    const O = { x: room.ox, z: room.oz }, T = room.talk, OY = room.oy ?? OYR;      // T: seated staging (Club Prism's lounge booth); room.oy: an outdoor scene (game/jobs2.js)
     const me = { key: 'SKYE', x: T ? T.me.x : room.me[0], y: T ? -0.42 : 0, z: T ? T.me.z : room.me[1], yaw: PI, isMe: true };
     const actor = (k) => (k === 'SKYE' ? me : room.npc[k]);
     const keys = [...new Set(lines.map((l) => l[0]).filter((k) => k !== 'SKYE' && room.npc[k]))];
@@ -92,9 +92,11 @@ export function createDirector(camera, game) {
     }
     const out = lines.map((line) => {
       const S = actor(line[0]) || me;
+      // a voice with nobody to show (a loudspeaker, a radio): the wide shot, not Skye's face under someone else's name
+      const absent = !actor(line[0]) && line[0] !== 'SKYE';
       const Lr = S.isMe ? lastNpc : me;
       if (!S.isMe) lastNpc = S;
-      const kind = line[2] || 'ots', act = line[3] || 'talk', side = S.isMe ? -1 : 1;
+      const kind = absent ? 'wide' : line[2] || 'ots', act = line[3] || 'talk', side = S.isMe ? -1 : 1;
       // the line waits until it is fully typed, then a reading time based on its length
       const typeT = reducedMotion ? 0 : line[1].length / CPS;
       let n = 0;

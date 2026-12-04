@@ -11,7 +11,7 @@
 // The motel bed is the manual save. Settings has Export / Import (a code with a checksum, or a .json file).
 import { onLand, onRoad, zoneName } from '../world/layout.js';
 import { WEATHER } from '../world/environment.js';
-import { MISSIONS, OUTFITS } from './story.js';
+import { STORY_LINE, OUTFITS, SIDE_JOBS, PERKS } from './story.js';
 import { DEFAULT_HAIR, fixHair } from './salon.js';
 import { HOMES, HOME_IDS } from './homes.js';
 import { START_CASH } from './rules.js';
@@ -22,15 +22,17 @@ export const SAVE_KEY = 'neon-coast-save-2';
 const OLD_KEY = 'neon-coast-save-1';
 // schema 3 adds the homes (owned, the car in each parking bay, the last one slept in); schema 4 the boats you own
 // (each moored at its private berth) and, in the world snapshot, the boat you are aboard. A schema-2 or -3 slot or
-// code still loads (the new fields just start empty)
-const VERSION = 4, CODE_TAG = 'NEONCOAST2', OK_V = (v) => v === 2 || v === 3 || v === 4;
+// code still loads (the new fields just start empty). Schema 5 adds Act II: the story chapter runs on past Act I's
+// four jobs (STORY_LINE), the side jobs done (side) and the perks they and Act II unlocked (perks); a schema-2 to -4
+// slot loads with none of either (a finished Act I simply opens Act II)
+const VERSION = 5, CODE_TAG = 'NEONCOAST2', OK_V = (v) => v === 2 || v === 3 || v === 4 || v === 5;
 const AUTOSAVE_S = 50, MIN_GAP = 3000;
 export const START = { x: -10, z: 67, yaw: Math.PI / 2 };
 const $ = (id) => document.getElementById(id);
 const fin = (v) => typeof v === 'number' && Number.isFinite(v);
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
-export const profileDefaults = () => ({ outfit: 'classic', owned: [], story: 0, gift: {}, arms: {}, armsIntro: 0, vest: 0, motel: null, arcade: 0, hair: { ...DEFAULT_HAIR }, cap: 1, stunts: [], homes: [], garage: {}, lastHome: null, bankroll: 1, boats: [] });
+export const profileDefaults = () => ({ outfit: 'classic', owned: [], story: 0, gift: {}, arms: {}, armsIntro: 0, vest: 0, motel: null, arcade: 0, hair: { ...DEFAULT_HAIR }, cap: 1, stunts: [], homes: [], garage: {}, lastHome: null, bankroll: 1, boats: [], side: [], perks: [] });
 const PROFILE_KEYS = Object.keys(profileDefaults());
 
 // FNV-1a over the JSON text: catches a code that got cut short or edited
@@ -71,7 +73,9 @@ export function cleanSlot(raw) {
   const s = profileDefaults();
   if (typeof raw.outfit === 'string' && OUTFITS.some((o) => o.id === raw.outfit)) s.outfit = raw.outfit;
   if (Array.isArray(raw.owned)) s.owned = [...new Set(raw.owned.filter((id) => typeof id === 'string' && OUTFITS.some((o) => o.id === id)))];
-  s.story = clamp(Math.floor(+raw.story || 0), 0, MISSIONS.length);
+  s.story = clamp(Math.floor(+raw.story || 0), 0, STORY_LINE.length);
+  if (Array.isArray(raw.side)) s.side = [...new Set(raw.side.filter((k) => SIDE_JOBS.some((m) => m.id === k)))];
+  if (Array.isArray(raw.perks)) s.perks = [...new Set(raw.perks.filter((k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(PERKS, k)))];
   if (raw.gift && typeof raw.gift === 'object') for (const k in raw.gift) if (raw.gift[k] === true && /^[a-z0-9_-]{1,24}$/i.test(k)) s.gift[k] = true;
   if (raw.arms && typeof raw.arms === 'object' && !Array.isArray(raw.arms)) {
     const a = raw.arms, o = {}, m = {};
@@ -346,7 +350,7 @@ export function createSaves(game) {
     parts.push('$' + (w.cash ?? START_CASH).toLocaleString('en-US'));
     if (fin(w.tod)) { const h = Math.floor(w.tod), mm = Math.floor((w.tod - h) * 60); parts.push(String(h).padStart(2, '0') + ':' + String(mm).padStart(2, '0')); }
     if (w.zone) parts.push(w.zone);
-    parts.push(save.story < MISSIONS.length ? `CHAPTER ${save.story + 1}: ${MISSIONS[save.story].title}` : 'STORY COMPLETE');
+    parts.push(save.story < STORY_LINE.length ? `CHAPTER ${save.story + 1}: ${STORY_LINE[save.story].title}` : 'STORY COMPLETE');
     return parts.join(' · ');
   }
   function ago() {

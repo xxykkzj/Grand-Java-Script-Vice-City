@@ -134,7 +134,35 @@ export function createCombat(game, scene) {
   if (inv.cur && inv.cur !== 'pop') { held.geometry = heldGeo[inv.cur] = heldGeometry(inv.cur); heldId = inv.cur; }
 
   // ---- ray casting against the ground, the buildings and the vehicles
-  const R = { t: 0, v: null };
+  const R = { t: 0, v: null, tg: null };
+  // story targets (game/jobs2.js zap steps): props to hit, as spheres { x, y, z, r, alive, hit() }. Every weapon
+  // hits them (bolts and beams on the line, the arc's lightning in reach, the blasts of bangs and stars)
+  const targets = [];
+  function rayTargets(ox, oy, oz, dx, dy, dz, best) {
+    let tg = null;
+    for (const q of targets) {
+      if (!q.alive) continue;
+      const fx_ = ox - q.x, fy = oy - q.y, fz = oz - q.z, b = fx_ * dx + fy * dy + fz * dz, c = fx_ * fx_ + fy * fy + fz * fz - q.r * q.r, d = b * b - c;
+      if (d < 0) continue;
+      let t = -b - Math.sqrt(d); if (t < 0) { if (c <= 0) t = 0; else continue; }
+      if (t < best) { best = t; tg = q; }
+    }
+    return [best, tg];
+  }
+  const hitTarget = (q) => { if (!q || !q.alive) return false; q.alive = false; fx.sparks(q.x, q.y, q.z, 14, '#ffe14a'); audio.zapHit(0.8); stats.hits++; if (q.hit) q.hit(); return true; };
+  function blastTargets(x, y, z, r) { for (const q of targets) if (q.alive && Math.hypot(q.x - x, q.y - y, q.z - z) < r + q.r) hitTarget(q); }
+  // the live target nearest the line of sight within range and the cone (auto-aim, like the cars)
+  function pickZap(ox, oy, oz, dx, dy, dz, range, cone) {
+    let best = null, bs = cone;
+    const f = game.focus();
+    for (const q of targets) {
+      if (!q.alive || Math.hypot(q.x - f.x, q.z - f.z) > range) continue;
+      const tx = q.x - ox, ty = q.y - oy, tz = q.z - oz, tl = Math.hypot(tx, ty, tz) || 1;
+      const ang = Math.acos(clamp((tx * dx + ty * dy + tz * dz) / tl, -1, 1));
+      if (ang < bs) { bs = ang; best = q; }
+    }
+    return best;
+  }
   const CS = [];
   function ray(ox, oy, oz, dx, dy, dz, max, skip) {
     let best = max, hv = null;
@@ -159,6 +187,8 @@ export function createCombat(game, scene) {
         if (t < best && y >= y0 && y <= y1) { best = t; hv = v; }
       }
     }
+    R.tg = null;
+    if (targets.length) { const [t2, tg] = rayTargets(ox, oy, oz, dx, dy, dz, best); if (tg) { best = t2; hv = null; R.tg = tg; } }
     R.t = best; R.v = hv;
     return R;
   }
@@ -214,6 +244,12 @@ export function createCombat(game, scene) {
       }
     }
     if (aim.v) { aim.x = aim.v.x; aim.y = vMid(aim.v); aim.z = aim.v.z; }
+    else if (targets.length) {
+      let zq = null;
+      if (v) zq = pickZap(aim.ox, aim.oy, aim.oz, Math.sin(v.yaw), 0, Math.cos(v.yaw), range, 0.4);
+      else { const cp = camera.position; zq = pickZap(cp.x, cp.y, cp.z, dirV.x, dirV.y, dirV.z, range + 6, input.touchMode ? 0.6 : 0.2); }
+      if (zq) { aim.x = zq.x; aim.y = zq.y; aim.z = zq.z; aim.zap = zq; } else aim.zap = null;
+    }
     const hz = Math.hypot(aim.x - aim.ox, aim.z - aim.oz);
     aim.yaw = Math.atan2(aim.x - aim.ox, aim.z - aim.oz); aim.pitch = Math.atan2(aim.y - aim.oy, hz);
     return aim;
@@ -239,6 +275,7 @@ export function createCombat(game, scene) {
     fx.beam(a.ox, a.oy, a.oz, ex + px * 0.35, ey + 0.1, ez + pz * 0.35, '#ff3fb4', 0.06, 0.12);
     fx.beam(a.ox, a.oy, a.oz, ex - px * 0.35, ey - 0.1, ez - pz * 0.35, '#ffe14a', 0.06, 0.12);
     if (hv) { if (damage.hit(hv, w.dmg, 'player') > 0) stats.hits++; fx.sparks(ex, ey, ez, 10, w.color); audio.zapHit(0.7); }
+    else if (r.tg) hitTarget(r.tg);
     else if (t < w.range - 0.1) { fx.sparks(ex, ey, ez, 6, w.color); if (game.loose) game.loose.hitAt(ex, ey, ez, dx, dz, 1); }
     scareAlong(a.ox, a.oz, ex, ez);
     audio.prism();
@@ -256,6 +293,9 @@ export function createCombat(game, scene) {
   function fireArc(w) {
     const a = aim;
     let cur = a.v && Math.hypot(a.v.x - a.ox, a.v.z - a.oz) <= w.range + 2 ? a.v : null;
+    // no car in reach but a story target is: the lightning jumps to it
+    const zq = !cur && aim.zap && aim.zap.alive && Math.hypot(aim.zap.x - a.ox, aim.zap.z - a.oz) <= w.range + 2 ? aim.zap : null;
+    if (zq) { zigzag(a.ox, a.oy, a.oz, zq.x, zq.y, zq.z, w.color); hitTarget(zq); audio.arc(); return; }
     if (!cur) {
       // nothing in reach: a short fizzle of lightning into the ground
       const yaw = a.yaw, ex = a.ox + Math.sin(yaw) * 5, ez = a.oz + Math.cos(yaw) * 5;
@@ -315,16 +355,19 @@ export function createCombat(game, scene) {
     fx.ring(x, 0.2, z, w.radius * 0.95, fx.FIREWORK[Math.floor(Math.random() * 6)], 0.45);
     audio.bang(1);
     damage.blast(x, Math.max(y, 0.3) + 0.3, z, { r: w.radius, dmg: w.dmg, by: 'player', push: 9, props: 1.25, knock: 0, scare: 35 });
+    blastTargets(x, Math.max(y, 0.3) + 0.3, z, w.radius);
     stats.bangs++;
   }
   function starAt(x, y, z, w) {
     fx.burst(x, y, z, 32, 6);
     audio.bang(0.45);
     damage.blast(x, y, z, { r: w.radius, dmg: w.dmg, by: 'player', push: 4, props: 0.8, knock: 0, scare: 22 });
+    blastTargets(x, y, z, w.radius);
     stats.stars++;
   }
 
   // fire the current weapon (aim already solved)
+  let rateK = 1;            // the Turbo Neon Blaster Capacitor (Act II perk, game/jobs2.js): 0.8
   let cool = 0, burstN = 0, burstT = 0, volley = null, gHeld = 0, aimT = 0, lockV = null, emptyT = 0;
   function shoot(w) {
     if (inv.ammo[w.id] <= 0) {
@@ -333,11 +376,11 @@ export function createCombat(game, scene) {
       return false;
     }
     aimT = 1.2;
-    if (w.kind === 'bolt') { fireBolt(w); inv.ammo[w.id]--; cool = w.rate; stats.shots++; }
-    else if (w.kind === 'beam') { burstN = w.burst; burstT = 0; cool = w.rate; }
-    else if (w.kind === 'arc') { fireArc(w); inv.ammo[w.id]--; cool = w.rate; stats.shots++; }
-    else if (w.kind === 'volley') { volley = { n: Math.min(w.shots, inv.ammo[w.id]), t: 0, target: aim.v }; cool = w.rate; }
-    else if (w.kind === 'throw') { throwBang(0.45, false); cool = w.rate; }
+    if (w.kind === 'bolt') { fireBolt(w); inv.ammo[w.id]--; cool = w.rate * rateK; stats.shots++; }
+    else if (w.kind === 'beam') { burstN = w.burst; burstT = 0; cool = w.rate * rateK; }
+    else if (w.kind === 'arc') { fireArc(w); inv.ammo[w.id]--; cool = w.rate * rateK; stats.shots++; }
+    else if (w.kind === 'volley') { volley = { n: Math.min(w.shots, inv.ammo[w.id]), t: 0, target: aim.v }; cool = w.rate * rateK; }
+    else if (w.kind === 'throw') { throwBang(0.45, false); cool = w.rate * rateK; }
     dirty = true;
     return true;
   }
@@ -373,7 +416,7 @@ export function createCombat(game, scene) {
         const sp = Math.hypot(p.vx, p.vy, p.vz) || 1, step = sp * dt, dx = p.vx / sp, dy = p.vy / sp, dz = p.vz / sp;
         const r = ray(p.x, p.y, p.z, dx, dy, dz, step, p.owner);
         let t = r.t;
-        const hv = r.v;
+        const hv = r.v, tg = r.tg;
         // a light prop in the way takes the hit (bins and cones go flying)
         let prop = null;
         if (p.kind === 'bolt' && game.loose) for (let k = 1; k <= 3 && !prop; k++) { const tk = Math.min(t, step * k / 3); prop = game.loose.hitAt(p.x + dx * tk, p.y + dy * tk, p.z + dz * tk, p.vx, p.vz, 1); if (prop) t = tk; }
@@ -385,7 +428,8 @@ export function createCombat(game, scene) {
           const tg = p.target && !p.target.wreck && !p.target.off ? p.target : null;
           const close = !!tg && Math.hypot(tg.x - nx, vMid(tg) - ny, tg.z - nz) < (tg.kind === 'tank' ? 3 : 2.2);
           if (hv || close || t < step - 1e-4 || p.life <= 0) { starAt(nx, ny, nz, p.w); p.on = false; continue; }
-        } else if (hv && !prop) { if (damage.hit(hv, p.w.dmg, 'player') > 0) stats.hits++; fx.sparks(nx, ny, nz, 8, p.w.color); audio.zapHit(0.5); p.on = false; continue; }
+        } else if (tg && !prop) { hitTarget(tg); p.on = false; continue; }
+        else if (hv && !prop) { if (damage.hit(hv, p.w.dmg, 'player') > 0) stats.hits++; fx.sparks(nx, ny, nz, 8, p.w.color); audio.zapHit(0.5); p.on = false; continue; }
         else if (prop || t < step - 1e-4) { fx.sparks(nx, ny, nz, 5, p.w.color); p.on = false; continue; }
         else if (p.life <= 0) { p.on = false; continue; }
       } else if (p.kind === 'bang') {
@@ -512,7 +556,11 @@ export function createCombat(game, scene) {
   }
 
   const api = {
-    inv, stats, BYID,
+    inv, stats, BYID, targets,
+    set rateK(v) { rateK = v; }, get rateK() { return rateK; },
+    // a blaster for a story step when you carry none with ammo (a loaner from Zizi; kept like a bought one)
+    grant(id = 'pop', n = 60) { const w = BYID[id]; inv.owned[id] = true; inv.ammo[id] = Math.max(inv.ammo[id] || 0, Math.min(w.max, n)); set(id); persist(); return true; },
+    armed: () => ARMS.some((w) => inv.owned[w.id] && inv.ammo[w.id] > 0),
     get held() { return holder.visible; },
     // a weapon you own and the context to use it: on foot (not sitting / dancing / indoors), a car or the Comet
     armedContext() {
