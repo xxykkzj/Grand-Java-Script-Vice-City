@@ -315,7 +315,7 @@ export function createEnvironment(scene, sky, ocean, city, camera, audio) {
       reflU.sun.value.copy(cur.sun).multiplyScalar(cur.sunI * 0.5 * (1 - veil)); reflU.dir.value.copy(lightDir);
       city.setLights(cur.neon, cur.lit, cur.glass);
       // indoors the courier is lit by the room, not the sky. A home with a view (env.roomLit: the town is drawn
-      // through its windows first, main.js) keeps the outdoor values for that pass: lightPass(true / false)
+      // through its windows first, app/renderer.js) keeps the outdoor values for that pass: lightPass(true / false)
       outL.hc.copy(hemi.color); outL.hg.copy(hemi.groundColor); outL.hi = hemi.intensity; outL.si = sun.intensity;
       if (env.indoor || env.roomLit) { hemi.color.set(0xfff0f6); hemi.groundColor.set(0xb090d0); hemi.intensity = 2.1; sun.intensity = 0.5; }
       if (env.indoor) { scene.fog.near = 400; scene.fog.far = 900; }

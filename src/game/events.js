@@ -20,6 +20,7 @@ import { zoneName } from '../world/layout.js';
 // Street events are switched off for now; set to true to bring the random director back.
 export const EVENTS_ON = false;
 import { disabled, frac } from './damage.js';
+import { BUSY } from './playerState.js';
 
 const $ = (id) => document.getElementById(id);
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -328,7 +329,7 @@ export function createEvents(game, scene) {
         return;
       }
       // a story job, a knock-out or a bust ends the event quietly
-      if ((game.story && game.story.active) || game.busy === 'down') { finish(false, null); return; }
+      if ((game.story && game.story.active) || game.busy === BUSY.DOWN) { finish(false, null); return; }
       if (E.timed) {
         E.t -= dt;
         if (E.t <= 0) {

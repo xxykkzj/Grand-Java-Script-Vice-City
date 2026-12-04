@@ -3,6 +3,7 @@
 // writes input.stick, the right half writes look-drags. No game logic is duplicated.
 import { MOVES } from '../actors/moves.js';
 import { quality } from '../core/quality.js';
+import { BUSY } from '../game/playerState.js';
 
 const $ = (id) => document.getElementById(id);
 const KEY = 'neon-controls';
@@ -118,10 +119,10 @@ export function createTouch(game) {
   function contextButtons() {
     if (!game.started || game.paused || game.cheats.open) return [];
     const b = game.busy, v = game.vehicle, act = game.act;
-    if (b === 'cut') return [['Space', 'NEXT'], ['KeyX', 'SKIP']];
-    if (b === 'fail') return [['Enter', 'RETRY'], ['Escape', 'DROP']];
-    if (b === 'arcade') return game.venues.touchButtons();
-    if (b === 'ride') return game.pier.touchButtons();
+    if (b === BUSY.CUT) return [['Space', 'NEXT'], ['KeyX', 'SKIP']];
+    if (b === BUSY.FAIL) return [['Enter', 'RETRY'], ['Escape', 'DROP']];
+    if (b === BUSY.ARCADE) return game.venues.touchButtons();
+    if (b === BUSY.RIDE) return game.pier.touchButtons();
     if (b) return [];
     // weapons (game/combat.js): FIRE, a firework BANG (DROP behind a vehicle) and SWAP, all with auto-aim
     const wb = game.combat ? game.combat.touchButtons() : [];
@@ -239,7 +240,7 @@ export function createTouch(game) {
       const keep = new Set(list.map(([c, l]) => button(c, l)));
       for (const el of [...btnBox.children]) if (!keep.has(el)) { if (el.release) el.release(); el.remove(); }
       list.forEach(([c, l], i) => { const el = button(c, l); el.classList.toggle('big', i === 0); btnBox.appendChild(el); });
-      ctlEl.classList.toggle('cine', game.busy === 'cut');
+      ctlEl.classList.toggle('cine', game.busy === BUSY.CUT);
     },
   };
   setMode(mode, false);

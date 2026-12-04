@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { box, tint, merge, clamp, damp, angleDelta, timeU, PI, unseen, pushOut } from '../core/util.js';
 import { HX, HZ, PIER, clampToWorld } from '../world/layout.js';
+import { BUSY } from '../game/playerState.js';
 
 const CRABS = 20, BIRDS = 12, PELICANS = 4, TURTLES = 3;
 const BEACH = { x0: -288, x1: 288, z0: 84, z1: HZ - 1.5 };
@@ -117,7 +118,7 @@ export function createAnimals(scene, game) {
   function nearest(x, z, r, dog) {
     threat.d = 1e9;
     const f = game.focus(), v = game.vehicle;
-    if (!game.inside && game.busy !== 'cut' && !(game.player && game.player.hidden && !v)) {
+    if (!game.inside && game.busy !== BUSY.CUT && !(game.player && game.player.hidden && !v)) {
       const fast = v ? Math.hypot(v.vx || 0, v.vz || 0) : 0, rr = v ? r * (v.kind === 'heli' ? (v.y < 12 ? 2.5 : 0) : 1.6 + fast * 0.05) : r;
       const d = Math.hypot(f.x - x, f.z - z);
       if (d < rr) { threat.d = d; threat.x = f.x; threat.z = f.z; }

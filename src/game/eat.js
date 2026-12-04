@@ -5,6 +5,7 @@
 // plays, and gives a short REFRESHED buff instead (a little faster sprint, swimming costs less stamina).
 import * as THREE from 'three';
 import { box, cyl, tint, merge, PI, clamp, angleDelta, reducedMotion } from '../core/util.js';
+import { BUSY } from './playerState.js';
 
 export const REFRESH_S = 40;          // how long the buff lasts (game seconds)
 export const EAT_S = 2.1;             // how long the animation runs
@@ -123,7 +124,7 @@ export function createEat(game) {
       if (refreshT > 0) { refreshT -= dt; if (refreshT <= 0) player.boost = 1; }
       if (!E.active) return;
       const busy = game.busy;
-      if (game.vehicle || player.hidden || (game.swim && game.swim.wet) || busy === 'cut' || busy === 'door' || busy === 'down' || busy === 'walkout' || game.act.mode === 'dance' || game.act.mode === 'pat') return stop(true);
+      if (game.vehicle || player.hidden || (game.swim && game.swim.wet) || busy === BUSY.CUT || busy === BUSY.DOOR || busy === BUSY.DOWN || busy === BUSY.WALKOUT || game.act.mode === 'dance' || game.act.mode === 'pat') return stop(true);
       if (E.t > 0.2 && (Math.abs(ctl.move) > 0.1 || Math.abs(ctl.strafe) > 0.1 || ctl.jump)) return stop(true);
       E.t += dt;
       if (E.t >= EAT_S) return stop(false);
@@ -141,7 +142,7 @@ export function createEat(game) {
       const s = t > EAT_S - 0.3 ? clamp((EAT_S - t) / 0.3, 0, 1) : 1;
       holdR.scale.setScalar(Math.max(0.01, s)); holdL.scale.setScalar(Math.max(0.01, s));
       // at a counter or a machine (menu open), turn three-quarters to the camera so you can see it
-      if (busy === 'shop' && !game.act.mode && !game.cam.first) {
+      if (busy === BUSY.SHOP && !game.act.mode && !game.cam.first) {
         const c = game.camera.position, want = Math.atan2(c.x - player.pos.x, c.z - player.pos.z) + 0.75;
         E.yaw0 += angleDelta(E.yaw0, want) * (1 - Math.exp(-6 * dt));
         m.root.rotation.y = E.yaw0;

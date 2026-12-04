@@ -13,6 +13,7 @@ import { SKYBAR_MENU } from './story.js';
 import { CAST, BARKS, DINER_MENU, DINER_SIT, JUKEBOX, MOTEL_MENU, MOTEL_WAKE, PRETZELS, WISHES, BAIT_MENU, TRIVIA, TRIVIA_RIGHT, TRIVIA_WRONG, LOUNGE_MENU, CLUB_MENU, KIOSK_MENU, PIER_MENU, PIER_GREET } from './story.js';
 import { OY } from './interiors.js';
 import { createSalon } from './salon.js';
+import { BUSY } from './playerState.js';
 
 const $ = (id) => document.getElementById(id);
 const pickOf = (a, n) => a[((n % a.length) + a.length) % a.length];
@@ -106,7 +107,7 @@ export function createVenues(game) {
 
   // ---- the motel: sleep, save -----------------------------------------------------------------------
   function sleep(to) {
-    game.busy = 'door'; game.cut.fade(true);
+    game.busy = BUSY.DOOR; game.cut.fade(true);
     setTimeout(() => {
       if (to !== undefined) { if (to < env.tod) env.day = (env.day || 1) + 1; env.tod = to; env.target = null; game.health = 100; game.wanted = 0; stats.sleeps++; }
       save.motel = { cash: game.money, tod: +env.tod.toFixed(2), at: Date.now() };
@@ -221,13 +222,13 @@ export function createVenues(game) {
   }
   function openConsole() {
     A.skin = 'tide'; start();
-    game.busy = 'arcade'; game.act.reset(); box.hidden = false; arcFoot();
+    game.busy = BUSY.ARCADE; game.act.reset(); box.hidden = false; arcFoot();
     hud.toast('TIDE RIDER', 'THE CONSOLE BLEEPS · DODGE THE BUOYS, CATCH THE STARS');
   }
   function openArcade() {
     A.skin = null;
     if (!start()) { hud.toast('OUT OF TOKENS', 'ONE GO IS $1'); return; }
-    game.busy = 'arcade'; game.act.reset(); box.hidden = false; arcFoot(); audio.blip(true);
+    game.busy = BUSY.ARCADE; game.act.reset(); box.hidden = false; arcFoot(); audio.blip(true);
   }
   function closeArcade() { if (A.mode === 'play') { A.mode = 'over'; stats.lastScore = Math.floor(A.score); if (stats.lastScore > best()) setBest(stats.lastScore); } A.mode = 'attract'; box.hidden = true; game.busy = null; A.skin = null; }
   const arcFoot = () => { foot.textContent = game.input.touchMode ? '◀ ▶ steer · PLAY again · QUIT' : `← → / A D steer · Enter play again${A.skin === 'tide' ? ' (free)' : ''} · Esc quit`; };
@@ -273,7 +274,7 @@ export function createVenues(game) {
       const r0 = from.room, O = { x: r0.ox, z: r0.oz }, OYc = player.pos.y;
       stats.escalator = (stats.escalator || 0) + 1;
       const done = () => { if (up) places.enterRoom('boutique', 0, 2.6); else places.enterRoom('mall', 7.8, 4.4); player.yaw = up ? PI : 0; hud.toast(up ? 'VELVET ROPE COUTURE' : 'SEAFOAM GALLERIA', up ? 'UPPER LEVEL · STEP ONTO THE PODIUM TO TRY THINGS ON' : 'BACK DOWN IN THE ATRIUM'); };
-      if (!up) { cut.fade(true); game.busy = 'door'; setTimeout(() => { done(); game.busy = null; setTimeout(() => cut.fade(false), 60); }, 340); return true; }
+      if (!up) { cut.fade(true); game.busy = BUSY.DOOR; setTimeout(() => { done(); game.busy = null; setTimeout(() => cut.fade(false), 60); }, 340); return true; }
       game.act.reset();
       cut.run([
         { dur: 2.6, start() { cut.setFov(50); },
@@ -321,7 +322,7 @@ export function createVenues(game) {
       if (e.code === 'Escape' || e.code === 'Backspace' || e.code === 'KeyQ') { closeArcade(); return; }
       if ((e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Space' || e.code === 'KeyE') && A.mode !== 'play') { if (start()) arcFoot(); }
     },
-    get arcadeOn() { return game.busy === 'arcade'; },
+    get arcadeOn() { return game.busy === BUSY.ARCADE; },
     touchButtons() { return A.mode === 'play' ? [['ArrowLeft', '◀'], ['ArrowRight', '▶'], ['Escape', 'QUIT']] : [['Enter', 'PLAY $1'], ['Escape', 'QUIT']]; },
     hint() { return A.mode === 'play' ? [['← →', 'steer'], ['Esc', 'quit']] : [['Enter', 'play again ($1)'], ['Esc', 'quit']]; },
     // the arcade owns the camera: over the shoulder at the cabinet
@@ -339,7 +340,7 @@ export function createVenues(game) {
       const p = game.inside;
       if (np && !np.hidden) { npT -= dt; if (npT <= 0 || !p || p.key !== 'lounge') np.hidden = true; }
       if (!p || !p.venue) return;
-      if (p.key === 'arcade' && game.busy !== 'arcade') { A.t += dt; screenT -= dt; if (screenT <= 0) { screenT = 0.12; draw(); blit(); } }
+      if (p.key === 'arcade' && game.busy !== BUSY.ARCADE) { A.t += dt; screenT -= dt; if (screenT <= 0) { screenT = 0.12; draw(); blit(); } }
       if (p.key === 'diner' && game.act.mode === 'sit' && game.act.seat && sitSeen !== game.act.seat.ref) { sitSeen = game.act.seat.ref; hud.toast(game.act.seat.kind === 'stool' ? 'AT THE COUNTER' : 'IN A BOOTH', pickOf(DINER_SIT, stats.meals + (game.act.seat.kind === 'stool' ? 0 : 1)) + (game.input.touchMode ? '' : ' · E AT THE COUNTER TO ORDER')); }
       if (game.act.mode !== 'sit') sitSeen = null;
     },

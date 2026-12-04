@@ -16,6 +16,7 @@ import { DEFAULT_HAIR, fixHair } from './salon.js';
 import { HOMES, HOME_IDS } from './homes.js';
 import { START_CASH } from './rules.js';
 import { BOAT_IDS } from '../vehicles/boatmodels.js';
+import { BUSY } from './playerState.js';
 
 export const SAVE_KEY = 'neon-coast-save-2';
 const OLD_KEY = 'neon-coast-save-1';
@@ -158,8 +159,8 @@ export function createSaves(game) {
     const g = game;
     if (!g.started) return 'not started';
     if (g.wanted > 0) return 'heat';
-    if (g.deathCam || g.health <= 0 || g.busy === 'down' || document.body.classList.contains('dead')) return 'down';
-    if (g.busy && !((g.busy === 'shop' || g.busy === 'arcade') && g.inside)) return 'busy ' + g.busy;
+    if (g.deathCam || g.health <= 0 || g.busy === BUSY.DOWN || document.body.classList.contains('dead')) return 'down';
+    if (g.busy && !((g.busy === BUSY.SHOP || g.busy === BUSY.ARCADE) && g.inside)) return 'busy ' + g.busy;
     if (g.cut && g.cut.active) return 'scene';
     if (g.stunts && g.stunts.cam) return 'stunt';
     // aboard your own boat (at the helm or on deck) and she is not under way: a clean moment (vehicles/boats.js)
@@ -383,7 +384,7 @@ export function createSaves(game) {
       const why = unsafe();
       if (why && why !== 'busy door') return { ok: false, why: why === 'heat' ? 'NOT WITH HEAT ON YOU' : 'NOT RIGHT NOW' };
       // the bed's fade holds busy = 'door': take the snapshot as if it weren't there
-      const b = game.busy; if (b === 'door') game.busy = null;
+      const b = game.busy; if (b === BUSY.DOOR) game.busy = null;
       const ok = attempt('manual', true);
       game.busy = b;
       return { ok, why: ok ? null : 'COULD NOT SAVE IN THIS BROWSER' };

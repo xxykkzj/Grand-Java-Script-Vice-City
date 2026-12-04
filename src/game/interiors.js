@@ -6,7 +6,8 @@ import { box, cyl, tint, merge, PI, rng, beatU, section, angleDelta, reducedMoti
 import { kit, rig, blockyMaterial, faceDriver, instExtras, castAtlas, crowdAtlas, mergeParts, CAST_ROW, hairPieces, pickHair, lookMask } from '../actors/blocky.js';
 import { newPose, dancePose, cheerPose, sitPose, blendPose } from '../actors/moves.js';
 import { CLUB_CROWD, clubTier } from './story.js';
-import { shell, stool, bake, glow } from './dress.js';
+import { shell, stool, bake, glow, shadeHex as shade } from './dress.js';
+import { BLK, GOLD } from './roomPrimitives.js';
 import { REDRESS } from './redress.js';
 import { VENUE_BUILD, VENUE_LOOKS } from './venuerooms.js';
 import { HOME_BUILD, HOME_LOOKS } from './homerooms.js';
@@ -20,7 +21,7 @@ const NEON = ['#ff2bd1', '#18f0ff', '#ffe14a', '#8dff5a', '#ff6a3d', '#b388ff'];
 // that blinks, talks and reacts, and the same pivots as before (g, head, armL, armR, thighs, shins).
 // Every character shares the base body; `wear` adds their own hair, layers and accessories.
 //   L: { skin, top, topPat, waist, legs, legPat, shoe, sole, belt, sleeve, fore, cuff, shoulder, shin }
-const BLK = '#22203a', GOLD = '#ffd166', CHROME = '#c9c0d8';
+const CHROME = '#c9c0d8';     // (a cooler chrome than the homes' and venues')
 const LOOKS = {
   // Dee: yellow blouse with rolled sleeves, a dark bar apron, a pink up-do with a yellow band, hoops
   DEE: { skin: '#c98d62', top: '#ffe14a', legs: '#22203a', fore: '#c98d62', shoe: '#ff5fa8', belt: null,
@@ -114,7 +115,6 @@ const LOOKS = {
     } },
 };
 Object.assign(LOOKS, VENUE_LOOKS, HOME_LOOKS);
-const shade = (hex, k) => '#' + new THREE.Color(hex).multiplyScalar(k).getHexString();
 
 // Characters indoors are lit (Lambert) with a soft rim light so they stand out from light walls too.
 export const rimU = { value: new THREE.Color('#000000') };

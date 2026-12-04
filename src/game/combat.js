@@ -16,6 +16,7 @@ import { ARMS } from './story.js';
 import { circlesOf } from '../vehicles/vehicles.js';
 import { LASER_MOUNT } from '../vehicles/models.js';
 import { disabled } from './damage.js';
+import { BUSY } from './playerState.js';
 
 const $ = (id) => document.getElementById(id);
 export const BYID = Object.fromEntries(ARMS.map((w) => [w.id, w]));
@@ -624,7 +625,7 @@ export function createCombat(game, scene) {
     // after the courier has been posed: the blaster in hand, the arm raised to aim, a stagger wobble
     pose() {
       const w = inv.cur ? BYID[inv.cur] : null;
-      const show = !!w && !player.hidden && !game.inside && game.started && game.busy !== 'cut' && game.busy !== 'down' && game.busy !== 'walkout' && !game.act.mode && !(game.eat && game.eat.active) && (game.mode === 'foot' || game.mode === 'bike');
+      const show = !!w && !player.hidden && !game.inside && game.started && game.busy !== BUSY.CUT && game.busy !== BUSY.DOWN && game.busy !== BUSY.WALKOUT && !game.act.mode && !(game.eat && game.eat.active) && (game.mode === 'foot' || game.mode === 'bike');
       holder.visible = show;
       if (!show) return;
       const m = player.model;

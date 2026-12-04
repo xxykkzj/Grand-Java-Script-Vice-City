@@ -13,7 +13,7 @@ try { const s = localStorage.getItem(KEY); level = s === 'low' || s === 'high' ?
 export const texScale = () => (level === 'low' || touchDevice() ? 0.5 : 1);
 
 // High draws into an HDR target with a tone curve (world/post.js): the neon tubes may then shine past 1.0 at
-// night (more bloom, white-hot cores) without clipping. main.js sets it; city.js / keyCity.js setLights read it.
+// night (more bloom, white-hot cores) without clipping. app/renderer.js sets it; city.js / keyCity.js setLights read it.
 export const hdr = { neon: 0 };
 
 export const quality = {

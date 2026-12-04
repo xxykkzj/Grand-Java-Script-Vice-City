@@ -13,9 +13,9 @@
 // On deck (stopped or not) you walk about on the moving deck, sit (F), wait for the sunset or the night on a lounger
 // (1 / 2), dive off (Space) and climb back up the ladder (E), sleep in the cabin (a manual save) and mix a drink.
 import * as THREE from 'three';
-import { clamp, damp, lerp, angleDelta, PI, timeU, nightU, reducedMotion, unseen, pushOut } from '../core/util.js';
+import { clamp, damp, angleDelta, PI, timeU, reducedMotion, unseen, pushOut } from '../core/util.js';
 import { WL, depthAt, pushFromSolids, onDeck, bedAt } from '../world/sea.js';
-import { onLand, seaPull, MPIER, KEY } from '../world/layout.js';
+import { onLand, seaPull, MPIER } from '../world/layout.js';
 import { waveAt, SEA, waveU, shoreDist } from '../world/waves.js';
 import { BOAT_TYPES, AI_TYPES, ROUTES, BERTHS, RENTAL_SITES, RENT_FEE, TEST_SPOT, BOAT_IDS, PONTOON_X } from './boatmodels.js';
 import { createWater } from './wake.js';
@@ -24,7 +24,8 @@ import { resetDamage } from './vehicles.js';
 import { makeMarker } from '../game/cutscene.js';
 import { quality } from '../core/quality.js';
 import { boards, P } from '../game/dress.js';
-import { box, cyl, merge } from '../core/util.js';
+import { box, merge } from '../core/util.js';
+import { BUSY } from '../game/playerState.js';
 
 const $ = (id) => document.getElementById(id);
 const ss = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -524,7 +525,7 @@ export function createBoats(game, scene) {
     const b = tests[id] || (tests[id] = make(id, 'test', TEST_SPOT));
     b.off = false; Object.assign(b.home, TEST_SPOT); home(b); b.off = false;
     S.test = b; S.testT = TEST_S; S.testFrom = game.inside; stats.tests++;
-    game.busy = 'door'; game.cut.fade(true);
+    game.busy = BUSY.DOOR; game.cut.fade(true);
     setTimeout(() => {
       game.places.putOutside(TEST_SPOT.x, TEST_SPOT.z - 6, PI);
       takeHelm(b);
@@ -539,7 +540,7 @@ export function createBoats(game, scene) {
     if (game.vehicle === b) { b.driven = false; game.vehicle = null; game.mode = 'foot'; }
     if (S.aboard && S.aboard.boat === b) S.aboard = null;
     if (game.swim.wet) game.swim.sleep(game.cam);
-    game.busy = 'door'; game.cut.fade(true);
+    game.busy = BUSY.DOOR; game.cut.fade(true);
     setTimeout(() => {
       b.off = true; b.driven = false;
       const [x, z] = game.places.outside(p); game.places.putOutside(x, z, game.places.faceYaw(p));
@@ -635,7 +636,7 @@ export function createBoats(game, scene) {
     },
   };
   function sleepNow(to) {
-    game.busy = 'door'; game.cut.fade(true); stats.sleeps++;
+    game.busy = BUSY.DOOR; game.cut.fade(true); stats.sleeps++;
     setTimeout(() => {
       if (to < env.tod) env.day = (env.day || 1) + 1;
       env.tod = to; env.target = null; game.health = Math.min(100, game.health + 25);
@@ -808,7 +809,7 @@ export function createBoats(game, scene) {
     const mh = toWorld(b, l[0], l[1], l[2], {}); glow.set(b.g + 2, mh.x, mh.y, mh.z, '#fff6e0', 1.8 + T.L * 0.08, 0);
     if (T.L > 8) { const dk = toWorld(b, 0, (T.deck ? T.deck[0].y : 1) + 1.6, -T.L * 0.3, {}); glow.set(b.g + 3, dk.x, dk.y, dk.z, '#ffd9a0', 4 + T.L * 0.3, 0); } else glow.hide(b.g + 3);
   }
-  // engine (main.js passes the profile and revs), the water rushing past, the slap of the waves, lapping when still
+  // engine (app/audioMixer.js passes the profile and revs), the water rushing past, the slap of the waves, lapping when still
   function sound(dt, v) {
     const b = v && v.boat ? v : S.aboard ? S.aboard.boat : null;
     const sp = b ? Math.hypot(b.vx, b.vz) / b.spec.top : 0;

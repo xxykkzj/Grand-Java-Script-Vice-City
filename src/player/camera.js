@@ -18,7 +18,7 @@ export function createFollowCamera(camera, solids) {
   const target = new THREE.Vector3(-10, 1.5, 67), look = new THREE.Vector3();
   const cam = {
     yaw: Math.PI / 2, pitch: 0.2, dist: 7.5, view: VIEWS[saved % VIEWS.length],
-    spec: null,                  // the vehicle type being driven (main.js), for its eye and chase distance
+    spec: null,                  // the vehicle type being driven (app/loop.js), for its eye and chase distance
     minY: 0.5, maxY: 1e9, minPitch: -0.12, floorAt: null,   // underwater (player/swim.js): go below the surface, look up, stay above the sand
     shoulder: 0,                 // 0..1: over the right shoulder while a blaster is out on foot (game/combat.js)
     cycleView() {

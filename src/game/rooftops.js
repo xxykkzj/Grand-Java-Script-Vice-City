@@ -1,6 +1,7 @@
 // Up on the roofs: the stair doors (F takes you down to the street door below, with a quick fade), and
 // what a fall off the edge does to you. Roof shapes and doors live in world/surfaces.js.
 import { reducedMotion } from '../core/util.js';
+import { BUSY } from './playerState.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -14,7 +15,7 @@ export function createRooftops(game) {
     near() { return !game.vehicle && !game.inside && player.onGround && player.pos.y > 2 ? L.surf.doorNear(player.pos.x, player.pos.y, player.pos.z) : null; },
     down(d = api.near()) {
       if (!d || game.busy) return false;
-      door = d; t = 0; game.busy = 'stairs';
+      door = d; t = 0; game.busy = BUSY.STAIRS;
       $('fade').classList.add('on');
       audio.thud(0.2);
       return true;

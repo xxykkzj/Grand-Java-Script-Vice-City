@@ -19,7 +19,7 @@
 import * as THREE from 'three';
 import { box, cyl, tint, merge, PI, rng } from '../core/util.js';
 import { boards, P, plant, rug, shadeHex, pbox, glow } from './dress.js';
-import { BLK, CHROME, CREAM, disc, cone, screen, glass, pane, steam, water, picture, wallX, wallZ, sofa, bed } from './homerooms.js';
+import { BLK, CHROME, CREAM, disc, cone, screen, glass, pane, steam, water, picture, wallX, wallZ, sofa, bed } from './roomPrimitives.js';
 
 export const GOLD = '#a8844e';    // brushed brass (the shared bright GOLD reads as neon in a room this size)
 export const PH = { HX: 14, HZ: 9, H: 8.4, PM: 4.2, MX: -3, SX0: 3.4, SX1: -1.4, SZ0: 7.1, SZ1: 9, TX: 17.5, TZ0: -9, TZ1: -1, PIT: [2.5, 10, -6, -1.5] };

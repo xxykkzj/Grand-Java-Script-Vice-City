@@ -16,10 +16,11 @@
 // is looking. Nothing here ever raises the heat.
 import * as THREE from 'three';
 import { shadowTag } from './shadows.js';
-import { box, cyl, tint, merge, PI, nightU, unseen, pushOut } from '../core/util.js';
+import { box, cyl, tint, merge, nightU, unseen, pushOut } from '../core/util.js';
 import { clampToWorld, onRoad } from './layout.js';
 import { circlesOf } from '../vehicles/vehicles.js';
 import { createGlow } from './glow.js';
+import { BUSY } from '../game/playerState.js';
 
 const CELL = 8, key = (i, j) => (i + 512) * 1024 + (j + 512);
 export const LAMP_BREAK = 12.5;                    // m/s (45 km/h): a car this fast takes a lamp post down
@@ -287,7 +288,7 @@ export function createLoose(scene, game, city, fx, audio) {
     }
     // the courier on foot
     const P = game.player;
-    if (!game.vehicle && !P.hidden && !game.inside && game.busy !== 'cut') {
+    if (!game.vehicle && !P.hidden && !game.inside && game.busy !== BUSY.CUT) {
       near(P.pos.x, P.pos.z, 0.42, (b) => {
         if (b.hidden || P.pos.y > topOf(b) - 0.1) return;
         const n = footprint(b);

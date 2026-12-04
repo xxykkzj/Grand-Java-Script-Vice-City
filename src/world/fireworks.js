@@ -18,6 +18,7 @@
 import * as THREE from 'three';
 import { pointScaleU, reducedMotion, rng, clamp } from '../core/util.js';
 import { quality } from '../core/quality.js';
+import { BUSY } from '../game/playerState.js';
 
 export const FW = { x: -440, z: -760, every: 3, offset: 2, start: 21, window: 0.25, late: 3.5, dur: 76 };
 // the night that tod belongs to: the evening of day d runs on past midnight into the small hours of day d + 1
@@ -211,7 +212,7 @@ export function createFireworks(game, scene) {
     S.prog = program(FW.dur);
     sky.visible = sea.visible = true;
     const w = where();
-    if (w !== 'indoors' && !(game.busy === 'cut')) { game.hud.toast('FIREWORKS OVER THE BAY TONIGHT', w === 'glass' ? 'LOOK NORTH THROUGH THE GLASS, ACROSS THE WATER' : 'LOOK NORTH, OUT OVER THE WATER'); S.stats.toasts++; }
+    if (w !== 'indoors' && !(game.busy === BUSY.CUT)) { game.hud.toast('FIREWORKS OVER THE BAY TONIGHT', w === 'glass' ? 'LOOK NORTH THROUGH THE GLASS, ACROSS THE WATER' : 'LOOK NORTH, OUT OVER THE WATER'); S.stats.toasts++; }
     S.last = { at: +game.env.tod.toFixed(2), day: game.env.day, why };
   }
   function stop() {
@@ -253,7 +254,7 @@ export function createFireworks(game, scene) {
       const w = env.w, hz = clamp(1 - w.fog * 0.85 - w.rain * 0.35 - w.cloud * 0.1, 0.08, 1);
       sky.material.uniforms.uHaze.value = sea.material.uniforms.uHaze.value = U.uHaze.value = hz * (reducedMotion ? 0.8 : 1);
       const wh = where();
-      if (wh !== 'indoors' && game.busy !== 'cut') S.seen = n;
+      if (wh !== 'indoors' && game.busy !== BUSY.CUT) S.seen = n;
       // the booms: sound takes its time over the water
       if (S.booms.length) {
         const [ex, ey, ez] = eye(), audio = game.audio;

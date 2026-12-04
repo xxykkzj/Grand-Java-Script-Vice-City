@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { box, merge, clamp, lerp, angleDelta, segBlocked, timeU, PI, reducedMotion } from '../core/util.js';
 import { onRoad } from '../world/layout.js';
 import { createGlow } from '../world/glow.js';
+import { BUSY } from './playerState.js';
 
 // a generous bankroll: the point is to explore and try everything, not to grind for rent
 export const START_CASH = 150000;
@@ -50,7 +51,7 @@ export function createRules(game, scene) {
   const pSpeed = () => { const v = game.vehicle; return v ? (v.kind === 'tank' ? Math.abs(v.speed) : Math.hypot(v.vx, v.vz)) : player.speed; };
 
   function crime(kind, n = 1, wait = 3) {
-    if (cd[kind] > timeU.value || game.busy === 'down') return;
+    if (cd[kind] > timeU.value || game.busy === BUSY.DOWN) return;
     cd[kind] = timeU.value + wait;
     unseen = 0;
     if (game.wanted >= 5) return;
@@ -59,7 +60,7 @@ export function createRules(game, scene) {
     hud.toast('HEAT ' + '★'.repeat(game.wanted), REASON[kind]);
   }
   function hurt(n) {
-    if (game.busy === 'down' || game.busy === 'cut') return;
+    if (game.busy === BUSY.DOWN || game.busy === BUSY.CUT) return;
     game.health = Math.max(0, game.health - n);
     if (!reducedMotion) game.fx.shake = Math.max(game.fx.shake, 0.25);
     if (game.health <= 0) down('KNOCKED OUT', 'ko', L.clinic, 'SEABREEZE CLINIC BILL', 0.1, 40);
@@ -71,7 +72,7 @@ export function createRules(game, scene) {
   }
   // full-screen card, then wake up somewhere else a little poorer
   function down(title, cls, at, what, cut, least) {
-    game.busy = 'down';
+    game.busy = BUSY.DOWN;
     if (jack) { jack.c.ai && (jack.c.ai.hold = false); jack.c.jacking = false; door.visible = false; jack = null; }
     const fee = Math.min(game.money, Math.max(least, Math.round(game.money * cut / 5) * 5));
     $('cardt').textContent = title; $('cards').textContent = fee ? `${what}: -$${fee}` : what + ': ON THE HOUSE';
@@ -84,8 +85,8 @@ export function createRules(game, scene) {
   // blown up while still inside: slow motion, the colour drains, the camera pulls back from the wreck and
   // a big TOTALLED card; then the clinic, with its usual bill
   function totalled(v) {
-    if (game.busy === 'down') return;
-    game.busy = 'down';
+    if (game.busy === BUSY.DOWN) return;
+    game.busy = BUSY.DOWN;
     if (jack) { jack.c.ai && (jack.c.ai.hold = false); jack.c.jacking = false; door.visible = false; jack = null; }
     const at = L.clinic, fee = Math.min(game.money, Math.max(40, Math.round(game.money * 0.1 / 5) * 5));
     game.health = 0;
@@ -116,7 +117,7 @@ export function createRules(game, scene) {
       player.pos.set(at.x, 0, walk.z0); player.vel.set(0, 0, 0); player.vy = 0; player.yaw = 0; player.speed = 0;
       cam.yaw = PI + 0.5; cam.pitch = 0.24;
       game.money -= fee; game.health = 100; game.wanted = 0; unseen = 0; bust = 0;
-      card.className = ''; game.busy = 'walkout';
+      card.className = ''; game.busy = BUSY.WALKOUT;
       setTimeout(() => fade.classList.remove('on'), 80);
     }
   }
@@ -129,7 +130,7 @@ export function createRules(game, scene) {
     walk = { t: 0, x0, z0, x1, z1, yaw, end, y: o.y || 0, T: o.T || 2.0, camOff: o.camOff || 0 };
     player.pos.set(x0, o.y || 0, z0); player.vel.set(0, 0, 0); player.vy = 0; player.yaw = yaw; player.speed = 0;
     cam.yaw = yaw + PI + 0.45; cam.pitch = o.pitch ?? 0.22; cam.snap(player.pos);
-    game.busy = 'walkout';
+    game.busy = BUSY.WALKOUT;
   }
 
   // ---- after CAUGHT / KNOCKED OUT: stroll out of the station or clinic, then turn along the sidewalk
@@ -152,7 +153,7 @@ export function createRules(game, scene) {
   function startJack(c) {
     if (game.busy || !c.ai || c.jacking || c.kind === 'tank') return false;
     jack = { c, t: 0, sx: player.pos.x, sz: player.pos.z, out: false };
-    c.ai.hold = true; c.ai.pursuit = false; c.jacking = true; game.busy = 'jack';
+    c.ai.hold = true; c.ai.pursuit = false; c.jacking = true; game.busy = BUSY.JACK;
     doorMat.color.set(c.color);
     return true;
   }

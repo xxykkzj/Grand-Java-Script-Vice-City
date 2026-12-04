@@ -18,7 +18,7 @@
 import * as THREE from 'three';
 
 // built-in materials encode to sRGB in a render target too (identical to before on the screen, where the output
-// colour space is sRGB anyway). Must run before the first shader compiles: this module is imported by main.js.
+// colour space is sRGB anyway). Must run before the first shader compiles: this module is imported (by app/renderer.js) before main.js boots.
 THREE.ShaderChunk.colorspace_fragment = 'gl_FragColor = sRGBTransferOETF( gl_FragColor );';
 
 const VERT = /* glsl */`
@@ -98,7 +98,7 @@ export function createPost(renderer, opts = {}) {
   const size = new THREE.Vector2();
   const free = () => { for (const t of [S, A, B]) if (t) t.dispose(); S = A = B = null; MW = MH = 0; };
   const rt = (w, h, extra) => new THREE.WebGLRenderTarget(Math.max(2, w), Math.max(2, h), { type, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false, ...extra });
-  // the largest drawing-buffer size the canvas can have right now (fit() in main.js passes CSS size x base ratio)
+  // the largest drawing-buffer size the canvas can have right now (fit() in app/renderer.js passes CSS size x base ratio)
   let wantW = 2, wantH = 2;
   function ensure(w, h) {
     // allocate once at the biggest size; grow only if the window itself grew

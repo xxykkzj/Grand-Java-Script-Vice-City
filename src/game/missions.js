@@ -5,6 +5,7 @@ import { MISSIONS, ODD_JOB } from './story.js';
 import * as THREE from 'three';
 import { makeMarker } from './cutscene.js';
 import { FLOOR } from './interiors.js';
+import { BUSY } from './playerState.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -113,7 +114,7 @@ export function createStory(game, scene) {
   }
   function fail(why) {
     if (!A) return;
-    game.busy = 'fail'; mark.visible = false; hot(-1, -1);
+    game.busy = BUSY.FAIL; mark.visible = false; hot(-1, -1);
     if (step() && step().type === 'dance') { game.act.stopDance(); game.act.rival = null; }
     audio.lose();
     show('fail', 'JOB BLOWN', `${why} · ENTER: RETRY FROM THE LAST CHECKPOINT · ESC: WALK AWAY`);
@@ -136,7 +137,7 @@ export function createStory(game, scene) {
   const api = {
     get active() { return A; },
     next, start, fail, advance,
-    lockInside: () => !!A && onFloor(step().type) && game.busy !== 'fail',
+    lockInside: () => !!A && onFloor(step().type) && game.busy !== BUSY.FAIL,
     // walking into a place: is there a scene to play?
     onEnter(key) {
       if (!A) {
@@ -202,7 +203,7 @@ export function createStory(game, scene) {
     },
     // every frame: the star follows the objective; hidden indoors, in scenes and with no objective
     tickStar(dt) {
-      const o = objTarget(), show = o.on && !game.inside && game.busy !== 'cut' && game.busy !== 'down';
+      const o = objTarget(), show = o.on && !game.inside && game.busy !== BUSY.CUT && game.busy !== BUSY.DOWN;
       star.visible = show; pillar.visible = show && o.own;
       if (!show) return;
       starT += dt;

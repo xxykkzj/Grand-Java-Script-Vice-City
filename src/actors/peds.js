@@ -319,7 +319,7 @@ export function createPeds(scene, R, grid, game) {
   // pick a sidestep (a lateral offset, sx) that clears any car standing on it, then drift back once past;
   // anyone who still ends up inside a box (a car parked or spawned onto them, a tumble against a bumper) is
   // pushed straight out. Moving cars (3 m/s and more) knock people over as before (hitCheck). Cheap: the
-  // per-frame neighbour grid (main.js) gives the few cars within reach.
+  // per-frame neighbour grid (app/loop.js) gives the few cars within reach.
   const PR = 0.3, BOXK = { car: [2.2, 0.95], truck: [2.7, 1.05], bike: [1.1, 0.4], tank: [3.3, 2.0], heli: [2.6, 1.5] };
   const VB = [];                                  // scratch: nearby boxes [cx, cz, fx, fz, hl, hw, stopped, static prop]
   for (let k = 0; k < 64; k++) VB.push([0, 0, 0, 0, 0, 0, 0, 0]);
@@ -846,7 +846,7 @@ export function createPeds(scene, R, grid, game) {
       // drivers sit on the left: a torso and a head per occupied car
       for (const c of cars) {
         const i = N + BN + c.idx, ai = c.idx * 4;
-        // (the player's own car too: the figure shows through the glass; the convertible gets Skye herself, main.js)
+        // (the player's own car too: the figure shows through the glass; the convertible gets Skye herself, app/loop.js)
         if (c.off || !(c.hasDriver || c.driven) || !(c.ai || c.jacking || (c.driven && c.kind === 'car' && c.type !== 'coupe' && !game.vehicles.firstPerson))) { torso.setMatrixAt(i, ZERO); dHead.setMatrixAt(c.idx, ZERO); for (let a = 0; a < 4; a++) arms.setMatrixAt(ai + a, ZERO); continue; }
         B.compose(v.set(c.x, c.y, c.z), q.setFromEuler(eu.set(c.tx, c.yaw, c.tz)), sc.set(1, 1, 1));
         // the wheel angle follows the car's steering input a little late

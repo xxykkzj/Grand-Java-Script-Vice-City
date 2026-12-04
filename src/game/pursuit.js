@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { heliGeometry, tankGeometry } from '../vehicles/models.js';
 import { clamp, angleDelta, segBlocked, pushOut, unseen, reducedMotion } from '../core/util.js';
 import { onLand, ROAD_RECTS, inJunction } from '../world/layout.js';
+import { BUSY } from './playerState.js';
 
 const G = 12;                          // shell gravity
 const DOWN = new THREE.Vector3(0, -1, 0);
@@ -216,8 +217,8 @@ export function createPursuit(game, scene) {
     },
     update(dt) {
       if (!game.started) return;
-      if (game.busy === 'down' || game.busy === 'walkout') { if (game.wanted === 0) hideAll(); return; }
-      if (game.inside || game.busy === 'cut') { beam.visible = spot.visible = false; return; }
+      if (game.busy === BUSY.DOWN || game.busy === BUSY.WALKOUT) { if (game.wanted === 0) hideAll(); return; }
+      if (game.inside || game.busy === BUSY.CUT) { beam.visible = spot.visible = false; return; }
       const f = focusNow();
       if (game.wanted >= 4 && !H.on) spawnHeli(f);
       if (H.on) H.leaving = game.wanted < 4;

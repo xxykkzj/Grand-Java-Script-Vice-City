@@ -104,26 +104,94 @@ export const wetU = { value: 0 };
 export const rainU = { value: 0 };
 export const reflU = { sky: { value: new THREE.Color() }, sun: { value: new THREE.Color() }, dir: { value: new THREE.Vector3(0, 1, 0) } };
 
-// Does the segment (x0,z0)-(x1,z1) pass through any solid box? Used for police line of sight.
+// ---- the static solids (L.solids: buildings, walls, huts, decks ...) in a uniform grid of 16 m cells, so a line of
+// sight or a push-out only tests the boxes near it instead of all of them. Built on first use for a given array and
+// rebuilt when its length changes; call invalidateSolids(solids) after moving a box in place. A box with a
+// coordinate that is not finite would cover every cell, so it is kept on a list every query checks.
+const SOLID_CELL = 16, solidGrids = new WeakMap();
+const cellKey = (i, j) => (i + 32768) * 65536 + (j + 32768);
+function solidGrid(solids) {
+  let g = solidGrids.get(solids);
+  if (g && g.n === solids.length) return g;
+  const cells = new Map(), always = [];
+  for (let k = 0; k < solids.length; k++) {
+    const b = solids[k];
+    if (!(Number.isFinite(b.x0) && Number.isFinite(b.x1) && Number.isFinite(b.z0) && Number.isFinite(b.z1))) { always.push(k); continue; }
+    const i1 = Math.floor(b.x1 / SOLID_CELL), j0 = Math.floor(b.z0 / SOLID_CELL), j1 = Math.floor(b.z1 / SOLID_CELL);
+    for (let i = Math.floor(b.x0 / SOLID_CELL); i <= i1; i++) for (let j = j0; j <= j1; j++) {
+      const key = cellKey(i, j); let a = cells.get(key);
+      if (!a) cells.set(key, a = []);
+      a.push(k);
+    }
+  }
+  g = { n: solids.length, cells, always, mark: new Uint32Array(solids.length), stamp: 0 };
+  solidGrids.set(solids, g);
+  return g;
+}
+export function invalidateSolids(solids) { solidGrids.delete(solids); }
+const nextStamp = (g) => { if (++g.stamp >= 0xffffffff) { g.mark.fill(0); g.stamp = 1; } return g.stamp; };
+
+// does the segment from (x0, z0) with direction (dx, dz) (t in 0..1) touch box b?
+function segHits(x0, z0, dx, dz, b) {
+  let t0 = 0, t1 = 1;
+  if (Math.abs(dx) < 1e-6) { if (x0 < b.x0 || x0 > b.x1) return false; } else {
+    let a = (b.x0 - x0) / dx, c = (b.x1 - x0) / dx;
+    if (a > c) { const s = a; a = c; c = s; }
+    t0 = Math.max(t0, a); t1 = Math.min(t1, c);
+    if (t0 > t1) return false;
+  }
+  if (Math.abs(dz) < 1e-6) { if (z0 < b.z0 || z0 > b.z1) return false; } else {
+    let a = (b.z0 - z0) / dz, c = (b.z1 - z0) / dz;
+    if (a > c) { const s = a; a = c; c = s; }
+    t0 = Math.max(t0, a); t1 = Math.min(t1, c);
+    if (t0 > t1) return false;
+  }
+  return true;
+}
+
+// Does the segment (x0,z0)-(x1,z1) pass through any solid box? Used for police line of sight. Walks the grid's
+// columns the segment crosses and, in each, the cells over the stretch of z it covers there (with a millimetre to
+// spare), testing each box once; the answer is the same as testing every box.
 export function segBlocked(x0, z0, x1, z1, solids) {
   const dx = x1 - x0, dz = z1 - z0;
-  for (const b of solids) {
-    let t0 = 0, t1 = 1;
-    if (Math.abs(dx) < 1e-6) { if (x0 < b.x0 || x0 > b.x1) continue; } else {
-      let a = (b.x0 - x0) / dx, c = (b.x1 - x0) / dx;
-      if (a > c) { const s = a; a = c; c = s; }
-      t0 = Math.max(t0, a); t1 = Math.min(t1, c);
-      if (t0 > t1) continue;
+  if (!(Number.isFinite(x0) && Number.isFinite(z0) && Number.isFinite(x1) && Number.isFinite(z1))) {
+    for (const b of solids) if (segHits(x0, z0, dx, dz, b)) return true;
+    return false;
+  }
+  const g = solidGrid(solids), st = nextStamp(g), C = SOLID_CELL, mark = g.mark;
+  for (const k of g.always) if (segHits(x0, z0, dx, dz, solids[k])) return true;
+  const xa = Math.min(x0, x1), xb = Math.max(x0, x1), i1 = Math.floor(xb / C), slope = dx !== 0 ? dz / dx : 0;
+  for (let i = Math.floor(xa / C); i <= i1; i++) {
+    let za, zb;
+    if (dx === 0) { za = z0; zb = z1; }
+    else { const ca = Math.max(xa, i * C), cb = Math.min(xb, (i + 1) * C); za = z0 + (ca - x0) * slope; zb = z0 + (cb - x0) * slope; }
+    const j1 = Math.floor((Math.max(za, zb) + 1e-3) / C);
+    for (let j = Math.floor((Math.min(za, zb) - 1e-3) / C); j <= j1; j++) {
+      const a = g.cells.get(cellKey(i, j));
+      if (a) for (const k of a) { if (mark[k] === st) continue; mark[k] = st; if (segHits(x0, z0, dx, dz, solids[k])) return true; }
     }
-    if (Math.abs(dz) < 1e-6) { if (z0 < b.z0 || z0 > b.z1) continue; } else {
-      let a = (b.z0 - z0) / dz, c = (b.z1 - z0) / dz;
-      if (a > c) { const s = a; a = c; c = s; }
-      t0 = Math.max(t0, a); t1 = Math.min(t1, c);
-      if (t0 > t1) continue;
-    }
-    return true;
   }
   return false;
+}
+
+// Push a circle at p (radius r) out of the solids, box by box in their array order (as many passes as asked), the
+// same as calling pushOut with every box in turn: a box further than r away leaves p where it is, so only the boxes
+// near p (asked again after every push) are tried.
+export function pushOutSolids(p, r, solids, passes = 1) {
+  if (!(Number.isFinite(p.x) && Number.isFinite(p.z))) { for (let n = 0; n < passes; n++) for (const b of solids) pushOut(p, r, b); return; }
+  const g = solidGrid(solids), C = SOLID_CELL;
+  // the lowest box index above `after` whose cells overlap the square round p
+  const next = (after) => {
+    let best = -1;
+    for (const k of g.always) if (k > after && (best < 0 || k < best)) best = k;
+    const i1 = Math.floor((p.x + r) / C), j0 = Math.floor((p.z - r) / C), j1 = Math.floor((p.z + r) / C);
+    for (let i = Math.floor((p.x - r) / C); i <= i1; i++) for (let j = j0; j <= j1; j++) {
+      const a = g.cells.get(cellKey(i, j));
+      if (a) for (const k of a) if (k > after && (best < 0 || k < best)) best = k;
+    }
+    return best;
+  };
+  for (let n = 0; n < passes; n++) for (let k = next(-1); k >= 0; k = next(k)) pushOut(p, r, solids[k]);
 }
 
 // Uniform spatial hash for neighbour queries (cars, pedestrians, the player). Rebuilt every frame.

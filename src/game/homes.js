@@ -11,11 +11,12 @@
 import { clamp, lerp, PI, timeU, reducedMotion, VIEW, angleDelta } from '../core/util.js';
 import { OY } from './interiors.js';
 import { OUTFITS } from './story.js';
-import { TV } from './homerooms.js';
+import { TV } from './roomPrimitives.js';
 import { THEMES } from '../audio/themes.js';
 import { quality } from '../core/quality.js';
 import { POSES, applyPose } from '../player/swim.js';
 import { resetDamage } from '../vehicles/vehicles.js';
+import { BUSY } from './playerState.js';
 
 const $ = (id) => document.getElementById(id);
 // the four homes (prices against the economy: a story job pays $300-1000, Dee's odd jobs $300-750, a stunt
@@ -278,7 +279,7 @@ export function createHomes(game) {
   function sleepTick(dt) {
     const A = S.act; A.t += dt;
     if (A.t > (reducedMotion ? 0.4 : 1.2) && !A.done) {
-      A.done = true; game.busy = 'door'; cut.fade(true);
+      A.done = true; game.busy = BUSY.DOOR; cut.fade(true);
       setTimeout(() => {
         if (A.to < env.tod) env.day = (env.day || 1) + 1;     // slept past midnight: a new day (world/fireworks.js counts nights)
         env.tod = A.to; env.target = null; game.health = Math.min(100, game.health + 25); stats.sleeps++; save.lastHome = A.k;
@@ -567,7 +568,7 @@ export function createHomes(game) {
     },
     // the agency's viewing: a short tour (X skips), then back at the desk
     tour(id, ag) { tour(id, ag); },
-    // every frame (main.js, after the places)
+    // every frame (app/loop.js, after the places)
     update(dt) {
       if (!game.started) return;
       bays(dt);
@@ -579,7 +580,7 @@ export function createHomes(game) {
       if (!k || S.touring) { if (S.act && S.act.kind !== 'sleep') S.act = null; S.safeT = 0; if (fishEl && !fishEl.hidden) fishUI(false); S.swim = false; return; }
       // the TV: a fresh picture about 12 times a second, a sound now and then
       const ch = S.tv[k];
-      if (game.busy === 'arcade' && k === 'villa' && game.venues.canvas) { TV.ctx.drawImage(game.venues.canvas, 0, 0, 256, 176); TV.tex.needsUpdate = true; if (r.tv && !r.tv.material.map) r.tv.userData.on(true); }
+      if (game.busy === BUSY.ARCADE && k === 'villa' && game.venues.canvas) { TV.ctx.drawImage(game.venues.canvas, 0, 0, 256, 176); TV.tex.needsUpdate = true; if (r.tv && !r.tv.material.map) r.tv.userData.on(true); }
       else if (ch) { if (r.tv && !r.tv.material.map) r.tv.userData.on(true); S.chT -= dt; if (S.chT <= 0) { S.chT = 1 / 12; drawTv(ch, timeU.value); } S.sndT -= dt; if (S.sndT <= 0) { S.sndT = 0.7 + Math.random() * 0.6; tvSound(ch, timeU.value); } }
       else if (r.tv && r.tv.material.map) r.tv.userData.on(false);
       // the stored car shows in the villa's garage

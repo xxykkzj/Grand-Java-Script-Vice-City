@@ -4,9 +4,10 @@
 // face whoever they are talking to and gesture while they talk.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { clamp, lerp, damp, angleDelta, timeU, PI, reducedMotion } from '../core/util.js';
+import { clamp, lerp, angleDelta, timeU, PI, reducedMotion } from '../core/util.js';
 import { CAST } from './story.js';
 import { OY } from './interiors.js';
+import { BUSY } from './playerState.js';
 
 const $ = (id) => document.getElementById(id);
 export const ease = (k) => { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); };
@@ -152,7 +153,7 @@ export function createDirector(camera, game) {
     active: false, talkBeats,
     // run a list of beats: { dur, start?(), tick?(k, dt, t), end?() }. `outFade` blacks out before onDone.
     run(list, onDone, outFade = true) {
-      cut.active = true; game.busy = 'cut'; beats = list; bi = 0; bt = 0; done = onDone; ending = false; cut.outFade = outFade;
+      cut.active = true; game.busy = BUSY.CUT; beats = list; bi = 0; bt = 0; done = onDone; ending = false; cut.outFade = outFade;
       savedFov = 62;
       cine.classList.add('on'); $('hud').classList.add('cine');
       player.vel.set(0, 0, 0);

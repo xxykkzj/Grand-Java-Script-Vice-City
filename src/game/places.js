@@ -8,6 +8,7 @@ import { buildRoom, OY, rimU } from './interiors.js';
 import { OUTFITS, SNACKS, BARKS, CAST, VEND, ARMS, ARMS_INTRO } from './story.js';
 import { BRANDS } from '../world/loose.js';
 import { fixHair } from './salon.js';
+import { BUSY } from './playerState.js';
 
 const $ = (id) => document.getElementById(id);
 const USE_HINT = { bar: 'ask Dee for a delivery', wear: 'try on outfits', mart: 'buy a snack', arms: 'browse the blasters' };
@@ -215,7 +216,7 @@ export function createPlaces(game, scene, camera) {
     const p = game.inside;
     // upstairs rooms (Velvet Rope Couture) lead back down into the room below, not out to the street
     if (p.up) { game.venues.escalator(false); return; }
-    game.busy = 'door'; cut.fade(true);
+    game.busy = BUSY.DOOR; cut.fade(true);
     setTimeout(() => { putOutside(...outside(p), faceYaw(p)); game.busy = null; walkOutOf(p); setTimeout(() => cut.fade(false), 60); }, 320);
   }
 
@@ -250,7 +251,7 @@ export function createPlaces(game, scene, camera) {
   }
   for (const b of el.box.querySelectorAll('[data-k]')) b.addEventListener('click', () => { if (shop) api.key({ code: b.dataset.k }); });
   function openShop(kind) {
-    shop = kind; game.busy = 'shop'; const v = prov();
+    shop = kind; game.busy = BUSY.SHOP; const v = prov();
     if (v && v.open) v.open();
     msg = v ? v.greet() : kind === 'vend' ? 'IT HUMS AT YOU EXPECTANTLY' : bark(kind);
     sel = isWear(kind) ? Math.max(0, items().findIndex((o) => o.id === save.outfit)) : 0;
@@ -313,7 +314,7 @@ export function createPlaces(game, scene, camera) {
   }
 
   const api = {
-    fpOn: false,        // first person indoors this frame (main.js hides the body)
+    fpOn: false,        // first person indoors this frame (app/loop.js hides the body)
     get ly() { return ly; },
     setLy(v) { ly = v; player.floor = OY + v; },
     // automated checks: take one small step to (lx, lz) with the same rules as walking (stairs, levels)
@@ -383,7 +384,7 @@ export function createPlaces(game, scene, camera) {
       api.fpOn = false;
       if (!p) { fpWas = false; orbit.reset();
         // door rings on the street
-        const show = game.busy !== 'cut' && game.busy !== 'door';
+        const show = game.busy !== BUSY.CUT && game.busy !== BUSY.DOOR;
         for (const q of list) {
           const shut = q.home && !(game.homes && game.homes.owned(q.key));
           q.mark.visible = show && !shut;
@@ -396,17 +397,17 @@ export function createPlaces(game, scene, camera) {
       }
       for (const q of list) q.mark.visible = false;
       const r = p.room;
-      if (game.busy === 'cut') { exitMark.visible = useMark.visible = false; orbit.reset(); return; }
+      if (game.busy === BUSY.CUT) { exitMark.visible = useMark.visible = false; orbit.reset(); return; }
       r.idle(timeU.value, dt, reducedMotion);
       const lock = game.story.lockInside();
-      exitMark.visible = !lock; useMark.visible = usesOf(r).length > 0 && !shop && !lock && game.busy !== 'arcade';
+      exitMark.visible = !lock; useMark.visible = usesOf(r).length > 0 && !shop && !lock && game.busy !== BUSY.ARCADE;
       if (useMark.visible) {
         // the yellow ring sits on the nearest use spot
         let best = null, bd = 1e9;
         for (const u of usesOf(r)) { const d = Math.hypot(player.pos.x - r.ox - u.x, player.pos.z - r.oz - u.z) + (onLevel(u) ? 0 : 50); if (d < bd) { bd = d; best = u; } }
         useMark.position.set(r.ox + best.x, OY + (best.fy || 0), r.oz + best.z);
       }
-      if (game.busy === 'arcade' && game.venues) { orbit.reset(); game.venues.arcadeUpdate(dt); return; }
+      if (game.busy === BUSY.ARCADE && game.venues) { orbit.reset(); game.venues.arcadeUpdate(dt); return; }
       if (shop) {
         orbit.reset();
         const u = shopUse || r.use;
@@ -446,7 +447,7 @@ export function createPlaces(game, scene, camera) {
       // walking around indoors in THIRD PERSON: the orbit camera (game/roomcam.js): drag / swipe turns it round Skye,
       // it pulls in when a wall, a ceiling, the mezzanine or big furniture is in the way, and W walks the way it looks
       // (like the street). In FIRST PERSON (V) the camera is Skye's eyes instead: mouse / swipe looks round, W walks
-      // where you look, the body is hidden (main.js)
+      // where you look, the body is hidden (app/loop.js)
       const fp = cam.first && !game.busy && !lock;
       if (fp && !fpWas) { cam.yaw = player.yaw; cam.pitch = 0.2; }
       fpWas = fp; api.fpOn = fp;

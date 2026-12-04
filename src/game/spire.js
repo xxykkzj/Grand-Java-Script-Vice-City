@@ -9,7 +9,7 @@
 //   - while you are up there the view goes further: trees, lamps and the fog are pushed back (core/util.js VIEW).
 //   - the helicopter cannot land on it (vehicles/vehicles.js keeps it hovering; a toast says why).
 import * as THREE from 'three';
-import { clamp, lerp, damp, angleDelta, PI, reducedMotion, timeU, unseen, VIEW, rng } from '../core/util.js';
+import { clamp, lerp, damp, angleDelta, PI, reducedMotion, timeU, VIEW, rng } from '../core/util.js';
 import { ease } from './cutscene.js';
 import { OY, makeCastNPC } from './interiors.js';
 import { LIFT } from './spireroom.js';
@@ -18,6 +18,7 @@ import { kit, blockyMaterial, instExtras, crowdAtlas, mergeParts, hairPieces, pi
 import { newPose, sitPose } from '../actors/moves.js';
 import { quality } from '../core/quality.js';
 import { setDeckLight } from '../world/lamplight.js';
+import { BUSY } from './playerState.js';
 
 // the roof is floor 33 (the tower is 113 m, world/key.js; the deck 113.7 m up)
 export const FLOORS = 33;
@@ -425,7 +426,7 @@ export function createSpire(game, scene) {
       T.glass.visible = T.pools.visible = near;
       june.g.visible = near && !game.inside; hutL.visible = hutR.visible = near && !game.inside;
       if (june.g.visible && S.on) {
-        const t = timeU.value, kk = reducedMotion ? 0.3 : 1, served = game.busy === 'shop' && game.places.shop === 'skybar';
+        const t = timeU.value, kk = reducedMotion ? 0.3 : 1, served = game.busy === BUSY.SHOP && game.places.shop === 'skybar';
         june.armR.rotation.set(-1.1, 0, -0.3 + Math.sin(t * 3.0) * 0.25 * kk); june.armL.rotation.set(-1.0, 0, 0.35);
         const look = served ? Math.atan2(player.pos.x - june.x, player.pos.z - june.z) : Math.sin(t * 0.4) * 0.5 * kk;
         june.head.rotation.y = damp(june.head.rotation.y, clamp(angleDelta(0, look), -0.9, 0.9), 4, dt);

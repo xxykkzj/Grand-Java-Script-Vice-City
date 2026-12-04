@@ -14,6 +14,7 @@
 // collision damage only starts above about 6.5 m/s of change in speed.
 import { clamp, unseen, segBlocked, timeU } from '../core/util.js';
 import { resetDamage } from '../vehicles/vehicles.js';
+import { BUSY } from './playerState.js';
 
 const $ = (id) => document.getElementById(id);
 const BURN = { car: 4.6, bike: 3.6, tank: 6, heli: 3.4 };   // seconds on fire before it goes up
@@ -250,7 +251,7 @@ export function createDamage(game) {
           el.cond.className = 'chip' + (st >= 3 ? ' fire' : st === 2 ? ' bad' : st === 1 ? ' warn' : '');
         }
       } else if (shown) { shown = ''; el.cond.hidden = true; }
-      const out = !!v && !v.wreck && v.burn > 0 && game.busy !== 'down';
+      const out = !!v && !v.wreck && v.burn > 0 && game.busy !== BUSY.DOWN;
       if (out !== outOn) { outOn = out; el.out.hidden = !out; }
     },
   };

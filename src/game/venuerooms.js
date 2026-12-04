@@ -4,14 +4,15 @@
 // plus their residents in the same refined-block style as the story cast (actors/blocky.js).
 // Rooms are authored around (0, 0, 0) with the door on +z, like game/interiors.js.
 import * as THREE from 'three';
-import { box, cyl, tint, merge, PI, rng } from '../core/util.js';
+import { box, cyl, tint, PI, rng } from '../core/util.js';
 import { buildSpire, SPIRE_LOOKS } from './spireroom.js';
-import { shell, stool, plant, rug, pipe, boards, P, fan, fishTank, pulser, pbox, shadeHex } from './dress.js';
-import { hairPieces, hairStyle, stylePieces, HAIR_COLORS } from '../actors/blocky.js';
+import { shell, stool, plant, rug, pipe, boards, P, fan, fishTank, pulser, shadeHex } from './dress.js';
+import { BLK, GOLD, CHROME, disc, cone } from './roomPrimitives.js';
+import { hairPieces, hairStyle, stylePieces } from '../actors/blocky.js';
 import { barberPole } from '../world/barberpole.js';
 import { BOAT_TYPES } from '../vehicles/boatmodels.js';
 
-const BLK = '#22203a', GOLD = '#ffd166', CHROME = '#d9d6e6', NEON = ['#ff2bd1', '#18f0ff', '#ffe14a', '#8dff5a', '#ff6a3d', '#b388ff'];
+const NEON = ['#ff2bd1', '#18f0ff', '#ffe14a', '#8dff5a', '#ff6a3d', '#b388ff'];
 
 // ---- residents -------------------------------------------------------------------------------------------
 export const VENUE_LOOKS = {
@@ -117,8 +118,6 @@ function put(g, list, x, z, ry = 0) { for (const q of list) { if (ry) q.rotateY(
 const loc = (x, z, ry, lx, ly, lz) => [x + lx * Math.cos(ry) + lz * Math.sin(ry), ly, z - lx * Math.sin(ry) + lz * Math.cos(ry)];
 // a board placed in that frame
 const bAt = (B, x, z, ry, lx, ly, lz, w, h, draw, res) => { const [px, py, pz] = loc(x, z, ry, lx, ly, lz); B.add(w, h, px, py, pz, ry, draw, res); };
-const disc = (x, y, z, r, hex, k, axis, f) => ({ disc: [x, y, z, r, hex, k, axis, f] });
-const cone = (x, y, z, rt, rb, h, hex, k) => ({ cone: [x, y, z, rt, rb, h, hex, k] });
 // a framed picture on a wall
 function picture(g, B, x, y, z, ry, w, h, frame, draw) {
   const [nx, nz] = [Math.sin(ry), Math.cos(ry)];

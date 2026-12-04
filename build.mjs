@@ -10,6 +10,7 @@ import { writeMusicCredits } from './tools/build-music-credits.mjs';
 const root = path.dirname(fileURLToPath(import.meta.url));
 const PLACEHOLDER = '/*%%BUNDLE%%*/';
 const watch = process.argv.includes('--watch');
+const DEBUG_API = { on: 2, query: 1, off: 0 }[(process.argv.find((a) => a.startsWith('--debug-api=')) || '--debug-api=on').slice(12)] ?? 2;
 
 function emit(result) {
   if (!result.outputFiles || !result.outputFiles.length) return;
@@ -57,7 +58,10 @@ const options = {
   write: false,
   metafile: true,
   logLevel: 'info',
-  define: { __DEV__: watch ? 'true' : 'false' },
+  // __DEBUG_API__ (src/app/debug.js: window.__neon and its debug helpers): 2 always installed (the default for now:
+  // the automated checks run against dist), 1 only with ?debug in the URL (or in a dev build), 0 not in the bundle
+  // at all (esbuild folds the condition in main.js and drops the module): --debug-api=on | query | off
+  define: { __DEV__: watch ? 'true' : 'false', __DEBUG_API__: String(DEBUG_API) },
   plugins: [kitsPlugin],
 };
 

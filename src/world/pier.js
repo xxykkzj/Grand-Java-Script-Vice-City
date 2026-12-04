@@ -8,8 +8,8 @@
 //   pierDetails(L, S, N, glows, put)   the static geometry, merged into the town's one solid mesh and its
 //                          neon mesh (no extra draw call), plus the benches (loose props)
 //   createPierFx(scene, L) what moves or lights up: the wheel (structure, gondolas, bulbs), the carousel
-//                          (canopy, horses, bulbs), the swing seats, the string-light bulbs and the arch sign.
-//                          About ten draw calls, only drawn while the camera is within reach of the pier.
+//                          (canopy, horses, bulbs), the swing seats, the string-light bulbs, the arch sign and the
+//                          ticket gate's turnstile. About eleven draw calls, only drawn while the camera is within reach of the pier.
 import * as THREE from 'three';
 import { box, cyl, tint, merge, PI, rng, timeU, nightU, fogU, FOG_PARS, reducedMotion, clamp } from '../core/util.js';
 
@@ -17,7 +17,17 @@ export const APIER = { x0: 250, x1: 294, z0: 106, z1: 214, cx: 272, name: 'STARL
 export const ARCH = { x: 272, z: 106, gap0: 268.4, gap1: 275.6 };
 // the gondolas hang outboard of the north rim (off: their offset along z), so the view from them is open
 export const WHEEL = { x: 272, y: 22, z: 196, R: 19, N: 16, hang: 2.75, half: 1.45, off: -2.6, name: 'STARLIGHT WHEEL' };
-export const BOARD = { x: 272, z: 191.4 };              // stand here and press E (the gondola door faces -z)
+export const BOARD = { x: 272, z: 191.4 };              // where you step into a gondola (its door faces -z)
+// the ticket gate in front of the boarding platform: the front fence (z) with the turnstile in it (tx: its hub on the
+// west pedestal, the passage is x 271.3..272.7), the platform's side rails (x0, x1), the rope line behind it (ropeW /
+// ropeE, back to z = back) where the queue stands down the middle (x) from `front`, one person every `gap` m
+export const GATE = { x: 272, z: 187.4, x0: 268.3, x1: 275.7, tx: 271.3, ropeW: 270.9, ropeE: 273.1, back: 180.6, front: 186.6, gap: 1.15, n: 5 };
+// the ticket booth beside the turnstile (its window faces the promenade, -z), and where you stand to buy (E)
+export const TBOOTH = { x: 269.9, z: 186.5, w: 1.6, d: 1.8 };
+export const TICKET_SPOT = { x: 269.9, z: 184.6 };
+export const QUEUE_END = { x: 272, z: 179.8 };            // the open end of the rope line: E here joins the queue
+// after a ride you step out through the exit gate in the platform's east rail
+export const EXIT = { x: 276.7, z: 189.8 };
 export const CAROUSEL = { x: 261, z: 141, r: 5.6 };
 export const SWING = { x: 284, z: 167, r: 3.0, chain: 6.2, top: 8.6, n: 12 };
 export const BOOTHS = [{ z: 117.5, kind: 'ring', name: 'RING-A-TOSS' }, { z: 124.5, kind: 'duck', name: 'DUCK DERBY' }, { z: 131.5, kind: 'pop', name: 'BALLOON POP' }];
@@ -49,8 +59,13 @@ export function planPier(props, L) {
   // the wheel: four legs, and its lowest gondolas (nobody walks into a passing cabin)
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) own(P.circle(WHEEL.x + sx * 10, WHEEL.z + (sz < 0 ? -6.6 : 4.6), 0.55, 30), 'wheel leg');
   own(P.box(WHEEL.x, WHEEL.z - 0.75, 16, 5.9, 4.5), 'wheel');
-  own(P.box(266.2, 191, 1.8, 1.8, 2.8), 'ticket booth');
-  own(P.box(268.3, 188.5, 0.12, 5, 1.0), 'queue rail'); own(P.box(275.7, 188.5, 0.12, 5, 1.0), 'queue rail');
+  // the ticket gate (game/pier.js runs the queue): the boarding platform fenced on three sides (its north side is the
+  // wheel itself), the ticket booth and the turnstile in the front fence, the rope line the queue forms in behind it
+  own(P.box(GATE.x0, 189.9, 0.12, 5.0, 1.0), 'platform rail'); own(P.box(GATE.x1, 189.9, 0.12, 5.0, 1.0), 'platform rail');
+  own(P.box((GATE.x0 + GATE.x1) / 2, GATE.z, GATE.x1 - GATE.x0 + 0.12, 0.2, 1.0), 'turnstile');
+  own(P.box(TBOOTH.x, TBOOTH.z, TBOOTH.w, TBOOTH.d, 2.6), 'ticket booth');
+  own(P.box(GATE.ropeW, (GATE.back + TBOOTH.z - TBOOTH.d / 2) / 2, 0.1, TBOOTH.z - TBOOTH.d / 2 - GATE.back, 1.0), 'rope line');
+  own(P.box(GATE.ropeE, (GATE.back + GATE.z) / 2, 0.1, GATE.z - GATE.back, 1.0), 'rope line');
   own(P.circle(CAROUSEL.x, CAROUSEL.z, CAROUSEL.r, 4.5), 'carousel');
   own(P.circle(SWING.x, SWING.z, SWING.r + SWING.chain * 0.6, 3.6), 'swing ride');
   for (const b of BOOTHS) own(P.box(BOOTH_X, b.z, 3.2, 5.2, 2.9), 'game booth');
@@ -114,12 +129,41 @@ export function pierDetails(L, S, N, glows, put) {
     for (const sx of [-1, 1]) S.push(box(1.6, 0.4, 1.6, Wx + sx * 10, 0.2, Wz + sz * zf, '#8a8494'));
   }
   S.push(cyl(0.5, 0.5, 6.6, 10, Wx, Wy, Wz - 1.2, '#a8a2b8', PI / 2));
-  // the boarding platform: a painted deck, queue rails, the ticket booth (RIDE $5) and its sign
-  S.push(box(8.6, 0.05, 4.0, Wx, 0.05, 190.6, '#ff8fc4'), box(8.2, 0.055, 0.2, Wx, 0.055, 192.15, '#ffe14a'));
-  for (const x of [268.3, 275.7]) { for (let z = 186; z <= 191; z += 1.25) S.push(cyl(0.05, 0.05, 1.0, 6, x, 0.5, z, '#d8c070')); S.push(box(0.06, 0.06, 5, x, 1.0, 188.5, '#ff2bd1')); }
-  S.push(box(1.8, 2.3, 1.8, 266.2, 1.15, 191, '#27d8cf'), box(2.2, 0.25, 2.2, 266.2, 2.42, 191, '#ff4fa3'), box(1.2, 0.6, 0.05, 266.2, 1.5, 191.92, '#1a1530'));
-  S.push(box(0.1, 3.4, 0.1, 277.2, 1.7, 190.4, RAIL), box(1.7, 0.9, 0.08, 277.2, 3.2, 190.4, '#2a2140'));
-  N.push(box(1.5, 0.08, 0.04, 277.2, 3.62, 190.35, '#ffe14a'), box(1.5, 0.08, 0.04, 277.2, 2.78, 190.35, '#ffe14a'), box(0.9, 0.18, 0.03, 277.2, 3.2, 190.34, '#18f0ff'));
+  // the boarding platform: a painted deck fenced on three sides, the ticket gate in front (booth, turnstile, exit gate)
+  // and the rope line behind it, the RIDE $5 sign
+  const G = GATE, TB = TBOOTH;
+  S.push(box(G.x1 - G.x0 + 0.9, 0.05, 192.6 - G.z, Wx, 0.05, (G.z + 192.6) / 2, '#ff8fc4'), box(8.2, 0.055, 0.2, Wx, 0.055, 192.15, '#ffe14a'));
+  for (const x of [G.x0, G.x1]) { for (let z = G.z; z <= 192.25; z += 1.2) S.push(cyl(0.05, 0.05, 1.0, 6, x, 0.5, z, '#d8c070')); S.push(box(0.06, 0.06, 192.2 - G.z, x, 1.0, (G.z + 192.2) / 2, '#ff2bd1')); }
+  // the front fence either side of the booth and the turnstile
+  for (const [a, b] of [[G.x0, TB.x - TB.w / 2], [TB.x + TB.w / 2, G.tx - 0.15], [G.tx + 1.55, G.x1]]) {
+    for (let x = a; x <= b + 0.01; x += Math.max(0.3, (b - a) / Math.max(1, Math.round((b - a) / 1.2)))) S.push(cyl(0.05, 0.05, 1.0, 6, x, 0.5, G.z, '#d8c070'));
+    S.push(box(b - a, 0.06, 0.06, (a + b) / 2, 1.0, G.z, '#ff2bd1'));
+  }
+  // the turnstile: two steel pedestals (the turning tripod is in createPierFx) and a green / red lamp on each
+  for (const x of [G.tx - 0.05, G.tx + 1.45]) S.push(box(0.26, 1.0, 0.62, x, 0.5, G.z, '#b8bcc8'), box(0.3, 0.05, 0.66, x, 1.02, G.z, '#5a5f70'));
+  N.push(box(0.08, 0.05, 0.08, G.tx - 0.05, 1.07, G.z - 0.22, '#3dff7a'), box(0.08, 0.05, 0.08, G.tx + 1.45, 1.07, G.z - 0.22, '#3dff7a'));
+  // the exit gate in the east rail (one way: you are let out through it after a ride)
+  S.push(box(0.08, 0.9, 0.08, G.x1, 0.45, 189.2, '#ffd447'), box(0.08, 0.9, 0.08, G.x1, 0.45, 190.4, '#ffd447'), box(0.05, 0.05, 1.2, G.x1 + 0.03, 0.75, 189.8, '#ffd447'), box(0.05, 0.05, 1.2, G.x1 + 0.03, 0.35, 189.8, '#ffd447'));
+  N.push(box(0.04, 0.16, 0.7, G.x1 + 0.07, 1.25, 189.8, '#3dff7a'));
+  // the ticket booth: a teal kiosk with a counter window to the promenade and one to the turnstile, a pink roof, TICKETS
+  S.push(box(TB.w, 1.0, TB.d, TB.x, 0.5, TB.z, '#27d8cf'), box(TB.w + 0.1, 0.06, 0.32, TB.x, 1.03, TB.z - TB.d / 2 - 0.08, CREAM), box(0.32, 0.06, TB.d * 0.7, TB.x + TB.w / 2 + 0.08, 1.03, TB.z, CREAM));
+  for (const [ox, oz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) S.push(box(0.1, 1.4, 0.1, TB.x + ox * (TB.w / 2 - 0.05), 1.7, TB.z + oz * (TB.d / 2 - 0.05), '#1fb8b0'));
+  S.push(box(TB.w, 1.4, 0.08, TB.x, 1.7, TB.z + TB.d / 2 - 0.04, '#27d8cf'), box(0.08, 1.4, TB.d, TB.x - TB.w / 2 + 0.04, 1.7, TB.z, '#27d8cf'));
+  S.push(box(TB.w + 0.4, 0.22, TB.d + 0.4, TB.x, 2.51, TB.z, '#ff4fa3'), box(TB.w * 0.95, 0.42, 0.06, TB.x, 2.86, TB.z - TB.d / 2 - 0.1, '#1a1530'));
+  N.push(box(TB.w * 0.8, 0.05, 0.03, TB.x, 3.0, TB.z - TB.d / 2 - 0.14, '#ffe14a'), box(TB.w * 0.8, 0.05, 0.03, TB.x, 2.72, TB.z - TB.d / 2 - 0.14, '#ffe14a'), box(TB.w * 0.5, 0.1, 0.03, TB.x, 2.86, TB.z - TB.d / 2 - 0.14, '#18f0ff'));
+  glows.push([TB.x, 2.6, TB.z - TB.d / 2 - 0.6, '#ff8fd0', 5, 0.05]);
+  // the rope line: brass stanchions and sagging red ropes down both sides, open at the back
+  const ropes = [[G.ropeW, G.back, TB.z - TB.d / 2 - 0.05], [G.ropeE, G.back, G.z]];
+  for (const [x, z0, z1] of ropes) {
+    const n = Math.max(1, Math.round((z1 - z0) / 1.7)), st = (z1 - z0) / n;
+    for (let i = 0; i <= n; i++) { const z = z0 + i * st; S.push(cyl(0.035, 0.035, 0.95, 6, x, 0.475, z, '#d8b050'), cyl(0.15, 0.17, 0.05, 8, x, 0.03, z, '#b89040'), cyl(0.06, 0.06, 0.06, 6, x, 0.97, z, '#ffd88a')); }
+    for (let i = 0; i < n; i++) for (let k = 0; k < 4; k++) {
+      const a = k / 4, b = (k + 1) / 4, za = z0 + (i + a) * st, zb = z0 + (i + b) * st;
+      S.push(beam(x, 0.9 - Math.sin(a * PI) * 0.14, za, x, 0.9 - Math.sin(b * PI) * 0.14, zb, 0.025, '#c0303a', 4));
+    }
+  }
+  S.push(box(0.1, 3.4, 0.1, 277.2, 1.7, 186.2, RAIL), box(1.7, 0.9, 0.08, 277.2, 3.2, 186.2, '#2a2140'));
+  N.push(box(1.5, 0.08, 0.04, 277.2, 3.62, 186.15, '#ffe14a'), box(1.5, 0.08, 0.04, 277.2, 2.78, 186.15, '#ffe14a'), box(0.9, 0.18, 0.03, 277.2, 3.2, 186.14, '#18f0ff'));
   // the carousel's plinth (the rest turns) and the swing ride's tower and crown
   S.push(cyl(CAROUSEL.r + 0.2, CAROUSEL.r + 0.3, 0.36, 24, CAROUSEL.x, 0.18, CAROUSEL.z, '#f7b3c6'));
   for (let i = 0; i < 3; i++) S.push(box(1.4, 0.12 + i * 0.12, 0.6, CAROUSEL.x, 0.06 * (i + 1), CAROUSEL.z - CAROUSEL.r - 0.3 - i * 0.0, '#e8a0b8'));
@@ -313,6 +357,17 @@ export function createPierFx(scene, L) {
   // a lamp under each gondola roof (bulbs that follow the cabins: an instanced copy of one bulb per gondola)
   const gl = new THREE.InstancedMesh(bulbGeo([[0, fl + 1.86, -1.02, 0.12, '#ffe9b0', 0, 5], [0, fl + 1.86, 1.02, 0.12, '#ffe9b0', 0, 5]]), lmat, N); gl.frustumCulled = false; root.add(gl);
 
+  // ---------------- the turnstile's tripod: three steel arms on a tilted hub, one across the passage; it turns a third
+  // of a turn as each rider goes through (game/pier.js sets S.tsGo)
+  // (the hub's axis points down and out over the passage; the arms sit on a cone round it, so the one at the top is
+  // level across the passage and the other two point down)
+  const ts = new THREE.Group(); ts.position.set(GATE.tx - 0.05, 1.0, GATE.z); ts.rotation.z = -PI * 0.75; root.add(ts);
+  {
+    const g = [cyl(0.09, 0.09, 0.24, 8, 0, 0, 0, '#d0d4de')], cg = Math.SQRT1_2, sg = Math.SQRT1_2, AL = 1.15;
+    for (let i = 0; i < 3; i++) { const a = PI + i / 3 * PI * 2; g.push(beam(0, 0.08, 0, sg * Math.cos(a) * AL, cg * AL, sg * Math.sin(a) * AL, 0.03, '#e8ecf4', 6)); }
+    var tsRotor = new THREE.Mesh(merge(g), lambert); ts.add(tsRotor);
+  }
+
   // ---------------- the carousel: platform, centre drum, poles, canopy (turning) and the horses (bobbing)
   const car = new THREE.Group(); car.position.set(CAROUSEL.x, 0, CAROUSEL.z); root.add(car);
   const HR = 3.7, NH = 8;
@@ -361,7 +416,7 @@ export function createPierFx(scene, L) {
 
   // ---------------- animation
   const M = new THREE.Matrix4(), q = new THREE.Quaternion(), qy = new THREE.Quaternion(), v = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), d = new THREE.Vector3(), DOWN = new THREE.Vector3(0, -1, 0), Y = new THREE.Vector3(0, 1, 0);
-  const S = { angle: 0, held: false, carA: 0, carW: 0, swA: 0, swW: 0, swT: 0, open: 1, mode: 0, modeT: 0, sway: 0 };
+  const S = { angle: 0, held: false, ts: 0, tsGo: 0, carA: 0, carW: 0, swA: 0, swW: 0, swT: 0, open: 1, mode: 0, modeT: 0, sway: 0 };
   // the world position of gondola k's pivot, and of its cabin floor centre
   const pivot = (k, out = new THREE.Vector3()) => { const a = S.angle + k / N * PI * 2; return out.set(W.x + Math.cos(a) * R, W.y + Math.sin(a) * R, W.z); };
   function update(dt, cam, game) {
@@ -371,7 +426,8 @@ export function createPierFx(scene, L) {
     root.visible = !game.inside && (game.districts ? game.districts.showA || c.y > 60 : true) && (dd < 520 || c.y > 60 && dd < 1100);
     if (!root.visible) return;
     const close = dd < 220;
-    car.visible = seats.visible = strings.visible = sign.visible = gl.visible = close;
+    car.visible = seats.visible = strings.visible = sign.visible = gl.visible = ts.visible = close;
+    S.ts += (S.tsGo - S.ts) * Math.min(1, dt * 7); tsRotor.rotation.y = S.ts;
     const t = timeU.value, rm = reducedMotion ? 0.4 : 1;
     // the wheel turns slowly unless the ride is driving it (game/pier.js sets S.held and S.angle)
     if (!S.held) S.angle += dt * PI * 2 / 95 * S.open;

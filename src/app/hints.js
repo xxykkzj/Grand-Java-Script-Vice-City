@@ -1,0 +1,28 @@
+// The on-screen key hints (ui/hud.js setHint), picked every frame from what you are doing: a menu, the arcade, the
+// Starlight Wheel, a scene or a failed job, indoors, aboard, swimming, sitting or dancing, on the Solstice Terrace,
+// on foot (what E would do here), or the vehicle you are in. app/loop.js calls update(v) once the game has started.
+import { BUSY } from '../game/playerState.js';
+
+export function createHints(game) {
+  const { hud, places, venues, pier, boats, swim, act, spire, vehicles, player, combat, cat } = game;
+  function update(v) {
+    if (game.busy === BUSY.SHOP) hud.setHint(places.hint());
+    else if (game.busy === BUSY.ARCADE) hud.setHint(venues.hint());
+    else if (game.busy === BUSY.RIDE) hud.setHint(pier.hint());
+    else if (game.busy) hud.setHint(game.busy === BUSY.CUT ? [['Space / Enter', 'next line'], ['X', 'skip scene']] : game.busy === BUSY.FAIL ? [['Enter', 'retry from checkpoint'], ['Esc', 'walk away']] : []);
+    else if (game.inside) hud.setHint(places.hint());
+    else if (boats.hint()) hud.setHint(boats.hint());
+    else if (!v && swim.wet) hud.setHint(swim.hint());
+    else if (!v && act.mode) hud.setHint(act.hint());
+    else if (!v && spire.on) hud.setHint(spire.hint());
+    else if (!v) {
+      const n = vehicles.nearest(player.pos), f = act.fHint(), wh = combat.hints(), pu = pier.nearUse(), ch = cat.hint(), ph = pu ? [['E', pu.hint]] : ch ? [ch] : [];
+      hud.setHint(n && !pu && !ch ? [['E', n.ai ? `take the ${n.label} (heat!)` : n.kind === 'bike' ? `ride the ${n.label}` : `enter the ${n.label}`], ...(f ? [f] : []), ...wh, ['V', 'camera view'], ['~ / T', 'cheat console']]
+        : [...ph, ...(f ? [f] : []), ...wh, ['WASD', 'skate'], ['Shift', 'sprint'], ['Space', 'jump'], ['Drag', 'look'], ['V', 'camera view'], ['~ / T', 'cheat console']]);
+    } else if (v.kind === 'car') hud.setHint([['E', 'exit ' + (v.label || 'car')], ['WASD', 'drive'], ['Space', 'handbrake'], ...combat.hints(), ['V', 'camera view']]);
+    else if (v.kind === 'bike') hud.setHint([['E', 'get off'], ['W', 'throttle (wheelie from low speed)'], ['A D', 'lean'], ['S', 'brake'], ...combat.hints(), ['V', 'camera view']]);
+    else if (v.kind === 'tank') hud.setHint([['E', 'exit tank'], ['WASD', 'drive'], ['Drag', 'aim turret'], ['Click / F', 'fire'], ['V', 'camera view']]);
+    else hud.setHint([['W S', 'forward / back'], ['A D', 'yaw'], ['Space', 'up'], ['C / Ctrl', 'down'], ['E', v.y - (v.floor || 0) > 0.6 ? 'land to exit' : 'exit helicopter'], ['V', 'camera view']]);
+  }
+  return { update };
+}

@@ -3,7 +3,7 @@
 // vehicles standing in a pool pick up the same light, from the same textures and uniforms, so it costs two
 // texture reads per fragment and nothing per character. It fades a little with height (legs catch a bit
 // more than heads), is gone above ~5 m (rooftops), rolls off softly like the ground, and is switched off
-// indoors (lampU.on, set every frame in main.js). By day uNight is 0, so nothing changes.
+// indoors (lampU.on, set every frame in app/loop.js). By day uNight is 0, so nothing changes.
 import * as THREE from 'three';
 import { nightU, glareU } from '../core/util.js';
 
