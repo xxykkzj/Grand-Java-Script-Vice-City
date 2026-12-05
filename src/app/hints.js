@@ -16,7 +16,7 @@ export function createHints(game) {
     else if (!v && act.mode) hud.setHint(act.hint());
     else if (!v && spire.on) hud.setHint(spire.hint());
     else if (!v) {
-      const n = vehicles.nearest(player.pos), f = act.fHint(), wh = combat.hints(), pu = pier.nearUse(), ch = cat.hint(), ph = pu ? [['E', pu.hint]] : ch ? [ch] : [];
+      const n = vehicles.nearest(player.pos), f = act.fHint(), wh = combat.hints(), pu = pier.nearUse(), ch = cat.hint() || (game.cherry && game.cherry.hint()), ph = pu ? [['E', pu.hint]] : ch ? [ch] : [];
       hud.setHint(n && !pu && !ch ? [['E', n.ai ? `take the ${n.label} (heat!)` : n.kind === 'bike' ? `ride the ${n.label}` : `enter the ${n.label}`], ...(f ? [f] : []), ...wh, ['V', 'camera view'], ['~ / T', 'cheat console']]
         : [...ph, ...(f ? [f] : []), ...wh, ['WASD', 'skate'], ['Shift', 'sprint'], ['Space', 'jump'], ['Drag', 'look'], ['V', 'camera view'], ['~ / T', 'cheat console']]);
     } else if (v.kind === 'car') hud.setHint([['E', 'exit ' + (v.label || 'car')], ['WASD', 'drive'], ['Space', 'handbrake'], ...combat.hints(), ['V', 'camera view']]);

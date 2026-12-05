@@ -146,6 +146,7 @@ export function createTouch(game) {
     if (game.spire && game.spire.on) { const u = game.spire.nearUse(); return [['Space', 'JUMP'], ...(u ? [['KeyE', u.label]] : []), ...fb]; }
     const n = vehicles.nearest(player.pos), pu = game.pier && game.pier.nearUse();
     if (pu) return [...wb.slice(0, 1), ['Space', 'JUMP'], ['KeyE', pu.label], ...fb, ...wb.slice(1)];
+    if (game.cherry && game.cherry.canPick()) return [...wb.slice(0, 1), ['Space', 'JUMP'], ['KeyE', 'PICK'], ...fb, ...wb.slice(1)];
     // armed: FIRE is the big button
     return [...wb.slice(0, 1), ['Space', 'JUMP'], ...(n ? [['KeyE', n.ai ? 'TAKE' : n.kind === 'bike' ? 'RIDE' : 'ENTER']] : []), ...fb, ...wb.slice(1)];
   }

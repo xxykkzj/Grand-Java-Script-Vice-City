@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { BERTHS, RENTAL_SITES } from '../vehicles/boatmodels.js';
 import { box, cyl, tint, merge, rng, PI, nightU, reflU, VIEW } from '../core/util.js';
-import { KEY, KH, KV, KV_W, KEY_JUNCTIONS, MPIER, KEY_ADS } from './key.js';
+import { KEY, KH, KV, KV_W, KEY_JUNCTIONS, MPIER, KEY_ADS, CHERRY_TREE } from './key.js';
 import { VENUE_DEFS, DOORS } from './layout.js';
 import { kitGeometry } from './kits.js';
 import { groundMaterial, palmMesh, smallCopy } from './city.js';
@@ -18,6 +18,7 @@ import { addSpire, addSpireBody } from './spire.js';
 import { addKeyscape, KEY_SHOPS } from './keyscape.js';
 import { streetAtlasMesh } from './streetscape.js';
 import { createStreetTrees } from './streettrees.js';
+import { addCherryTree } from './cherrytree.js';
 import { createGlow } from './glow.js';
 import { rampParts } from './rampGeo.js';
 import { neonPools } from './neonpools.js';
@@ -72,6 +73,12 @@ function paintKeyGround(K) {
   g.beginPath(); g.moveTo(X(pk.x0), Z(2)); g.lineTo(X(pk.x1), Z(2)); g.stroke();
   g.beginPath(); g.moveTo(X(-790), Z(pk.z0)); g.bezierCurveTo(X(-760), Z(-10), X(-820), Z(16), X(-790), Z(pk.z1)); g.stroke();
   g.beginPath(); g.ellipse(X(-742), Z(0), 22 * s, 16 * s, 0, 0, 6.3); g.stroke();
+  // the Cherry Dream Tree's clearing: a lusher lawn, a gravel ring path round it and a spur to the main path
+  { const ct = CHERRY_TREE, cx = X(ct.x), cz = Z(ct.z);
+    g.fillStyle = '#7fd6a0'; g.beginPath(); g.arc(cx, cz, (ct.ring - 0.6) * s, 0, 6.3); g.fill();
+    g.strokeStyle = '#ead7ab'; g.lineWidth = 1.3 * s; g.beginPath(); g.arc(cx, cz, ct.ring * s, 0, 6.3); g.stroke();
+    const front = Math.cos(ct.yaw);
+    g.lineWidth = 1.5 * s; g.beginPath(); g.moveTo(cx, Z(2)); g.lineTo(cx, Z(ct.z + front * ct.ring)); g.stroke(); }
   g.fillStyle = '#3b8fb5'; g.beginPath(); g.ellipse(X(pk.pond.x), Z(pk.pond.z), pk.pond.rx * s, pk.pond.rz * s, 0, 0, 6.3); g.fill();
   g.fillStyle = '#5fb0d0'; g.beginPath(); g.ellipse(X(pk.pond.x - 1), Z(pk.pond.z - 1), pk.pond.rx * 0.7 * s, pk.pond.rz * 0.6 * s, 0, 0, 6.3); g.fill();
   // Mango Grove: lawns either side of the street, driveways and paths to the doors
@@ -543,6 +550,8 @@ export function buildKey(scene, L, renderer, adSigns) {
   const keyShops = streetAtlasMesh(keyQuads, KEY_SHOPS);
   if (keyShops) group.add(keyShops);
   if (ks.steam) group.add(ks.steam);
+  // the Cherry Dream Tree on Fernwood Park's west lawn (world/cherrytree.js): its own mesh, benches into S
+  const cherry = L.key.cherryTree = addCherryTree({ S, P, glows, bx, group });
   // the street trees of both districts, one instanced mesh per species (world/streettrees.js)
   L.streetTreeMeshes = createStreetTrees(scene, L.treeInstances || []);
 
@@ -640,7 +649,7 @@ export function buildKey(scene, L, renderer, adSigns) {
 
   return {
     group, groundCanvas: smallCopy(gc), bodyMat,
-    update(cam) { if (group.visible) lampLod(cam); if (L.streetTreeMeshes) L.streetTreeMeshes.lod(cam); },
+    update(cam) { if (group.visible) lampLod(cam); if (L.streetTreeMeshes) L.streetTreeMeshes.lod(cam); cherry.update(cam); },
     setLights(neonK, lit, glassC) { neonMat.color.setScalar((0.5 + neonK * 0.9) * (1 + hdr.neon * neonK)); litU.value = lit; glassU.value.copy(glassC); if (keyShops) keyShops.userData.neonK.value = neonK * 0.9; },
   };
 }

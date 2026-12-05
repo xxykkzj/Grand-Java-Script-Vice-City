@@ -17,7 +17,7 @@ const KIND = {
   knot: ['pretzel'], swirl: ['swirl'], taffy: ['taffy'],
   tea: ['tall', '#e0a040'], fizz: ['cocktail', '#4f8dff'], lager: ['beer'],
   laser: ['tall', '#e8ff5a'], ultra: ['cocktail', '#9b5cff'], mirror: ['cocktail', '#7fe0ff'], kilowatt: ['cocktail', '#ff3f6a'], filler: ['beer'],
-  smoothie: ['smoothie'], softserve: ['cone'], coconut: ['coconut'],
+  smoothie: ['smoothie'], softserve: ['cone'], coconut: ['coconut'], cherries: ['cherries'],
   floss: ['floss'], popcorn: ['popcorn'], corndog: ['corndog'], lemonade: ['tall', '#ff9ac0'],
   snapper: ['plate'], sliders: ['burger'], tartlet: ['pie'], negroni: ['cocktail', '#d8402a'], fizzwine: ['tall', '#ffb0c0'], oldfash: ['cocktail', '#c8782a'],
   cooler: ['tall', '#8dff5a'], tlager: ['beer'], skysour: ['tall', '#ffd447'], sundown: ['cocktail', '#ff6a3d'], nightcap: ['cocktail', '#7a5cff'],
@@ -59,6 +59,8 @@ function model(kind, c) {
     case 'popcorn': for (let i = 0; i < 6; i++) g.push(box(0.03, 0.12, 0.012, -0.035 + (i % 3) * 0.035, 0.0, i < 3 ? 0.04 : -0.04, i % 2 ? '#ff3f3a' : WHITE)); g.push(box(0.012, 0.12, 0.08, 0.05, 0, 0, '#ff3f3a'), box(0.012, 0.12, 0.08, -0.05, 0, 0, WHITE));
       for (let i = 0; i < 9; i++) sph(0.018, -0.03 + (i % 3) * 0.03, 0.065 + (i % 2) * 0.01, -0.03 + Math.floor(i / 3) * 0.03, '#fff3c8'); break;
     case 'corndog': g.push(box(0.01, 0.12, 0.01, 0, -0.04, 0, '#e8d0a0'), cyl(0.026, 0.022, 0.14, 8, 0, 0.08, 0, '#d89040'), box(0.006, 0.12, 0.006, 0.024, 0.09, 0, '#ffd21a')); sph(0.026, 0, 0.15, 0, '#d89040'); break;
+    case 'cherries': for (const s of [-1, 1]) { sph(0.026, s * 0.024, -0.06 - (s > 0 ? 0.008 : 0), 0, s > 0 ? '#d4162a' : '#e01e34'); g.push(box(0.005, 0.07, 0.005, s * 0.012, -0.02, 0, '#3a1c10', 0, 0, s * 0.35)); }
+      g.push(box(0.01, 0.01, 0.01, 0, 0.012, 0, '#3a1c10')); break;
     default: g.push(box(0.06, 0.06, 0.06, 0, 0, 0, c || WHITE));
   }
   const geo = merge(g);

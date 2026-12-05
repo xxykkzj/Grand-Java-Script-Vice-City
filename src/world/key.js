@@ -7,6 +7,9 @@ import { rng, clamp } from '../core/util.js';
 
 export const KEY = { x0: -1080, x1: -480, z0: -150, z1: 150 };
 export const KEY_CX = (KEY.x0 + KEY.x1) / 2;
+// the Cherry Dream Tree (world/cherrytree.js) on Fernwood Park's west lawn: its spot, the ring path round it, the
+// clearing kept free of the park's other trees, and which way its front faces (PI: down the spur to the main path)
+export const CHERRY_TREE = { x: -846, z: 22, ring: 6.8, clear: 11, yaw: Math.PI };
 // the marina pier runs out to sea from the south shore (a stunt ramp at its end)
 export const MPIER = { x0: -796, x1: -784, z0: KEY.z1, z1: 236 };
 // roads: two avenues along x and four streets along z (w = carriageway width)
@@ -113,6 +116,8 @@ export function makeKey(props, solids, surf) {
     if (Math.hypot(x - park.pond.x, (z - park.pond.z) * 1.4) < 20 || Math.hypot(x - park.hill.x, z - park.hill.z) < 22 || Math.abs(z - 2) < 3.5 || Math.abs(x - -790) < 3) continue;
     (r() < 0.5 ? palms : trees).push({ x, z, s: 0.9 + r() * 0.5, yaw: r() * 6.28, big: r() < 0.6 });
   }
+  // the Cherry Dream Tree's clearing: no other park tree in it (filtered afterwards, so the rest keep their places)
+  for (const a of [palms, trees]) for (let i = a.length - 1; i >= 0; i--) if (Math.hypot(a[i].x - CHERRY_TREE.x, a[i].z - CHERRY_TREE.z) < CHERRY_TREE.clear) a.splice(i, 1);
 
   // ---------------------------------------------------------------- Mango Grove (suburban, middle west)
   // houses face Mango Grove (x = -1000) from both sides, with front fences and a tree each

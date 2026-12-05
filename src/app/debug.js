@@ -77,6 +77,8 @@ export function installDebug(game, ctx) {
     // ---- the beach: what stands in the exclusion zones (should be []), palms on the sand, the beach crowd
     beachCheck: () => checkBeach(L),
     eat: () => eat.state(),
+    cherry: () => game.cherry.state(),
+    cherryGo: () => { const t = game.L.key.cherryTree; player.pos.set(t.x, 0, t.z - 2.2); player.vel.set(0, 0, 0); player.yaw = 0; return [t.x, t.z]; },
     shot: (a) => { game.shotCam = a || null; return !!game.shotCam; },
     beachZones: () => BEACH_ZONES.map((z) => ({ ...z })),
     beachPalms: () => L.palms.filter((p) => p.z > 78 && Math.abs(p.x) < 300).length,
