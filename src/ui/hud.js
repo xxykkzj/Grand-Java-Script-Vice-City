@@ -6,6 +6,8 @@ import { PARK, PARK_GRID, BRIDGE, OUTPOST, TOWER, BW, CARPARK, PLAZA, PROAD } fr
 
 const $ = (id) => document.getElementById(id);
 
+import { perf } from '../app/perf.js';
+
 export function createHud(L, groundCanvas, renderer, keyCanvas, parkCanvas) {
   const el = {};
   for (const id of ['hud', 'time', 'phase', 'wx', 'zone', 'hint', 'toast', 'perf', 'map', 'money', 'cash', 'hpfill', 'stars', 'obj', 'objt', 'objs', 'objm']) el[id] = $(id);
@@ -113,8 +115,8 @@ export function createHud(L, groundCanvas, renderer, keyCanvas, parkCanvas) {
         kb.textContent = k; s.append(kb, text); el.hint.appendChild(s);
       }
     },
-    togglePerf() {
-      perfOn = !perfOn; el.perf.hidden = !perfOn;
+    togglePerf(on = !perfOn) {
+      perfOn = on; el.perf.hidden = !perfOn; perf.on = perfOn;
       if (perfOn && !pageKB) { pageKB = document.documentElement.outerHTML.length / 1024; el.perf.textContent = 'MEASURING…'; }
     },
     // st: { env, focus, heading, camYaw, vehicles, inVehicle, game, counts: [cars, peds], blips: [{x, z, color, big, ring}] }
@@ -169,7 +171,11 @@ export function createHud(L, groundCanvas, renderer, keyCanvas, parkCanvas) {
             `FPS         ${fps.toFixed(0)}\nDRAW CALLS  ${i.calls}\nTRIANGLES   ${(i.triangles / 1000).toFixed(1)}k\n` +
             `RES SCALE   ${st.res || ''}\nGRAPHICS    ${st.gfx || ''}\n` +
             `AI CARS     ${st.counts[0]} (TARGET ${st.counts[2]})\nPEDESTRIANS ${st.counts[1]} (TARGET ${st.counts[3]})\nANIMALS     ${st.counts[4]}\n` +
-            `GEOMETRIES  ${renderer.info.memory.geometries}\nTEXTURES    ${renderer.info.memory.textures}\nPAGE SIZE   ${pageKB.toFixed(0)} KB (1 file)\nDISTRICTS   ${st.districts || ''}`;
+            `GEOMETRIES  ${renderer.info.memory.geometries}\nTEXTURES    ${renderer.info.memory.textures}\nPAGE SIZE   ${pageKB.toFixed(0)} KB (1 file)\nDISTRICTS   ${st.districts || ''}\n` +
+            // app/perf.js: JavaScript per frame, the frame interval, and the costliest systems of the loop
+            `FRAME       ${perf.interval.toFixed(1)} ms (JS ${perf.js.toFixed(1)} ms)\n` +
+            Object.entries(perf.ms).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, v]) => `  ${k.toUpperCase().padEnd(10)}${v.toFixed(2)} ms`).join('\n') +
+            (st.gpuNote ? `\n${st.gpuNote}` : '');
         }
       }
       // minimap, redrawn every third frame; "up" is where the camera looks

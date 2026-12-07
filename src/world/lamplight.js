@@ -6,6 +6,7 @@
 // indoors (lampU.on, set every frame in app/loop.js). By day uNight is 0, so nothing changes.
 import * as THREE from 'three';
 import { nightU, glareU } from '../core/util.js';
+import { headU, HEAD_GLSL } from './headlamps.js';
 
 export const LAMP_GAIN_CHAR = 1.45;
 // 1x1 black stand-ins until city.js / keyCity.js hand over the real lamp maps, so a material compiled earlier still
@@ -33,7 +34,7 @@ export function setLampMap(which, tex, x0, z0, w, h) {
 
 // patch a Lambert material's onBeforeCompile shader (sh): call from inside the material's own hook
 export function lampPatch(sh) {
-  Object.assign(sh.uniforms, lampU);
+  Object.assign(sh.uniforms, lampU, headU);
   sh.vertexShader = 'varying vec3 vLWP;\n' + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
     {
       vec4 lw = vec4(transformed, 1.0);
@@ -45,8 +46,16 @@ export function lampPatch(sh) {
       #endif
       vLWP = (modelMatrix * lw).xyz;
     }`);
-  sh.fragmentShader = 'varying vec3 vLWP; uniform sampler2D uLampOld, uLampKey; uniform vec4 uLampROld, uLampRKey; uniform float uLampOn, uNight, uGlare, uKnee, uKneeR; uniform vec4 uDeck[2]; uniform float uDeckY[2]; uniform vec3 uDeckC[2];\n'
+  sh.fragmentShader = 'varying vec3 vLWP; uniform sampler2D uLampOld, uLampKey; uniform vec4 uLampROld, uLampRKey; uniform float uLampOn, uNight, uGlare, uKnee, uKneeR; uniform vec4 uDeck[2]; uniform float uDeckY[2]; uniform vec3 uDeckC[2];\n' + HEAD_GLSL
     + sh.fragmentShader.replace('#include <opaque_fragment>', `
+    // the nearest cars' headlights (world/headlamps.js), on the side facing the car; outdoors only
+    if (uHeadN > 0 && uLampOn > 0.5) {
+      vec3 hl = headLight(vLWP, normalize((vec4(normal, 0.0) * viewMatrix).xyz));
+      vec3 before = outgoingLight;
+      outgoingLight += diffuseColor.rgb * hl * 0.9;
+      float pk = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b)), p0 = max(before.r, max(before.g, before.b));
+      if (pk > uKnee && pk > p0) outgoingLight *= max(uKnee + uKneeR * (1.0 - exp(-(pk - uKnee) * 1.8)), p0) / pk;
+    }
     {
       float lk = uLampOn * uNight * (1.0 - 0.85 * uGlare);
       if (lk > 0.001) {

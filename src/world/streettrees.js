@@ -14,7 +14,7 @@
 import * as THREE from 'three';
 import { tint, merge, rng, PI, timeU, VIEW } from '../core/util.js';
 import { quality } from '../core/quality.js';
-import { shadowTag } from './shadows.js';
+import { shadowTag, shadowStatic } from './shadows.js';
 
 export const SPECIES = ['royal', 'coconut', 'fan', 'ficus', 'jacaranda', 'seagrape', 'cypress'];
 // the shade of foliage each species varies around (multiplied into the leaf colour per instance)
@@ -152,6 +152,7 @@ export function createStreetTrees(scene, trees) {
     all.forEach((a, i) => { mesh.setMatrixAt(i, a.m); tintA.setXYZ(i, ...a.c); });
     mesh.frustumCulled = false;
     mesh.userData = { geos: { hi, lo }, all, tint: tintA };
+    shadowStatic(mesh, lo);          // the shadow: the simpler model, only the trees round the shadow box (world/shadows.js)
     scene.add(mesh); meshes.push(mesh);
   }
   quality.on(() => { for (const m of meshes) m.geometry = quality.high ? m.userData.geos.hi : m.userData.geos.lo; lodT = 0; });

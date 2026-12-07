@@ -12,6 +12,53 @@ import * as THREE from 'three';
 
 export function shadowTag(mat, cast, receive) { mat.userData.shadow = [!!cast, !!receive]; return mat; }
 
+// The shadow pass only draws what can fall inside the shadow box (~50 to 140 m round the player). The big merged
+// meshes (each district's buildings, the park's boardwalks and huts) and the instanced trees, palms, umbrellas and
+// lamps used to be drawn whole into the map every frame: about 0.45 M triangles, most of them hundreds of metres
+// away. Instead they cast through stand-ins drawn only by the shadow camera (SHADOW_LAYER, which the view camera
+// never enables):
+//   shadowStatic(mesh)          a merged mesh: split into ~48 m tiles that share its vertex buffer (only a new
+//                               index per tile), each with its own bounding sphere, so the shadow camera culls them
+//   shadowStatic(instanced, g)  instanced trees and the like: a copy holding only the instances inside the shadow
+//                               box (plus a margin), refreshed when the box has moved a few metres; g: an optional
+//                               simpler geometry for the shadow (the trees' Low models)
+// The original keeps drawing in the view and stops casting. Moving things (people, cars, loose props) cast as before.
+export const SHADOW_LAYER = 7;
+const statics = [];
+export function shadowStatic(mesh, geo) { mesh.userData.shadowStatic = geo || true; statics.push(mesh); return mesh; }
+// moving instanced casters (cars, people): the same copy, refilled every frame the map is drawn
+export function shadowMoving(mesh) { mesh.userData.shadowStatic = true; mesh.userData.shadowMoving = true; statics.push(mesh); return mesh; }
+const TILE = 48;
+function tileProxies(mesh) {
+  const g = mesh.geometry, pos = g.attributes.position, idx = g.index;
+  const n = idx ? idx.count / 3 : pos.count / 3;
+  if (n < 3000) return null;                       // small: not worth it, keep casting as is
+  mesh.updateMatrixWorld(true);
+  const buckets = new Map();
+  for (let t = 0; t < n; t++) {
+    const a = idx ? idx.getX(t * 3) : t * 3, b = idx ? idx.getX(t * 3 + 1) : t * 3 + 1, c = idx ? idx.getX(t * 3 + 2) : t * 3 + 2;
+    const cx = (pos.getX(a) + pos.getX(b) + pos.getX(c)) / 3, cz = (pos.getZ(a) + pos.getZ(b) + pos.getZ(c)) / 3;
+    const k = Math.floor(cx / TILE) * 4096 + Math.floor(cz / TILE);
+    let L = buckets.get(k); if (!L) buckets.set(k, L = []);
+    L.push(a, b, c);
+  }
+  const out = [];
+  for (const L of buckets.values()) {
+    const tg = new THREE.BufferGeometry();
+    tg.setAttribute('position', pos);                // shared: the same GPU buffer as the visible mesh
+    tg.setIndex(pos.count > 65535 ? new THREE.Uint32BufferAttribute(L, 1) : new THREE.Uint16BufferAttribute(L, 1));
+    // bounds of this tile only (computeBoundingSphere would walk every vertex of the shared buffer)
+    const bb = new THREE.Box3(), v = new THREE.Vector3();
+    for (let i = 0; i < L.length; i++) bb.expandByPoint(v.fromBufferAttribute(pos, L[i]));
+    tg.boundingBox = bb; tg.boundingSphere = bb.getBoundingSphere(new THREE.Sphere());
+    const m = new THREE.Mesh(tg, mesh.material);
+    m.matrixAutoUpdate = false; m.matrix.copy(mesh.matrix); m.matrixWorldNeedsUpdate = true;
+    m.layers.set(SHADOW_LAYER); m.castShadow = true; m.receiveShadow = false;
+    out.push(m);
+  }
+  return out;
+}
+
 export function createShadows(renderer, scene, sun, { touch = false } = {}) {
   const S = sun.shadow;
   const MAP = touch ? 1024 : 2048;
@@ -23,9 +70,38 @@ export function createShadows(renderer, scene, sun, { touch = false } = {}) {
   renderer.shadowMap.autoUpdate = false;
   const dir = new THREE.Vector3(), c = new THREE.Vector3(), X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), m = new THREE.Matrix4();
   let on = false, half = 25;
+  cam.layers.enable(SHADOW_LAYER);        // the shadow camera also sees the stand-ins (and still layer 0)
+  // the stand-ins (shadowStatic above), made at tagScene; inst: [{ src, proxy }] refreshed round the shadow box
+  const inst = [];
+  let instX = 1e9, instZ = 1e9, instHalf = 0, instT = 0;
+  const _p = new THREE.Vector3();
+  function refreshInstances(cx, cz, hs, moving) {
+    const margin = moving ? 4 : 14;
+    for (const it of inst) {
+      if (it.moving !== moving) continue;
+      const { src, proxy } = it;
+      if (!src.visible || !src.parent) { proxy.count = 0; continue; }
+      let visible = true; for (let o = src.parent; o; o = o.parent) if (!o.visible) { visible = false; break; }
+      if (!visible) { proxy.count = 0; continue; }
+      const a = src.instanceMatrix.array, b = proxy.instanceMatrix.array, r = it.r + margin;
+      let n = 0;
+      for (let i = 0; i < src.count; i++) {
+        const o = i * 16;
+        _p.set(a[o + 12], a[o + 13], a[o + 14]);
+        // light space, relative to the box centre: inside the box (with the instance's size and the margin)?
+        const dx = _p.x - cx, dz = _p.z - cz, dy = _p.y;
+        const px = dx * X.x + dy * X.y + dz * X.z, py = dx * Y.x + dy * Y.y + dz * Y.z;
+        if (Math.abs(px) > hs + r || Math.abs(py) > hs + r) continue;
+        for (let k = 0; k < 16; k++) b[n * 16 + k] = a[o + k];
+        n++;
+      }
+      proxy.count = n; proxy.instanceMatrix.needsUpdate = true;
+    }
+    if (!moving) api.stats.proxyInst = inst.reduce((s, it) => s + it.proxy.count, 0);
+  }
   const api = {
     k: 0,                     // the current strength 0..1 (the blob shadows fade by 1 - k)
-    stats: { maps: 0, half: 25 },
+    stats: { maps: 0, half: 25, tiles: 0, proxyInst: 0, refreshes: 0 },
     get on() { return on; },
     set(v) {
       on = !!v;
@@ -38,8 +114,29 @@ export function createShadows(renderer, scene, sun, { touch = false } = {}) {
       root.traverse((o) => {
         if (!o.isMesh || !o.material) return;
         const t = (Array.isArray(o.material) ? o.material[0] : o.material).userData.shadow;
-        if (t) { o.castShadow = t[0]; o.receiveShadow = t[1]; }
+        if (t) { o.castShadow = t[0] && !o.userData.shadowProxied; o.receiveShadow = t[1]; }
       });
+      // the shadow stand-ins for the static casters (made once)
+      for (const m of statics.splice(0)) {
+        if (!m.castShadow || !m.parent) continue;
+        if (m.isInstancedMesh) {
+          const g = m.userData.shadowStatic === true ? m.geometry : m.userData.shadowStatic;
+          const proxy = new THREE.InstancedMesh(g, m.material, m.instanceMatrix.count);
+          proxy.count = 0; proxy.frustumCulled = false; proxy.layers.set(SHADOW_LAYER); proxy.castShadow = true;
+          proxy.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+          if (!g.boundingSphere) g.computeBoundingSphere();
+          m.parent.add(proxy); m.castShadow = false; m.userData.shadowProxied = true;
+          inst.push({ src: m, proxy, moving: !!m.userData.shadowMoving, r: g.boundingSphere.radius + g.boundingSphere.center.length() });
+        } else {
+          const tiles = tileProxies(m);
+          if (!tiles) continue;
+          for (const t of tiles) m.parent.add(t);
+          m.castShadow = false; m.userData.shadowProxied = true; api.stats.tiles += tiles.length;
+          // the tiles follow the original's own visibility (the districts' parent groups hide them too)
+          m.userData.shadowTiles = tiles;
+        }
+      }
+      instX = 1e9;
     },
     // after env.update, before rendering. at: the point to centre on; speed: m/s; air: flying; strength: 0..1
     update(aim, at, speed, air, strength, dtSec) {
@@ -60,6 +157,13 @@ export function createShadows(renderer, scene, sun, { touch = false } = {}) {
       c.copy(at);
       const px = c.dot(X), py = c.dot(Y);
       c.addScaledVector(X, Math.round(px / tex) * tex - px).addScaledVector(Y, Math.round(py / tex) * tex - py);
+      // the instanced stand-ins: refilled when the box has moved (or grown) a few metres, or every second or so (trees
+      // come and go with the camera's own LOD)
+      if (api.k > 0 && inst.length && (Math.hypot(c.x - instX, c.z - instZ) > 5 || hs !== instHalf || (instT -= dtSec) <= 0)) {
+        instX = c.x; instZ = c.z; instHalf = hs; instT = 1.2; api.stats.refreshes++;
+        refreshInstances(c.x, c.z, hs, false);
+      }
+      if (api.k > 0 && inst.length) refreshInstances(c.x, c.z, hs, true);
       sun.target.position.copy(c); sun.target.updateMatrixWorld();
       sun.position.copy(c).addScaledVector(dir, 160); sun.updateMatrixWorld();
       // off (night, indoors): the map is not redrawn and S.intensity 0 ignores whatever it still holds

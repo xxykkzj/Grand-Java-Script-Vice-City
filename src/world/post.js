@@ -50,13 +50,30 @@ const FRAG_H = /* glsl */`${PRE}
 // below uK0 the picture is passed through untouched (full ACES or AgX crushed the night shadows by a third
 // and greyed the dusk sky, see README), between uK0 and 1.0 it eases into the ACES shoulder.
 const FRAG_OUT = /* glsl */`${PRE}
-  uniform sampler2D uBloom; uniform vec2 uBS, uBM, uBPx; uniform float uSpread, uGain, uExp, uK0;
+  uniform sampler2D uBloom; uniform vec2 uBS, uBM, uBPx; uniform float uSpread, uGain, uExp, uK0, uFx;
   vec3 bx(vec2 u){ return texture2D(uBloom, min(u, uBM)).rgb; }
+  // FXAA (the classic 5 + 4 tap version) in place of a multisampled scene target: edges are found on the luma of the
+  // (clipped) picture and blended along them. Much cheaper than resolving a 4x half-float target every frame.
+  float lu(vec3 c){ return dot(min(c, vec3(1.0)), vec3(0.299, 0.587, 0.114)); }
+  vec3 fxaa(vec2 u){
+    vec3 cM = tx(u); float lM = lu(cM);
+    float lNW = lu(tx(u + vec2(-1.0, -1.0) * uPx)), lNE = lu(tx(u + vec2(1.0, -1.0) * uPx));
+    float lSW = lu(tx(u + vec2(-1.0, 1.0) * uPx)), lSE = lu(tx(u + vec2(1.0, 1.0) * uPx));
+    float lMin = min(lM, min(min(lNW, lNE), min(lSW, lSE))), lMax = max(lM, max(max(lNW, lNE), max(lSW, lSE)));
+    if (lMax - lMin < max(0.0312, lMax * 0.125)) return cM;
+    vec2 dir = vec2(-((lNW + lNE) - (lSW + lSE)), (lNW + lSW) - (lNE + lSE));
+    float red = max((lNW + lNE + lSW + lSE) * 0.03125, 0.0078125);
+    dir = clamp(dir / (min(abs(dir.x), abs(dir.y)) + red), -8.0, 8.0) * uPx;
+    vec3 a = 0.5 * (tx(u - dir * 0.1666667) + tx(u + dir * 0.1666667));
+    vec3 b = a * 0.5 + 0.25 * (tx(u - dir * 0.5) + tx(u + dir * 0.5));
+    float lb = lu(b);
+    return (lb < lMin || lb > lMax) ? a : b;
+  }
   float lin(float c){ return c <= 0.04045 ? c * 0.0773993808 : pow(c * 0.9478672986 + 0.0521327014, 2.4); }
   float enc(float c){ return c <= 0.0031308 ? c * 12.92 : 1.055 * pow(c, 0.41666) - 0.055; }
   float aces(float v){ v *= uExp / 0.6; return clamp((v * (v + 0.0245786) - 0.000090537) / (v * (0.983729 * v + 0.4329510) + 0.238081), 0.0, 1.0); }
   void main(){
-    vec3 c = tx(vUv * uS);
+    vec3 c = uFx > 0.5 ? fxaa(vUv * uS) : tx(vUv * uS);
     if (uGain > 0.0) {
       vec2 u = vUv * uBS, d = vec2(0.0, uBPx.y * uSpread);
       c += (bx(u) * 0.2270270270 + (bx(u + d * 1.3846153846) + bx(u - d * 1.3846153846)) * 0.3162162162
@@ -83,7 +100,7 @@ export function createPost(renderer, opts = {}) {
   });
   const mBright = mk(FRAG_BRIGHT, { uThr: { value: 0.62 } }), mH = mk(FRAG_H, {});
   const mOut = mk(FRAG_OUT, { uBloom: { value: null }, uBS: { value: new THREE.Vector2() }, uBM: { value: new THREE.Vector2() }, uBPx: { value: new THREE.Vector2() },
-    uGain: { value: 0 }, uExp: { value: 1.4 }, uK0: { value: 0.62 } });
+    uGain: { value: 0 }, uExp: { value: 1.4 }, uK0: { value: 0.62 }, uFx: { value: 0 } });
   const mCopy = mk(`${PRE} void main(){ gl_FragColor = vec4(tx(vUv * uS), 1.0); }`, {});
   const mesh = new THREE.Mesh(geo, mOut);
   mesh.frustumCulled = false;
@@ -155,7 +172,7 @@ export function createPost(renderer, opts = {}) {
       }
       const u = mOut.uniforms;
       u.uGain.value = gain > 0.004 ? gain : 0; u.uSpread.value = spread;
-      u.tex.value = S.texture; region(S, w, h, u.uS.value, u.uM.value);
+      u.tex.value = S.texture; region(S, w, h, u.uS.value, u.uM.value); u.uPx.value.set(1 / MW, 1 / MH); u.uFx.value = samples ? 0 : 1;
       mesh.material = mOut; renderer.setRenderTarget(null); renderer.render(scn, cam);
       renderer.autoClear = ac;
       api.stats.passes++;

@@ -13,7 +13,7 @@ import { VENUE_DEFS, DOORS } from './layout.js';
 import { kitGeometry } from './kits.js';
 import { groundMaterial, palmMesh, smallCopy } from './city.js';
 import { setLampMap } from './lamplight.js';
-import { shadowTag } from './shadows.js';
+import { shadowTag, shadowStatic } from './shadows.js';
 import { addSpire, addSpireBody } from './spire.js';
 import { addKeyscape, KEY_SHOPS } from './keyscape.js';
 import { streetAtlasMesh } from './streetscape.js';
@@ -594,7 +594,7 @@ export function buildKey(scene, L, renderer, adSigns) {
         totalEmissiveRadiance += warm * win * on * 0.95;
       }`);
   };
-  const body = new THREE.Mesh(merge(S), bodyMat);
+  const body = shadowStatic(new THREE.Mesh(merge(S), bodyMat));   // casts through tiles (world/shadows.js)
   body.frustumCulled = false;
   group.add(body);
   const neonMat = new THREE.MeshBasicMaterial({ vertexColors: true });

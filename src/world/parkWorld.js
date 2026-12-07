@@ -12,7 +12,7 @@ import { box, cyl, merge, rng, PI, timeU, VIEW, clamp } from '../core/util.js';
 import { quality, texScale, hdr } from '../core/quality.js';
 import { shaped } from '../vehicles/models.js';
 import { groundMaterial, palmMesh, smallCopy } from './city.js';
-import { shadowTag } from './shadows.js';
+import { shadowTag, shadowStatic } from './shadows.js';
 import { createGlow } from './glow.js';
 import { footprint, footBox } from './layout.js';
 import { boards, P as PAINT } from '../game/dress.js';
@@ -441,7 +441,7 @@ export function buildPark(scene, L, renderer, ocean) {
   // ---------------------------------------------------------------- the meshes
   const bodyMat = shadowTag(new THREE.MeshLambertMaterial({ vertexColors: true }), true, true);
   bodyMat.customProgramCacheKey = () => 'park-body';
-  const body = new THREE.Mesh(merge(S), bodyMat);
+  const body = shadowStatic(new THREE.Mesh(merge(S), bodyMat));   // casts through tiles (world/shadows.js)
   body.frustumCulled = false; group.add(body);
   const neonMat = new THREE.MeshBasicMaterial({ vertexColors: true });
   const neon = new THREE.Mesh(merge(N), neonMat); neon.frustumCulled = false; group.add(neon);
@@ -520,11 +520,19 @@ export function buildPark(scene, L, renderer, ocean) {
     sp.mesh.count = 0; sp.mesh.frustumCulled = false; sp.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     group.add(sp.mesh);
   }
-  let lodT = 0, lodX = 1e9, lodZ = 1e9;
+  let lodT = 0, lodX = 1e9, lodZ = 1e9, lodYaw = 0;
+  const _fd = new THREE.Vector3();
   function plantLod(cam, force) {
     const cx = cam.position.x, cz = cam.position.z;
-    if (!force && (lodT -= 1) > 0 && Math.hypot(cx - lodX, cz - lodZ) < 6) return;
-    lodT = 18; lodX = cx; lodZ = cz;
+    // which way the camera looks (flat): chunks well behind it are left out, refreshed when it turns
+    let fx = 0, fz = 0, cosH = -2;
+    if (cam.getWorldDirection) {
+      cam.getWorldDirection(_fd); const l = Math.hypot(_fd.x, _fd.z);
+      if (l > 0.2) { fx = _fd.x / l; fz = _fd.z / l; const hf = Math.atan(Math.tan((cam.fov || 60) * Math.PI / 360) * (cam.aspect || 1.8)); cosH = Math.cos(Math.min(Math.PI, hf + 0.55)); }
+    }
+    const yaw = Math.atan2(fx, fz), turned = Math.abs(Math.atan2(Math.sin(yaw - lodYaw), Math.cos(yaw - lodYaw))) > 0.3;
+    if (!force && (lodT -= 1) > 0 && Math.hypot(cx - lodX, cz - lodZ) < 6 && !turned) return;
+    lodT = 18; lodX = cx; lodZ = cz; lodYaw = yaw;
     const R = (quality.high ? 104 : 62) * Math.min(VIEW.far, 1.6), R2 = R * R, thin = quality.high ? 1 : 2;
     const ci0 = Math.max(0, Math.floor((cx - R - G.x0) / CHUNK)), ci1 = Math.min(CNX - 1, Math.floor((cx + R - G.x0) / CHUNK));
     const cj0 = Math.max(0, Math.floor((cz - R - G.z0) / CHUNK)), cj1 = Math.min(CNZ - 1, Math.floor((cz + R - G.z0) / CHUNK));
@@ -532,6 +540,11 @@ export function buildPark(scene, L, renderer, ocean) {
       const dst = sp.mesh.instanceMatrix.array, src = sp.mats;
       let n = 0;
       if (group.visible) for (let cj = cj0; cj <= cj1; cj++) for (let ci = ci0; ci <= ci1; ci++) {
+        // off to the side or behind the view (with a chunk's worth of margin): skip the whole chunk
+        if (cosH > -1.5) {
+          const kx = G.x0 + (ci + 0.5) * CHUNK - cx, kz = G.z0 + (cj + 0.5) * CHUNK - cz, kd = Math.hypot(kx, kz);
+          if (kd > CHUNK * 1.2 && (kx * fx + kz * fz) / kd < cosH) continue;
+        }
         for (const id of sp.chunks[cj * CNX + ci]) {
           if (thin > 1 && id % thin && sp.id !== 'lily') continue;
           const o = id * 16, dx = src[o + 12] - cx, dz = src[o + 14] - cz;

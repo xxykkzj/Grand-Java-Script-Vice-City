@@ -8,8 +8,9 @@ import { createGlow } from '../world/glow.js';
 import { VTYPES, BATCHED, shapeOf, pickWeighted, PARKED_WEIGHTS, proxyGeometry } from './types.js';
 import { quality } from '../core/quality.js';
 import { lampPatch } from '../world/lamplight.js';
-import { shadowTag } from '../world/shadows.js';
+import { shadowTag, shadowMoving } from '../world/shadows.js';
 import { envMaterial, envU } from '../world/envlight.js';
+import { headU, headSky, createBeams, HEAD_MAX } from '../world/headlamps.js';
 
 // High: a cheap reflection on the paint from the environment cube (world/envlight.js): a faint gloss face-on,
 // stronger at grazing angles (Fresnel), blurred by sampling a lower mip. Added before the lamp patch.
@@ -94,7 +95,7 @@ export function createVehicles(scene, L, fx, audio) {
   };
   const carGeo = carGeometry(), dentCar = new THREE.InstancedBufferAttribute(new Float32Array(CAP), 1);
   carGeo.setAttribute('aDmg', dentCar);
-  const carMesh = new THREE.InstancedMesh(carGeo, carMat, CAP);
+  const carMesh = shadowMoving(new THREE.InstancedMesh(carGeo, carMat, CAP));   // casts through a copy holding the cars near you (world/shadows.js)
   carMesh.frustumCulled = false;
   scene.add(carMesh);
   const glass = new THREE.InstancedMesh(carGlassGeometry(), new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.5, depthWrite: false }), CAP);
@@ -189,8 +190,50 @@ export function createVehicles(scene, L, fx, audio) {
   scene.add(shadows);
 
   // 5 sprites per car, then tank (2), helicopters (2 each), shells (4)
-  const glow = createGlow(scene, CAP * 5 + 6 + HELIS * 2 + POLICE * 2);
-  const G_TANK = CAP * 5, G_HELI = G_TANK + 2, G_SHELL = G_HELI + HELIS * 2, G_BAR = G_SHELL + 4;
+  // 7 sprites per car (tail L/R, head L/R, fire or neon, reversing L/R), then tank (2), helicopters (2 each), shells (4)
+  const GPC = 7;
+  const glow = createGlow(scene, CAP * GPC + 6 + HELIS * 2 + POLICE * 2);
+  const G_TANK = CAP * GPC, G_HELI = G_TANK + 2, G_SHELL = G_HELI + HELIS * 2, G_BAR = G_SHELL + 4;
+
+  // ---- headlights (world/headlamps.js): the nearest cars with their lights on light the road and the people, and on
+  // High throw a soft beam; the others keep their lens glow and the cheap additive pool above
+  const RED = new THREE.Color('#ff1830'), HEADC = new THREE.Color('#fff0c0'), REV = new THREE.Color('#f4f6ff'), _hc = new THREE.Color();
+  const cands = [];
+  let nc = 0;
+  const BEAMS = 8;
+  const beams = createBeams(scene, BEAMS * 2);
+  const _bq = new THREE.Quaternion(), _be = new THREE.Euler(0, 0, 0, 'YXZ'), _bp = new THREE.Vector3(), _bs = new THREE.Vector3(), _bm = new THREE.Matrix4(), _z = new THREE.Matrix4().makeScale(0, 0, 0);
+  const byD = (a, b) => a.d - b.d;
+  function headlamps() {
+    const n = Math.min(nc, quality.high ? HEAD_MAX : 4), lk = headSky.k;
+    if (nc > 1) { const list = cands.slice(0, nc).sort(byD); for (let i = 0; i < nc; i++) cands[i] = list[i]; }
+    let nb = 0;
+    const beamOn = quality.high && headSky.haze * lk > 0.01;
+    for (let i = 0; i < n; i++) {
+      const { c, hl, hw, gy } = cands[i], fx_ = Math.sin(c.yaw), fz = Math.cos(c.yaw);
+      const hb = c.driven && api.highBeam ? 1 : 0, dip = c.tx + (hb ? 0.005 : 0.035), cp = Math.cos(dip);
+      const k = lk * (c.driven ? 1.15 : 0.85) * (hb ? 1.25 : 1);
+      headU.uHeadP.value[i].set(c.x + fx_ * hl, gy + 0.68, c.z + fz * hl, k);
+      headU.uHeadD.value[i].set(fx_ * cp, -Math.sin(dip), fz * cp, hb);
+      // this car's pool is now real light: hide its additive stand-in
+      pools.setMatrixAt(c.idx, _z);
+      if (beamOn && nb < BEAMS * 2 - 1 && i < BEAMS) {
+        _be.set(dip, c.yaw, 0); _bq.setFromEuler(_be);
+        const L = hb ? 26 : 13, sx = hb ? 4.2 : 3.4, sy = hb ? 1.9 : 1.05;
+        for (const side of [-1, 1]) {
+          _bp.set(c.x + fx_ * (hl - 0.1) + fz * hw * side, gy + 0.62 + (c.y - gy), c.z + fz * (hl - 0.1) - fx_ * hw * side);
+          _bm.compose(_bp, _bq, _bs.set(sx, sy, L));
+          beams.mesh.setMatrixAt(nb, _bm); beams.mesh.setColorAt(nb, col.setScalar(k * (c.driven ? 1 : 0.8)));
+          nb++;
+        }
+      }
+    }
+    headU.uHeadN.value = n;
+    beams.mesh.count = nb; beams.mesh.visible = nb > 0;
+    beams.haze.value = headSky.haze;
+    if (nb) { beams.mesh.instanceMatrix.needsUpdate = true; beams.mesh.instanceColor.needsUpdate = true; }
+    api.headStats = { sources: n, beams: nb, k: +lk.toFixed(2) };
+  }
 
   const partMat = new THREE.MeshLambertMaterial({ vertexColors: true });
   const cars = [];
@@ -553,6 +596,7 @@ export function createVehicles(scene, L, fx, audio) {
   }
 
   const api = {
+    highBeam: false, headStats: null,
     cars, glowU, addCar, PAINTS, BIKE_PAINT, onCollide: null, onBoom: null, onShot: null, onThrow: null, onImpact: null, onBlast: null, onCrash: null, circlesOf, bodyDist,
     paint(c, color) { c.color = color; tintOf(c); },
     setType, VTYPES, eye: null,            // eye: the camera position (main.js), for the far-away stand-ins
@@ -652,15 +696,16 @@ export function createVehicles(scene, L, fx, audio) {
       // write instance matrices + light sprites
       carMesh.count = shadows.count = cars.length;
       let nk = 0;
+      nc = 0;
       const blink = reducedMotion ? 0.5 : (performance.now() / 180) % 2 < 1 ? 1 : 0;
       for (const c of cars) {
-        const g = c.idx * 5;
+        const g = c.idx * GPC;
         if (c.off) {
           m4.makeScale(0, 0, 0);
           carMesh.setMatrixAt(c.idx, m4); shadows.setMatrixAt(c.idx, m4); pools.setMatrixAt(c.idx, m4);
           if (c.model) kitMesh.setVisibleAt(c.ki, false);
           if (c.kind === 'bike') bikeMesh.setMatrixAt(c.bi, m4);
-          for (let k = 0; k < 5; k++) glow.hide(g + k);
+          for (let k = 0; k < GPC; k++) glow.hide(g + k);
           if (c.police) { kit.setMatrixAt(nk, m4); glow.hide(G_BAR + nk * 2); glow.hide(G_BAR + nk * 2 + 1); nk++; }
           continue;
         }
@@ -682,7 +727,8 @@ export function createVehicles(scene, L, fx, audio) {
           if (lit && c.y - (c.gy || 0) < 0.5) m4.compose(p3.set(c.x, c.gy || 0, c.z), q, s3.set(0.6, 1, 0.8)); else m4.makeScale(0, 0, 0);
           pools.setMatrixAt(c.idx, m4); s3.set(1, 1, 1);
           pools.setColorAt(c.idx, col.setScalar(c.driven ? 0.7 : 0.5));
-          if (c.sink) { m4.makeScale(0, 0, 0); shadows.setMatrixAt(c.idx, m4); pools.setMatrixAt(c.idx, m4); for (let k = 0; k < 5; k++) glow.hide(g + k); continue; }
+          if (c.sink) { m4.makeScale(0, 0, 0); shadows.setMatrixAt(c.idx, m4); pools.setMatrixAt(c.idx, m4); for (let k = 0; k < GPC; k++) glow.hide(g + k); continue; }
+          glow.hide(g + 5); glow.hide(g + 6);
           const brk = c.driven ? inp.throttle < 0 : !!c.ai && c.ai.braking;
           glow.set(g, c.x - fx_ * 1.3, y + 0.16, c.z - fz * 1.3, '#ff1830', brk ? 2.4 : lit ? 1.5 : 0.9, brk ? 1 : lit ? 0.3 : 0);
           glow.set(g + 2, c.x + fx_ * 0.95, y, c.z + fz * 0.95, '#fff0c0', lit ? 2.4 : 0, 0.12);
@@ -703,7 +749,7 @@ export function createVehicles(scene, L, fx, audio) {
         }
         carMesh.setMatrixAt(c.idx, m4);
         if (c.model) m4.compose(p3, q, s3);
-        if (c.sink) { m4.makeScale(0, 0, 0); shadows.setMatrixAt(c.idx, m4); pools.setMatrixAt(c.idx, m4); for (let k = 0; k < 5; k++) glow.hide(g + k); continue; }
+        if (c.sink) { m4.makeScale(0, 0, 0); shadows.setMatrixAt(c.idx, m4); pools.setMatrixAt(c.idx, m4); for (let k = 0; k < GPC; k++) glow.hide(g + k); continue; }
         if (c.police) {
           kit.setMatrixAt(nk, m4);
           kit.setColorAt(nk, col.setScalar(c.wreck ? 0.14 : 1 - (c.char || 0) * 0.6));
@@ -721,15 +767,34 @@ export function createVehicles(scene, L, fx, audio) {
         if (on && c.y - gy < 0.5) m4.compose(p3.set(c.x, gy, c.z), q, c.driven ? s3.set(1.15, 1, 1.35) : s3); else m4.makeScale(0, 0, 0);
         pools.setMatrixAt(c.idx, m4); s3.set(1, 1, 1);
         pools.setColorAt(c.idx, col.setScalar(c.driven ? 0.8 : 0.55));
-        const braking = c.driven ? inp.throttle < 0 : !!c.ai && c.ai.braking;
-        const ts = braking ? 2.6 : on ? 1.7 : 1.1, tb = braking ? 1 : on ? 0.3 : 0;
-        glow.set(g, c.x - fx_ * hl + fz * hw, y, c.z - fz * hl - fx_ * hw, '#ff1830', ts, tb);
-        glow.set(g + 1, c.x - fx_ * hl - fz * hw, y, c.z - fz * hl + fx_ * hw, '#ff1830', ts, tb);
-        glow.set(g + 2, c.x + fx_ * hl + fz * hw, y - 0.28, c.z + fz * hl - fx_ * hw, '#fff0c0', on ? 2.6 : 0, 0.12);
-        glow.set(g + 3, c.x + fx_ * hl - fz * hw, y - 0.28, c.z + fz * hl + fx_ * hw, '#fff0c0', on ? 2.6 : 0, 0.12);
+        // lights (world/headlamps.js headSky.k: on from dusk, and in fog or rain): brake lights brighter when braking,
+        // white reversing lights, and the headlamp lenses' bright core when they face the camera
+        const lk = headSky.k, vf = c.vx * fx_ + c.vz * fz;
+        const reversing = c.driven && inp.throttle < 0 && vf < 0.3;
+        const braking = c.driven ? inp.throttle < 0 && vf > 0.3 : !!c.ai && c.ai.braking;
+        const ts = braking ? 2.6 : on ? 1.7 : 1.1, tb = braking ? 1 : on ? Math.max(0.3, lk * 0.6) : 0;
+        glow.set(g, c.x - fx_ * hl + fz * hw, y, c.z - fz * hl - fx_ * hw, RED, ts, tb);
+        glow.set(g + 1, c.x - fx_ * hl - fz * hw, y, c.z - fz * hl + fx_ * hw, RED, ts, tb);
+        let face = 0;
+        if (on && api.eye) { const ex = api.eye.x - c.x, ez = api.eye.z - c.z, el = Math.hypot(ex, ez) || 1; face = Math.max(0, (fx_ * ex + fz * ez) / el); }
+        const hb = c.driven && api.highBeam, f4 = face * face * face * face, hs = on ? (1.7 + 1.3 * f4) * (hb ? 1.15 : 1) : 0;
+        // seen from in front the lens is a hot core (past 1.0: the bloom flares it on High); from the side a small point
+        _hc.copy(HEADC).multiplyScalar((0.75 + 0.25 * face) * (1 + (lk > 0.05 ? 0.9 * f4 * f4 : 0) * (hb ? 1.4 : 1)));
+        glow.set(g + 2, c.x + fx_ * hl + fz * hw, y - 0.28, c.z + fz * hl - fx_ * hw, _hc, hs, Math.max(0.12, lk));
+        glow.set(g + 3, c.x + fx_ * hl - fz * hw, y - 0.28, c.z + fz * hl + fx_ * hw, _hc, hs, Math.max(0.12, lk));
+        if (reversing) {
+          glow.set(g + 5, c.x - fx_ * hl + fz * hw * 0.55, y - 0.12, c.z - fz * hl - fx_ * hw * 0.55, REV, 1.3, 0.6);
+          glow.set(g + 6, c.x - fx_ * hl - fz * hw * 0.55, y - 0.12, c.z - fz * hl + fx_ * hw * 0.55, REV, 1.3, 0.6);
+        } else { glow.hide(g + 5); glow.hide(g + 6); }
+        // a light source for the ground and the people (the nearest few are picked after this loop)
+        if (on && lk > 0.02 && c.y - gy < 0.5 && api.eye) {
+          const cd = cands[nc] || (cands[nc] = { c: null, d: 0, hl: 0, hw: 0, gy: 0 });
+          cd.c = c; cd.d = (c.x - api.eye.x) ** 2 + (c.z - api.eye.z) ** 2; cd.hl = hl; cd.hw = hw; cd.gy = gy; nc++;
+        }
         if (burning) glow.set(g + 4, c.x + fx_ * (hl - 0.7), c.y + 1.3, c.z + fz * (hl - 0.7), '#ff8a3d', 6 + Math.random() * 2.5, 0.7);
         else if (neon) glow.set(g + 4, c.x, c.y + 0.5, c.z, HOT_PINK, 9, 0.35); else glow.hide(g + 4);
       }
+      headlamps();
       glass.count = pools.count = cars.length; pools.instanceColor.needsUpdate = true;
       kit.count = nk; kit.instanceMatrix.needsUpdate = true; kit.instanceColor.needsUpdate = true; bikeMesh.instanceMatrix.needsUpdate = true; pools.instanceMatrix.needsUpdate = true;
       dentCar.needsUpdate = true; dentBike.needsUpdate = true;

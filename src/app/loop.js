@@ -9,12 +9,15 @@
 import { timeU, pointScaleU, reducedMotion, beatU, BEAT_LEN, VIEW } from '../core/util.js';
 import { lampU } from '../world/lamplight.js';
 import { BUSY, MODE } from '../game/playerState.js';
+import { perf } from './perf.js';
+import { setHeadSky } from '../world/headlamps.js';
 
 export function createLoop(game, { gpu, signals, cockpit, keyCity, horizon, heatHint, hints, mixer, state, ctl, me, fire }) {
   const { input, music, audio, player, vehicles, cam, camera, renderer, env, grid, cheats, cine, stunts, swim, boats, act,
     traffic, sinking, loose, damage, combat, peds, animals, spire, pier, cat, saves, rules, pursuit, parking, story, places,
     venues, homes, events, marine, roofs, city, fx, fireworks, eat, cut, hud, touch, sea, districts, motes, adaptive, quality, bloom } = game;
   const hudState = { env, game, vehicles, counts: [0, peds.count], blips: [], focus: null, heading: 0, camYaw: 0, inVehicle: null };
+  let slowT = 0, slowTold = false;
   let last = performance.now(), raf = 0, frameN = 0, turnT = 0, pausedDrawn = false;
   // the camera system follows the Starlight Wheel's gondola while you ride (playerState hook: the ride mode),
   // and the courier only counts in the crowd's neighbour grid when she is not in a scene (game.busy is 'cut')
@@ -159,6 +162,7 @@ export function createLoop(game, { gpu, signals, cockpit, keyCity, horizon, heat
       pointScaleU.value = renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360));
       lampU.uLampOn.value = game.inside && !env.roomLit ? 0 : 1;
       env.update(f.dt);
+      setHeadSky(env.w);      // headlights on at dusk, and in fog or rain (world/headlamps.js)
     }],
     // High: the sun's shadow and the environment light (app/renderer.js); the horizon, the sea and its life
     ['lighting', (f) => {
@@ -186,6 +190,11 @@ export function createLoop(game, { gpu, signals, cockpit, keyCity, horizon, heat
       hudState.gfx = quality.level.toUpperCase() + (bloom.on ? ' + HDR BLOOM' : '') + (gpu.shadows.k > 0 ? ' + SHADOWS' : '');
       hudState.districts = (districts.showA ? 'OLD TOWN ' : '') + (districts.showB ? 'SOLANO KEY ' : '') + (districts.showC ? 'SAWGRASS KEY' : '');
       hud.update(f.dt, hudState);
+      // still slow with the resolution already at its floor: suggest Low graphics, once a session
+      if (quality.high && adaptive.enabled && !slowTold && adaptive.scale <= adaptive.minScale() + 0.001 && adaptive.avg > 30) {
+        slowT += f.raw;
+        if (slowT > 10) { slowTold = true; hud.toast('RUNNING SLOWLY', 'TRY GRAPHICS: LOW IN THE PAUSE PANEL (GEAR, TOP RIGHT)'); }
+      } else slowT = 0;
       touch.update();
     }],
     // the sound (app/audioMixer.js)
@@ -208,8 +217,17 @@ export function createLoop(game, { gpu, signals, cockpit, keyCity, horizon, heat
     adaptive.tick(now - last);
     f.raw = Math.min(Math.max((now - last) / 1000, 0), 0.5);
     last = now; f.now = now;
-    for (let i = 0; i < SYSTEMS.length; i++) SYSTEMS[i][1](f);
-    gpu.draw();
+    if (perf.on) {
+      // the P panel's breakdown (app/perf.js): each system's time, then the draw call submission
+      perf.begin();
+      let t = perf.t0;
+      for (let i = 0; i < SYSTEMS.length; i++) { SYSTEMS[i][1](f); t = perf.add(SYSTEMS[i][0], t); }
+      gpu.draw(); perf.add('draw', t);
+      perf.end(f.raw);
+    } else {
+      for (let i = 0; i < SYSTEMS.length; i++) SYSTEMS[i][1](f);
+      gpu.draw();
+    }
     // a snapshot of the frame just drawn (game/park.js: the album's photos), while the drawing buffer still holds it
     if (game.afterDraw) { const fn = game.afterDraw; game.afterDraw = null; fn(); }
     input.endFrame();

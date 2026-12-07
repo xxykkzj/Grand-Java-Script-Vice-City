@@ -2,6 +2,7 @@
 // The frame loop and the order the systems run in are app/loop.js; drawing, the GPU context and High's post,
 // shadows and environment light app/renderer.js; the key hints app/hints.js; the audio mix app/audioMixer.js;
 // the debug API (window.__neon) app/debug.js; the player's named modes game/playerState.js.
+import { perf } from './app/perf.js';
 import * as THREE from 'three';
 import { pause, createGrid, pushOutSolids } from './core/util.js';
 import { createInput } from './core/input.js';
@@ -128,6 +129,7 @@ async function boot() {
   for (const [x, z, yaw] of L.busStops || []) env.dripSpots.push([x + Math.sin(yaw) * 0.6, 2.5, z + Math.cos(yaw) * 0.6, 3.0, 0.2]);
   const input = createInput(canvas);
   const hud = createHud(L, groundCanvas, renderer, keyCity.groundCanvas, parkWorld.groundCanvas);
+  if (perf.on) hud.togglePerf(true);    // ?perf in the URL: the frame-time panel from the start (app/perf.js)
   // the old town's street doors: the five places' entrances (city.js builds them on the building's centre line) and
   // the shopfront doors the venues there use (layout.js VENUE_DEFS along)
   for (const k in L.places) { const p = L.places[k]; p.nx = 0; p.nz = 1; DOORS.push({ what: p.name + ' entrance', x: p.b.cx, z: p.b.z1 }); }
@@ -144,7 +146,7 @@ async function boot() {
 
 
   game = {
-    mode: 'foot', paused: false, vehicle: null, started: false,
+    mode: 'foot', paused: false, perf, vehicle: null, started: false,
     input, hud, audio, music, env, vehicles, player, L, cam, camera, renderer, scene, fx, R: roads, grid, wanted: 0, busy: null, districts, adaptive, bloom, motes, quality, ocean,
     city, parkWorld, focus: () => (game.vehicle ? game.vehicle : player.pos), shadows: gpu.shadows, envLight: gpu.envLight,
     heading: () => (game.vehicle ? game.vehicle.yaw : player.yaw),
@@ -308,6 +310,9 @@ async function boot() {
           else hud.toast('MUSIC ON', r === 'street' ? 'THE STREET MUSIC IS BACK · M AGAIN SWITCHES ALL MUSIC OFF' : 'STREET AND INDOOR THEMES · M TO SWITCH OFF'); }
         break;
       case 'KeyP': hud.togglePerf(); break;
+      // headlights: high beam / low beam in your car (vehicles.js, world/headlamps.js)
+      case 'KeyH': if (game.vehicle && game.vehicle.kind === 'car' && game.started && !game.busy) { vehicles.highBeam = !vehicles.highBeam; hud.toast(vehicles.highBeam ? 'HIGH BEAM' : 'LOW BEAM', 'H SWITCHES THE HEADLIGHTS'); } break;
+      case 'F3': if (e.preventDefault) e.preventDefault(); hud.togglePerf(); break;
       case 'KeyK': if (game.started && !game.busy && !cheats.open && !cine.start()) hud.toast('CINEMATIC MODE', 'NOT AVAILABLE INDOORS OR IN A SCENE'); break;
       case 'KeyV': hud.toast('CAMERA', cam.cycleView().name); break;
       case 'KeyQ': if (game.started && !game.busy && !cheats.open) combat.cycle(1); break;

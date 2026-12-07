@@ -1,6 +1,7 @@
 // Pedestrians (and the drivers you can see through car windows). Everyone is drawn with a
 // handful of InstancedMeshes: torsos, heads, limbs, hats and blob shadows, so fifty people
 // cost five draw calls. Refined blocks with pixel faces (actors/blocky.js). They walk a sidewalk graph and cross on the walk phase.
+import { shadowMoving } from '../world/shadows.js';
 import * as THREE from 'three';
 import { angleDelta, clamp, PI, dailyCurve, outOfSight } from '../core/util.js';
 import { kit, blockyMaterial, instExtras, crowdAtlas, mergeParts, hairPieces, pickHair, lookMask, hairColor, CROWD_F, CROWD_M } from './blocky.js';
@@ -76,7 +77,8 @@ export function createPeds(scene, R, grid, game) {
   // colours (trousers / hair / band, accents / shoes / hands) and a face from the shared crowd atlas
   const A = crowdAtlas(), K = kit(A), W = '#ffffff', P0 = { b: 0 };
   const mat = blockyMaterial({ atlas: A, inst: true }), headMat = blockyMaterial({ atlas: A, inst: true, face: true, hair: true });
-  const mk = (geo, count, m = mat) => { const o = new THREE.InstancedMesh(geo, m, count); o.frustumCulled = false; scene.add(o); return o; };
+  // (the people cast the sun's shadow through a copy holding only those near you: world/shadows.js shadowMoving)
+  const mk = (geo, count, m = mat) => { const o = shadowMoving(new THREE.InstancedMesh(geo, m, count)); o.frustumCulled = false; scene.add(o); return o; };
   const torso = mk(mergeParts([K.B(0.4, 0.12, 0.24, 0, 0.06, 0, W, 'denim', { alt: 1, b: 0 }), K.B(0.41, 0.03, 0.25, 0, 0.12, 0, '#3a3440', 'leather', { alt: 3, b: 0 }),
     K.B(0.42, 0.2, 0.25, 0, 0.235, 0, W, 'weave'), K.B(0.45, 0.22, 0.265, 0, 0.44, 0, W, 'weave'),
     K.B(0.11, 0.08, 0.25, 0.2, 0.55, 0, W, 'seam', P0), K.B(0.11, 0.08, 0.25, -0.2, 0.55, 0, W, 'seam', P0),

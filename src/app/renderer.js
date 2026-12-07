@@ -48,8 +48,9 @@ export function createRenderer(canvas) {
   renderer.info.autoReset = false;            // reset once per frame (draw()), so the count includes the post passes
   // adaptive resolution (core/adaptive.js): the pixel ratio follows the frame time
   const adaptive = R.adaptive = createAdaptive(() => R.fit(), 0.6);
-  // High: the HDR target, bloom and tone curve (world/post.js); multisampled on desktop only
-  const bloom = R.bloom = createPost(renderer, { msaa: !coarse() });
+  // High: the HDR target, bloom and tone curve (world/post.js). Antialiased with FXAA in the final pass: the 4x
+  // multisampled half-float target it replaces cost about a third of the frame at night (README, Hardware notes)
+  const bloom = R.bloom = createPost(renderer, { msaa: false });
 
   // Follow the window live: size, orientation, the phone's visual viewport and the device pixel
   // ratio (browser zoom, moving to another monitor) are all re-read on every change, not once at load.

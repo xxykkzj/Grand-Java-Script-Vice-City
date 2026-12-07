@@ -48,7 +48,8 @@ export function createGlow(scene, capacity) {
     points, capacity,
     set(i, x, y, z, hex, s, b = 0) {
       pos[i * 3] = x; pos[i * 3 + 1] = y; pos[i * 3 + 2] = z;
-      if (hex !== null) { c.set(hex); col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; }
+      // hex: a colour string, or (cheaper, and may be brighter than 1.0 for an HDR core) a THREE.Color
+      if (hex !== null) { if (hex.isColor) { col[i * 3] = hex.r; col[i * 3 + 1] = hex.g; col[i * 3 + 2] = hex.b; } else { c.set(hex); col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; } }
       size[i] = s; base[i] = b;
     },
     add(x, y, z, hex, s, b = 0) { if (n < capacity) api.set(n++, x, y, z, hex, s, b); return n - 1; },

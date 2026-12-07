@@ -3,7 +3,8 @@
 // or instanced, so the entire city is roughly a dozen draw calls.
 import * as THREE from 'three';
 import { setLampMap, lampU } from './lamplight.js';
-import { shadowTag } from './shadows.js';
+import { headU, HEAD_GLSL } from './headlamps.js';
+import { shadowTag, shadowStatic } from './shadows.js';
 import { envMaterial, envU } from './envlight.js';
 import { box, cyl, tint, merge, timeU, fogU, FOG_PARS, PI, rng, wetU, rainU, reflU, nightU, glareU } from '../core/util.js';
 import { HX, HZ, PIER, SIGN_NAMES, ADS, EDGE_SIGNS } from './layout.js';
@@ -98,9 +99,10 @@ export function groundMaterial(tex, lampTex, x0, z0, W, H, streaks) {
   // rectangle: its street-light pools never showed and its roads went black at night.
   mat.customProgramCacheKey = () => `ground:${x0},${z0},${W},${H},${streaks ? 1 : 0}`;
   mat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, headU);
     Object.assign(sh.uniforms, { uWet: wetU, uRain: rainU, uNight: nightU, uGlare: glareU, uTime: timeU, uSkyC: reflU.sky, uSunC: reflU.sun, uSunD: reflU.dir, uLampMap: { value: lampTex }, uKnee: lampU.uKnee, uKneeR: lampU.uKneeR, uEnvCube: envU.uEnvCube });
     sh.vertexShader = 'varying vec3 vWP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vWP = (modelMatrix * vec4(position, 1.0)).xyz;');
-    sh.fragmentShader = 'uniform float uWet, uRain, uNight, uGlare, uTime, uKnee, uKneeR; uniform vec3 uSkyC, uSunC, uSunD; uniform sampler2D uLampMap; varying vec3 vWP;\n#ifdef NC_ENV\nuniform samplerCube uEnvCube;\n#endif\n' + PUDDLE_GLSL + sh.fragmentShader
+    sh.fragmentShader = 'uniform float uWet, uRain, uNight, uGlare, uTime, uKnee, uKneeR; uniform vec3 uSkyC, uSunC, uSunD; uniform sampler2D uLampMap; varying vec3 vWP;\n#ifdef NC_ENV\nuniform samplerCube uEnvCube;\n#endif\n' + HEAD_GLSL + PUDDLE_GLSL + sh.fragmentShader
       .replace('#include <map_fragment>', /* glsl */`#include <map_fragment>
         float wetK = uWet * (0.5 + 0.5 * smoothstep(0.45, 0.12, dot(diffuseColor.rgb, vec3(0.333))));
         // puddles: a two-octave noise mask on the paved (darker) ground. They grow as it rains and shrink as it
@@ -118,6 +120,8 @@ export function groundMaterial(tex, lampTex, x0, z0, W, H, streaks) {
         // pale pavement to white
         float baseL = dot(outgoingLight, vec3(0.299, 0.587, 0.114));
         outgoingLight += diffuseColor.rgb * lampL * uNight * (1.0 - 0.85 * uGlare) * (1.0 - 0.55 * clamp(baseL, 0.0, 1.0)) * ${LAMP_GAIN.toFixed(2)};
+        // the nearest cars' headlights (world/headlamps.js): a pool on the road ahead of each
+        if (uHeadN > 0) outgoingLight += diffuseColor.rgb * headLight(vWP, vec3(0.0)) * (1.0 - 0.5 * clamp(baseL, 0.0, 1.0));
         float pk = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b));
         if (pk > uKnee) outgoingLight *= (uKnee + uKneeR * (1.0 - exp(-(pk - uKnee) * 1.8))) / pk;
         if (uWet > 0.01) {
@@ -143,6 +147,7 @@ export function groundMaterial(tex, lampTex, x0, z0, W, H, streaks) {
             }
           }` : 'refl += lampL * lampC * 0.6 * pow(1.0 - max(dot(V, N), 0.0), 2.0);'}
           refl += uSunC * pow(max(dot(N, normalize(uSunD + V)), 0.0), 140.0);
+          if (uHeadN > 0) refl += headGlare(vWP, V, N);
           // in a puddle the ground is a mirror: a stronger sky, and the street lights and neon pools on the lamp map
           // smeared away from the camera into long streaks (a light behind the puddle reflects in it), rippling in the rain
           if (pud > 0.01) {
@@ -366,7 +371,7 @@ export function buildCity(scene0, L) {
 
   // --- merged meshes
   const bodyMat = shadowTag(new THREE.MeshLambertMaterial({ vertexColors: true }), true, true);
-  const body = new THREE.Mesh(merge(solid), bodyMat);
+  const body = shadowStatic(new THREE.Mesh(merge(solid), bodyMat));   // casts through tiles (world/shadows.js)
   scene.add(body);
   const neonMat = new THREE.MeshBasicMaterial({ vertexColors: true });
   scene.add(new THREE.Mesh(merge(neon), neonMat));
@@ -435,7 +440,7 @@ export function buildCity(scene0, L) {
     cyl(0.07, 0.12, 6.2, 6, 0, 3.1, 0, '#3b3350'), box(0.1, 0.1, 1.7, 0, 6.15, 0.75, '#3b3350'),
     box(0.5, 0.16, 0.8, 0, 6.05, 1.45, '#fff2c8'),
   ]);
-  const lamps = new THREE.InstancedMesh(lampGeo, bodyMat, L.lamps.length);
+  const lamps = shadowStatic(new THREE.InstancedMesh(lampGeo, bodyMat, L.lamps.length));
   L.lamps.forEach((l, i) => {
     m4.compose(v.set(l.x, 0, l.z), q.setFromAxisAngle(UP, l.yaw), sc.set(1, 1, 1));
     lamps.setMatrixAt(i, m4);
@@ -463,7 +468,7 @@ export function buildCity(scene0, L) {
   const umbGeo = merge([cg, cyl(0.04, 0.04, 2.5, 5, 0, 1.25, 0, '#ffffff'), box(0.7, 0.04, 1.9, 0.9, 0.03, 0.3, '#ffffff'),
     box(0.66, 0.08, 1.3, -1.05, 0.3, 0.25, '#ffffff'), box(0.62, 0.08, 0.75, -1.05, 0.55, -0.62, '#ffffff', 0.75),
     ...[[-1.32, 0.8], [-0.78, 0.8], [-1.32, -0.9], [-0.78, -0.9]].map(([x, z]) => box(0.05, 0.3, 0.05, x, 0.13, z, '#e8e0d0'))]);
-  const umbs = new THREE.InstancedMesh(umbGeo, shadowTag(new THREE.MeshLambertMaterial({ vertexColors: true }), true, false), L.umbrellas.length);
+  const umbs = shadowStatic(new THREE.InstancedMesh(umbGeo, shadowTag(new THREE.MeshLambertMaterial({ vertexColors: true }), true, false), L.umbrellas.length));
   const col = new THREE.Color();
   L.umbrellas.forEach((u, i) => {
     m4.compose(v.set(u.x, 0, u.z), q.setFromAxisAngle(UP, u.yaw), sc.set(1, 1, 1));
@@ -571,7 +576,7 @@ export function palmMesh(list) {
   });
   palms.count = list.length;
   palms.frustumCulled = false;
-  return palms;
+  return shadowStatic(palms);
 }
 
 // Shrub + grass + flower clump for the planting beds. Flowers are marked with aFlower = 1 and take the
