@@ -7,6 +7,7 @@ import { planBeach } from './beach.js';
 import { APIER, planPier, onAPier } from './pier.js';
 export { APIER };
 import { KEY, MPIER, makeKey, KEY_ROAD_RECTS, KEY_JUNCTIONS, inKey, onMarinaPier, keyZone } from './key.js';
+import { PARK, PARK_C, BRIDGE, PARK_ROAD_RECTS, onBridge, onParkLand, parkFirmD, inParkGrid, parkZoneName } from './park.js';
 export { KEY, MPIER };
 
 export const HX = 300, HZ = 150;                          // island half extents
@@ -325,6 +326,7 @@ export const A_RAMPS = [
 // The carriageways (lanes and parking lanes, crossings included): nothing may stand on them.
 export const ROAD_RECTS = [
   ...KEY_ROAD_RECTS,
+  ...PARK_ROAD_RECTS,
   { name: 'Lumina Boulevard', x0: KEY.x1 - 2, x1: HX, z0: ROADS.blvd.z - ROADS.blvd.w / 2, z1: ROADS.blvd.z + ROADS.blvd.w / 2 },
   { name: 'back avenue 1', x0: -HX, x1: HX, z0: ROADS.back1.z - ROADS.back1.w / 2, z1: ROADS.back1.z + ROADS.back1.w / 2 },
   { name: 'back avenue 2', x0: -HX, x1: HX, z0: ROADS.back2.z - ROADS.back2.w / 2, z1: ROADS.back2.z + ROADS.back2.w / 2 },
@@ -407,16 +409,20 @@ export const CAUSEWAY = { x0: KEY.x1, z0: 44, z1: 62 };      // deck from the ke
 export const SEA_R = 640;
 const SEA_A = [0, 0], SEA_B = [(KEY.x0 + KEY.x1) / 2, 0];
 // how far (x, z) is out past the soft boundary, and which way is home: { over, nx, nz } (over <= 0 inside)
+// (Sawgrass Key, south of the key, is a third anchor: within PARK_R of its centre is home water too)
+const PARK_R = 430;
 export function seaPull(x, z) {
   const t = clamp((x - SEA_A[0]) / (SEA_B[0] - SEA_A[0]), 0, 1), cx = SEA_A[0] + (SEA_B[0] - SEA_A[0]) * t, cz = 0;
   const dx = x - cx, dz = z - cz, d = Math.hypot(dx, dz) || 1;
+  const px = x - PARK_C.x, pz = z - PARK_C.z, dp = Math.hypot(px, pz) || 1;
+  if (dp - PARK_R < d - SEA_R) return { over: dp - PARK_R, nx: px / dp, nz: pz / dp, cx: PARK_C.x, cz: PARK_C.z };
   return { over: d - SEA_R, nx: dx / d, nz: dz / d, cx, cz };
 }
 export const EDGE_SIGNS = ['Halcyon Causeway · Solano Key', 'Lumina Point · Road Ends'];
 export const onIsland = (x, z) => Math.abs(x) <= HX && Math.abs(z) <= HZ;
 export const onCauseway = (x, z, m = 0) => x < -HX + m && x > KEY.x1 - m && z > CAUSEWAY.z0 - m && z < CAUSEWAY.z1 + m;
 // dry ground you can stand on: either island, the causeway, either pier
-export const onLand = (x, z) => onIsland(x, z) || inKey(x, z) || onCauseway(x, z, 0.5) || onMarinaPier(x, z, 0.5) || (x > PIER.x0 - 1 && x < PIER.x1 + 1 && z > 0 && z < PIER.z1 + 1) || onAPier(x, z, 1);
+export const onLand = (x, z) => onIsland(x, z) || inKey(x, z) || onCauseway(x, z, 0.5) || onBridge(x, z, 0.3) || onParkLand(x, z) || onMarinaPier(x, z, 0.5) || (x > PIER.x0 - 1 && x < PIER.x1 + 1 && z > 0 && z < PIER.z1 + 1) || onAPier(x, z, 1);
 
 // Keep something inside the walkable world (both islands inside their seawalls, the piers and the causeway).
 // w (default 0: stay dry) is a set of bits for things that may leave it by water:
@@ -437,6 +443,8 @@ export function clampToWorld(o, m, w = 0) {
     }
     return hit;
   }
+  // the trestle (from the seawall out) and Sawgrass Key itself (south of the marina pier's end)
+  if ((o.z > KEY.z1 - 0.2 && o.z < BRIDGE.z1 + 0.5 && Math.abs(o.x - BRIDGE.x) < BRIDGE.w / 2 + 2) || (o.z > PARK.z0 - 10 && o.z < PARK.z1 + 90 && o.x > PARK.x0 - 90 && o.x < PARK.x1 + 90)) return clampPark(o, m, w);
   if (o.x <= KEY.x1 - e) return clampKeyEdge(o, m, w, e);
   if (o.x > HX - e) { if (w & 4) edgeHit = 'wall'; else { o.x = HX - e; hit = true; } }
   if (o.z < -HZ + e) { if (w & 4) edgeHit = 'wall'; else { o.z = -HZ + e; hit = true; } }
@@ -453,9 +461,30 @@ export function clampToWorld(o, m, w = 0) {
   }
   return hit;
 }
-// the key: a seawall all round, the marina pier out of the south side
+// Sawgrass Key and its trestle (world/park.js). On the trestle: between the guard rails. On the island, anything on
+// wheels (m >= 0.9) is kept on the firm hammocks (the road, the car park, the trails): it is pushed back up the
+// firm ground's slope when it strays onto the mud. On foot you can walk on into the marsh and wade (player/swim.js).
+function clampPark(o, m, w) {
+  let hit = false;
+  if (o.z < BRIDGE.z1 + 0.5 && Math.abs(o.x - BRIDGE.x) < BRIDGE.w / 2 + 2) {
+    const lim = BRIDGE.w / 2 - 0.32 - m * (m > 0.9 ? 1 : 0.6);
+    if (o.x < BRIDGE.x - lim) { o.x = BRIDGE.x - lim; hit = true; }
+    if (o.x > BRIDGE.x + lim) { o.x = BRIDGE.x + lim; hit = true; }
+    return hit;
+  }
+  if (m < 0.9 || !inParkGrid(o.x, o.z)) return false;
+  const f = parkFirmD(o.x, o.z), want = 0.45 - Math.min(m, 1.4) * 0.35;
+  if (f > want && f < 12) {
+    const gx = parkFirmD(o.x + 0.5, o.z) - parkFirmD(o.x - 0.5, o.z), gz = parkFirmD(o.x, o.z + 0.5) - parkFirmD(o.x, o.z - 0.5), gl = Math.hypot(gx, gz) || 1;
+    o.x -= gx / gl * (f - want); o.z -= gz / gl * (f - want); hit = true;
+  }
+  void w;
+  return hit;
+}
+// the key: a seawall all round, the marina pier out of the south side; the trestle leaves from the end of Dockside Road
 function clampKeyEdge(o, m, w, e) {
   let hit = false;
+  if (o.z > KEY.z1 - e && Math.abs(o.x - BRIDGE.x) < BRIDGE.w / 2 - 0.3) { o.x = clamp(o.x, BRIDGE.x - BRIDGE.w / 2 + 0.32 + m, BRIDGE.x + BRIDGE.w / 2 - 0.32 - m); return false; }
   if (o.x < KEY.x0 + e) { if (w & 4) edgeHit = 'wall'; else { o.x = KEY.x0 + e; hit = true; } }
   if (o.z < KEY.z0 + e) { if (w & 4) edgeHit = 'wall'; else { o.z = KEY.z0 + e; hit = true; } }
   if (o.z > KEY.z1 - e) {
@@ -473,6 +502,7 @@ export const takeEdge = () => { const e = edgeHit; edgeHit = null; return e; };
 
 export function zoneName(x, z) {
   if (onCauseway(x, z, 2)) return 'HALCYON CAUSEWAY';
+  { const p = parkZoneName(x, z); if (p) return p; }
   const k = keyZone(x, z);
   if (k) return k;
   if (onAPier(x, z, 3)) return APIER.name;

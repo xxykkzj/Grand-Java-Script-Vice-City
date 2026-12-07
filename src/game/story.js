@@ -287,6 +287,9 @@ export const OUTFITS = [
   { id: 'royale', name: 'FLAMINGO ROYALE', note: "Dee's 1979 roller-disco jacket. Pink and gold.", price: 750, jacket: '#ff5fa8', trim: '#ffcf3a', light: '#fff6ec', bag: '#ffcf3a', gift: 'Finish the story and Dee gives it to you' },
   // Act II (story2.js): the Broadcast Bomber, the Rhinestone Cowboy vest, the Chrome Roller
   ...ACT2_OUTFITS,
+  // Sawgrass Key (game/parkAlbum.js rewards): a park ranger's jacket and safari shorts
+  { id: 'ranger', name: 'RANGER JACKET', note: 'Khaki field jacket with a teal park patch and a brass badge. Very official.', price: 420, jacket: '#b8a26a', trim: '#2a6f63', light: '#e8dcc0', bag: '#5a3a22', gift: 'A page of the Sawgrass Key wildlife album earns it' },
+  { id: 'safari', name: 'SAFARI SHORTS', note: 'Sand-coloured shirt, olive cargo shorts, a sunset neckerchief. Field-guide chic.', price: 260, jacket: '#e2cf9e', trim: '#ff8a3d', light: '#6b7a44', bag: '#8a6a3a', gift: 'A page of the Sawgrass Key wildlife album earns it' },
 ];
 
 // Pelican Pantry 24

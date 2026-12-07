@@ -1,0 +1,306 @@
+// Sawgrass Key National Park as data (like key.js for Solano Key): the third landmass, south of the key and joined
+// to the end of Dockside Road by a low wooden trestle. Pure data and terrain functions, no rendering, so the sea,
+// the swimmer, the boats, the airboat, the wildlife, the minimap and the checks all read the same truth.
+//
+//   the terrain: a 1 m grid of bed heights and ground kinds, worked out once from a handful of shapes:
+//     the island's outline (three noisy ellipses), firm hammocks (rounded rectangles: the arrival hammock with the
+//     road, car park, outpost and picnic lawn; the tower hammock with the panther clearing; two tree islands),
+//     marsh flats just under the water (with grassy hummocks just out of it), the cypress swamp under the boardwalk,
+//     channels (polylines), the outpost lagoon, and mudbanks (where the gators bask)
+//   heights: firm ground is y = 0 (like the other islands); the sea surface is WL = -0.6; the flats are 0.15 to
+//     0.35 m of water (you wade, the airboat skims), channels about 1.5 m (you swim, any boat goes), the sea beyond
+//     drops away like the key's shelf
+// World units are metres. +z is south (the open sea), -z is north (Solano Key, then the bay and the fireworks).
+import { clamp, rng } from '../core/util.js';
+
+const WL = -0.6;                                   // the sea's still surface (world/sea.js WL)
+export const PARK = { x0: -1055, x1: -765, z0: 270, z1: 512 };
+export const PARK_C = { x: (PARK.x0 + PARK.x1) / 2, z: (PARK.z0 + PARK.z1) / 2 };
+// the trestle: from the end of Dockside Road (x = -880) over the water to the arrival hammock. Abutments (concrete
+// ramps) on land at both ends lift the road onto the 0.6 m deck
+export const BRIDGE = { x: -880, w: 8, lane: 3.55, z0: 150, z1: 280, y: 0.6, seg: 10, a0: 138, a1: 292 };
+export const onBridge = (x, z, m = 0) => Math.abs(x - BRIDGE.x) < BRIDGE.w / 2 + m && z > BRIDGE.z0 - m && z < BRIDGE.z1 + m;
+// the park road from the trestle to the outpost plaza, the car park west of it, the plaza by the outpost
+export const PROAD = { x0: -884, x1: -876, z0: 292, z1: 366 };
+export const CARPARK = { x0: -922, x1: -892, z0: 300, z1: 330 };
+export const PLAZA = { x0: -897, x1: -862, z0: 364, z1: 382 };
+export const ENTRANCE = { x: -880, z: 300 };      // the park entrance arch over the road
+// the Ranger Outpost (sawgrassModels rangerOutpost: 12 x 8 m floor at y 1.2, front +z, dock on +x) on the lagoon shore
+export const OUTPOST = { x: -852, z: 366, yaw: 0, floor: 1.2 };
+// Ranger Sunny's counter inside (local to the outpost: she stands behind it facing the door)
+export const SUNNY_AT = { lx: 0.3, lz: -1.25, counter: { lx: 0.3, lz: -0.45 } };
+// the firewatch tower on the west hammock, its catwalk 16.7 m up
+export const TOWER = { x: -1000, z: 318, H: 16.5, deck: 16.7, scope: { lx: 2.08, lz: 2.08 }, hatch: { lx: 0, lz: -2.0 } };
+// the picnic area on the arrival hammock by the boardwalk steps (raccoons raid the bins at dusk)
+export const PICNIC = { x: -915, z: 352, tables: [[-918, 348, 0.2], [-910, 356, -0.4], [-922, 360, 1.3]], bins: [[-912, 345], [-925, 354]] };
+// the panther's clearing on the tower hammock and the line it slinks along at dusk
+export const CLEARING = { x: -1010, z: 346, r: 13, path: [[-1036, 356], [-1012, 344], [-985, 336]] };
+// the outpost lagoon: open water east of the outpost, joined to the sea
+export const LAGOON = { x: -818, z: 368, r: 24 };
+// the airboat dock beside the outpost (its own rental stand; vehicles/boats.js)
+export const PARK_DOCK = { ring: { x: -841.6, z: 366 }, slots: [{ x: -836.6, z: 362.5, yaw: Math.PI / 2 }, { x: -836.6, z: 369.5, yaw: Math.PI / 2 }], stand: { x: -842.6, z: 363.3 } };
+
+// ---- the boardwalk loop over the cypress swamp (sawgrassModels: segment 6 m, corner 2.5 m, stairs 3 m; deck 1.2 m)
+// A rectangle of runs between four corner pieces, with a gap segment on the east run (a spur and stairs down to the
+// arrival hammock by the picnic tables) and one on the west run (a spur and stairs down to the tower hammock).
+export const BW = (() => {
+  const xE = -941, nNS = 5, nEW = 13, S = 6, C = 2.5;
+  const xW = xE - nNS * S - C, zN = 312, zS = zN + nEW * S + C;
+  const runs = [];                                 // { x0, x1, z0, z1, along: 'x' | 'z', n, gap: index of the open segment, side }
+  runs.push({ name: 'north', along: 'x', z: zN, a0: xW + C / 2, n: nNS });
+  runs.push({ name: 'south', along: 'x', z: zS, a0: xW + C / 2, n: nNS });
+  runs.push({ name: 'east', along: 'z', x: xE, a0: zN + C / 2, n: nEW, gap: 4, side: 1 });
+  runs.push({ name: 'west', along: 'z', x: xW, a0: zN + C / 2, n: nEW, gap: 2, side: -1 });
+  const corners = [[xW, zN], [xE, zN], [xE, zS], [xW, zS]];
+  // spurs: one segment out of the gap, then the stairs down (along x)
+  const gz = (r) => r.a0 + (r.gap + 0.5) * S;
+  const spurs = [{ x0: xE + 1.25, dir: 1, z: gz(runs[2]) }, { x0: xW - 1.25, dir: -1, z: gz(runs[3]) }];
+  return { xE, xW, zN, zS, S, C, runs, corners, spurs, y: 1.2 };
+})();
+
+// ---- channels: polylines with a width and a depth (bed height in the middle)
+export const CHANNELS = [
+  // the lagoon out to sea (east)
+  { id: 'mouth', w: 18, bed: -2.3, pts: [[-818, 368], [-790, 364], [-748, 360]] },
+  // the main channel: from the lagoon south-west through the flats, out to sea in the south
+  { id: 'main', w: 12, bed: -2.05, pts: [[-822, 386], [-834, 412], [-860, 432], [-890, 450], [-902, 474], [-894, 498], [-888, 540]] },
+  // the slalom loop: off the main channel south-east to the sea
+  { id: 'loop', w: 14, bed: -2.0, pts: [[-860, 432], [-842, 458], [-820, 478], [-800, 496], [-778, 530]] },
+  // west: through the flats to the mangrove channel (quiet water, manatees) and out to sea in the west
+  { id: 'west', w: 10, bed: -1.95, pts: [[-890, 450], [-924, 440], [-958, 432], [-990, 428]] },
+  { id: 'mangrove', w: 9, bed: -1.9, pts: [[-990, 428], [-1022, 431], [-1046, 427], [-1090, 424]] },
+];
+// mudbanks: [x, z, radius] (gators bask on them; the airboat slides over them)
+export const MUDBANKS = [[-846, 412, 3.4], [-873, 449, 3.2], [-912, 452, 3.0], [-905, 488, 3.3], [-831, 475, 3.1], [-946, 444, 2.9], [-812, 494, 3.0], [-870, 418, 2.8]];
+// dock ramps for airboat jumps: centre, yaw (the way up the ramp, +z of the model), on open water
+export const RAMPS = [
+  { x: -866, z: 437, yaw: 0, len: 6, w: 3.4, h: 1.15 },
+  { x: -828, z: 470, yaw: 0, len: 6, w: 3.4, h: 1.15 },
+  { x: -805, z: 352, yaw: 0, len: 6, w: 3.4, h: 1.15 },
+];
+// the slalom course: rings over the water in order (start, gates, finish); each faces along the course
+export const SLALOM = { pts: [[-821, 390], [-834, 414], [-852, 428], [-866, 444], [-852, 452], [-838, 462], [-822, 476], [-806, 488], [-792, 504]], r: 3.2, y: 1.6 };
+// the zones the album and the HUD know (game/parkAlbum.js `where`)
+export const PARK_ZONES = { flats: 'SAWGRASS FLATS', mangroves: 'MANGROVE CHANNEL', boardwalk: 'CYPRESS BOARDWALK', outpost: 'RANGER OUTPOST', bay: 'SAWGRASS BAY', spring: 'SAWGRASS KEY', sandbar: 'SAWGRASS KEY' };
+
+// kinds of ground
+export const K = { SEA: 0, MARSH: 1, FIRM: 2, CHANNEL: 3, MUD: 4, SWAMP: 5, HUMMOCK: 6 };
+
+// ---------------------------------------------------------------- the terrain
+const h2 = (x, z) => { const n = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return n - Math.floor(n); };
+function vnoise(x, z) {
+  const xi = Math.floor(x), zi = Math.floor(z), xf = x - xi, zf = z - zi, u = xf * xf * (3 - 2 * xf), v = zf * zf * (3 - 2 * zf);
+  const a = h2(xi, zi), b = h2(xi + 1, zi), c = h2(xi, zi + 1), d = h2(xi + 1, zi + 1);
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+}
+export const fbm = (x, z) => vnoise(x, z) * 0.6 + vnoise(x * 2.07 + 5.2, z * 2.07 - 1.3) * 0.28 + vnoise(x * 4.3 - 2, z * 4.3 + 7) * 0.12;
+const ss = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const sdE = (x, z, cx, cz, rx, rz) => (Math.hypot((x - cx) / rx, (z - cz) / rz) - 1) * Math.min(rx, rz);
+const sdRR = (x, z, x0, x1, z0, z1, r) => { const qx = Math.abs(x - (x0 + x1) / 2) - ((x1 - x0) / 2 - r), qz = Math.abs(z - (z0 + z1) / 2) - ((z1 - z0) / 2 - r); return Math.hypot(Math.max(qx, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qz), 0) - r; };
+function segD(x, z, ax, az, bx, bz) { const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz, t = l2 ? clamp(((x - ax) * dx + (z - az) * dz) / l2, 0, 1) : 0; return Math.hypot(x - ax - dx * t, z - az - dz * t); }
+export function polyD(x, z, pts) { let d = 1e9; for (let i = 1; i < pts.length; i++) d = Math.min(d, segD(x, z, pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1])); return d; }
+
+// the firm hammocks (signed distance, negative on firm ground): a clean core round everything built on them (the
+// road, the car park, the plaza, the outpost, the picnic lawn; the tower, the clearing, the stairs) inside a noisy,
+// irregular hammock that bulges out past it
+function firmSD(x, z) {
+  const n = (fbm(x * 0.04, z * 0.04) - 0.5) * 14 + (fbm(x * 0.13 + 4, z * 0.13) - 0.5) * 4;
+  const core1 = sdRR(x, z, -931, -850, 281, 384, 6), core2 = sdRR(x, z, -1024, -985, 304, 360, 8);
+  let f = Math.min(core1, sdRR(x, z, -942, -846, 279, 392, 22) + n);
+  f = Math.min(f, core2, sdRR(x, z, -1040, -978, 290, 372, 20) + n);
+  // the bridge lands straight onto the hammock: keep its north shore square under the trestle
+  if (Math.abs(x - BRIDGE.x) < 10 && z > 276 && z < 300) f = Math.min(f, z - 279.5);
+  f = Math.min(f, sdE(x, z, -880, 472, 8, 7) + n * 0.25, sdE(x, z, -960, 486, 7, 6) + n * 0.25);
+  return f;
+}
+// the island's outline (negative inside)
+function islandSD(x, z) {
+  const n = (fbm(x * 0.02, z * 0.02) - 0.5) * 30 + (fbm(x * 0.07 + 9, z * 0.07 - 3) - 0.5) * 8;
+  return Math.min(sdE(x, z, -905, 392, 140, 112), sdE(x, z, -1005, 456, 50, 44), sdE(x, z, -800, 472, 42, 38)) + n;
+}
+const outer = (s) => (s < 30 ? -0.85 - s * 0.055 : -2.5 - (s - 30) * (s - 30) * 0.6);
+function evaluate(x, z) {
+  const f = firmSD(x, z);
+  const s = Math.min(islandSD(x, z), f - 8);
+  let bed, kind;
+  if (s > 0) { bed = Math.max(outer(s), -60); kind = K.SEA; }
+  else {
+    let m = -0.83 + (fbm(x * 0.06 + 11, z * 0.06 - 4) - 0.5) * 0.34;
+    kind = K.MARSH;
+    // grassy hummocks just out of the water, here and there in the flats
+    const hh = fbm(x * 0.05 + 3, z * 0.05 - 9);
+    if (hh > 0.6) { m = Math.max(m, -0.83 + (hh - 0.6) * 6); if (m > WL + 0.02) kind = K.HUMMOCK; }
+    // the cypress swamp under the boardwalk: still water a little deeper, no hummocks
+    const sw = ss(6, -2, sdRR(x, z, BW.xW - 14, BW.xE + 4, BW.zN - 16, BW.zS + 12, 12) + (fbm(x * 0.06 - 7, z * 0.06) - 0.5) * 12);
+    if (sw > 0) { m = m + (-1.02 + (fbm(x * 0.09, z * 0.09) - 0.5) * 0.2 - m) * sw; if (sw > 0.5) kind = K.SWAMP; }
+    // a muddy fringe where the marsh meets the sea
+    bed = m + (-0.9 - m) * ss(-7, 0, s);
+  }
+  // firm ground: flat at 0 with a short muddy bank down to the marsh
+  if (f < 6) {
+    const k = 1 - ss(-0.5, 6, f);
+    bed = bed + (0 - bed) * k;
+    if (f < 0.6) { bed = 0; kind = K.FIRM; } else if (bed > WL + 0.02) kind = K.MUD;
+  }
+  // channels and the lagoon (never through firm ground)
+  if (f > 1.5) {
+    let dc = 1e9, cb = 0;
+    for (const c of CHANNELS) { const d = polyD(x, z, c.pts) - c.w / 2; if (d < dc) { dc = d; cb = c.bed; } }
+    { const d = Math.hypot(x - LAGOON.x, z - LAGOON.z) - LAGOON.r; if (d < dc) { dc = d; cb = -2.2; } }
+    if (dc < 5) {
+      const k = 1 - ss(-3, 4, dc);
+      const nb = Math.min(bed, bed + (cb + (fbm(x * 0.1, z * 0.1) - 0.5) * 0.3 - bed) * k);
+      bed = nb;
+      if (dc < 0.5 && kind !== K.SEA) kind = K.CHANNEL;
+    }
+  }
+  // mudbanks: low mounds just out of the water
+  for (const [mx, mz, r] of MUDBANKS) {
+    const d = Math.hypot(x - mx, z - mz) / r;
+    if (d < 1.25) { const top = WL - 0.25 + 0.62 * Math.max(0, 1 - d * d); if (top > bed) { bed = top; if (d < 0.9) kind = K.MUD; } }
+  }
+  return [bed, kind, f];
+}
+
+// the grid: 1 m cells over the park with a 40 m margin of sea round it
+const M = 40, GX0 = PARK.x0 - M, GZ0 = PARK.z0 - M, GW = PARK.x1 - PARK.x0 + 2 * M + 1, GH = PARK.z1 - PARK.z0 + 2 * M + 1;
+let BED = null, KIND = null, FIRM = null;
+function ensure() {
+  if (BED) return;
+  BED = new Float32Array(GW * GH); KIND = new Uint8Array(GW * GH); FIRM = new Float32Array(GW * GH);
+  for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) {
+    const [b, k, f] = evaluate(GX0 + i, GZ0 + j), o = j * GW + i;
+    BED[o] = b; KIND[o] = k; FIRM[o] = f;
+  }
+}
+export const PARK_GRID = { x0: GX0, z0: GZ0, w: GW, h: GH, get bed() { ensure(); return BED; }, get kind() { ensure(); return KIND; } };
+export const inParkGrid = (x, z) => x >= GX0 && x <= GX0 + GW - 1 && z >= GZ0 && z <= GZ0 + GH - 1;
+export const inPark = (x, z, m = 0) => x >= PARK.x0 - m && x <= PARK.x1 + m && z >= PARK.z0 - m && z <= PARK.z1 + m;
+function bilerp(A, x, z) {
+  const fx = clamp(x - GX0, 0, GW - 1.001), fz = clamp(z - GZ0, 0, GH - 1.001), i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, o = j * GW + i;
+  return (A[o] * (1 - u) + A[o + 1] * u) * (1 - v) + (A[o + GW] * (1 - u) + A[o + GW + 1] * u) * v;
+}
+// the bed height (the ground on land) at (x, z), or null outside the grid
+export function parkBed(x, z) { if (!inParkGrid(x, z)) return null; ensure(); return bilerp(BED, x, z); }
+export function parkKind(x, z) { if (!inParkGrid(x, z)) return K.SEA; ensure(); return KIND[Math.round(z - GZ0) * GW + Math.round(x - GX0)]; }
+// the firm hammocks' signed distance (negative on firm ground) and its gradient (vehicles are kept on firm ground)
+export function parkFirmD(x, z) { if (!inParkGrid(x, z)) return 99; ensure(); return bilerp(FIRM, x, z); }
+export const parkFirm = (x, z) => parkFirmD(x, z) < 0.6;
+// dry land: firm ground, the mud banks and the hummocks above the water line
+export function onParkLand(x, z) { const b = parkBed(x, z); return b !== null && b >= WL + 0.02 && inPark(x, z, 30); }
+// how deep the water is (0 on land), or null outside the grid
+export function parkDepth(x, z) { const b = parkBed(x, z); return b === null ? null : Math.max(0, WL - b); }
+// distance from the park's rectangle (negative inside): the sea, the swell and the swimmers' current use it
+export function parkRectDist(x, z) {
+  const qx = Math.abs(x - PARK_C.x) - (PARK.x1 - PARK.x0) / 2, qz = Math.abs(z - PARK_C.z) - (PARK.z1 - PARK.z0) / 2;
+  return Math.hypot(Math.max(qx, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qz), 0);
+}
+
+// which part of the park (x, z) is in: flats | mangroves | boardwalk | outpost | bay | null (not near the park)
+export function parkWhere(x, z) {
+  if (!inPark(x, z, 160)) return null;
+  if (z < BRIDGE.z1 - 2 && Math.abs(x - BRIDGE.x) < 30) return 'bay';
+  if (Math.hypot(x - OUTPOST.x, z - OUTPOST.z) < 34 || (x > PLAZA.x0 - 4 && x < -836 && z > PLAZA.z0 - 6 && z < PLAZA.z1 + 8)) return 'outpost';
+  if (x < -972 && z > 400 && z < 470) return 'mangroves';
+  if (x > BW.xW - 50 && x < BW.xE + 14 && z > BW.zN - 26 && z < BW.zS + 14) return 'boardwalk';
+  const k = parkKind(x, z);
+  if (k === K.SEA || !inPark(x, z, -4)) return 'bay';
+  if (k === K.FIRM && x > -940) return 'outpost';
+  return 'flats';
+}
+// the district name on the HUD
+export function parkZoneName(x, z) {
+  if (onBridge(x, z, 3)) return 'SAWGRASS TRESTLE';
+  if (!inPark(x, z, 25)) return null;
+  if (x > -940 && x < -840 && z < 340 && parkFirm(x, z)) return 'SAWGRASS KEY · PARK ENTRANCE';
+  const w = parkWhere(x, z);
+  if (!w || w === 'bay') return 'SAWGRASS KEY';
+  return 'SAWGRASS KEY · ' + PARK_ZONES[w];
+}
+
+// the park's roads and lots as rectangles (nothing may stand on them; world/layout.js ROAD_RECTS)
+export const PARK_ROAD_RECTS = [
+  { name: 'Sawgrass Trestle', x0: BRIDGE.x - BRIDGE.lane, x1: BRIDGE.x + BRIDGE.lane, z0: BRIDGE.a0, z1: BRIDGE.a1 },
+  { name: 'Sawgrass Park Road', x0: PROAD.x0, x1: PROAD.x1, z0: PROAD.z0, z1: PROAD.z1 },
+  { name: 'Outpost Plaza', x0: PLAZA.x0, x1: PLAZA.x1, z0: PLAZA.z0, z1: PLAZA.z1 - 5 },
+];
+
+// channel marker posts along the main channel and the loop (red to starboard heading in, green to port)
+export const MARKERS = (() => {
+  const out = [];
+  for (const id of ['main', 'loop', 'west']) {
+    const c = CHANNELS.find((q) => q.id === id), pts = c.pts;
+    for (let i = 1; i < pts.length; i++) {
+      const [ax, az] = pts[i - 1], [bx, bz] = pts[i], L = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / L, uz = (bz - az) / L;
+      for (let t = 9; t < L - 4; t += 26) {
+        const x = ax + ux * t, z = az + uz * t;
+        if (!inPark(x, z, -6)) continue;
+        for (const s of [1, -1]) {
+          const mx = x + uz * s * (c.w / 2 + 0.6), mz = z - ux * s * (c.w / 2 + 0.6);
+          if (MUDBANKS.some(([bx, bz, r]) => Math.hypot(mx - bx, mz - bz) < r + 1.5) || RAMPS.some((rp) => Math.hypot(mx - rp.x, mz - rp.z) < 6) || SLALOM.pts.some(([gx, gz]) => Math.hypot(mx - gx, mz - gz) < 5)) continue;
+          out.push({ x: mx, z: mz, red: s > 0 });
+        }
+      }
+    }
+  }
+  return out;
+})();
+
+// spots for the wildlife (actors/parkfauna.js): where they live, as data
+export const FAUNA = {
+  // gators bask on the mudbanks
+  gators: MUDBANKS.slice(0, 6).map(([x, z, r], i) => ({ x, z, r, yaw: (i * 2.3) % 6.28 })),
+  // spoonbill flocks wade in the flats and hop between these feeding grounds
+  spoonGrounds: [[-880, 470], [-845, 492], [-930, 470], [-812, 425], [-955, 470]],
+  // herons perch on the boardwalk's railings (and fly off to the swamp's edge)
+  heronPerches: [{ run: 2, at: 1.5 }, { run: 0, at: 3.4 }, { run: 3, at: 9.5 }, { run: 1, at: 1.6 }],
+  // pelicans glide over the bay round the outpost and the trestle and dive for fish
+  pelicanLoops: [{ x: -790, z: 330, r: 40 }, { x: -850, z: 230, r: 45 }, { x: -930, z: 525, r: 50 }],
+  // manatees graze in the quiet mangrove channel
+  manatees: [[-1010, 430], [-1035, 428], [-1060, 426]],
+  // raccoons come out of the swamp to the picnic bins at dusk
+  raccoonDens: [[-938, 362], [-936, 330], [-930, 372]],
+};
+
+// trees and plants (world/parkWorld.js scatters the grass from the grid itself)
+export const TREES = (() => {
+  const r = rng(7341), cyp = [], mang = [];
+  const free = (x, z, m) => {
+    for (const run of BW.runs) {
+      if (run.along === 'x') { if (z > run.z - 1.25 - m && z < run.z + 1.25 + m && x > BW.xW - 1.25 - m && x < BW.xE + 1.25 + m) return false; }
+      else if (x > run.x - 1.25 - m && x < run.x + 1.25 + m && z > BW.zN - 1.25 - m && z < BW.zS + 1.25 + m) return false;
+    }
+    for (const sp of BW.spurs) if (Math.abs(z - sp.z) < 1.25 + m && (x - sp.x0) * sp.dir > -1 && (x - sp.x0) * sp.dir < 10 + m) return false;
+    if (Math.hypot(x - TOWER.x, z - TOWER.z) < 6 + m) return false;
+    if (Math.hypot(x - CLEARING.x, z - CLEARING.z) < CLEARING.r + m) return false;
+    return true;
+  };
+  // the cypress swamp round the boardwalk (and inside its loop)
+  for (let i = 0; i < 160 && cyp.length < 34; i++) {
+    const x = BW.xW - 10 + r() * (BW.xE - BW.xW + 14), z = BW.zN - 12 + r() * (BW.zS - BW.zN + 20);
+    if (!free(x, z, 2.6) || cyp.some((c) => Math.hypot(c.x - x, c.z - z) < 7)) continue;
+    cyp.push({ x, z, s: 0.85 + r() * 0.4, yaw: r() * 6.28, b: r() < 0.45 });
+  }
+  // the tower hammock's edges, round the clearing
+  for (let i = 0; i < 120 && cyp.length < 48; i++) {
+    const a = r() * 6.28, x = -1007 + Math.cos(a) * (18 + r() * 12), z = 331 + Math.sin(a) * (24 + r() * 14);
+    if (!free(x, z, 2.4) || cyp.some((c) => Math.hypot(c.x - x, c.z - z) < 7)) continue;
+    cyp.push({ x, z, s: 0.8 + r() * 0.35, yaw: r() * 6.28, b: r() < 0.5 });
+  }
+  // the two tree islands in the flats, and a few along the arrival hammock's west shore
+  for (const [x, z] of [[-880, 472], [-884, 468], [-876, 476], [-960, 486], [-957, 482], [-941, 300], [-944, 380], [-940, 395]]) cyp.push({ x, z, s: 0.8 + r() * 0.4, yaw: r() * 6.28, b: r() < 0.5 });
+  // mangroves line both banks of the mangrove channel, arching over the water (phase 2's tunnels start here)
+  const mc = CHANNELS.find((c) => c.id === 'mangrove');
+  for (let i = 1; i < mc.pts.length; i++) {
+    const [ax, az] = mc.pts[i - 1], [bx, bz] = mc.pts[i], L = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / L, uz = (bz - az) / L;
+    for (let t = 4; t < L; t += 8.5) {
+      const x = ax + ux * t, z = az + uz * t;
+      if (x < PARK.x0 + 6) continue;
+      for (const s of [1, -1]) {
+        const o = mc.w / 2 + 2.2, yaw = Math.atan2(-ux * s, -uz * s) + (r() - 0.5) * 0.4;      // the model's +x (the arch) leans over the water
+        mang.push({ x: x + uz * s * o, z: z - ux * s * o, yaw, s: 0.85 + r() * 0.3, b: r() < 0.5 });
+      }
+    }
+  }
+  return { cypress: cyp, mangroves: mang };
+})();

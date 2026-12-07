@@ -2,10 +2,11 @@
 // current objective. Top-right: cash, health, wanted stars and the clock. Also hints, toast, perf panel.
 import { HX, HZ, PIER, CAUSEWAY, KEY, MPIER, APIER, zoneName } from '../world/layout.js';
 import { WEATHER } from '../world/environment.js';
+import { PARK, PARK_GRID, BRIDGE, OUTPOST, TOWER, BW, CARPARK, PLAZA, PROAD } from '../world/park.js';
 
 const $ = (id) => document.getElementById(id);
 
-export function createHud(L, groundCanvas, renderer, keyCanvas) {
+export function createHud(L, groundCanvas, renderer, keyCanvas, parkCanvas) {
   const el = {};
   for (const id of ['hud', 'time', 'phase', 'wx', 'zone', 'hint', 'toast', 'perf', 'map', 'money', 'cash', 'hpfill', 'stars', 'obj', 'objt', 'objs', 'objm']) el[id] = $(id);
   const starEls = [...el.stars.children];
@@ -26,7 +27,7 @@ export function createHud(L, groundCanvas, renderer, keyCanvas) {
   }
 
   // static minimap layer: 1 px per world unit, painted once; both islands and the causeway between them
-  const PAD = 110, OX = PAD - KEY.x0, OZ = PAD + HZ, MW = HX - KEY.x0 + PAD * 2, MH = HZ * 2 + PAD * 2;
+  const PAD = 110, OX = PAD - KEY.x0, OZ = PAD + HZ, MW = HX - KEY.x0 + PAD * 2, MH = HZ + PARK.z1 + PAD * 2;   // (down to Sawgrass Key)
   const base = document.createElement('canvas');
   base.width = MW; base.height = MH;
   const b = base.getContext('2d');
@@ -37,6 +38,24 @@ export function createHud(L, groundCanvas, renderer, keyCanvas) {
   b.fillStyle = 'rgba(20,8,48,.35)'; b.fillRect(OX - HX, OZ - HZ, HX * 2, HZ * 2); b.fillRect(OX + KEY.x0, OZ + KEY.z0, KEY.x1 - KEY.x0, KEY.z1 - KEY.z0);
   b.fillStyle = '#b98a5e'; b.fillRect(OX + PIER.x0, OZ + PIER.z0, PIER.x1 - PIER.x0, PIER.z1 - PIER.z0); b.fillRect(OX + MPIER.x0, OZ + MPIER.z0, MPIER.x1 - MPIER.x0, MPIER.z1 - MPIER.z0); b.fillRect(OX + APIER.x0, OZ + APIER.z0, APIER.x1 - APIER.x0, APIER.z1 - APIER.z0);
   b.fillStyle = '#3b3548'; b.fillRect(OX + CAUSEWAY.x0, OZ + CAUSEWAY.z0, -HX - CAUSEWAY.x0, CAUSEWAY.z1 - CAUSEWAY.z0);
+  // Sawgrass Key: its painted marsh (land and the marsh water under it), the trestle, the road, the outpost, the
+  // tower and the boardwalk loop
+  if (parkCanvas) {
+    const G = PARK_GRID;
+    b.globalAlpha = 0.8; b.drawImage(parkCanvas, OX + G.x0, OZ + G.z0, G.w, G.h); b.globalAlpha = 1;
+    // the deep water round it back to the sea's colour (the canvas paints the shelf as sand)
+    const bed = G.bed;
+    b.fillStyle = '#0d1440';
+    for (let j = 0; j < G.h; j += 2) for (let i = 0; i < G.w; i += 2) if (bed[j * G.w + i] < -1.3) b.fillRect(OX + G.x0 + i, OZ + G.z0 + j, 2, 2);
+    b.fillStyle = 'rgba(40,110,150,.55)';
+    for (let j = 0; j < G.h; j += 2) for (let i = 0; i < G.w; i += 2) { const v = bed[j * G.w + i]; if (v < -0.62 && v >= -1.3) b.fillRect(OX + G.x0 + i, OZ + G.z0 + j, 2, 2); }
+    b.fillStyle = '#8a6a48'; b.fillRect(OX + BRIDGE.x - BRIDGE.w / 2, OZ + BRIDGE.z0, BRIDGE.w, BRIDGE.z1 - BRIDGE.z0);
+    b.fillStyle = '#3b3548'; b.fillRect(OX + PROAD.x0, OZ + PROAD.z0, PROAD.x1 - PROAD.x0, PROAD.z1 - PROAD.z0); b.fillRect(OX + PLAZA.x0, OZ + PLAZA.z0, PLAZA.x1 - PLAZA.x0, PLAZA.z1 - PLAZA.z0); b.fillRect(OX + CARPARK.x0, OZ + CARPARK.z0, CARPARK.x1 - CARPARK.x0, CARPARK.z1 - CARPARK.z0);
+    b.strokeStyle = '#d9b382'; b.lineWidth = 2.5; b.strokeRect(OX + BW.xW, OZ + BW.zN, BW.xE - BW.xW, BW.zS - BW.zN);
+    for (const sp of BW.spurs) { b.beginPath(); b.moveTo(OX + sp.x0, OZ + sp.z); b.lineTo(OX + sp.x0 + sp.dir * 9, OZ + sp.z); b.stroke(); }
+    b.fillStyle = '#ffd166'; b.fillRect(OX + OUTPOST.x - 6, OZ + OUTPOST.z - 4, 12, 8);
+    b.fillStyle = '#ff7a5a'; b.fillRect(OX + TOWER.x - 3, OZ + TOWER.z - 3, 6, 6);
+  }
   b.strokeStyle = 'rgba(233,216,196,.7)'; b.lineWidth = 1.5; b.strokeRect(OX - HX - 0.5, OZ - HZ - 0.5, HX * 2 + 1, HZ * 2 + 1); b.strokeRect(OX + KEY.x0 - 0.5, OZ + KEY.z0 - 0.5, KEY.x1 - KEY.x0 + 1, KEY.z1 - KEY.z0 + 1);
   for (const s of L.buildings) {
     b.fillStyle = s.bar ? '#ff2bd1' : s.hotel ? '#ff7ac8' : '#c9a6ff';

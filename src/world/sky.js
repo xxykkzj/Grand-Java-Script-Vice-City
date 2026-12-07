@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { timeU, fogU, FOG_PARS } from '../core/util.js';
 import { HX, HZ, KEY } from './layout.js';
-import { WAVE_GLSL, waveU } from './waves.js';
+import { WAVE_GLSL, waveU, PARK_RECT } from './waves.js';
 
 export function createSky(scene) {
   const C = () => ({ value: new THREE.Color() });
@@ -104,6 +104,9 @@ export function createOcean(scene) {
     uSunDir: { value: new THREE.Vector3(1, 0.1, 0.2).normalize() },
     uIsle: { value: new THREE.Vector2(HX, HZ) },
     uKey: { value: new THREE.Vector4((KEY.x0 + KEY.x1) / 2, 0, (KEY.x1 - KEY.x0) / 2, (KEY.z1 - KEY.z0) / 2) },
+    uPark: { value: new THREE.Vector4(...PARK_RECT) },
+    // Sawgrass Key's water (world/parkWorld.js fills the mask): r shallow marsh water, g grass in it, b a lapping edge
+    uPMask: { value: new THREE.DataTexture(new Uint8Array(4), 1, 1) }, uPMaskR: { value: new THREE.Vector4(0, 0, 1, 1) },
     uFoam: { value: 1 },
     uTime: timeU, uWaveA: waveU, ...fogU,
   };
@@ -128,7 +131,7 @@ export function createOcean(scene) {
       }`,
     fragmentShader: /* glsl */`
       uniform vec3 uDeep, uShallow, uSky, uSunCol, uSunDir;
-      uniform vec2 uIsle; uniform vec4 uKey;
+      uniform vec2 uIsle; uniform vec4 uKey, uPMaskR; uniform sampler2D uPMask;
       const float HZ_ = ${HZ.toFixed(1)}, HX_ = ${HX.toFixed(1)};
       uniform float uTime, uFoam;
       ${FOG_PARS}
@@ -180,6 +183,20 @@ export function createOcean(scene) {
         col = mix(col, uSky, fres * 0.65);
         vec3 R = reflect(-V, N);
         col += uSunCol * (pow(max(dot(R, uSunDir), 0.0), 90.0) * 1.4 + pow(max(dot(R, uSunDir), 0.0), 12.0) * 0.18);
+        // Sawgrass Key: tea-coloured marsh water over the flats (still water: only a little of the sky in it), gold-green
+        // where the grass stands in it, a soft lapping line where it meets the mud
+        float pEdge = 0.0;
+        { vec2 mu = (p - uPMaskR.xy) / uPMaskR.zw;
+          if (mu.x > 0.0 && mu.x < 1.0 && mu.y > 0.0 && mu.y < 1.0) {
+            vec3 mk = texture2D(uPMask, mu).rgb;
+            // (as dark as the sea itself at night: the light follows the shallow water's own colour, squared)
+            float lit = clamp(dot(uShallow, vec3(0.333)) * 1.9, 0.0, 1.15); lit = lit * lit * 1.35;
+            vec3 tea = vec3(0.13, 0.18, 0.12) * lit + uSky * fres * 0.2 + uSunCol * pow(max(dot(R, uSunDir), 0.0), 60.0) * 0.8;
+            col = mix(col, tea, mk.r * 0.88);
+            float gv = 0.82 + 0.18 * sin(p.x * 0.7 + p.y * 0.9) * sin(p.x * 0.23 - p.y * 0.31);
+            col = mix(col, vec3(0.5, 0.5, 0.2) * lit * gv, mk.g * 0.85);
+            pEdge = mk.b;
+          } }
         // surf rolling up the sand
         float foam;
         if (uFoam > 0.5) {
@@ -201,12 +218,13 @@ export function createOcean(scene) {
             foam = max(foam, max(wash * 0.9, edge));
           }
           foam = max(foam, max(postFoam(p, 40.0, 156.0, 8.0, 0.32, t), postFoam(p, -790.0, 156.0, 7.0, 0.3, t)));
+          foam = max(foam, pEdge * (0.35 + 0.25 * sin(t * 1.4 + p.x * 0.4 + p.y * 0.3)) * smoothstep(0.3, 0.7, vnz(p * 0.9 + t * 0.2)));
           // lit by what is above it: bright by day, a dim moonlit grey at night
           float lit = clamp(dot(uShallow, vec3(0.333)) * 1.6 + 0.12, 0.1, 1.0);
           col = mix(col, mix(uSky, vec3(1.0), 0.6) * lit, clamp(foam, 0.0, 1.0) * 0.85);
         } else {
           foam = smoothstep(0.55, 1.0, sin(dist * 0.8 - t * 1.6 + n * 1.5) * 0.5 + 0.5) * smoothstep(16.0, 0.0, dist);
-          foam += smoothstep(1.6, 0.0, dist);
+          foam += smoothstep(1.6, 0.0, dist) + pEdge * 0.3;
           col = mix(col, vec3(1.0), clamp(foam, 0.0, 1.0) * 0.55);
         }
         float fogF = smoothstep(uFogNear, uFogFar, length(cameraPosition - vW));

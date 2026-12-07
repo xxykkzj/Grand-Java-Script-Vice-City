@@ -75,7 +75,15 @@ export function installDebug(game, ctx) {
     // everything built into the town meshes that stands on the ground (sign legs, shelters, booths...): none on a lane
     footprints: () => { const by = {}; for (const f of FOOTPRINTS) { const k = f.what.split(':')[0]; by[k] = (by[k] || 0) + 1; } return { n: FOOTPRINTS.length, by, bad: footprintsOnRoad(), list: FOOTPRINTS.filter((f) => /sign leg/.test(f.what)).map((f) => [f.what, +f.x.toFixed(1), +f.z.toFixed(1)]) }; },
     // ---- the beach: what stands in the exclusion zones (should be []), palms on the sand, the beach crowd
-    beachCheck: () => checkBeach(L),
+    beachCheck: () => [...checkBeach(L), ...game.parkWorld.check()],
+    // ---- Sawgrass Key (world/park.js, world/parkWorld.js, actors/parkfauna.js, game/park.js)
+    park: game.park && game.park.debug,
+    parkWorld: () => ({ ...game.parkWorld.stats, shown: districts.showC, plantsDrawn: { ...game.parkWorld.stats.drawn } }),
+    parkCheck: () => game.parkWorld.check(),
+    fauna: () => game.fauna.state(),
+    faunaPanther: () => game.fauna.panther(),
+    faunaPantherState: () => game.fauna.pantherState(),
+    parkSeaFn: (x, z) => ({ bed: +bedAt(x, z).toFixed(2), depth: +depthAt(x, z).toFixed(2), zone: zoneName(x, z) }),
     eat: () => eat.state(),
     cherry: () => game.cherry.state(),
     cherryGo: () => { const t = game.L.key.cherryTree; player.pos.set(t.x, 0, t.z - 2.2); player.vel.set(0, 0, 0); player.yaw = 0; return [t.x, t.z]; },

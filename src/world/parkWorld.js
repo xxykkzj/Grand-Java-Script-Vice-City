@@ -1,0 +1,646 @@
+// Builds Sawgrass Key National Park (world/park.js has the data, world/sawgrassModels.js the models): the painted
+// marsh terrain (one heightfield mesh, one canvas), the trestle from Solano Key with its lamps and abutments, the
+// park road, car park, entrance arch and plaza, the Ranger Outpost and its dock, the firewatch tower, the cypress
+// boardwalk loop, the dock ramps, channel markers, slalom rings, mudbanks, cypress and mangroves (all merged into one
+// solid mesh and one glow mesh), the signboards (one atlas), and the marsh plants (sawgrass, cattails, lily pads:
+// one InstancedMesh each, only the ones near the camera drawn, fewer on Low, swaying, warm at golden hour), cabbage
+// palms, the dawn mist over the flats (one instanced draw, only at dawn) and the water's marsh tint (a small mask the
+// ocean shader reads). Everything lives in one group that world/districts.js swaps for a silhouette from afar.
+// Colliders, deck surfaces, footprints and boxes for the checks are registered here too.
+import * as THREE from 'three';
+import { box, cyl, merge, rng, PI, timeU, VIEW, clamp } from '../core/util.js';
+import { quality, texScale, hdr } from '../core/quality.js';
+import { shaped } from '../vehicles/models.js';
+import { groundMaterial, palmMesh, smallCopy } from './city.js';
+import { shadowTag } from './shadows.js';
+import { createGlow } from './glow.js';
+import { footprint, footBox } from './layout.js';
+import { boards, P as PAINT } from '../game/dress.js';
+import * as SM from './sawgrassModels.js';
+import {
+  PARK, PARK_GRID, BRIDGE, PROAD, CARPARK, PLAZA, ENTRANCE, OUTPOST, SUNNY_AT, TOWER, PICNIC, CLEARING, LAGOON, PARK_DOCK, BW,
+  CHANNELS, MUDBANKS, RAMPS, SLALOM, MARKERS, TREES, K, parkBed, parkKind, parkFirmD, fbm, polyD, inPark,
+} from './park.js';
+import { PARK_SIGNS } from '../game/parkLines.js';
+import { bedAt } from './sea.js';
+
+const WL = -0.6;
+const local = (o, lx, lz) => { const c = Math.cos(o.yaw || 0), s = Math.sin(o.yaw || 0); return [o.x + lx * c + lz * s, o.z - lx * s + lz * c]; };
+// a model geometry placed in the world: yaw about y, then a uniform (or [x, y, z]) scale, then moved
+function place(g, x, y, z, yaw = 0, s = 1, pitch = 0) {
+  const k = Array.isArray(s) ? s : [s, s, s];
+  g.scale(k[0], k[1], k[2]);
+  if (pitch) g.rotateX(pitch);
+  if (yaw) g.rotateY(yaw);
+  g.translate(x, y, z);
+  return g;
+}
+// one cached geometry per model, cloned for every placement
+const cache = {};
+const model = (name, fn) => (cache[name] || (cache[name] = fn())).clone();
+
+// ---------------------------------------------------------------- the ground
+function paintGround(G) {
+  const PXM = 2.6, CW = Math.round(G.w * PXM), CH = Math.round(G.h * PXM), tk = texScale();
+  const cv = document.createElement('canvas'); cv.width = Math.round(CW * tk); cv.height = Math.round(CH * tk);
+  const g = cv.getContext('2d');
+  const W = cv.width, H = cv.height, s = W / G.w;
+  const img = g.createImageData(W, H), d = img.data, bed = G.bed, kind = G.kind;
+  const C = {
+    [K.FIRM]: [118, 150, 74], [K.MUD]: [104, 86, 60], [K.HUMMOCK]: [176, 164, 88], [K.MARSH]: [92, 102, 58], [K.SWAMP]: [58, 70, 46], [K.CHANNEL]: [72, 64, 46], [K.SEA]: [186, 168, 128],
+  };
+  for (let py = 0; py < H; py++) for (let px = 0; px < W; px++) {
+    const x = px / s, z = py / s, i = Math.min(G.w - 1, Math.round(x)), j = Math.min(G.h - 1, Math.round(z)), o = j * G.w + i, k = kind[o], b = bed[o];
+    const wx = G.x0 + x, wz = G.z0 + z, n = fbm(wx * 0.18, wz * 0.18), n2 = fbm(wx * 0.9 + 3, wz * 0.9);
+    let c = C[k];
+    let r = c[0], gg = c[1], bb = c[2];
+    if (k === K.FIRM) { const dry = fbm(wx * 0.05 - 2, wz * 0.05 + 6); r += (dry - 0.5) * 70; gg += (dry - 0.5) * 30 + (n - 0.5) * 30; bb += (n2 - 0.5) * 16; }
+    else if (k === K.SEA) { const t = clamp((-b - 0.6) / 3, 0, 1); r -= t * 60; gg -= t * 46; bb -= t * 26; r += (n - 0.5) * 20; }
+    else { r += (n - 0.5) * 30; gg += (n - 0.5) * 28; bb += (n2 - 0.5) * 12; }
+    const p = (py * W + px) * 4;
+    d[p] = clamp(r, 0, 255); d[p + 1] = clamp(gg, 0, 255); d[p + 2] = clamp(bb, 0, 255); d[p + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  const X = (x) => (x - G.x0) * s, Z = (z) => (z - G.z0) * s;
+  const rect = (x0, z0, x1, z1, col) => { g.fillStyle = col; g.fillRect(X(x0), Z(z0), (x1 - x0) * s, (z1 - z0) * s); };
+  const r = rng(77);
+  // sandy trails: the car park to the picnic lawn and the boardwalk steps, the plaza to the outpost ramp, the tower
+  // hammock from the stairs to the tower and round the clearing
+  g.strokeStyle = '#c9b48a'; g.lineCap = 'round'; g.lineJoin = 'round';
+  const trail = (pts, w) => { g.lineWidth = w * s; g.beginPath(); pts.forEach(([x, z], i) => (i ? g.lineTo(X(x), Z(z)) : g.moveTo(X(x), Z(z)))); g.stroke(); };
+  trail([[-900, 322], [-908, 338], [-916, 343], [-930, 340.25]], 2.4);
+  trail([[-916, 343], [-912, 360], [-896, 372]], 2.2);
+  trail([[-870, 380], [-860, 381], [-854.4, 377]], 2.2);
+  trail([[-984, 328.25], [-992, 322], [-998, 322]], 2.2);
+  trail([[-990, 324], [-1004, 334], [-1012, 344], [-1024, 352], [-1030, 340], [-1020, 320], [-1004, 312]], 1.8);
+  g.globalAlpha = 0.5; g.strokeStyle = '#a8956c'; trail([[-900, 322], [-908, 338], [-916, 343], [-930, 340.25]], 1); g.globalAlpha = 1;
+  // the clearing: a lighter, drier lawn
+  { const gr = g.createRadialGradient(X(CLEARING.x), Z(CLEARING.z), 0, X(CLEARING.x), Z(CLEARING.z), CLEARING.r * s); gr.addColorStop(0, 'rgba(196,180,104,.75)'); gr.addColorStop(1, 'rgba(196,180,104,0)'); g.fillStyle = gr; g.fillRect(X(CLEARING.x - CLEARING.r), Z(CLEARING.z - CLEARING.r), CLEARING.r * 2 * s, CLEARING.r * 2 * s); }
+  // the road, the plaza and the car park: worn asphalt with a sandy edge, the trestle's abutment
+  const ASPH = '#4a4452';
+  rect(PROAD.x0 - 0.6, BRIDGE.z1, PROAD.x1 + 0.6, PROAD.z1 + 2, '#b9a98a');
+  rect(PROAD.x0, BRIDGE.z1, PROAD.x1, PROAD.z1 + 2, ASPH);
+  rect(PLAZA.x0 - 0.6, PLAZA.z0 - 0.6, PLAZA.x1 + 0.6, PLAZA.z1 + 0.6, '#b9a98a'); rect(PLAZA.x0, PLAZA.z0, PLAZA.x1, PLAZA.z1, ASPH);
+  rect(CARPARK.x0 - 0.6, CARPARK.z0 - 0.6, CARPARK.x1 + 0.6, CARPARK.z1 + 0.6, '#b9a98a'); rect(CARPARK.x0, CARPARK.z0, CARPARK.x1, CARPARK.z1, ASPH);
+  rect(CARPARK.x1, 310, PROAD.x0, 318, ASPH);
+  g.globalAlpha = 0.35; for (let i = 0; i < 1400; i++) { g.fillStyle = r() < 0.5 ? '#5e5866' : '#3a3442'; g.fillRect(X(PROAD.x0 - 40 + r() * 80), Z(BRIDGE.z1 + r() * 105), 2, 2); } g.globalAlpha = 1;
+  for (let z = BRIDGE.z1 + 2; z < PROAD.z1; z += 8) rect(BRIDGE.x - 0.12, z, BRIDGE.x + 0.12, z + 3, '#f2d36a');
+  for (let x = CARPARK.x0 + 2; x < CARPARK.x1 - 1; x += 3.2) for (const [z0, z1] of [[CARPARK.z0 + 1, CARPARK.z0 + 7], [CARPARK.z1 - 7, CARPARK.z1 - 1]]) rect(x, z0, x + 0.16, z1, '#efe8da');
+  for (let x = PLAZA.x0 + 3; x < PLAZA.x1 - 3; x += 3.2) rect(x, PLAZA.z1 - 6, x + 0.16, PLAZA.z1 - 1, '#efe8da');
+  // the picnic lawn: a brighter mown green
+  g.fillStyle = 'rgba(132,178,88,.55)'; g.beginPath(); g.ellipse(X(PICNIC.x - 2), Z(PICNIC.z + 2), 14 * s, 11 * s, 0, 0, 6.3); g.fill();
+  // under the boardwalk and round the outpost: the shade of the structures
+  g.fillStyle = 'rgba(30,30,20,.25)'; g.fillRect(X(OUTPOST.x - 6.5), Z(OUTPOST.z - 4.5), 13 * s, 9 * s);
+  g.fillStyle = 'rgba(30,30,20,.3)'; g.fillRect(X(TOWER.x - 3.5), Z(TOWER.z - 3.5), 7 * s, 7 * s);
+  return cv;
+}
+// the park's lamp light on the ground at night (1 px = 1 m)
+function lampMap(G, lamps) {
+  const c = document.createElement('canvas'); c.width = G.w; c.height = G.h;
+  const g = c.getContext('2d');
+  g.fillStyle = '#000'; g.fillRect(0, 0, G.w, G.h); g.globalCompositeOperation = 'lighter';
+  for (const [x, z, rad, a] of lamps) {
+    const gr = g.createRadialGradient(x - G.x0, z - G.z0, 0, x - G.x0, z - G.z0, rad);
+    gr.addColorStop(0, `rgba(255,200,130,${a})`); gr.addColorStop(0.45, `rgba(255,200,130,${a * 0.42})`); gr.addColorStop(1, 'rgba(255,200,130,0)');
+    g.fillStyle = gr; g.fillRect(x - G.x0 - rad, z - G.z0 - rad, rad * 2, rad * 2);
+  }
+  const tex = new THREE.CanvasTexture(c); tex.flipY = false; tex.generateMipmaps = false; tex.minFilter = THREE.LinearFilter;
+  return tex;
+}
+// the heightfield: 2 m quads over the grid, skipping the deep sea round it
+function groundGeometry(G) {
+  const ST = 2, nx = Math.floor((G.w - 1) / ST) + 1, nz = Math.floor((G.h - 1) / ST) + 1;
+  const pos = new Float32Array(nx * nz * 3), uv = new Float32Array(nx * nz * 2), idx = [];
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+    const x = G.x0 + i * ST, z = G.z0 + j * ST, k = j * nx + i;
+    pos[k * 3] = x; pos[k * 3 + 1] = Math.max(bedAt(x, z), -6); pos[k * 3 + 2] = z;      // (the sea's own bed: the same as the underwater seabed's)
+    uv[k * 2] = (i * ST) / (G.w - 1); uv[k * 2 + 1] = 1 - (j * ST) / (G.h - 1);
+  }
+  for (let j = 0; j < nz - 1; j++) for (let i = 0; i < nx - 1; i++) {
+    const a = j * nx + i, b = a + 1, c = a + nx, d = c + 1;
+    if (Math.max(pos[a * 3 + 1], pos[b * 3 + 1], pos[c * 3 + 1], pos[d * 3 + 1]) < -4.5) continue;
+    idx.push(a, c, b, b, c, d);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); geo.setIndex(idx);
+  geo.computeVertexNormals();
+  geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(G.x0 + G.w / 2, 0, G.z0 + G.h / 2), Math.hypot(G.w, G.h) / 2);
+  return geo;
+}
+// the water's marsh tint for the ocean shader: r = shallow marsh water, g = grass in it, b = a lapping edge
+function waterMask(G) {
+  const MW = 256, MH = Math.round(256 * G.h / G.w), data = new Uint8Array(MW * MH * 4);
+  for (let j = 0; j < MH; j++) for (let i = 0; i < MW; i++) {
+    const x = G.x0 + (i + 0.5) / MW * G.w, z = G.z0 + (j + 0.5) / MH * G.h, b = parkBed(x, z), k = parkKind(x, z), dep = Math.max(0, WL - b);
+    let sh = 1 - clamp((dep - 0.2) / 1.6, 0, 1), gr = 0;
+    if (k === K.SEA) sh *= clamp(1 - (dep - 0.6) / 1.2, 0, 1) * 0.6;
+    if (k === K.MARSH || k === K.HUMMOCK || k === K.MUD) gr = clamp(0.55 + (fbm(x * 0.08, z * 0.08) - 0.5) * 1.4, 0.15, 1) * (1 - clamp((dep - 0.25) / 0.5, 0, 1));
+    if (k === K.SWAMP) gr = 0.25;
+    const edge = dep < 0.18 ? 1 - dep / 0.18 : 0;
+    const o = (j * MW + i) * 4;
+    data[o] = sh * 255; data[o + 1] = gr * 255; data[o + 2] = edge * 255; data[o + 3] = 255;
+  }
+  const t = new THREE.DataTexture(data, MW, MH); t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearFilter; t.flipY = false; t.needsUpdate = true;
+  return t;
+}
+
+// ---------------------------------------------------------------- the marsh plants: instanced, near the camera only
+function plantMaterial(gold) {
+  const m = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  m.customProgramCacheKey = () => 'parkplant';
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, { uTime: timeU, uGold: gold });
+    sh.vertexShader = 'uniform float uTime, uGold;\n' + sh.vertexShader
+      .replace('#include <color_vertex>', `#include <color_vertex>
+        // golden hour: the blade tips catch the low sun
+        vColor.xyz *= mix(vec3(1.0), vec3(1.32, 1.08, 0.62), uGold * smoothstep(0.2, 1.3, position.y));`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        #ifdef USE_INSTANCING
+          float ph = instanceMatrix[3][0] * 0.37 + instanceMatrix[3][2] * 0.21;
+          float sw = smoothstep(0.15, 1.6, position.y) * (0.07 + 0.05 * sin(uTime * 0.31 + ph * 0.1));
+          transformed.x += sin(uTime * 1.7 + ph) * sw;
+          transformed.z += cos(uTime * 1.3 + ph * 1.3) * sw * 0.7;
+        #endif`);
+  };
+  return shadowTag(m, false, false);
+}
+
+export function buildPark(scene, L, renderer, ocean) {
+  const G = PARK_GRID, P = L.props, surf = L.surf, r = rng(2026);
+  const group = new THREE.Group(); group.name = 'park';
+  scene.add(group);
+  const S = [], N = [], glows = [], poolLamps = [];
+  const stats = { tris: 0, plants: {}, drawn: {} };
+  const bx = box, cy = cyl;
+
+  // ---------------------------------------------------------------- the ground and the water's tint
+  const gc = paintGround(G);
+  const gtex = new THREE.CanvasTexture(gc); gtex.colorSpace = THREE.SRGBColorSpace; gtex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+
+  // ---------------------------------------------------------------- the trestle (Solano Key to the arrival hammock)
+  {
+    const B = BRIDGE, nSeg = Math.round((B.z1 - B.z0) / B.seg);
+    for (let i = 0; i < nSeg; i++) {
+      const z = B.z0 + (i + 0.5) * B.seg;
+      S.push(place(model('trestle', SM.trestleSegment), B.x, B.y - 1.8, z));
+      // the pilings run on down to the bed (the model stops just under the water)
+      for (const bz of [-2.5, 2.5]) for (const px of [-3.1, 0, 3.1]) S.push(bx(0.3, 3, 0.3, B.x + px, B.y - 1.8 - 0.6 - 1.5, z + bz, '#3a2716'));
+      if (i % 2 === 0) {
+        const side = (i / 2) % 2 ? 1 : -1, lx = B.x + side * 3.84, ly = B.y + 0.22;
+        S.push(place(model('tlamp', SM.trestleLamp), lx, ly, z, side > 0 ? PI : 0));
+        N.push(place(model('tlampG', SM.trestleLampGlow), lx, ly, z, side > 0 ? PI : 0));
+        const hx = lx - side * 0.98;
+        glows.push([hx, ly + 3.9, z, '#ffcf70', 6, 0]);
+        footprint('trestle lamp', lx, z, 0.11);
+      }
+    }
+    // the abutments: concrete ramps up onto the deck at both ends, with kerbs
+    const ab = (z0, z1, up) => {
+      const len = z1 - z0, mid = (z0 + z1) / 2, t = (z) => (up ? z / len + 0.5 : 0.5 - z / len);
+      S.push(shaped(B.w, 1, len, B.x, 0, mid, '#c4beb4', (x, y, z) => [x, y > 0 ? 0.03 + B.y * t(z) : -0.6, z]));
+      for (const sx of [-1, 1]) S.push(shaped(0.32, 1, len, B.x + sx * (B.w / 2 - 0.16), 0, mid, '#8c8580', (x, y, z) => [x, y > 0 ? B.y * t(z) + 0.22 : -0.6, z]));
+      surf.ramp(B.x, mid, up ? 0 : PI, len, B.w, 0, B.y, 'ramp', { trestle: true });
+    };
+    ab(B.a0, B.z0, true); ab(B.z1, B.a1, false);
+    surf.rect(B.x - B.w / 2, B.x + B.w / 2, B.z0, B.z1, B.y, 'deck', { trestle: true });
+    // the guard rails are solid for people on the deck (cars are kept between them by world/layout.js)
+    for (const sx of [-1, 1]) P.box(B.x + sx * 3.9, (B.z0 + B.z1) / 2, 0.3, B.z1 - B.z0, B.y + 1.2, 0, B.y - 0.1);
+    // a welcome sign at the key end: on its own two legs beside the abutment, off the lanes
+    for (const sx of [-1, 1]) { S.push(bx(0.25, 3.6, 0.25, B.x + sx * 5.4, 1.8, 140, '#5c4028')); footprint('sign leg: trestle', B.x + sx * 5.4, 140, 0.13); }
+  }
+
+  // ---------------------------------------------------------------- the road furniture: entrance arch, car park, lamps
+  {
+    // the park entrance: two log pylons either side of the road and a carved crossbeam
+    const E = ENTRANCE;
+    for (const sx of [-1, 1]) {
+      const x = E.x + sx * 5.6;
+      S.push(bx(0.9, 6.2, 0.9, x, 3.1, E.z, '#6e4e32'), bx(1.2, 0.5, 1.2, x, 0.25, E.z, '#8a8278'), bx(1.1, 0.3, 1.1, x, 6.3, E.z, '#2a6f63'));
+      P.box(x, E.z, 0.9, 0.9, 6.2); footprint('entrance pylon', x, E.z, 0.5);
+    }
+    S.push(bx(12.6, 0.5, 0.6, E.x, 5.6, E.z, '#4a3220'), bx(10.4, 1.7, 0.36, E.x, 4.6, E.z, '#4a3220'));
+    // the car park's wheel stops and a low log rail round it
+    for (let x = CARPARK.x0 + 3.6; x < CARPARK.x1 - 1.5; x += 3.2) for (const z of [CARPARK.z0 + 0.7, CARPARK.z1 - 0.7]) S.push(bx(1.6, 0.14, 0.24, x, 0.07, z, '#c9c2b6'));
+    for (const [x0, x1, z] of [[CARPARK.x0 - 1, CARPARK.x1, CARPARK.z0 - 1.2], [CARPARK.x0 - 1, CARPARK.x1, CARPARK.z1 + 1.2]]) S.push(bx(x1 - x0, 0.18, 0.18, (x0 + x1) / 2, 0.5, z, '#7a5a3a'));
+    for (let z = CARPARK.z0 - 1.2; z <= CARPARK.z1 + 1.2; z += 4) S.push(bx(0.2, 0.6, 0.2, CARPARK.x0 - 1.2, 0.3, z, '#5c4028'));
+    S.push(bx(0.18, 0.18, CARPARK.z1 - CARPARK.z0 + 2.4, CARPARK.x0 - 1.2, 0.5, (CARPARK.z0 + CARPARK.z1) / 2, '#7a5a3a'));
+    P.box(CARPARK.x0 - 1.2, (CARPARK.z0 + CARPARK.z1) / 2, 0.3, CARPARK.z1 - CARPARK.z0 + 2.4, 0.7);
+    // lamps along the park road, on the plaza and in the car park (the trestle's design, on the ground)
+    const lamp = (x, z, yaw) => {
+      S.push(place(model('tlamp', SM.trestleLamp), x, 0, z, yaw)); N.push(place(model('tlampG', SM.trestleLampGlow), x, 0, z, yaw));
+      const hx = x + Math.cos(yaw) * 0.98, hz = z - Math.sin(yaw) * 0.98;
+      glows.push([hx, 3.9, hz, '#ffcf70', 6, 0]); poolLamps.push([hx, hz, 11, 0.85]);
+      P.circle(x, z, 0.16, 4.3); footprint('park lamp', x, z, 0.12);
+    };
+    for (let z = 306; z < PROAD.z1; z += 22) { lamp(PROAD.x0 - 1.3, z, 0); lamp(PROAD.x1 + 1.3, z + 11, PI); }
+    lamp(PLAZA.x0 + 2, PLAZA.z1 + 1.4, PI / 2); lamp(PLAZA.x1 - 6, PLAZA.z1 + 1.4, PI / 2); lamp(CARPARK.x0 + 4, CARPARK.z0 - 2, -PI / 2); lamp(CARPARK.x1 - 4, CARPARK.z1 + 2.1, PI / 2);
+    for (let z = BRIDGE.z0 + 5; z < BRIDGE.z1; z += 20) poolLamps.push([BRIDGE.x, z, 9, 0.7]);
+  }
+
+  // ---------------------------------------------------------------- the Ranger Outpost and its dock
+  const O = OUTPOST, oyaw = O.yaw;
+  {
+    S.push(place(model('outpost', SM.rangerOutpost), O.x, 0, O.z, oyaw));
+    N.push(place(model('outpostG', SM.outpostGlow), O.x, 0, O.z, oyaw));
+    // inside: Sunny's counter, a map on the back wall, a shelf of field guides, a radio, a stuffed (toy) gator
+    const add = (g, lx, ly, lz) => { const [x, z] = local(O, lx, lz); g.rotateY(oyaw); g.translate(x, ly, z); S.push(g); };
+    const ct = SUNNY_AT.counter;
+    add(box(2.6, 1.02, 0.55, 0, 0, 0, '#8c6946'), ct.lx, 1.2 + 0.51, ct.lz); add(box(2.8, 0.08, 0.7, 0, 0, 0, '#c9a46a'), ct.lx, 2.25, ct.lz);
+    add(box(2.6, 0.12, 0.05, 0, 0, 0, '#2a6f63'), ct.lx, 1.95, ct.lz + 0.28);
+    add(box(2.4, 1.3, 0.06, 0, 0, 0, '#d9c49a'), -1.6, 2.7, -2.45); add(box(2.2, 1.1, 0.07, 0, 0, 0, '#6cae7a'), -1.6, 2.7, -2.44);
+    add(box(0.9, 0.5, 0.07, 0, 0, 0, '#3b8fb5'), -1.9, 2.75, -2.43); add(box(0.3, 0.3, 0.08, 0, 0, 0, '#ff8a3d'), -1.1, 2.55, -2.42);
+    add(box(1.6, 1.6, 0.4, 0, 0, 0, '#6b4d32'), 2.6, 2.0, -2.3);
+    for (let i = 0; i < 6; i++) add(box(0.14, 0.32, 0.26, 0, 0, 0, ['#2a6f63', '#d97706', '#be185d', '#1e3a5f', '#eab308', '#7c5a3c'][i]), 2.05 + i * 0.2, 2.42, -2.25);
+    add(box(0.4, 0.24, 0.2, 0, 0, 0, '#3f474e'), -0.6, 2.4, -0.45); add(box(0.04, 0.4, 0.04, 0, 0, 0, '#cbd5e1'), -0.72, 2.65, -0.45);
+    add(box(0.9, 0.18, 0.3, 0, 0, 0, '#3d6b38'), 1.2, 2.33, -0.45);
+    // the rental stand on the dock
+    const st = PARK_DOCK.stand;
+    S.push(bx(0.9, 1.0, 1.4, st.x, 0.5 + 0.5, st.z, '#2a6f63'), bx(1.0, 0.06, 1.5, st.x, 1.53, st.z, '#f1ece1'), bx(0.06, 2.0, 0.06, st.x, 2.5, st.z - 0.65, '#cbd5e1'), bx(0.06, 2.0, 0.06, st.x, 2.5, st.z + 0.65, '#cbd5e1'), bx(1.3, 0.1, 1.8, st.x, 3.5, st.z, '#f59e0b'));
+    // colliders: under the floor (people on the ground walk round it), the walls and porch rails (for people on
+    // the floor), the counter; the floor, the ramp, the dock steps and the dock are surfaces
+    const lbox = (lx0, lx1, lz0, lz1, h, y0) => { const [x, z] = local(O, (lx0 + lx1) / 2, (lz0 + lz1) / 2); const a = Math.abs(Math.round(Math.sin(oyaw))) === 1; P.box(x, z, a ? lz1 - lz0 : lx1 - lx0, a ? lx1 - lx0 : lz1 - lz0, h, 0, y0); };
+    lbox(-6.1, 6.1, -4.1, 4.1, 1.1);
+    for (const [a, b, c, d] of [[-4.3, -0.75, 2.5, 2.7], [0.75, 4.3, 2.5, 2.7], [-4.3, 4.3, -2.7, -2.5], [-4.3, -4.1, -2.6, 2.6], [4.1, 4.3, -2.6, -0.65], [4.1, 4.3, 0.65, 2.6],
+      [-5.95, -3.45, 3.8, 3.96], [-1.35, 5.95, 3.8, 3.96], [-5.95, 5.95, -3.96, -3.8], [-5.96, -5.8, -3.9, 3.9], [5.8, 5.96, -3.9, -0.8], [5.8, 5.96, 0.8, 3.9]]) lbox(a, b, c, d, 4, 1.15);
+    lbox(ct.lx - 1.4, ct.lx + 1.4, ct.lz - 0.3, ct.lz + 0.3, 2.3, 1.15);
+    const fl = local(O, 0, 0); surf.rect(fl[0] - 6, fl[0] + 6, fl[1] - 4, fl[1] + 4, O.floor, 'deck', { outpost: true });
+    { const [x, z] = local(O, -2.4, 5.7); surf.ramp(x, z, oyaw + PI, 3.4, 2.0, 0, O.floor, 'ramp', { outpost: true }); }
+    { const [x, z] = local(O, 6.55, 0); surf.ramp(x, z, oyaw - PI / 2, 1.3, 1.5, 0.5, O.floor, 'ramp', { outpost: true }); }
+    { const [x, z] = local(O, 8.1, 0); surf.rect(x - 2.1, x + 2.1, z - 1.8, z + 1.8, 0.5, 'deck', { dock: true }); }
+    footBox('outpost', fl[0] - 6.1, fl[0] + 10.3, fl[1] - 4.1, fl[1] + 7.5);
+    // porch lamps and the windows at night, light on the ground round it
+    for (const [lx, lz] of [[-1.05, 2.86], [1.05, 2.86], [4.46, 0.92]]) { const [x, z] = local(O, lx, lz); glows.push([x, 3.38, z, '#ffd166', 4.2, 0]); poolLamps.push([x, z + 1.5, 7, 0.75]); }
+    { const [x, z] = local(O, 0, 0); poolLamps.push([x, z, 10, 0.4]); }
+  }
+
+  // ---------------------------------------------------------------- the firewatch tower
+  {
+    const T = TOWER;
+    S.push(place(model('tower', SM.firewatchTower), T.x, 0, T.z));
+    N.push(place(model('towerG', SM.firewatchTowerGlow), T.x, 0, T.z));
+    glows.push([T.x, T.H + 5.42, T.z, '#ff2438', 3.5, 0.25], [T.x, T.H + 1.9, T.z, '#ffe082', 6, 0]);
+    P.box(T.x, T.z, 5.6, 5.6, T.H - 0.1);
+    surf.rect(T.x - 2.6, T.x + 2.6, T.z - 2.6, T.z + 2.6, T.deck, 'deck', { tower: true });
+    footBox('firewatch tower', T.x - 3, T.x + 3, T.z - 3, T.z + 3);
+    // a signboard at the foot (the trail board) and a lamp for the night
+    poolLamps.push([T.x + 3, T.z + 3, 6, 0.4]);
+  }
+
+  // ---------------------------------------------------------------- the cypress boardwalk loop
+  const rails = [];          // [x0, z0, x1, z1] railing lines (for the herons and the colliders)
+  {
+    const y0 = 0;
+    const seg = (x, z, yaw, open = 0) => {
+      if (!open) { S.push(place(model('bw', SM.boardwalkSegment), x, y0, z, yaw)); return; }
+      // a segment open on one side (where a spur joins): the model without that side's rails and posts
+      const parts = [box(0.16, 0.2, 6, -0.95, 1.06, 0, '#6b4d32'), box(0.16, 0.2, 6, 0.95, 1.06, 0, '#6b4d32'), box(0.1, 0.09, 6, -1.2, 2.18, 0, '#8f6c47'), box(0.08, 0.08, 6, -1.2, 1.68, 0, '#8f6c47')];
+      for (let i = 0; i < 8; i++) parts.push(box(2.5, 0.09, 0.68, 0, 1.16, -2.625 + i * 0.75, i % 2 ? '#9c7852' : '#8a6845'));
+      for (const bz of [-1.5, 1.5]) { for (const sx of [-1.02, 1.02]) parts.push(box(0.18, 1.5, 0.18, sx, 0.35, bz, '#6b4d32')); parts.push(box(0.12, 1.1, 0.12, -1.2, 1.72, bz, '#6b4d32')); }
+      S.push(place(merge(parts), x, y0, z, yaw + (open > 0 ? 0 : PI)));
+    };
+    const deck = (x0, x1, z0, z1) => { surf.rect(x0, x1, z0, z1, BW.y, 'deck', { boardwalk: true }); P.box((x0 + x1) / 2, (z0 + z1) / 2, x1 - x0, z1 - z0, 1.1); };
+    const rail = (x0, z0, x1, z1) => { rails.push([x0, z0, x1, z1]); const len = Math.hypot(x1 - x0, z1 - z0); P.box((x0 + x1) / 2, (z0 + z1) / 2, Math.abs(x1 - x0) + 0.16, Math.abs(z1 - z0) + 0.16, 2.3, 0, 1.15); void len; };
+    for (const run of BW.runs) {
+      const L0 = run.a0, L1 = run.a0 + run.n * BW.S;
+      for (let k = 0; k < run.n; k++) {
+        const a = run.a0 + (k + 0.5) * BW.S;
+        const open = run.gap === k ? run.side : 0;
+        if (run.along === 'z') seg(run.x, a, 0, open); else seg(a, run.z, PI / 2);
+      }
+      if (run.along === 'z') {
+        deck(run.x - 1.25, run.x + 1.25, L0, L1);
+        for (const s of [-1, 1]) {
+          if (run.gap !== undefined && s === run.side) { const g0 = run.a0 + run.gap * BW.S, g1 = g0 + BW.S; rail(run.x + s * 1.2, L0, run.x + s * 1.2, g0); rail(run.x + s * 1.2, g1, run.x + s * 1.2, L1); }
+          else rail(run.x + s * 1.2, L0, run.x + s * 1.2, L1);
+        }
+      } else { deck(L0, L1, run.z - 1.25, run.z + 1.25); for (const s of [-1, 1]) rail(L0, run.z + s * 1.2, L1, run.z + s * 1.2); }
+    }
+    const cornerYaw = [-PI / 2, PI, PI / 2, 0];
+    BW.corners.forEach(([x, z], i) => {
+      S.push(place(model('bwc', SM.boardwalkCorner), x, y0, z, cornerYaw[i]));
+      deck(x - 1.25, x + 1.25, z - 1.25, z + 1.25);
+      const ox = i === 0 || i === 3 ? -1 : 1, oz = i < 2 ? -1 : 1;
+      rail(x + ox * 1.2, z - 1.25, x + ox * 1.2, z + 1.25); rail(x - 1.25, z + oz * 1.2, x + 1.25, z + oz * 1.2);
+    });
+    for (const sp of BW.spurs) {
+      const cx = sp.x0 + sp.dir * 3;
+      S.push(place(model('bw', SM.boardwalkSegment), cx, y0, sp.z, PI / 2));
+      deck(Math.min(sp.x0, sp.x0 + sp.dir * 6), Math.max(sp.x0, sp.x0 + sp.dir * 6), sp.z - 1.25, sp.z + 1.25);
+      const sx = sp.x0 + sp.dir * 7.5;
+      S.push(place(model('bws', SM.boardwalkStairs), sx, y0, sp.z, sp.dir > 0 ? PI / 2 : -PI / 2));
+      surf.ramp(sx, sp.z, sp.dir > 0 ? -PI / 2 : PI / 2, 3, 2.4, 0, BW.y, 'ramp', { boardwalk: true });
+      for (const s of [-1, 1]) { rail(sp.x0, sp.z + s * 1.2, sp.x0 + sp.dir * 6, sp.z + s * 1.2); P.box(sx, sp.z + s * 1.2, 3, 0.16, 2.2, 0, 0.3); }
+      footBox('boardwalk stairs', Math.min(sp.x0, sx + sp.dir * 1.5), Math.max(sp.x0, sx + sp.dir * 1.5), sp.z - 1.3, sp.z + 1.3);
+    }
+  }
+
+  // ---------------------------------------------------------------- the picnic area
+  {
+    const table = (x, z, yaw) => {
+      const g = merge([box(2.0, 0.08, 0.8, 0, 0.76, 0, '#9c7852'), box(2.0, 0.06, 0.3, 0, 0.45, 0.6, '#8a6845'), box(2.0, 0.06, 0.3, 0, 0.45, -0.6, '#8a6845'),
+        box(0.08, 0.76, 1.6, -0.8, 0.38, 0, '#6b4d32', 0.5), box(0.08, 0.76, 1.6, 0.8, 0.38, 0, '#6b4d32', 0.5), box(0.08, 0.76, 1.6, -0.8, 0.38, 0, '#6b4d32', -0.5), box(0.08, 0.76, 1.6, 0.8, 0.38, 0, '#6b4d32', -0.5)]);
+      S.push(place(g, x, 0, z, yaw)); P.box(x, z, 2.0, 1.6, 0.8, yaw); P.seat(x + Math.sin(yaw) * 0.6, z + Math.cos(yaw) * 0.6, yaw + PI, 0.45, 'bench');
+    };
+    for (const [x, z, yaw] of PICNIC.tables) table(x, z, yaw);
+    for (const [x, z] of PICNIC.bins) { S.push(cyl(0.38, 0.34, 0.95, 8, x, 0.47, z, '#2a6f63'), cyl(0.42, 0.42, 0.1, 8, x, 0.98, z, '#1f5a50')); P.circle(x, z, 0.4, 1); }
+    // a grill and a little shelter roof over the middle table
+    S.push(bx(0.5, 0.9, 0.5, PICNIC.x + 6, 0.45, PICNIC.z - 6, '#3f474e'), bx(0.7, 0.1, 0.5, PICNIC.x + 6, 0.95, PICNIC.z - 6, '#24292e'));
+    P.box(PICNIC.x + 6, PICNIC.z - 6, 0.6, 0.6, 1);
+  }
+
+  // ---------------------------------------------------------------- on the water: dock ramps, markers, mudbanks, slalom posts
+  {
+    for (const rp of RAMPS) {
+      S.push(place(model('ramp', SM.dockRamp), rp.x, WL - 0.05, rp.z, rp.yaw));
+      rp.y0 = WL; rp.y1 = WL + rp.h;
+    }
+    for (const m of MARKERS) {
+      const y = parkBed(m.x, m.z);
+      S.push(bx(0.22, 2.4 - y, 0.22, m.x, (2.4 + y) / 2 - 0.6, m.z, '#5c4028'));
+      if (m.red) S.push(shaped(0.7, 0.7, 0.08, m.x, 2.2, m.z, '#e0303a', (x, yy, z) => [x * (yy > 0 ? 0.05 : 1), yy, z]));
+      else S.push(bx(0.6, 0.6, 0.08, m.x, 2.2, m.z, '#2fae5a'));
+      N.push(bx(0.12, 0.12, 0.12, m.x, 2.62, m.z, m.red ? '#ff3040' : '#30ff70'));
+      glows.push([m.x, 2.65, m.z, m.red ? '#ff3a4a' : '#3aff7a', 2.2, 0.15]);
+    }
+    for (const [x, z, rad] of MUDBANKS) S.push(place(model('mud', SM.mudbank), x, WL - 0.33, z, r() * 6.28, [rad / 3, 1, rad / 3]));
+    // the slalom gates: a post each side of every ring (the rings themselves are their own mesh, lit by the course)
+    SLALOM.pts.forEach(([x, z], i) => {
+      const [nx, nz] = SLALOM.pts[Math.min(i + 1, SLALOM.pts.length - 1)], [px, pz] = SLALOM.pts[Math.max(i - 1, 0)], ux = nx - px, uz = nz - pz, ul = Math.hypot(ux, uz) || 1;
+      SLALOM.pts[i].yaw = Math.atan2(ux / ul, uz / ul);
+      for (const s of [-1, 1]) { const qx = x + (uz / ul) * s * (SLALOM.r + 0.2), qz = z - (ux / ul) * s * (SLALOM.r + 0.2); S.push(bx(0.22, 4.4, 0.22, qx, 0.6, qz, i === 0 || i === SLALOM.pts.length - 1 ? '#f2f0ea' : '#f59e0b')); }
+    });
+  }
+  // the rings: one instanced torus, coloured by the course state (game/park.js paints them)
+  const ringGeo = new THREE.TorusGeometry(SLALOM.r, 0.16, 6, 28);
+  const rings = new THREE.InstancedMesh(ringGeo, new THREE.MeshBasicMaterial({ color: '#ffffff', toneMapped: false }), SLALOM.pts.length);
+  {
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), e = new THREE.Euler();
+    SLALOM.pts.forEach(([x, z, yaw], i) => { rings.setMatrixAt(i, m4.compose(v.set(x, SLALOM.y + WL + 0.4, z), q.setFromEuler(e.set(0, SLALOM.pts[i].yaw, 0)), one)); rings.setColorAt(i, new THREE.Color(i === 0 ? '#ffffff' : '#ffb347')); void yaw; });
+    rings.frustumCulled = false; group.add(rings);
+  }
+
+  // ---------------------------------------------------------------- trees: cypress, mangroves (merged), cabbage palms
+  for (const t of TREES.cypress) S.push(place(model(t.b ? 'cypB' : 'cypA', t.b ? SM.cypressB : SM.cypressA), t.x, Math.min(0, parkBed(t.x, t.z)) - 0.1, t.z, t.yaw, t.s));
+  for (const t of TREES.mangroves) S.push(place(model(t.b ? 'manB' : 'manA', t.b ? SM.mangroveClumpB : SM.mangroveClump), t.x, Math.max(WL - 0.5, Math.min(0, parkBed(t.x, t.z))), t.z, t.yaw, t.s));
+  for (const t of TREES.cypress) if (parkBed(t.x, t.z) > -0.3) P.circle(t.x, t.z, 0.6 * t.s, 9);
+  const palms = [];
+  {
+    const pr = rng(515);
+    for (let i = 0; i < 400 && palms.length < 26; i++) {
+      const hamm = pr() < 0.6, x = hamm ? -935 + pr() * 90 : -1036 + pr() * 58, z = hamm ? 280 + pr() * 110 : 292 + pr() * 80;
+      const f = parkFirmD(x, z);
+      if (f > -1.2 || f < -9) continue;                                   // along the hammocks' edges
+      if (x > PROAD.x0 - 4 && x < PROAD.x1 + 4) continue;
+      if (x > CARPARK.x0 - 3 && x < CARPARK.x1 + 3 && z > CARPARK.z0 - 3 && z < CARPARK.z1 + 3) continue;
+      if (x > PLAZA.x0 - 3 && x < PLAZA.x1 + 3 && z > PLAZA.z0 - 3 && z < PLAZA.z1 + 5) continue;
+      if (Math.hypot(x - O.x, z - O.z) < 12 || Math.hypot(x - TOWER.x, z - TOWER.z) < 7 || Math.hypot(x - CLEARING.x, z - CLEARING.z) < CLEARING.r + 2 || Math.hypot(x - PICNIC.x, z - PICNIC.z) < 12) continue;
+      if (palms.some((p) => Math.hypot(p.x - x, p.z - z) < 6) || TREES.cypress.some((c) => Math.hypot(c.x - x, c.z - z) < 5)) continue;
+      if (Math.abs(x - ENTRANCE.x) < 9 && Math.abs(z - ENTRANCE.z) < 4) continue;
+      palms.push({ x, z, s: 0.75 + pr() * 0.35, yaw: pr() * 6.28 });
+    }
+    for (const p of palms) P.circle(p.x, p.z, 0.3 * p.s, 8);
+  }
+  const palmM = palms.length ? palmMesh(palms) : null;
+  if (palmM) group.add(palmM);
+
+  // ---------------------------------------------------------------- signboards (one atlas): the entrance, the outpost, trail signs
+  const Bd = boards(1024);
+  {
+    const sign = (w, h, x, y, z, yaw, title, body, col = '#f1e3c0', ink = '#3a2a18') => Bd.add(w, h, x, y, z, yaw, (c, W, H) => {
+      PAINT.fill(c, W, H, col); PAINT.frame(c, W, H, '#5c4028', Math.max(3, H * 0.05));
+      if (title) PAINT.text(c, title, W / 2, body ? H * 0.24 : H / 2, H * (body ? 0.2 : 0.46), ink, { max: W * 0.9, font: 'Georgia, serif' });
+      if (body) wrap(c, body, W / 2, title ? H * 0.58 : H / 2, W * 0.86, H * (title ? 0.14 : 0.18), ink);
+    });
+    // the entrance crossbeam: both faces
+    for (const [zo, yaw] of [[-0.19, PI], [0.19, 0]]) Bd.add(10, 1.5, ENTRANCE.x, 4.6, ENTRANCE.z + zo, yaw, (c, W, H) => {
+      PAINT.fill(c, W, H, '#3b2a18'); PAINT.frame(c, W, H, '#c9a46a', 4);
+      PAINT.text(c, 'SAWGRASS KEY', W / 2, H * 0.4, H * 0.42, '#f6e7c1', { font: 'Georgia, serif', max: W * 0.9 });
+      PAINT.text(c, 'NATIONAL PARK', W / 2, H * 0.78, H * 0.22, '#7fd8a0', { max: W * 0.9 });
+    });
+    // the outpost's carved board
+    { const [x, z] = local(O, 0, 4.29); Bd.add(3.9, 0.7, x, 4.28, z, oyaw, (c, W, H) => { PAINT.fill(c, W, H, '#d6b483'); PAINT.text(c, 'RANGER OUTPOST', W / 2, H * 0.52, H * 0.5, '#4a3220', { font: 'Georgia, serif', max: W * 0.92 }); }); }
+    // the airboat rental board on the dock stand
+    { const st = PARK_DOCK.stand; Bd.add(1.3, 0.5, st.x - 0.52, 1.25, st.z, -PI / 2, (c, W, H) => { PAINT.fill(c, W, H, '#1f5a50'); PAINT.text(c, 'AIRBOATS', W / 2, H * 0.36, H * 0.34, '#ffd166', { max: W * 0.9 }); PAINT.text(c, '$40 A RIDE', W / 2, H * 0.76, H * 0.24, '#f1ece1', { max: W * 0.9 }); }); }
+    // the trestle's welcome board at the key end
+    Bd.add(10, 1.2, BRIDGE.x, 3.2, 140.15, 0, (c, W, H) => { PAINT.fill(c, W, H, '#2a6f63'); PAINT.frame(c, W, H, '#f1ece1', 4); PAINT.text(c, 'SAWGRASS TRESTLE · NATIONAL PARK AHEAD', W / 2, H / 2, H * 0.36, '#f6e7c1', { max: W * 0.92 }); });
+    S.push(bx(10.4, 1.4, 0.2, BRIDGE.x, 3.2, 140, '#5c4028'));
+    // trail signs: PARK_SIGNS (game/parkLines.js) on posts round the park
+    const spots = [[-930, 336, PI / 2], [-982, 333, -PI / 2], [-994, 314, 0], [-888, 334, PI / 2], [-866, 382, 0], [-845, 377, PI], [-912, 341, -PI / 2], [-996, 358, PI], [-890, 296, PI / 2], [-840, 378, 0], [-922, 362, 0], [-1018, 330, -PI / 2]];
+    const list = Array.isArray(PARK_SIGNS) ? PARK_SIGNS : [];
+    list.slice(0, spots.length).forEach((txt, i) => {
+      const [x, z, yaw] = spots[i];
+      if (parkFirmD(x, z) > 0) return;
+      S.push(bx(0.14, 1.9, 0.14, x - Math.cos(yaw) * 0.55, 0.95, z + Math.sin(yaw) * 0.55, '#5c4028'), bx(0.14, 1.9, 0.14, x + Math.cos(yaw) * 0.55, 0.95, z - Math.sin(yaw) * 0.55, '#5c4028'), place(box(1.3, 0.8, 0.08, 0, 0, 0, '#5c4028'), x, 1.6, z, yaw));
+      for (const side of [1, -1]) sign(1.2, 0.7, x + Math.sin(yaw) * 0.045 * side, 1.6, z + Math.cos(yaw) * 0.045 * side, yaw + (side < 0 ? PI : 0), '', String(txt || '').slice(0, 80));
+      P.box(x, z, 1.4, 0.3, 2, yaw); footprint('sign leg: park sign', x, z, 0.7);
+    });
+  }
+  const signMesh = Bd.mesh();
+  if (signMesh) group.add(signMesh);
+
+  // ---------------------------------------------------------------- the meshes
+  const bodyMat = shadowTag(new THREE.MeshLambertMaterial({ vertexColors: true }), true, true);
+  bodyMat.customProgramCacheKey = () => 'park-body';
+  const body = new THREE.Mesh(merge(S), bodyMat);
+  body.frustumCulled = false; group.add(body);
+  const neonMat = new THREE.MeshBasicMaterial({ vertexColors: true });
+  const neon = new THREE.Mesh(merge(N), neonMat); neon.frustumCulled = false; group.add(neon);
+  stats.tris = Math.round((body.geometry.attributes.position.count + neon.geometry.attributes.position.count) / 3);
+  const lampTex = lampMap(G, poolLamps);
+  const groundGeo = groundGeometry(G);
+  const ground = new THREE.Mesh(groundGeo, groundMaterial(gtex, lampTex, G.x0, G.z0, G.w, G.h, false));
+  ground.frustumCulled = false; group.add(ground);
+  stats.groundTris = groundGeo.index.count / 3;
+  // the ocean's marsh tint (world/sky.js reads it inside the park's rectangle)
+  if (ocean && ocean.uniforms.uPMask) { ocean.uniforms.uPMask.value = waterMask(G); ocean.uniforms.uPMaskR.value.set(G.x0, G.z0, G.w, G.h); }
+  const glow = createGlow(group, glows.length + 4);
+  for (const gw of glows) glow.add(gw[0], gw[1], gw[2], gw[3], gw[4], gw[5]);
+  glow.commit();
+
+  // ---------------------------------------------------------------- the marsh plants
+  const goldU = { value: 0 };
+  const pmat = plantMaterial(goldU);
+  const CHUNK = 32, CNX = Math.ceil(G.w / CHUNK), CNZ = Math.ceil(G.h / CHUNK);
+  const species = [
+    { id: 'sawA', geo: SM.sawgrassClump(), n: 0, max: 4200 },
+    { id: 'sawB', geo: SM.sawgrassClumpB(), n: 0, max: 4200 },
+    { id: 'cattail', geo: SM.cattails(), n: 0, max: 1300 },
+    { id: 'lily', geo: SM.lilyPads(), n: 0, max: 700 },
+  ];
+  for (const sp of species) { sp.mats = []; sp.chunks = Array.from({ length: CNX * CNZ }, () => []); }
+  {
+    const pr = rng(8080), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), s3 = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
+    const keepClear = (x, z) => {
+      for (const [gx, gz] of SLALOM.pts) if (Math.hypot(x - gx, z - gz) < 7) return true;
+      for (const rp of RAMPS) { const dx = x - rp.x, dz = z - rp.z, a = dx * Math.sin(rp.yaw) + dz * Math.cos(rp.yaw), b = dx * Math.cos(rp.yaw) - dz * Math.sin(rp.yaw); if (Math.abs(b) < 4 && a > -22 && a < 30) return true; }
+      if (Math.hypot(x - PARK_DOCK.ring.x, z - PARK_DOCK.ring.z) < 9 || PARK_DOCK.slots.some((s) => Math.hypot(x - s.x, z - s.z) < 5)) return true;
+      if (x > BW.xW - 2.5 && x < BW.xE + 2.5 && z > BW.zN - 2.5 && z < BW.zS + 2.5 && !(x > BW.xW + 2.5 && x < BW.xE - 2.5 && z > BW.zN + 2.5 && z < BW.zS - 2.5)) return true;
+      for (const sp of BW.spurs) if (Math.abs(z - sp.z) < 2.5 && (x - sp.x0) * sp.dir > -2 && (x - sp.x0) * sp.dir < 11) return true;
+      for (const [mx, mz, mr] of MUDBANKS) if (Math.hypot(x - mx, z - mz) < mr * 0.9) return true;
+      return false;
+    };
+    const add = (sp, x, y, z, s, yaw) => {
+      if (sp.n >= sp.max) return;
+      const c = Math.floor((x - G.x0) / CHUNK) + Math.floor((z - G.z0) / CHUNK) * CNX;
+      sp.chunks[c].push(sp.mats.length / 16);
+      m4.compose(v.set(x, y, z), q.setFromAxisAngle(UP, yaw), s3.set(s, s * (0.85 + pr() * 0.4), s));
+      for (let k = 0; k < 16; k++) sp.mats.push(m4.elements[k]);
+      sp.n++;
+    };
+    for (let z = PARK.z0; z < PARK.z1; z += 1.45) for (let x = PARK.x0; x < PARK.x1; x += 1.45) {
+      const jx = x + (pr() - 0.5) * 1.3, jz = z + (pr() - 0.5) * 1.3, k = parkKind(jx, jz), b = parkBed(jx, jz);
+      if (k === K.SEA || k === K.FIRM) {
+        // cattails along the firm banks
+        if (k === K.FIRM && parkFirmD(jx, jz) > -1.5 && b < -0.05 && pr() < 0.1 && !keepClear(jx, jz)) add(species[2], jx, b, jz, 0.9 + pr() * 0.4, pr() * 6.28);
+        continue;
+      }
+      if (keepClear(jx, jz)) continue;
+      const patch = fbm(jx * 0.07 + 17, jz * 0.07 - 5), dep = WL - b;
+      if ((k === K.MARSH || k === K.HUMMOCK) && dep < 0.42) {
+        const p = 0.12 + clamp((patch - 0.38) * 1.6, 0, 0.55);
+        if (pr() < p) add(pr() < 0.5 ? species[0] : species[1], jx, b, jz, 0.85 + pr() * 0.5, pr() * 6.28);
+        else if (pr() < 0.025) add(species[2], jx, b, jz, 0.9 + pr() * 0.4, pr() * 6.28);
+      } else if (k === K.MUD) {
+        if (pr() < 0.18) add(species[2], jx, b, jz, 0.85 + pr() * 0.4, pr() * 6.28);
+        else if (pr() < 0.12) add(species[0], jx, b, jz, 0.8 + pr() * 0.4, pr() * 6.28);
+      } else if (k === K.SWAMP) {
+        if (pr() < 0.06) add(species[3], jx, WL + 0.005, jz, 0.9 + pr() * 0.6, pr() * 6.28);
+        else if (pr() < 0.035) add(species[2], jx, b, jz, 0.9 + pr() * 0.3, pr() * 6.28);
+      } else if (k === K.CHANNEL) {
+        // lily pads in the quiet water near the banks (not in the slalom's way)
+        let dc = 1e9; for (const c of CHANNELS) if (c.id !== 'main' && c.id !== 'loop') dc = Math.min(dc, polyD(jx, jz, c.pts) - c.w / 2);
+        if (dc > -2.6 && pr() < 0.16) add(species[3], jx, WL + 0.005, jz, 0.8 + pr() * 0.5, pr() * 6.28);
+      }
+      if (Math.hypot(jx - LAGOON.x, jz - LAGOON.z) > LAGOON.r - 4 && Math.hypot(jx - LAGOON.x, jz - LAGOON.z) < LAGOON.r && pr() < 0.1) add(species[3], jx, WL + 0.005, jz, 0.9 + pr() * 0.4, pr() * 6.28);
+    }
+  }
+  for (const sp of species) {
+    stats.plants[sp.id] = sp.n;
+    sp.mesh = new THREE.InstancedMesh(sp.geo, pmat, Math.max(1, sp.n));
+    sp.mesh.count = 0; sp.mesh.frustumCulled = false; sp.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    group.add(sp.mesh);
+  }
+  let lodT = 0, lodX = 1e9, lodZ = 1e9;
+  function plantLod(cam, force) {
+    const cx = cam.position.x, cz = cam.position.z;
+    if (!force && (lodT -= 1) > 0 && Math.hypot(cx - lodX, cz - lodZ) < 6) return;
+    lodT = 18; lodX = cx; lodZ = cz;
+    const R = (quality.high ? 104 : 62) * Math.min(VIEW.far, 1.6), R2 = R * R, thin = quality.high ? 1 : 2;
+    const ci0 = Math.max(0, Math.floor((cx - R - G.x0) / CHUNK)), ci1 = Math.min(CNX - 1, Math.floor((cx + R - G.x0) / CHUNK));
+    const cj0 = Math.max(0, Math.floor((cz - R - G.z0) / CHUNK)), cj1 = Math.min(CNZ - 1, Math.floor((cz + R - G.z0) / CHUNK));
+    for (const sp of species) {
+      const dst = sp.mesh.instanceMatrix.array, src = sp.mats;
+      let n = 0;
+      if (group.visible) for (let cj = cj0; cj <= cj1; cj++) for (let ci = ci0; ci <= ci1; ci++) {
+        for (const id of sp.chunks[cj * CNX + ci]) {
+          if (thin > 1 && id % thin && sp.id !== 'lily') continue;
+          const o = id * 16, dx = src[o + 12] - cx, dz = src[o + 14] - cz;
+          if (dx * dx + dz * dz > R2) continue;
+          for (let k = 0; k < 16; k++) dst[n * 16 + k] = src[o + k];
+          n++;
+        }
+      }
+      sp.mesh.count = n; sp.mesh.visible = n > 0; sp.mesh.instanceMatrix.needsUpdate = true;
+      stats.drawn[sp.id] = n;
+    }
+  }
+  quality.on(() => { lodT = 0; plantLod({ position: { x: lodX, z: lodZ } }, true); });
+
+  // ---------------------------------------------------------------- dawn mist over the flats
+  const MIST_N = quality.high ? 26 : 12;
+  const mistU = { uMist: { value: 0 }, uMistC: { value: new THREE.Color('#e8eef2') }, uTime: timeU };
+  const mistMat = new THREE.ShaderMaterial({
+    uniforms: mistU, transparent: true, depthWrite: false, fog: false,
+    vertexShader: /* glsl */`
+      uniform float uTime; varying vec2 vUv; varying float vA;
+      void main(){
+        vUv = uv;
+        vec3 c = (instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+        float sz = length(instanceMatrix[0].xyz);
+        c.x += sin(uTime * 0.05 + c.z * 0.1) * 6.0; c.z += cos(uTime * 0.04 + c.x * 0.1) * 4.0;
+        vec4 mv = viewMatrix * vec4(c, 1.0);
+        mv.xy += position.xy * vec2(sz, sz * 0.32);
+        vA = smoothstep(4.0, 30.0, -mv.z) * (1.0 - smoothstep(260.0, 420.0, -mv.z));
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: /* glsl */`
+      uniform float uMist; uniform vec3 uMistC; varying vec2 vUv; varying float vA;
+      void main(){
+        vec2 p = vUv - 0.5; float a = max(0.0, 1.0 - length(p * vec2(1.0, 1.6)) * 2.0);
+        gl_FragColor = vec4(uMistC, a * a * uMist * vA * 0.3);
+      }`,
+  });
+  const mist = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), mistMat, MIST_N);
+  {
+    const m4 = new THREE.Matrix4(), mr = rng(4404);
+    for (let i = 0; i < MIST_N; i++) {
+      let x, z;
+      for (let t = 0; t < 20; t++) { x = PARK.x0 + 20 + mr() * (PARK.x1 - PARK.x0 - 40); z = PARK.z0 + 90 + mr() * (PARK.z1 - PARK.z0 - 100); if (parkKind(x, z) !== K.FIRM && parkKind(x, z) !== K.SEA) break; }
+      const sz = 26 + mr() * 30; m4.makeScale(sz, sz, sz); m4.setPosition(x, WL + 0.9 + mr() * 0.9, z); mist.setMatrixAt(i, m4);
+    }
+  }
+  mist.frustumCulled = false; mist.visible = false; mist.renderOrder = 3; group.add(mist);
+
+  // ---------------------------------------------------------------- the far-away silhouette (world/districts.js)
+  const silBoxes = [[PARK.x0 + 30, PARK.x1 - 20, PARK.z0 + 20, PARK.z1 - 25, 0.35, '#6b7a44', 0], [-935, -846, 280, 388, 0.7, '#6f9a4a', 0], [-1034, -980, 296, 366, 0.7, '#6f9a4a', 0],
+    [TOWER.x - 2.5, TOWER.x + 2.5, TOWER.z - 2.5, TOWER.z + 2.5, 21, '#6e4e32', 0], [O.x - 6, O.x + 6, O.z - 4, O.z + 4, 5.2, '#b88b5a', 0], [BRIDGE.x - 4, BRIDGE.x + 4, BRIDGE.z0, BRIDGE.z1, 2.6, '#5c4028', 0],
+    [BW.xW - 6, BW.xE + 4, BW.zN - 6, BW.zS + 6, 8.5, '#587d3a', 0], [-1030, -990, 300, 360, 8, '#587d3a', 0], [-1060, -990, 418, 440, 4.5, '#2e6b38', 0]];
+
+  // ---------------------------------------------------------------- per frame
+  let lastGold = -1;
+  function update(cam, dt) {
+    if (!group.visible) { if (species[0].mesh.count) plantLod(cam, true); return; }
+    const env = api.env; if (!env) return;
+    plantLod(cam, false);
+    const h = env.tod;
+    // golden hour on the grass (evening and morning), the dawn mist (05:00 to 08:30, thinner with wind and rain)
+    const gold = Math.max(clamp(1 - Math.abs(h - 18.6) / 1.3, 0, 1), clamp(1 - Math.abs(h - 6.6) / 0.9, 0, 1) * 0.7) * (1 - (env.w ? env.w.rain || 0 : 0));
+    if (Math.abs(gold - lastGold) > 0.01) { goldU.value = gold; lastGold = gold; }
+    const m = clamp(1 - Math.abs(h - 6.4) / 2.0, 0, 1) * (1 - (env.w ? (env.w.rain || 0) * 0.8 : 0)) + (env.weather === 'fog' ? 0.6 : 0);
+    mistU.uMist.value = clamp(m, 0, 1); mist.visible = mistU.uMist.value > 0.02;
+    if (mist.visible && env.cur && env.cur.fog) mistU.uMistC.value.copy(env.cur.fog).lerp(new THREE.Color('#ffffff'), 0.55);
+    void dt;
+  }
+  plantLod({ position: { x: OUTPOST.x, z: OUTPOST.z } }, true);
+  group.visible = true;
+
+  const api = {
+    env: null,             // world/environment.js (main.js sets it once it exists)
+    group, rings, rails, glow, species, stats, silBoxes,
+    groundCanvas: smallCopy(gc, 256, Math.round(256 * G.h / G.w)), lampTex,
+    update,
+    setLights(neonK) { neonMat.color.setScalar((0.45 + neonK * 0.95) * (1 + hdr.neon * neonK * 0.6)); },
+    lod: plantLod,
+    // the park's own placement check (debug.beachCheck adds it): nothing growing or standing where it must not
+    //   the road, the plaza and the car park; the slalom rings and the dock ramps' run-ups; the airboat dock and its
+    //   rental slots; the boardwalk's deck; the panther's clearing; in front of Sunny's counter
+    check() {
+      const bad = [], zones = [
+        { what: 'park road', x0: PROAD.x0, x1: PROAD.x1, z0: BRIDGE.z1, z1: PROAD.z1 },
+        { what: 'plaza', x0: PLAZA.x0, x1: PLAZA.x1, z0: PLAZA.z0, z1: PLAZA.z1 }, { what: 'car park', x0: CARPARK.x0, x1: CARPARK.x1, z0: CARPARK.z0, z1: CARPARK.z1 },
+        ...BW.runs.map((rn) => (rn.along === 'z' ? { what: 'boardwalk', x0: rn.x - 1.3, x1: rn.x + 1.3, z0: BW.zN, z1: BW.zS } : { what: 'boardwalk', x0: BW.xW, x1: BW.xE, z0: rn.z - 1.3, z1: rn.z + 1.3 })),
+      ];
+      const circles = [...SLALOM.pts.map(([x, z]) => ({ what: 'slalom ring', x, z, r: 5 })), ...PARK_DOCK.slots.map((s) => ({ what: 'airboat slot', x: s.x, z: s.z, r: 3.5 })), { what: 'panther clearing', x: CLEARING.x, z: CLEARING.z, r: CLEARING.r - 1 }];
+      const inZone = (x, z, r) => zones.find((q) => x + r > q.x0 && x - r < q.x1 && z + r > q.z0 && z - r < q.z1) || circles.find((c) => Math.hypot(x - c.x, z - c.z) < c.r + r);
+      const ramp = (x, z) => RAMPS.find((rp) => { const dx = x - rp.x, dz = z - rp.z, a = dx * Math.sin(rp.yaw) + dz * Math.cos(rp.yaw), b = dx * Math.cos(rp.yaw) - dz * Math.sin(rp.yaw); return Math.abs(b) < 2.2 && a > -16 && a < 18; });
+      const test = (what, x, z, r) => { const q = inZone(x, z, r); if (q) bad.push({ what, x: +x.toFixed(1), z: +z.toFixed(1), zone: q.what }); else if (ramp(x, z)) bad.push({ what, x: +x.toFixed(1), z: +z.toFixed(1), zone: 'ramp run-up' }); };
+      for (const sp of species) for (let i = 0; i < sp.n; i++) test(sp.id, sp.mats[i * 16 + 12], sp.mats[i * 16 + 14], 0.3);
+      for (const t of [...TREES.cypress, ...TREES.mangroves]) test('tree', t.x, t.z, 1.0);
+      for (const p of palms) test('palm', p.x, p.z, 0.5);
+      for (const o of P.cols) { const x = o.c ? o.x : (o.x0 + o.x1) / 2, z = o.c ? o.z : (o.z0 + o.z1) / 2; if (!inPark(x, z, 10) || o.y0 !== undefined || (o.c ? o.r : 0) > 3) continue; if ((o.c && o.r < 1) || (!o.c && o.x1 - o.x0 < 3 && o.z1 - o.z0 < 3)) { const q = circles.find((c) => Math.hypot(x - c.x, z - c.z) < c.r) || zones.find((zz) => zz.what !== 'boardwalk' && x > zz.x0 && x < zz.x1 && z > zz.z0 && z < zz.z1); if (q) bad.push({ what: 'prop', x: +x.toFixed(1), z: +z.toFixed(1), zone: q.what }); } }
+      return bad;
+    },
+  };
+  return api;
+}
+
+// wrap text into lines that fit `w` on a board, centred on (x, y)
+function wrap(c, s, x, y, w, size, col) {
+  c.font = `700 ${size}px Trebuchet MS, Verdana, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = col;
+  const words = String(s).split(/\s+/), lines = [];
+  let cur = '';
+  for (const wd of words) { const t = cur ? cur + ' ' + wd : wd; if (c.measureText(t).width > w && cur) { lines.push(cur); cur = wd; } else cur = t; }
+  if (cur) lines.push(cur);
+  const lh = size * 1.15, y0 = y - (lines.length - 1) * lh / 2;
+  lines.slice(0, 5).forEach((l, i) => c.fillText(l, x, y0 + i * lh, w));
+}

@@ -134,6 +134,8 @@ export function addRim(mat) {
   return mat;
 }
 export const makeCastNPC = (key) => makeNPC(key);
+// a look from outside this file (Ranger Sunny, game/park.js): same shape as the LOOKS entries above
+export const addLook = (key, look) => { LOOKS[key] = look; };
 function makeNPC(key) {
   if (key === 'BEEP') return makeBeep(addRim);           // BEEP-86, the camera-bot (Act II, actors/act2cast.js)
   const o = LOOKS[key], g = new THREE.Group(), atlas = castAtlas(), K = kit(atlas);

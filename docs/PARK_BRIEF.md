@@ -59,6 +59,8 @@ export const ALBUM = [
 ];
 ```
 
+How the game reads it (game/park.js): any number of entries; `where` and `when` may also be `'any'`; an outfit reward should be `'ranger'` (Ranger Jacket) or `'safari'` (Safari Shorts), the two park outfits in the game (any other outfit id is kept as a voucher badge until it exists); a `filter` reward tints the album's snapshots (`vhs`, `sepia`, `neon` and `mono` have looks, other names a generic one); a subject or action the park has no animal for yet shows as a silhouette marked "not seen on Sawgrass Key yet".
+
 Include some rare ones: the dusk panther silhouette, a manatee barrel roll, a dolphin leap beside a boat, a pelican dive, a gator with a heron standing on it, the whole spoonbill flock at sunset, and a raccoon with a stolen ranger hat. Rewards should be fun (outfits like a ranger jacket or safari shorts, photo filters such as VHS, sepia and neon, badges); the final reward for a full album is something special.
 
 ## Part 3: Phase-2 models (file `src/world/sawgrassModels2.js`, same rules as `MODEL_BRIEF.md`)

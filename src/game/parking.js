@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { HX, ROADS, SIDE_X, inJunction, onRoad, onLand } from '../world/layout.js';
 import { KH, KV, KV_W, inKey } from '../world/key.js';
 import { unseen } from '../core/util.js';
+import { CARPARK as PARK_LOT } from '../world/park.js';
 import { resetDamage } from '../vehicles/vehicles.js';
 
 const POOL_CARS = 10, POOL_BIKES = 4;
@@ -50,6 +51,8 @@ export function createParking(game) {
   for (const h of KH) for (let x = h.x0 + 6; x < h.x1 - 4; x += 11) { const o = h.w === 18 ? 6.2 : 4.8; lane(x, h.z - o, -Math.PI / 2); lane(x + 5, h.z + o, Math.PI / 2); }
   for (const v of KV) for (let z = v.z0 + 6; z < v.z1 - 4; z += 11) { const o = KV_W / 2 - 1.2; lane(v.x - o, z, 0); lane(v.x + o, z + 5, Math.PI); }
   for (let x = cp.x0 + 8; x < cp.x1 - 6; x += 6.5) for (const z of [cp.z0 + 8, cp.z1 - 8, (cp.z0 + cp.z1) / 2]) raw.push({ x, z, yaw: z < (cp.z0 + cp.z1) / 2 ? 0 : Math.PI, lot: true });
+  // Sawgrass Key's car park by the park road: two rows nosed in to the wheel stops
+  for (let x = PARK_LOT.x0 + 3.6; x < PARK_LOT.x1 - 2; x += 6.4) { raw.push({ x, z: PARK_LOT.z0 + 3.4, yaw: Math.PI, lot: true }); raw.push({ x: x + 3.2, z: PARK_LOT.z1 - 3.4, yaw: 0, lot: true }); }
   // Comets: on the footpath edge of the boulevard and Halcyon Avenue
   for (let x = -280; x <= 280; x += 16) { raw.push({ x, z: ROADS.blvd.z - 9.8, yaw: -Math.PI / 2, bike: true }); raw.push({ x: x + 8, z: ROADS.blvd.z + 11.6, yaw: Math.PI / 2, bike: true }); }
   for (let x = KH[0].x0 + 8; x < KH[0].x1 - 4; x += 16) { raw.push({ x, z: KH[0].z - 9.8, yaw: -Math.PI / 2, bike: true }); raw.push({ x: x + 8, z: KH[0].z + 11.6, yaw: Math.PI / 2, bike: true }); }

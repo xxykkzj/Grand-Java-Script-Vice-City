@@ -13,6 +13,7 @@ import { clamp, damp, angleDelta, PI, reducedMotion, timeU } from '../core/util.
 import { waveAt } from '../world/waves.js';
 import { HZ, HX, PIER } from '../world/layout.js';
 import { WL, FLOAT_Y, WADE_MAX, SAFE_D, LIMIT_D, bedAt, depthAt, islandDist, onDeck, pushFromSolids, nearLadder, nearestLand } from '../world/sea.js';
+import { inParkGrid, parkBed } from '../world/park.js';
 
 const BREATH_S = 24;               // seconds of air
 const HIP = 0.96;                  // hip height above the feet in the model
@@ -82,7 +83,8 @@ export function createSwim(game) {
     splashes: 0, bubbleT: 0, strokeN: 0, ko: 0,
   };
   // the sand shelf under the courier's feet (see world/sea.js): lets the dry skating follow the slope
-  P.groundAt = (x, z) => (z > HZ - 0.5 && Math.abs(x) < HX + 12 && !onDeck(x, z) ? Math.min(0, bedAt(x, z)) : 0);
+  // (and Sawgrass Key's mud banks and grassy hummocks, between the firm ground and the water: world/park.js)
+  P.groundAt = (x, z) => (z > HZ - 0.5 && Math.abs(x) < HX + 12 && !onDeck(x, z) ? Math.min(0, bedAt(x, z)) : inParkGrid(x, z) && !onDeck(x, z) ? Math.min(0, parkBed(x, z)) : 0);
 
   function splash(x, z, k = 1) {
     S.splashes++;

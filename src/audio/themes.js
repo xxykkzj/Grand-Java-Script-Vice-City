@@ -475,6 +475,27 @@ export const THEMES = {
       melody(e, { ...this.lead, vol: 0.04, voice: (m, tt, d, v) => { K.tone('square', m, tt, d, v, bus, { cut: 2600, att: 0.008, sus: true }); K.tone('triangle', m + 12, tt, d, v * (e.secKey === 'B' || trio ? 0.5 : 0.3), bus, { att: 0.008 }); } });
     },
   },
+  // ---- Sawgrass Key National Park (game/park.js): a lazy swamp-folk theme for the marsh. A rolling fingerpicked
+  // banjo-ish pattern (plucks on a pentatonic roll), an upright-ish bass walking on the root and fifth, brushes and a
+  // washboard-like shaker on the off-beats, a slide-guitar lead (a reed voice with a slow scoop into each note) in A and
+  // B, and a quiet bridge (C) of just the roll and a far-off bell. In the evening it drops the brushes.
+  park: {
+    bpm: 88, swing: 0.55, wet: 0.24, vol: 0.85,
+    sec: { A: prog('D | D | G | D'), B: prog('Bm | G | A | D'), C: prog('G | D | Em7 | A7sus4 A7') },
+    form: ['A', 'B', 'A', 'C', 'B', 'A'],
+    lead: { sc: scale(2, 'maj', 64), motifs: [mot('0:4:4 6:2:2 8:4:6 16:7:4 22:5:2 24:4:8'), mot('2:2:2 4:4:2 6:5:6 16:4:2 18:2:2 20:0:10'), mot('0:7:6 8:5:2 10:4:2 12:2:4 16:4:4 20:1:2 22:0:8'), mot('4:4:2 6:5:2 8:7:4 14:5:2 16:4:6 24:2:6')], drop: 0.12, grace: 0.1 },
+    play(e, K) {
+      const { t, s, chord: c, bus, spb, r } = e, b = low(c, 38), up = tones(c, 62, 3), bridge = e.secKey === 'C', eve = (e.mood && e.mood.night) > 0.5;
+      // the roll: thumb on the beat, fingers on the chord tones in between
+      const roll = [0, 2, 1, 2, 0, 2, 1, 2, 0, 2, 1, 2, 0, 1, 2, 1];
+      if (s % 2 === 0 || r() < 0.3) K.pluck(s % 4 === 0 ? b + 12 : up[roll[s]] + (s % 8 === 6 ? 12 : 0), t, spb * 1.6, s % 4 === 0 ? 0.03 : 0.022, bus, 0.5, 'triangle');
+      if (s === 0) K.bass(b, t, spb * 3, 0.2, bus, 520); else if (s === 8) K.bass(b + 7 > 50 ? b - 5 : b + 7, t, spb * 3, 0.17, bus, 520); else if (s === 14 && r() < 0.5) K.bass(low(e.next, 38) - 1, t, spb, 0.12, bus, 520);
+      if (!bridge && !eve) { if (s === 4 || s === 12) K.brush(t, 0.05, bus); if (s % 4 === 2) K.shaker(t, 0.012, bus); }
+      if (!bridge && (s === 0 || s === 10)) K.kick(t, 0.13, bus, 110, 46, 0.18);
+      if (bridge) { if (s === 0) for (const m of tones(c, 57, 3)) K.pad([m], t, spb * 15, 0.012, bus, 900, 'triangle'); if (s === 8 && r() < 0.5) K.bell(up[2] + 12, t, spb * 6, 0.01, bus); }
+      else melody(e, { ...this.lead, vol: 0.036, voice: (m, tt, d, v) => K.tone('sawtooth', m, tt, d, v, bus, { cut: 1500, q: 1.6, att: 0.06, scoop: 90, sus: true }) });
+    },
+  },
   // ---- the estate agencies and the homes (game/homes.js) ----------------------------------------------------
   // Coral Keys Realty: office bossa on a cheap radio. Nylon plucks, a rim-click clave, a round bass, vibes.
   realty: {

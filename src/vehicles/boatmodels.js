@@ -9,6 +9,8 @@
 // boarding spot and the swim-platform ladder, and the use spots (the cabin to sleep in, the bar).
 import * as THREE from 'three';
 import { box, cyl, tint, merge, PI } from '../core/util.js';
+import { airboat as AIRBOAT_M, airboatGlow } from '../world/sawgrassModels.js';
+import { PARK_DOCK } from '../world/park.js';
 
 const W = '#f6f1e7', INK = '#22203a', TEAK = '#c8945e', GLASS = '#3f6f8f', CHROME = '#d9d6e6';
 
@@ -170,6 +172,27 @@ function motorGeo() {
   for (const x of [-2.46, 2.46]) S.push(box(0.02, 0.12, 2.6, x, 1.55, -5.5, GOLD));
   return merge(S);
 }
+// ---------------------------------------------------------------- the airboat: Gladesrunner (world/sawgrassModels.js)
+// The hull is the delivered model with its white (repaintable) panels painted park teal and lowered 10 cm so it sits
+// in the water at its draft; the fan and the twin rudders are their own meshes (vehicles/boats.js spins and swings
+// them); the nav lights glow from the model's own glow pieces.
+const AIR_DRAFT = 0.1;
+function repaint(g, from, to) {
+  const c = g.attributes.color, t = new THREE.Color(to), f = new THREE.Color(from);
+  for (let i = 0; i < c.count; i++) if (Math.abs(c.getX(i) - f.r) < 0.02 && Math.abs(c.getY(i) - f.g) < 0.02 && Math.abs(c.getZ(i) - f.b) < 0.02) c.setXYZ(i, t.r, t.g, t.b);
+  return g;
+}
+function airboatGeo() {
+  const h = repaint(AIRBOAT_M.hull(), '#ffffff', '#1f9a86');
+  const S = [h, airboatGlow(), box(2.1, 0.05, 0.12, 0, 0.36, 2.0, '#ffd166'), box(0.06, 0.05, 3.4, 1.05, 0.36, -0.4, '#ffd166'), box(0.06, 0.05, 3.4, -1.05, 0.36, -0.4, '#ffd166')];
+  const g = merge(S); g.translate(0, -AIR_DRAFT, 0);
+  return g;
+}
+export const AIRBOAT_PARTS = [
+  { name: 'fan', geo: () => AIRBOAT_M.fan(), at: [AIRBOAT_M.fanAt[0], AIRBOAT_M.fanAt[1] - AIR_DRAFT, AIRBOAT_M.fanAt[2]] },
+  { name: 'rudders', geo: () => AIRBOAT_M.rudders(), at: [AIRBOAT_M.ruddersAt[0], AIRBOAT_M.ruddersAt[1] - AIR_DRAFT, AIRBOAT_M.ruddersAt[2]] },
+];
+
 // ---------------------------------------------------------------- the bay's own boats
 function ferryGeo() {
   const h = hull({ L: 22, B: 7, D: 1.4, F: 2.0, Fb: 2.6, top: '#fff6ec', bottom: '#2a2a4a', boot: '#ff6a3d', band: '#19b8b0', bandH: 0.45, deck: '#9aa4b0', floor: null });
@@ -248,6 +271,12 @@ export const BOAT_TYPES = {
       { x: -1.4, z: -1.5, y: 0.3, yaw: PI, kind: 'lounger', view: true, fy: 3.28 }, { x: -1.4, z: -0.3, y: 0.3, yaw: PI, kind: 'lounger', view: true, fy: 3.28 },
       { x: 0.8, z: -2.6, y: 0.1, yaw: 0, kind: 'stool', tub: true, view: true, fy: 3.28 }],
     uses: [{ x: -1.6, z: -2.0, r: 0.9, kind: 'cabin', hint: 'down to the cabins (sleep, save)', y: 1.15 }, { x: -0.95, z: 1.25, r: 0.75, kind: 'bar', hint: 'mix a drink at the bar', y: 1.15 }] },
+  // the airboat: a flat hull pushed by a caged aircraft fan. Skims open water, the marsh flats, mudbanks and grass
+  // (never firm land or roads), slides a long way through turns, hops off the dock ramps (vehicles/boats.js)
+  airboat: { id: 'airboat', kind: 'airboat', name: 'GLADESRUNNER AIRBOAT', model: 'GLADESRUNNER', price: 18000, tier: 'AIRBOAT',
+    features: 'A flat-bottomed airboat with a caged fan: it skims open water, the marsh flats, mudbanks and grass. A raised driver seat, a front bench, a cooler, a horn. Loud. Very loud.',
+    L: 5.0, B: 2.2, draft: AIR_DRAFT, mass: 0.6, top: 31, acc: 12, rev: 3.5, turn: 1.9, turnLow: 0.62, resp: 4.2, grip: 0.75, planeV: 6, hump: 0.035, bank: 0.06, wave: 7.5, hp: 80,
+    sound: 'airboat', cam: 1.05, eye: [1.7, 0.1], seat: [0, 1.27, -0.66], geo: airboatGeo, parts: AIRBOAT_PARTS, light: [0, 2.35, -1.72], ladder: [0, -2.75], knots: 60, sleeps: 0 },
 };
 // the bay's traffic: not for sale, steered along their routes (vehicles/boats.js)
 export const AI_TYPES = {
@@ -261,7 +290,8 @@ export const BOAT_IDS = Object.keys(BOAT_TYPES);
 export const ROUTES = {
   ferry: [[-760, -218], [-420, -236], [-120, -214], [150, -226], [-120, -262], [-420, -278], [-760, -252]],
   sailA: [[-250, 300], [-60, 345], [120, 312], [-60, 282]],
-  sailB: [[-1000, 285], [-880, 335], [-720, 325], [-880, 292]],
+  // (south of the key, clear of the Sawgrass trestle and the park: it used to cross where the park now is)
+  sailB: [[-700, 290], [-560, 335], [-420, 322], [-560, 296]],
   fisher: [[-1150, -60], [-1180, 60], [-1140, 140], [-1122, 0]],
 };
 
@@ -271,10 +301,15 @@ export const ROUTES = {
 // beside Driftwood Pier in the old town (stand on its deck).
 export const PONTOON_X = -800.6;           // the west pontoon's outer edge (world/keyCity.js builds it)
 const berth = (id, z) => { const T = BOAT_TYPES[id], back = T.deck ? Math.abs(Math.min(...T.deck.map((d) => d.z0))) : T.L / 2 + 0.3; return { id, x: PONTOON_X - 0.35 - back, z, yaw: -PI / 2, ring: { x: -794.7, z } }; };
-export const BERTHS = { jetski: berth('jetski', 168), runabout: berth('runabout', 178), sport: berth('sport', 192), motor: berth('motor', 211.5) };
+export const BERTHS = { jetski: berth('jetski', 168), runabout: berth('runabout', 178), sport: berth('sport', 192), motor: berth('motor', 211.5), airboat: berth('airboat', 173) };
 export const RENTAL_SITES = [
   { id: 'marina', name: 'STARBOARD MARINA', ring: { x: -794.7, z: 162.2 }, slots: [{ x: PONTOON_X - 2.1, z: 161, yaw: -PI / 2 }, { x: PONTOON_X - 2.1, z: 163.6, yaw: -PI / 2 }], stand: { x: -795.2, z: 160.2 } },
   { id: 'old', name: 'DRIFTWOOD PIER', ring: { x: 35.4, z: 165 }, slots: [{ x: 31.6, z: 164, yaw: 0 }, { x: 29.0, z: 164, yaw: 0 }], stand: { x: 34.7, z: 168.5 } },
+  // airboats (Sawgrass Key): one stand on the east side of the marina pier, one on the Ranger Outpost's dock
+  { id: 'marinaAir', type: 'airboat', fee: 40, name: 'STARBOARD MARINA', ring: { x: -785.3, z: 168 }, slots: [{ x: -776.6, z: 165, yaw: PI / 2 }, { x: -776.6, z: 171.5, yaw: PI / 2 }], stand: { x: -785.6, z: 172.5 } },
+  { id: 'park', type: 'airboat', fee: 40, name: 'RANGER OUTPOST DOCK', ring: PARK_DOCK.ring, slots: PARK_DOCK.slots, stand: PARK_DOCK.stand, built: true },
 ];
 export const RENT_FEE = 25;
+export const siteType = (s) => s.type || 'jetski';
+export const siteFee = (s) => s.fee ?? RENT_FEE;
 export const TEST_SPOT = { x: -838, z: 168, yaw: 0 };

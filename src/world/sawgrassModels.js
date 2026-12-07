@@ -1090,7 +1090,7 @@ export const spoonbill = {
   body: () => {
     const PINK = '#f48fb1';
     const PALE = '#fce4ec';
-    const HEAD = '#9fb870';
+    const HEAD = '#f3c9cf';           // (was '#9fb870', a greenish head that read as a different bird at game distance)
     const BILL = '#8d8278';
     const EYE = '#1f2937';
     return merge([

@@ -6,6 +6,8 @@ import { BUSY } from '../game/playerState.js';
 export function createHints(game) {
   const { hud, places, venues, pier, boats, swim, act, spire, vehicles, player, combat, cat } = game;
   function update(v) {
+    const ph = game.park && game.park.hint();
+    if (ph) { hud.setHint(ph); return; }
     if (game.busy === BUSY.SHOP) hud.setHint(places.hint());
     else if (game.busy === BUSY.ARCADE) hud.setHint(venues.hint());
     else if (game.busy === BUSY.RIDE) hud.setHint(pier.hint());
@@ -17,8 +19,9 @@ export function createHints(game) {
     else if (!v && spire.on) hud.setHint(spire.hint());
     else if (!v) {
       const n = vehicles.nearest(player.pos), f = act.fHint(), wh = combat.hints(), pu = pier.nearUse(), ch = cat.hint() || (game.cherry && game.cherry.hint()), ph = pu ? [['E', pu.hint]] : ch ? [ch] : [];
-      hud.setHint(n && !pu && !ch ? [['E', n.ai ? `take the ${n.label} (heat!)` : n.kind === 'bike' ? `ride the ${n.label}` : `enter the ${n.label}`], ...(f ? [f] : []), ...wh, ['V', 'camera view'], ['~ / T', 'cheat console']]
-        : [...ph, ...(f ? [f] : []), ...wh, ['WASD', 'skate'], ['Shift', 'sprint'], ['Space', 'jump'], ['Drag', 'look'], ['V', 'camera view'], ['~ / T', 'cheat console']]);
+      const pk = game.park ? game.park.parkKeys() : [];
+      hud.setHint(n && !pu && !ch ? [['E', n.ai ? `take the ${n.label} (heat!)` : n.kind === 'bike' ? `ride the ${n.label}` : `enter the ${n.label}`], ...(f ? [f] : []), ...wh, ...pk, ['V', 'camera view'], ['~ / T', 'cheat console']]
+        : [...ph, ...(f ? [f] : []), ...wh, ...pk, ['WASD', 'skate'], ['Shift', 'sprint'], ['Space', 'jump'], ['Drag', 'look'], ['V', 'camera view'], ['~ / T', 'cheat console']]);
     } else if (v.kind === 'car') hud.setHint([['E', 'exit ' + (v.label || 'car')], ['WASD', 'drive'], ['Space', 'handbrake'], ...combat.hints(), ['V', 'camera view']]);
     else if (v.kind === 'bike') hud.setHint([['E', 'get off'], ['W', 'throttle (wheelie from low speed)'], ['A D', 'lean'], ['S', 'brake'], ...combat.hints(), ['V', 'camera view']]);
     else if (v.kind === 'tank') hud.setHint([['E', 'exit tank'], ['WASD', 'drive'], ['Drag', 'aim turret'], ['Click / F', 'fire'], ['V', 'camera view']]);

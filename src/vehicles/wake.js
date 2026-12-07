@@ -26,7 +26,7 @@ export function createWater(scene, ocean) {
   const N = quality.high ? 900 : 420, NP = quality.high ? 320 : 120;
   const ou = ocean.uniforms;
   const lampU = { value: new THREE.Vector4(0, 0, 0, 0) };      // your boat's lamps: x, z, radius, strength
-  const common = { uTime: timeU, uWaveA: waveU, uIsle: ou.uIsle, uKey: ou.uKey, uSky: ou.uSky, uShallow: ou.uShallow, uLamp: lampU, uNight: nightU, ...fogU };
+  const common = { uTime: timeU, uWaveA: waveU, uIsle: ou.uIsle, uKey: ou.uKey, uPark: ou.uPark, uSky: ou.uSky, uShallow: ou.uShallow, uLamp: lampU, uNight: nightU, ...fogU };
 
   // ---------------------------------------------------------------- the wake ribbon
   // a slot: two rows (the previous sample and this one) of COLS vertices across, so the ribbon follows the swell

@@ -39,6 +39,9 @@ export const ENGINES = {
   outboard: { t1: 'sawtooth', t2: 'square', r2: 2, base: 66, span: 150, cut: 360, cutRev: 1300, q: 1.1, grit: 0.02, gain: 0.8 },
   inboard: { t1: 'sawtooth', t2: 'triangle', r2: 0.5, base: 34, span: 54, cut: 170, cutRev: 470, q: 1.5, grit: 0.03, gain: 1.15 },
   jetski: { t1: 'sawtooth', t2: 'square', r2: 2, base: 92, span: 205, cut: 560, cutRev: 1800, q: 0.8, grit: 0.04, gain: 0.62 },
+  // the airboat (Sawgrass Key): an aircraft engine's big low drone under a propeller's thrum (`prop`: a soft, fast
+  // swell in the level at the blade-pass rate, a fraction of the pitch) and the rush of the fan blast (`grit`)
+  airboat: { t1: 'sawtooth', t2: 'sawtooth', r2: 0.5, base: 38, span: 74, cut: 240, cutRev: 1100, q: 1.4, grit: 0.12, gain: 1.35, prop: 0.5 },
 };
 
 export function createAudio() {
@@ -49,6 +52,7 @@ export function createAudio() {
   const mus = { on: pref !== 'off', keep: pref === 'on', fired: false, until: AUTO_OFF, slow: false };
   const players = [];                 // themes playing now (two while crossfading)
   const savePref = (v) => { try { localStorage.setItem(MUSIC_KEY, v); } catch (e) { /* private mode */ } };
+  let marsh = null;          // Sawgrass Key's ambience: wind in the grass, insects at night (frogs and birds are scheduled)
   let hull = null, purr = null, eng, rotor, skate, rain, siren, hum, spray, fire, uw, ufilt, water, waves, heyT = 0, zapT = 0, splashT = 0;
   const A = {
     muted: false, ready: false,
@@ -117,6 +121,14 @@ export function createAudio() {
       // vending machines hum at night: a low sine pair
       { const h1 = ctx.createOscillator(), h2 = ctx.createOscillator(), hg = ctx.createGain(); h1.type = 'sine'; h2.type = 'triangle'; h1.frequency.value = 118; h2.frequency.value = 236.6; hg.gain.value = 0;
         h1.connect(hg); h2.connect(hg); hg.connect(sfx); h1.start(); h2.start(); hum = hg; }
+      // Sawgrass Key: the wind through the sawgrass (a soft band of noise) and the insects at night (a high, narrow band
+      // pulsed by a fast LFO, like a cicada chorus); frogs and birds are short calls scheduled in update()
+      { const wind = loop('bandpass', 620, 0.35), src = ctx.createBufferSource(); src.buffer = noise; src.loop = true;
+        const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 4700; f.Q.value = 7;
+        const am = ctx.createGain(); am.gain.value = 0.5; const lfo = ctx.createOscillator(); lfo.type = 'sine'; lfo.frequency.value = 21; const dep = ctx.createGain(); dep.gain.value = 0.5;
+        lfo.connect(dep); dep.connect(am.gain); lfo.start();
+        const g = ctx.createGain(); g.gain.value = 0; src.connect(f); f.connect(am); am.connect(g); g.connect(sfx); src.start();
+        marsh = { wind, bugs: { g, lfo }, frogT: 0, birdT: 0 }; }
       // rotor: noise chopped by an LFO
       rotor = loop('lowpass', 520);
       rotor.g.disconnect();
@@ -218,7 +230,9 @@ export function createAudio() {
       const f = E.base + E.span * Math.pow(sr, 0.85);
       eng.o1.frequency.setTargetAtTime(f, t, 0.18); eng.o2.frequency.setTargetAtTime(f * E.r2, t, 0.18);
       eng.f.frequency.setTargetAtTime((E.cut + sr * E.cutRev) * (1 - 0.25 * eng.calm), t, 0.25);
-      eng.am.gain.setTargetAtTime(1, t, 0.2); eng.lfoD.gain.setTargetAtTime(0, t, 0.2);
+      // (the airboat's propeller thrum: the one profile with a level swell, fast and shallow so it never chops)
+      if (E.prop && s.engine > 0) { eng.lfo.frequency.setTargetAtTime(f * E.prop, t, 0.18); eng.am.gain.setTargetAtTime(0.82, t, 0.2); eng.lfoD.gain.setTargetAtTime(0.18 + sr * 0.06, t, 0.2); }
+      else { eng.am.gain.setTargetAtTime(1, t, 0.2); eng.lfoD.gain.setTargetAtTime(0, t, 0.2); }
       eng.clat.g.gain.setTargetAtTime(s.engine > 0 ? E.grit * (0.6 + sr * 0.6) : 0, t, 0.3);
       eng.clat.f.frequency.setTargetAtTime(900 + sr * 700, t, 0.3);
       // tyres and wind: a soft band of noise that rises with speed (it carries the sense of motion)
@@ -242,6 +256,7 @@ export function createAudio() {
       rainLayers(s, t, edt);
       if (purr) { const br = 0.65 + 0.35 * Math.max(0, Math.sin(t * 2.6)); purr.g.gain.setTargetAtTime((s.purr || 0) * 0.16 * br, t, 0.12); purr.lfo.frequency.setTargetAtTime(22 + Math.sin(t * 2.6) * 3, t, 0.2); }
       spray.g.gain.setTargetAtTime((s.spray || 0) * 0.08, t, 0.2);
+      marshLayers(s, t, musicUp);
       water.g.gain.setTargetAtTime((s.water || 0) * (0.05 + 0.012 * Math.sin(t * 9.1)), t, 0.12);
       waves.g.gain.setTargetAtTime((s.waves || 0) * (0.05 + 0.04 * Math.max(0, Math.sin(t * 0.55))), t, 0.4);
       { const b = clampN(s.boat || 0, 0, 1.2), air = s.boatAir ? 0.25 : 1, duckH = 1 - 0.3 * musicUp;
@@ -273,7 +288,7 @@ export function createAudio() {
       setTheme(id, !mus.on ? 0.5 : mus.slow && !id ? 6 : 1.2);
       mus.slow = false;
       // Starlight Pier's theme comes and goes with the distance (s.themeK, 0..1 from game/pier.js)
-      { const cp = players.find((p) => !p.out); if (cp && cp.id === 'pier') cp.g.gain.setTargetAtTime((cp.th.vol ?? 1) * Math.max(0.0001, s.themeK ?? 1), t, 0.35); }
+      { const cp = players.find((p) => !p.out); if (cp && (cp.id === 'pier' || cp.id === 'park')) cp.g.gain.setTargetAtTime((cp.th.vol ?? 1) * Math.max(0.0001, s.themeK ?? 1), t, 0.35); }
       if (A._rec) A._rec.gain.setTargetAtTime(s.duck ? 0.5 : 0.9, t, 0.3);
     },
     club: false,
@@ -295,6 +310,9 @@ export function createAudio() {
     },
     chomp() { hit(0.55, 0.14, 'bandpass', 800, 220); tone('square', 200, 60, 0.14, 0.18); tone('sawtooth', 110, 40, 0.3, 0.14, 0.05); hit(0.4, 0.45, 'lowpass', 1800, 300, ctx ? ctx.currentTime + 0.05 : 0); },
     step(k = 1) { hit(0.035 * k, 0.05, 'bandpass', 2400); },
+    // the park camera's shutter (a click and a short whirr), and a flock of birds taking off (a burst of wingbeats)
+    shutter() { hit(0.12, 0.025, 'highpass', 4200); hit(0.08, 0.04, 'bandpass', 1800, 0, ctx ? ctx.currentTime + 0.05 : 0); tone('square', 900, 1300, 0.08, 0.012, 0.07); },
+    flutter(k = 1) { if (!ctx) return; for (let i = 0; i < 9; i++) hit(0.05 * k, 0.05, 'bandpass', 900 + Math.random() * 500, 0, ctx.currentTime + i * 0.055 + Math.random() * 0.02); },
     // the TV at home: a short tone (a test card, a jingle, a cartoon boing) and a studio audience laughing
     tvTone(f, dur = 0.2, vol = 0.02, slide = false) { tone(slide ? 'triangle' : 'sine', f, slide ? f * 1.8 : f, dur, vol); },
     laugh() { for (let i = 0; i < 5; i++) hit(0.05, 0.25 + Math.random() * 0.2, 'bandpass', 700 + Math.random() * 900, 0, ctx ? ctx.currentTime + i * 0.13 : 0); },
@@ -436,6 +454,32 @@ export function createAudio() {
     if (rain.tickT < -0.5) rain.tickT = 0;
   }
   const clampN = (v, a, b) => (v < a ? a : v > b ? b : v);
+  // Sawgrass Key (s.marsh 0..1 near the park, s.night): wind in the grass by day and night, a chorus of insects and
+  // frogs ("rib-bit": two quick falling square chirps, a deeper bullfrog now and then) at night, birdsong by day
+  // (warbles, a heron's croak), all quiet under the engine and the music
+  function marshLayers(s, t, musicUp) {
+    if (!marsh) return;
+    const m = clampN(s.marsh || 0, 0, 1), n = clampN(s.night || 0, 0, 1), duck = 1 - 0.3 * musicUp, rainK = 1 - clampN(s.rain || 0, 0, 1) * 0.6;
+    marsh.wind.g.gain.setTargetAtTime(m * (0.012 + 0.008 * Math.sin(t * 0.31) + (s.rain || 0) * 0.02) * duck, t, 0.6);
+    marsh.wind.f.frequency.setTargetAtTime(520 + 240 * Math.sin(t * 0.17), t, 0.8);
+    marsh.bugs.g.gain.setTargetAtTime(m * n * 0.016 * rainK * duck, t, 0.8);
+    if (m < 0.15 || s.under) return;
+    if (t > marsh.frogT) {
+      marsh.frogT = t + (n > 0.4 ? 0.18 + Math.random() * 0.7 : 4 + Math.random() * 6);
+      if (n > 0.4 || Math.random() < 0.25) {
+        const f = 260 + Math.random() * 240, v = 0.018 * m * duck * rainK;
+        tone('square', f, f * 0.72, 0.06, v); tone('square', f * 1.05, f * 0.7, 0.07, v * 0.85, 0.09);
+        if (Math.random() < 0.15) tone('sawtooth', 92, 70, 0.32, v * 1.4, 0.2);
+      }
+    }
+    if (n < 0.5 && t > marsh.birdT) {
+      marsh.birdT = t + 2.5 + Math.random() * 5;
+      const v = 0.012 * m * duck * rainK, r = Math.random();
+      if (r < 0.55) { const f = 2100 + Math.random() * 900; tone('sine', f, f * 1.35, 0.09, v); tone('sine', f * 1.2, f * 0.9, 0.12, v, 0.12); tone('sine', f, f * 1.45, 0.08, v * 0.8, 0.28); }
+      else if (r < 0.8) { const f = 1500 + Math.random() * 500; for (let i = 0; i < 4; i++) tone('triangle', f, f * 1.1, 0.05, v * 0.8, i * 0.07); }
+      else { hit(v * 2.2, 0.22, 'bandpass', 520, 300); tone('sawtooth', 240, 170, 0.22, v * 0.9); }
+    }
+  }
   function tone(type, f0, f1, dur, vol, delay = 0, bus = sfx) {
     if (!ctx || !Number.isFinite(f0) || !Number.isFinite(f1) || !Number.isFinite(vol) || !Number.isFinite(dur)) return;
     const t = ctx.currentTime + delay;

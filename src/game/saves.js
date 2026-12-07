@@ -25,14 +25,18 @@ const OLD_KEY = 'neon-coast-save-1';
 // code still loads (the new fields just start empty). Schema 5 adds Act II: the story chapter runs on past Act I's
 // four jobs (STORY_LINE), the side jobs done (side) and the perks they and Act II unlocked (perks); a schema-2 to -4
 // slot loads with none of either (a finished Act I simply opens Act II)
-const VERSION = 5, CODE_TAG = 'NEONCOAST2', OK_V = (v) => v === 2 || v === 3 || v === 4 || v === 5;
+// Schema 6 adds Sawgrass Key (park): the album pages photographed, the best slalom time, airboat rentals, badges and
+// photo filters; a schema-2 to -5 slot loads with an empty park profile (nothing photographed yet). The album's
+// snapshots are kept in their own key (game/park.js ALBUM_KEY), not in the slot or the export code
+const VERSION = 6, CODE_TAG = 'NEONCOAST2', OK_V = (v) => v === 2 || v === 3 || v === 4 || v === 5 || v === 6;
 const AUTOSAVE_S = 50, MIN_GAP = 3000;
 export const START = { x: -10, z: 67, yaw: Math.PI / 2 };
 const $ = (id) => document.getElementById(id);
 const fin = (v) => typeof v === 'number' && Number.isFinite(v);
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
-export const profileDefaults = () => ({ outfit: 'classic', owned: [], story: 0, gift: {}, arms: {}, armsIntro: 0, vest: 0, motel: null, arcade: 0, hair: { ...DEFAULT_HAIR }, cap: 1, stunts: [], homes: [], garage: {}, lastHome: null, bankroll: 1, boats: [], side: [], perks: [] });
+export const parkDefaults = () => ({ album: {}, best: {}, rents: 0, badges: [], filters: [], filter: null, visits: 0, shown: 0, done: 0 });
+export const profileDefaults = () => ({ outfit: 'classic', owned: [], story: 0, gift: {}, arms: {}, armsIntro: 0, vest: 0, motel: null, arcade: 0, hair: { ...DEFAULT_HAIR }, cap: 1, stunts: [], homes: [], garage: {}, lastHome: null, bankroll: 1, boats: [], side: [], perks: [], park: parkDefaults() });
 const PROFILE_KEYS = Object.keys(profileDefaults());
 
 // FNV-1a over the JSON text: catches a code that got cut short or edited
@@ -68,6 +72,23 @@ function cleanWorld(w) {
   if (bt && BOAT_IDS.includes(bt.id) && fin(bt.x) && fin(bt.z) && Math.abs(bt.x) < 4000 && Math.abs(bt.z) < 4000) o.boat = { id: bt.id, x: bt.x, z: bt.z, yaw: fin(bt.yaw) ? bt.yaw : 0, helm: !!bt.helm };
   return o;
 }
+// Sawgrass Key's part of the profile: anything odd is dropped (album ids are kept even if the album's entries change)
+function cleanPark(p) {
+  const o = parkDefaults();
+  if (!p || typeof p !== 'object' || Array.isArray(p)) return o;
+  if (p.album && typeof p.album === 'object' && !Array.isArray(p.album)) for (const id of Object.keys(p.album).slice(0, 80)) {
+    const a = p.album[id];
+    if (!/^[a-z0-9_-]{1,40}$/i.test(id) || !a || typeof a !== 'object') continue;
+    o.album[id] = { d: fin(a.d) ? clamp(Math.floor(a.d), 1, 1e6) : 1, h: fin(a.h) ? clamp(a.h, 0, 24) : 12, w: typeof a.w === 'string' ? a.w.slice(0, 16) : null, f: typeof a.f === 'string' ? a.f.slice(0, 16) : null };
+  }
+  if (p.best && typeof p.best === 'object') for (const k of ['slalom', 'last']) if (fin(p.best[k]) && p.best[k] > 1 && p.best[k] < 3600) o.best[k] = +p.best[k].toFixed(2);
+  o.rents = fin(p.rents) ? clamp(Math.floor(p.rents), 0, 1e6) : 0;
+  if (Array.isArray(p.badges)) o.badges = [...new Set(p.badges.filter((b) => typeof b === 'string').map((b) => b.slice(0, 40)))].slice(0, 60);
+  if (Array.isArray(p.filters)) o.filters = [...new Set(p.filters.filter((f) => typeof f === 'string' && /^[a-z0-9_-]{1,16}$/i.test(f)))].slice(0, 20);
+  o.filter = typeof p.filter === 'string' && o.filters.includes(p.filter) ? p.filter : null;
+  for (const k of ['visits', 'shown', 'done']) o[k] = fin(p[k]) ? clamp(Math.floor(p[k]), 0, 1e6) : 0;
+  return o;
+}
 export function cleanSlot(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const s = profileDefaults();
@@ -98,6 +119,7 @@ export function cleanSlot(raw) {
   if (Array.isArray(raw.boats)) s.boats = [...new Set(raw.boats.filter((k) => BOAT_IDS.includes(k)))];
   s.lastHome = HOME_IDS.includes(raw.lastHome) && s.homes.includes(raw.lastHome) ? raw.lastHome : null;
   if (raw.motel && fin(raw.motel.cash) && fin(raw.motel.tod)) s.motel = { cash: raw.motel.cash, tod: raw.motel.tod, at: fin(raw.motel.at) ? raw.motel.at : 0 };
+  s.park = cleanPark(raw.park);
   return {
     profile: s,
     jobs: fin(raw.jobs) ? clamp(Math.floor(raw.jobs), 0, 1e6) : 0,
@@ -304,7 +326,7 @@ export function createSaves(game) {
     world = null; savedAt = 0; jobs0 = 0; has = false;
     if (game.env) game.env.day = 1;
     if (game.stats) game.stats.jobs = 0;
-    try { localStorage.removeItem(SAVE_KEY); localStorage.removeItem(OLD_KEY); } catch (e) { /* ignore */ }
+    try { localStorage.removeItem(SAVE_KEY); localStorage.removeItem(OLD_KEY); localStorage.removeItem('neon-coast-album'); } catch (e) { /* ignore */ }
   }
 
   // ---- export / import

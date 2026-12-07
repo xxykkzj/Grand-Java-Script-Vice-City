@@ -25,6 +25,7 @@ import { neonPools } from './neonpools.js';
 import { quality, texScale, hdr } from '../core/quality.js';
 import { LADDERS, LADDER_GAP } from './sea.js';
 import { footprint, footBox } from './layout.js';
+import { BRIDGE } from './park.js';
 
 const W = KEY.x1 - KEY.x0, H = KEY.z1 - KEY.z0;
 const INK = '#1d1630', CREAM = '#fbf7f0', STEEL = '#b9bcc8', ASPH = '#3b3548', WALL_C = '#e9d8c4', COPING = '#27c9bf';
@@ -106,6 +107,9 @@ function paintKeyGround(K) {
     for (let x = h.x0; x < h.x1; x += 8) if (!KEY_JUNCTIONS.some((j) => j.h === h && Math.abs(x - j.x) < 12)) rect(x, h.z - 0.12, x + 3, h.z + 0.12, WH);
     if (h.w > 14) { rect(h.x0, h.z - 0.45, h.x1, h.z - 0.2, '#ffd35c'); rect(h.x0, h.z + 0.2, h.x1, h.z + 0.45, '#ffd35c'); rect(h.x0, h.z - 8.9, h.x1, h.z - 8.6, '#ff8fc4'); rect(h.x0, h.z + 8.6, h.x1, h.z + 8.9, '#ff8fc4'); }
   }
+  // Dockside Road runs on to the Sawgrass trestle (world/parkWorld.js builds the abutment from z = 138)
+  rect(BRIDGE.x - BRIDGE.w / 2, 128, BRIDGE.x + BRIDGE.w / 2, KEY.z1, ASPH);
+  for (let z = 134; z < KEY.z1; z += 8) rect(BRIDGE.x - 0.12, z, BRIDGE.x + 0.12, z + 3, '#ffd35c');
   for (const v of KV) for (let z = v.z0; z < v.z1; z += 8) if (!KEY_JUNCTIONS.some((j) => j.v === v && Math.abs(z - j.z) < j.h.hz)) rect(v.x - 0.12, z, v.x + 0.12, z + 3, WH);
   for (const j of KEY_JUNCTIONS) {
     const hw = j.h.hw;
@@ -457,7 +461,7 @@ export function buildKey(scene, L, renderer, adSigns) {
     for (let z = MP.z0 + 2; z < MP.z1; z += 4) S.push(bx(11.6, 0.02, 0.18, px, 0.012, z, '#93683f'));
     for (const sx of [MP.x0 + 0.15, MP.x1 - 0.15]) {
       // (the rail also opens at the private berths and the jet-ski rental on the west side: vehicles/boatmodels.js)
-      const gaps = [...LADDERS.filter((l) => l.pier === 'k' && (l.s < 0) === (sx < px)).map((l) => l.z), ...(sx < px ? [...Object.values(BERTHS).map((b) => b.z), RENTAL_SITES[0].ring.z] : [])].sort((a, b) => a - b);
+      const gaps = [...LADDERS.filter((l) => l.pier === 'k' && (l.s < 0) === (sx < px)).map((l) => l.z), ...(sx < px ? [...Object.values(BERTHS).map((b) => b.z), RENTAL_SITES[0].ring.z] : RENTAL_SITES.filter((q) => q.id === 'marinaAir').map((q) => q.ring.z))].sort((a, b) => a - b);
       let a0 = MP.z0;
       for (const gz of [...gaps, MP.z1 + LADDER_GAP]) {
         const a1 = Math.min(gz - LADDER_GAP, MP.z1);
@@ -475,6 +479,7 @@ export function buildKey(scene, L, renderer, adSigns) {
     for (const sx of [-1, 1]) S.push(bx(2, 0.3, 76, px + sx * 9.5, -0.35, 196, '#c99a68'), bx(4, 0.3, 2, px + sx * 7.5, -0.35, 158, '#c99a68'));
     for (const bt of K.marina.boats) {
       if (bt.x < MP.x0 && bt.z < 220) continue;      // the west side's inner berths are the private ones now (vehicles/boats.js)
+      if (bt.x > MP.x1 && bt.z < 182) continue;      // the east side's first berths are the airboat rental stand's
       const len = 7 * bt.s, g = new THREE.BoxGeometry(2.6 * bt.s, 1.2, len), a = g.attributes.position;
       for (let i = 0; i < a.count; i++) { const zz = a.getZ(i), y = a.getY(i); a.setX(i, a.getX(i) * (zz > 0 ? 0.25 : 0.85) * (y < 0 ? 0.6 : 1)); }
       g.computeVertexNormals(); g.rotateY(bt.yaw); g.translate(bt.x, -0.2, bt.z);
@@ -508,22 +513,30 @@ export function buildKey(scene, L, renderer, adSigns) {
   // ---------------------------------------------------------------- the seawall round the key (gaps for the causeway and the marina pier)
   {
     const T = 1.2, TOP = 0.85, C = L.key && { z0: 44, z1: 62 };
-    const wall = (alongX, fixed, a0, a1) => {
-      const len = a1 - a0, mid = (a0 + a1) / 2;
-      const at = (h, d, y, hex) => (alongX ? bx(len, h, d, mid, y, fixed, hex) : bx(d, h, len, fixed, y, mid, hex));
-      S.push(at(TOP + 3, T, (TOP - 3) / 2, WALL_C), at(0.14, T + 0.25, TOP + 0.07, COPING), at(0.06, 0.07, TOP + 0.55, CREAM), at(0.07, 0.09, TOP + 0.95, CREAM));
-      for (let a = a0 + 1; a < a1; a += 2.5) S.push(alongX ? bx(0.09, 1, 0.09, a, TOP + 0.5, fixed, CREAM) : bx(0.09, 1, 0.09, fixed, TOP + 0.5, a, CREAM));
+    // gap: [a0, a1] left open (the Sawgrass trestle leaves the south wall at the end of Dockside Road); the rocks'
+    // random draws are still taken there, so everything placed after the wall keeps its spot
+    const wall = (alongX, fixed, a0, a1, gap = null) => {
+      const pieces = gap ? [[a0, gap[0]], [gap[1], a1]] : [[a0, a1]];
+      for (const [p0, p1] of pieces) {
+        const len = p1 - p0, mid = (p0 + p1) / 2;
+        const at = (h, d, y, hex) => (alongX ? bx(len, h, d, mid, y, fixed, hex) : bx(d, h, len, fixed, y, mid, hex));
+        S.push(at(TOP + 3, T, (TOP - 3) / 2, WALL_C), at(0.14, T + 0.25, TOP + 0.07, COPING), at(0.06, 0.07, TOP + 0.55, CREAM), at(0.07, 0.09, TOP + 0.95, CREAM));
+      }
+      const open = (a) => gap && a > gap[0] - 0.6 && a < gap[1] + 0.6;
+      for (let a = a0 + 1; a < a1; a += 2.5) if (!open(a)) S.push(alongX ? bx(0.09, 1, 0.09, a, TOP + 0.5, fixed, CREAM) : bx(0.09, 1, 0.09, fixed, TOP + 0.5, a, CREAM));
       for (let a = a0; a < a1; a += 3) {
         const g = new THREE.IcosahedronGeometry(0.9 + r() * 0.8, 0), o = 1.6 + r() * 2;
         g.scale(1 + r() * 0.5, 0.55, 1 + r() * 0.5); g.translate(alongX ? a + r() : fixed + Math.sign(fixed - KEY.x0 - W / 2 || 1) * o, -0.4, alongX ? fixed + Math.sign(fixed) * o : a + r());
-        S.push(withWin(tint(g, ['#9a8f86', '#b0a497', '#857a72'][Math.floor(r() * 3)])));
+        const c = ['#9a8f86', '#b0a497', '#857a72'][Math.floor(r() * 3)];
+        if (open(a) || open(a + 1)) { g.dispose(); continue; }
+        S.push(withWin(tint(g, c)));
       }
     };
     const E = KEY.x1 + 0.2, Wx = KEY.x0 - 0.2, N0 = KEY.z0 - 0.2, S0 = KEY.z1 + 0.2;
     wall(false, E, KEY.z0, C.z0 - 0.3); wall(false, E, C.z1 + 0.3, KEY.z1);
     wall(false, Wx, KEY.z0, KEY.z1);
     wall(true, N0, KEY.x0, KEY.x1);
-    wall(true, S0, KEY.x0, MPIER.x0 - 0.2); wall(true, S0, MPIER.x1 + 0.2, KEY.x1);
+    wall(true, S0, KEY.x0, MPIER.x0 - 0.2, [BRIDGE.x - BRIDGE.w / 2 - 0.3, BRIDGE.x + BRIDGE.w / 2 + 0.3]); wall(true, S0, MPIER.x1 + 0.2, KEY.x1);
     // the causeway lands in a pair of pastel gate towers with the key's name
     for (const z of [C.z0 - 1.6, C.z1 + 1.6]) { footprint('causeway gate pylon', KEY.x1 + 1.5, z, 1.5); S.push(bx(3, 12, 3, KEY.x1 + 1.5, 6, z, '#a5e6cf'), bx(3.6, 1, 3.6, KEY.x1 + 1.5, 12.4, z, '#ff4fa3')); N.push(bx(3.7, 0.14, 3.7, KEY.x1 + 1.5, 11.8, z, '#18f0ff')); glows.push([KEY.x1 + 1.5, 13.5, z, '#ff2bd1', 8, 0.1]); }
     S.push(bx(2.4, 2.2, C.z1 - C.z0 + 6, KEY.x1 + 1.5, 10.6, (C.z0 + C.z1) / 2, '#f6f1e7'));

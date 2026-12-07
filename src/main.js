@@ -9,6 +9,7 @@ import { makeLayout, clampToWorld, onLand, propsOnRoad, DOORS } from './world/la
 import { checkBeach } from './world/beach.js';
 import { createEat } from './game/eat.js';
 import { buildKey } from './world/keyCity.js';
+import { buildPark } from './world/parkWorld.js';
 import { buildAds } from './world/ads.js';
 import { createDistricts } from './world/districts.js';
 import { createLoose } from './world/loose.js';
@@ -50,6 +51,8 @@ import { createUnderwater } from './world/underwater.js';
 import { createMarine } from './actors/marine.js';
 import { createSinking } from './vehicles/sinking.js';
 import { createBoats } from './vehicles/boats.js';
+import { createParkFauna } from './actors/parkfauna.js';
+import { createPark } from './game/park.js';
 import { quality } from './core/quality.js';
 import { createMotes } from './world/motes.js';
 import { createCinematic } from './game/cinematic.js';
@@ -102,9 +105,12 @@ async function boot() {
   await progress(0.5, 'OPENING THE HALCYON CAUSEWAY…');
   const keyCity = buildKey(scene, L, renderer, L.adSigns);
   const ads = buildAds(scene, L.adSigns);
+  await progress(0.56, 'PLANTING THE SAWGRASS…');
+  // Sawgrass Key National Park, south of the key over the trestle (world/park.js, world/parkWorld.js)
+  const parkWorld = buildPark(scene, L, renderer, ocean);
   const horizon = createHorizon(scene, city.blinkers);
-  const districts = createDistricts(horizon, L, city.group, keyCity.group);
-  { const set = city.setLights; city.setLights = (n, l, g) => { set(n, l, g); keyCity.setLights(n, l, g); ads.setLights(n); }; }
+  const districts = createDistricts(horizon, L, city.group, keyCity.group, parkWorld);
+  { const set = city.setLights; city.setLights = (n, l, g) => { set(n, l, g); keyCity.setLights(n, l, g); ads.setLights(n); parkWorld.setLights(n); }; }
   await progress(0.62, 'PARKING THE CARS…');
   const audio = createAudio();
   const music = createMusic(audio);
@@ -114,13 +120,14 @@ async function boot() {
   const player = createPlayer(scene, L);
   const cam = createFollowCamera(camera, L.solids);
   const env = createEnvironment(scene, sky, ocean, city, camera, audio);
+  parkWorld.env = env;
   // rain details: the lamps the streaks light up round, the awning edges and shelter roofs that drip
   env.lampList = [...L.lamps, ...(L.key.lamps || [])];
   env.dripSpots = [];
   for (const b of L.buildings) if (b.row > 0) env.dripSpots.push([b.cx, 2.85, b.z1 + 1.5, b.w * 0.6, 0.2]);
   for (const [x, z, yaw] of L.busStops || []) env.dripSpots.push([x + Math.sin(yaw) * 0.6, 2.5, z + Math.cos(yaw) * 0.6, 3.0, 0.2]);
   const input = createInput(canvas);
-  const hud = createHud(L, groundCanvas, renderer, keyCity.groundCanvas);
+  const hud = createHud(L, groundCanvas, renderer, keyCity.groundCanvas, parkWorld.groundCanvas);
   // the old town's street doors: the five places' entrances (city.js builds them on the building's centre line) and
   // the shopfront doors the venues there use (layout.js VENUE_DEFS along)
   for (const k in L.places) { const p = L.places[k]; p.nx = 0; p.nz = 1; DOORS.push({ what: p.name + ' entrance', x: p.b.cx, z: p.b.z1 }); }
@@ -139,7 +146,7 @@ async function boot() {
   game = {
     mode: 'foot', paused: false, vehicle: null, started: false,
     input, hud, audio, music, env, vehicles, player, L, cam, camera, renderer, scene, fx, R: roads, grid, wanted: 0, busy: null, districts, adaptive, bloom, motes, quality, ocean,
-    city, focus: () => (game.vehicle ? game.vehicle : player.pos), shadows: gpu.shadows, envLight: gpu.envLight,
+    city, parkWorld, focus: () => (game.vehicle ? game.vehicle : player.pos), shadows: gpu.shadows, envLight: gpu.envLight,
     heading: () => (game.vehicle ? game.vehicle.yaw : player.yaw),
   };
   gpu.onResize = () => game.hud.resize();
@@ -194,6 +201,9 @@ async function boot() {
   const sinking = game.sinking = createSinking(game);
   // boats and jet skis: the dealer's craft, your berths, the rentals, the bay's traffic, the wakes and spray
   const boats = game.boats = createBoats(game, scene);
+  // Sawgrass Key: the wildlife (actors/parkfauna.js), Ranger Sunny, the tower, the camera and album, the slalom (game/park.js)
+  const fauna = game.fauna = createParkFauna(scene, game, parkWorld);
+  const park = game.park = createPark(game, scene, parkWorld, fauna);
   // Act II's props, cast, scenes and perks (game/jobs2.js) dress systems made above
   story.init();
   // indoors the camera renders layer 1 only: the room, the courier, the rings and the lights
@@ -219,6 +229,7 @@ async function boot() {
     const v = game.vehicle;
     if (game.busy) return;
     if (boats.interact()) return;          // boats: the helm, boarding, the rentals, climbing aboard, stepping ashore
+    if (park.interact()) return;           // Sawgrass Key: Ranger Sunny, the firewatch tower and its telescope
     if (!v && swim.wet) { swim.interact(); return; }
     if (act.mode) { act.toggle(); return; }
     if (game.inside) { places.use(); return; }
@@ -263,6 +274,8 @@ async function boot() {
       else if (e.code === 'KeyX' || e.code === 'Escape') cut.skip();
       return;
     }
+    // Sawgrass Key: the camera (B), the album (L), the telescope; the album and the viewfinder take every key
+    if (park.key(e)) return;
     // riding the Starlight Wheel: its own keys (look, wait, skip, step out); the music and time keys still work
     if (game.busy === BUSY.RIDE) { if (pier.key(e) !== 'pass') return; }
     if (game.busy === BUSY.SHOP) { places.key(e); return; }
@@ -324,7 +337,7 @@ async function boot() {
   cam.update(0.016, input, 'foot', player.pos, player.yaw, 0, fx, 0);
   sea.warm(true); marine.warm(true);
   // compile both districts and both silhouettes up front (no shader hitch on the causeway)
-  city.group.visible = keyCity.group.visible = districts.silA.visible = districts.silB.visible = true;
+  city.group.visible = keyCity.group.visible = parkWorld.group.visible = districts.silA.visible = districts.silB.visible = districts.silC.visible = true;
   await progress(0.96, 'COMPILING THE NEON…');
   try { if (renderer.compileAsync && renderer.extensions.has('KHR_parallel_shader_compile')) await renderer.compileAsync(scene, camera); else renderer.compile(scene, camera); }
   catch (e) { renderer.compile(scene, camera); }

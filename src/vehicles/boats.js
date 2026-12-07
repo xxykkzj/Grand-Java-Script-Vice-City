@@ -10,6 +10,8 @@
 // jet ski hops off crests and jumps on Space. Seawalls, piers, pontoons, buoys, moored boats and other boats are
 // solid (hard hits cost condition, game/damage.js); shallow water beaches the bow gently and stops it. A boat at
 // the end of its condition takes on water and sinks slowly instead of exploding: you end up in the sea.
+// The airboat (Sawgrass Key) skims open water and the marsh alike (mud, grass, the flats) but stops at firm ground;
+// it slides through turns and hops off the dock ramps; its fan spins and its rudders swing with the stick.
 // On deck (stopped or not) you walk about on the moving deck, sit (F), wait for the sunset or the night on a lounger
 // (1 / 2), dive off (Space) and climb back up the ladder (E), sleep in the cabin (a manual save) and mix a drink.
 import * as THREE from 'three';
@@ -17,7 +19,8 @@ import { clamp, damp, angleDelta, PI, timeU, reducedMotion, unseen, pushOut } fr
 import { WL, depthAt, pushFromSolids, onDeck, bedAt } from '../world/sea.js';
 import { onLand, seaPull, MPIER } from '../world/layout.js';
 import { waveAt, SEA, waveU, shoreDist } from '../world/waves.js';
-import { BOAT_TYPES, AI_TYPES, ROUTES, BERTHS, RENTAL_SITES, RENT_FEE, TEST_SPOT, BOAT_IDS, PONTOON_X } from './boatmodels.js';
+import { BOAT_TYPES, AI_TYPES, ROUTES, BERTHS, RENTAL_SITES, RENT_FEE, TEST_SPOT, BOAT_IDS, PONTOON_X, siteType, siteFee } from './boatmodels.js';
+import { parkBed, parkKind, parkFirmD, inParkGrid, RAMPS as PARK_RAMPS, K as PK } from '../world/park.js';
 import { createWater } from './wake.js';
 import { createGlow } from '../world/glow.js';
 import { resetDamage } from './vehicles.js';
@@ -40,6 +43,31 @@ const SLEEP = [
 const BAR = [{ id: 'negroni', name: 'FLYBRIDGE NEGRONI', note: 'Stirred over one big cube, an orange twist.', heal: 12 }, { id: 'fizzwine', name: 'SPARKLING ROSÉ', note: 'From the wine fridge under the bar.', heal: 10 }, { id: 'oldfash', name: 'SALT AIR OLD FASHIONED', note: 'Bourbon, bitters, the sea at your back.', heal: 14 }];
 const SUNSET = 19.5, NIGHT = 22;
 
+// ---- the airboat's ground: open water, the marsh (grass in shallow water, mud and hummocks it slides over), a dock
+// ramp, or firm ground (which it will not go onto). Returns the height it rides at and what it is on.
+const AIRG = { y: WL, kind: 'water', ramp: null, slope: 0 };
+export function rampAt(x, z) {
+  for (const rp of PARK_RAMPS) {
+    const dx = x - rp.x, dz = z - rp.z, fx = Math.sin(rp.yaw), fz = Math.cos(rp.yaw), u = dx * fx + dz * fz, v = dx * fz - dz * fx;
+    if (Math.abs(v) < rp.w / 2 && Math.abs(u) < rp.len / 2) return { rp, u, y: WL + 0.08 + (u + rp.len / 2) / rp.len * rp.h };
+  }
+  return null;
+}
+export function airFirm(x, z) {
+  if (inParkGrid(x, z)) return parkFirmD(x, z) < 0.25;
+  return onLand(x, z) && !onDeck(x, z);
+}
+function airGround(x, z) {
+  AIRG.ramp = null; AIRG.slope = 0; AIRG.y = WL; AIRG.kind = 'water';
+  const r = rampAt(x, z);
+  if (r) { AIRG.y = r.y; AIRG.kind = 'ramp'; AIRG.ramp = r; AIRG.slope = r.rp.h / r.rp.len; return AIRG; }
+  if (!inParkGrid(x, z)) return AIRG;
+  const b = parkBed(x, z), k = parkKind(x, z);
+  if (b > WL - 0.06) { AIRG.y = b + 0.03; AIRG.kind = 'mud'; }
+  else if ((k === PK.MARSH || k === PK.HUMMOCK || k === PK.SWAMP) && WL - b < 0.45) AIRG.kind = 'grass';
+  return AIRG;
+}
+
 export function createBoats(game, scene) {
   const { player, hud, audio, save, env, camera, L } = game;
   const water = createWater(scene, game.ocean);
@@ -58,10 +86,13 @@ export function createBoats(game, scene) {
     const mesh = new THREE.Mesh(geo, mat);
     mesh.rotation.order = 'YXZ';
     scene.add(mesh);
+    // moving parts (the airboat's fan and rudders): child meshes at their pivots
+    const parts = {};
+    for (const pt of T.parts || []) { const pg = geoCache[id + ':' + pt.name] || (geoCache[id + ':' + pt.name] = pt.geo()); const pm = new THREE.Mesh(pg, mat); pm.position.set(...pt.at); mesh.add(pm); parts[pt.name] = pm; }
     const b = {
       boat: true, kind: 'boat', type: id, spec: T, label: T.model || T.name, role, mesh, mat, x: at.x, y: WL, z: at.z, yaw: at.yaw, vx: 0, vz: 0, vy: 0, yawRate: 0, tx: 0, tz: 0, heave: 0,
       air: false, airVy: 0, len: T.L, radius: T.B / 2, mass: T.mass, home: { x: at.x, z: at.z, yaw: at.yaw }, driven: false, down: null, wk: { last: null }, emit: { x: at.x, z: at.z }, rip: Math.random() * 2,
-      off: false, slapCd: 0, lastSurf: null, lastBow: 0, idleT: 0, g: gN, perf: 1, ...extra,
+      off: false, slapCd: 0, lastSurf: null, lastBow: 0, idleT: 0, g: gN, perf: 1, parts, fanSpin: 0, rudder: 0, ...extra,
     };
     gN += 4;
     if (role !== 'ai') resetDamage(b);
@@ -70,7 +101,7 @@ export function createBoats(game, scene) {
   }
   const own = {};                       // id -> the boat you own (made when bought)
   const rentals = [];
-  RENTAL_SITES.forEach((site, si) => site.slots.forEach((sl, k) => rentals.push(make('jetski', 'rent', sl, { site: si, slot: k, rentedT: 0 }))));
+  RENTAL_SITES.forEach((site, si) => site.slots.forEach((sl, k) => rentals.push(make(siteType(site), 'rent', sl, { site: si, slot: k, rentedT: 0 }))));
   const ai = Object.keys(ROUTES).map((id) => { const r = ROUTES[id], [x, z] = r[0], [x2, z2] = r[1]; return make(id, 'ai', { x, z, yaw: Math.atan2(x2 - x, z2 - z) }, { route: r, wp: 1 }); });
   const tests = {};
   function ensureOwned() {
@@ -84,11 +115,18 @@ export function createBoats(game, scene) {
   // ---------------------------------------------------------------- the marina dressing: the rental stands, berth plates
   const rings = {};
   for (const id in BERTHS) { const r = BERTHS[id].ring; rings[id] = makeMarker(scene, '#7fe0ff', 0.85, 3.2); rings[id].position.set(r.x, 0, r.z); rings[id].visible = false; }
-  const siteRings = RENTAL_SITES.map((s) => { const m = makeMarker(scene, '#ff9ad5', 0.85, 3.2); m.position.set(s.ring.x, 0, s.ring.z); return m; });
+  const siteRings = RENTAL_SITES.map((s) => { const m = makeMarker(scene, siteType(s) === 'airboat' ? '#ffd166' : '#ff9ad5', 0.85, 3.2); m.position.set(s.ring.x, s.built ? 0.5 : 0, s.ring.z); return m; });
   {
     const Sg = [], N = [], Bd = boards(512);
     for (const s of RENTAL_SITES) {
-      const { x, z } = s.stand, yaw = s.id === 'marina' ? PI / 2 : PI / 2;
+      if (s.built) continue;                                   // (the park dock's stand is part of world/parkWorld.js)
+      const { x, z } = s.stand, yaw = PI / 2;
+      if (siteType(s) === 'airboat') {
+        Sg.push(box(0.9, 1.0, 1.4, x, 0.5, z, '#1f9a86'), box(1.0, 0.06, 1.5, x, 1.03, z, '#f6f1e7'), box(0.06, 2.4, 0.06, x + 0.4, 1.2, z - 0.65, '#f6f1e7'), box(0.06, 2.4, 0.06, x + 0.4, 1.2, z + 0.65, '#f6f1e7'), box(1.3, 0.1, 1.8, x + 0.1, 2.45, z, '#f59e0b'));
+        N.push(box(0.04, 0.04, 1.8, x + 0.56, 2.38, z, '#ffd166'));
+        Bd.add(1.6, 0.5, x - 0.52, 1.75, z, -PI / 2, (c, W, H) => { P.fill(c, W, H, '#1f5a50'); P.frame(c, W, H, '#ffd166', 3); P.text(c, 'GLADESRUNNER AIRBOATS', W / 2, H * 0.36, H * 0.26, '#ffd166', { italic: true, max: W * 0.92 }); P.text(c, `TO SAWGRASS KEY · $${siteFee(s)} A RIDE`, W / 2, H * 0.74, H * 0.2, '#fff6ec', { max: W * 0.92 }); });
+        continue;
+      }
       Sg.push(box(0.9, 1.0, 1.6, x, 0.5, z, '#ff9ad5'), box(1.0, 0.06, 1.7, x, 1.03, z, '#f6f1e7'), box(0.06, 2.4, 0.06, x - 0.4, 1.2, z - 0.75, '#f6f1e7'), box(0.06, 2.4, 0.06, x - 0.4, 1.2, z + 0.75, '#f6f1e7'),
         box(1.3, 0.1, 2.0, x - 0.1, 2.45, z, '#27d8cf'), box(0.3, 0.5, 0.5, x - 0.1, 1.3, z + 0.4, '#ff7a1a'), box(0.3, 0.5, 0.5, x - 0.1, 1.3, z - 0.1, '#ffe14a'));
       N.push(box(0.04, 0.04, 2.0, x + 0.56, 2.38, z, '#ff2bd1'));
@@ -114,7 +152,7 @@ export function createBoats(game, scene) {
   { const hb = L.venues.houseboat && L.venues.houseboat.b; if (hb) BOXES.push({ x0: hb.x0 - 0.2, x1: hb.x1 + 0.2, z0: hb.z0 - 0.2, z1: hb.z1 + 0.2 }); }
   const CIRCLES = [[70, 170, 0.8], [8, 205, 0.8], [76, 250, 0.8], [-70, 185, 0.8], [-142, 180, 0.7], [-18, 180, 0.7]];
   for (const [x, z] of [[24, 176], [58, 196], [22, 222], [60, 236], [-30, 172]]) CIRCLES.push([x, z, 3.2]);
-  for (const bt of (L.key.marina && L.key.marina.boats) || []) if (!(bt.x < MPIER.x0 && bt.z < 220)) CIRCLES.push([bt.x, bt.z, 2.2 * bt.s + 0.6]);
+  for (const bt of (L.key.marina && L.key.marina.boats) || []) if (!(bt.x < MPIER.x0 && bt.z < 220) && !(bt.x > MPIER.x1 && bt.z < 182)) CIRCLES.push([bt.x, bt.z, 2.2 * bt.s + 0.6]);
 
   // ---------------------------------------------------------------- frames
   const tmp = { x: 0, y: 0, z: 0 };
@@ -159,25 +197,29 @@ export function createBoats(game, scene) {
     if (!reducedMotion && b.driven) game.fx.shake = Math.max(game.fx.shake, Math.min(0.25, imp * 0.03));
   }
   function physics(b, dt, inp, near) {
-    const T = b.spec, jet = T.kind === 'jetski';
+    const T = b.spec, jet = T.kind === 'jetski', air = T.kind === 'airboat';
+    // the airboat: what is under the hull (mud and grass slow it, a ramp lifts it)
+    const ter = air ? airGround(b.x, b.z) : null, tk = ter ? ter.kind : 'water';
+    const topK = tk === 'mud' ? 0.7 : tk === 'grass' ? 0.9 : 1;
     let fx = Math.sin(b.yaw), fz = Math.cos(b.yaw), rx = Math.cos(b.yaw), rz = -Math.sin(b.yaw);
     let vf = b.vx * fx + b.vz * fz, vl = b.vx * rx + b.vz * rz;
     const thr = inp ? inp.throttle : 0, st = inp ? inp.steer : 0;
     const perf = b.perf = b.hp !== undefined && b.maxHp ? (b.hp / b.maxHp < 0.45 ? 0.75 : 1) : 1;
     if (!b.air) {
-      if (thr > 0) vf += (vf < 0 ? T.acc * 1.4 : T.acc * perf * (1 - Math.pow(clamp(vf / (T.top * (0.65 + 0.35 * perf)), 0, 1.2), 2))) * thr * dt;
+      if (thr > 0) vf += (vf < 0 ? T.acc * 1.4 : T.acc * perf * (1 - Math.pow(clamp(vf / (T.top * topK * (0.65 + 0.35 * perf)), 0, 1.2), 2))) * thr * dt;
       else if (thr < 0) { if (vf > 0.4) vf += thr * T.acc * 0.9 * dt; else vf = Math.max(-T.rev, vf + thr * T.acc * 0.55 * dt); }
       // coasting: water drag (heavy hulls glide on); nobody at the helm, the engine idles astern and she comes to rest
       const coast = (0.3 + 0.075 * Math.abs(vf)) / (0.7 + 0.15 * T.mass) * (thr ? 0.35 : 1) * (b.driven ? 1 : 2.2);
-      vf -= Math.sign(vf) * Math.min(Math.abs(vf), coast * dt);
-      vl *= Math.exp(-T.grip * dt);
+      vf -= Math.sign(vf) * Math.min(Math.abs(vf), (coast + (tk === 'mud' ? 2.2 : tk === 'grass' ? 0.5 : 0)) * dt);
+      vl *= Math.exp(-T.grip * (tk === 'mud' ? 1.6 : 1) * dt);
     } else vl *= Math.exp(-0.3 * dt);
     // the yaw follows the stick with the hull's inertia; at a crawl the rudder / jet has little bite
     const sEff = Math.max(Math.abs(vf), thr > 0 ? 2.6 * thr : 0), fs = clamp(sEff / (T.top * 0.3), 0, 1);
     const want = b.air ? 0 : st * T.turn * (T.turnLow + (1 - T.turnLow) * fs) * (vf < -0.3 ? -1 : 1) / (1 + Math.abs(vf) * 0.01);
     b.yawRate = damp(b.yawRate, want, T.resp, dt);
     b.yaw += b.yawRate * dt;
-    vl -= b.yawRate * Math.abs(vf) * (jet ? 0.12 : 0.05) * dt;          // a little skid out of the turn
+    vl -= b.yawRate * Math.abs(vf) * (jet ? 0.12 : air ? 0.17 : 0.05) * dt;          // a little skid out of the turn (the airboat slides wide)
+    if (air) { b.thrIn = thr; b.steerIn = st; }
     fx = Math.sin(b.yaw); fz = Math.cos(b.yaw); rx = Math.cos(b.yaw); rz = -Math.sin(b.yaw);
     b.vx = fx * vf + rx * vl; b.vz = fz * vf + rz * vl;
     const px = b.x, pz = b.z;
@@ -193,7 +235,19 @@ export function createBoats(game, scene) {
     // shallow water: the bow rides up the sand, the boat slows and stops (beached gently)
     const bowX = b.x + fx * T.L * 0.45, bowZ = b.z + fz * T.L * 0.45, dBow = depthAt(bowX, bowZ), dMid = depthAt(b.x, b.z);
     let ground = 0;
-    if (dBow < T.draft) {
+    if (air) {
+      // firm ground ahead (a hammock, the road, either island's shore): she stops dead at the bank, never climbs it
+      const bx2 = b.x + fx * T.L * 0.5, bz2 = b.z + fz * T.L * 0.5;
+      if (airFirm(bx2, bz2) || airFirm(b.x, b.z)) {
+        const fwd = b.vx * fx + b.vz * fz;
+        b.x = px; b.z = pz;
+        if (airFirm(b.x, b.z)) { b.x -= fx * 0.3 * Math.sign(fwd || 1); b.z -= fz * 0.3 * Math.sign(fwd || 1); }
+        b.vx -= fx * fwd * 1.3; b.vz -= fz * fwd * 1.3; b.yawRate *= 0.5;
+        if (Math.abs(fwd) > 4) hit(b, Math.abs(fwd) * 0.6, bx2, bz2);
+        if (b.driven && Math.abs(fwd) > 0.5 && !(b.dryT > 0)) { b.dryT = 3; hud.toast('TOO DRY FOR AN AIRBOAT', 'WATER, MARSH, MUD AND GRASS ONLY · BACK OFF WITH S'); }
+      }
+      if (b.dryT > 0) b.dryT -= dt;
+    } else if (dBow < T.draft) {
       ground = clamp((T.draft - dBow) / Math.max(T.draft, 0.2), 0, 1.5);
       const fwd = Math.max(0, b.vx * fx + b.vz * fz);
       const k = Math.min(1, dt * (1.5 + 9 * ground));
@@ -202,14 +256,23 @@ export function createBoats(game, scene) {
       if (dBow <= 0.02 && dMid <= T.draft * 0.5) { b.x = px; b.z = pz; b.vx *= 0.2; b.vz *= 0.2; }
     }
     if (b.beachT) b.beachT = Math.max(0, b.beachT - dt);
-    const pitchT = -Math.atan2(hb - hs, T.L * 0.8) - (T.hump * hump + plane * 0.02) * (vf > 0 ? 1 : 0.2) - ground * 0.06 + (thr < 0 && vf > 2 ? 0.02 : 0);
+    const pitchT = -Math.atan2(hb - hs, T.L * 0.8) - (T.hump * hump + plane * 0.02) * (vf > 0 ? 1 : 0.2) - ground * 0.06 + (thr < 0 && vf > 2 ? 0.02 : 0) - (ter && ter.ramp ? Math.atan(ter.slope) * Math.sign(b.vx * Math.sin(ter.ramp.rp.yaw) + b.vz * Math.cos(ter.ramp.rp.yaw) || 1) : 0);
     const rollT = Math.atan2(hp - hst, T.B * 0.9) - T.bank * clamp(b.yawRate * av / (T.turn * T.top * 0.45), -1, 1) + (T.heel ? T.heel : 0);
     const k = T.wave * (1 + plane * 0.5);
     b.tx = damp(b.tx, pitchT, k, dt); b.tz = damp(b.tz, rollT, k * 0.8, dt);
     const lift = plane * T.draft * 0.3 + ground * 0.12;
     if (!b.air) {
-      b.heave = damp(b.heave, surf + lift, k * 1.2, dt);
+      const floor = ter ? ter.y - WL : -9;
+      b.heave = damp(b.heave, Math.max(surf + lift, floor), floor > surf + lift ? k * 3 : k * 1.2, dt);
+      if (floor > b.heave) b.heave = Math.max(b.heave, floor - 0.04);
       b.y = WL + b.heave;
+      // the airboat off the top of a dock ramp at speed: a hop
+      if (air) {
+        if (b.onRamp && !(ter && ter.ramp) && av > 6 && b.rampY > WL + 0.6) { const rv = Math.max(0, b.vx * Math.sin(b.onRamp.yaw) + b.vz * Math.cos(b.onRamp.yaw)); if (rv > 6) { b.y = b.rampY; b.heave = b.rampY - WL; launch(b, rv * (b.onRamp.h / b.onRamp.len) * 1.15 + 1.2); stats.rampHops = (stats.rampHops || 0) + 1; if (api.onHop) api.onHop(b, b.onRamp); } }
+        b.onRamp = ter && ter.ramp ? ter.ramp.rp : null; b.rampY = ter && ter.ramp ? ter.y : 0;
+        if (inp && inp.hop && !(b.hornCd > 0)) { b.hornCd = 1.1; audio.horn(1.2); if (api.onHorn) api.onHorn(b); }
+        if (b.hornCd > 0) b.hornCd -= dt;
+      }
       // the jet ski hops off a crest at speed, or jumps on Space
       const dh = b.lastSurf === null ? 0 : (surf - b.lastSurf) / Math.max(dt, 1e-3);
       if (jet && av > 13 && dh > 0.75 && !(b.hopCd > 0)) { launch(b, dh * 1.4 + 0.8); b.hopCd = 0.5; }
@@ -225,11 +288,21 @@ export function createBoats(game, scene) {
     } else {
       b.airVy -= 15 * dt; b.y += b.airVy * dt;
       b.tx = damp(b.tx, clamp(-b.airVy * 0.06, -0.4, 0.3), 3, dt);
-      const s0 = WL + surf;
-      if (b.y <= s0 && b.airVy < 0) { const imp = -b.airVy; b.heave = surf; b.y = s0; land(b, imp); }
+      const s0 = Math.max(WL + surf, ter ? ter.y : -99);
+      if (b.y <= s0 && b.airVy < 0) { const imp = -b.airVy; b.heave = s0 - WL; b.y = s0; land(b, imp); if (air) { b.onRamp = null; stats.airLandings = (stats.airLandings || 0) + 1; } }
     }
     b.lastSurf = surf; b.lastBow = hb;
     if (b.hopCd > 0) b.hopCd -= dt;
+    if (air) spinParts(b, dt);
+  }
+  // the airboat's fan (idles while someone is at the stick, roars with the throttle) and its rudders (follow the stick)
+  function spinParts(b, dt) {
+    const P0 = b.parts; if (!P0 || !P0.fan) return;
+    const want = b.driven ? 9 + Math.abs(b.thrIn || 0) * 55 : 0;
+    b.fanSpin = damp(b.fanSpin, want, b.driven ? 2.2 : 0.6, dt);
+    P0.fan.rotation.z = (P0.fan.rotation.z + b.fanSpin * dt) % (PI * 2);
+    b.rudder = damp(b.rudder, b.driven ? (b.steerIn || 0) * 0.5 : 0, 6, dt);
+    P0.rudders.rotation.y = b.rudder;
   }
   // the sea's soft edge (the same as the helicopter's), and what is solid: seawalls, piers, the causeway, pontoons,
   // buoys, moored boats
@@ -502,15 +575,17 @@ export function createBoats(game, scene) {
 
   // ---------------------------------------------------------------- the rentals and the test ride
   function rent(si) {
-    const site = RENTAL_SITES[si];
+    const site = RENTAL_SITES[si], fee = siteFee(site), air = siteType(site) === 'airboat';
     const b = rentals.find((r) => r.site === si && !r.driven && !r.down && !r.rentedT && Math.hypot(r.x - r.home.x, r.z - r.home.z) < 3);
     if (!b) { hud.toast('ALL OUT ON THE WATER', 'COME BACK IN A MINUTE'); audio.blip(false); return true; }
-    if (game.money < RENT_FEE) { hud.toast(`A RIDE IS $${RENT_FEE}`, 'NOT ENOUGH CASH'); audio.blip(false); return true; }
-    game.money -= RENT_FEE; audio.cash(); stats.rentals++;
+    if (game.money < fee) { hud.toast(`A RIDE IS $${fee}`, 'NOT ENOUGH CASH'); audio.blip(false); return true; }
+    game.money -= fee; audio.cash(); stats.rentals++;
     if (S.rent && S.rent !== b) retire(S.rent);
     S.rent = b; b.rentedT = 1;
     takeHelm(b);
-    hud.toast('ZIPFIN RENTAL · -$' + RENT_FEE, `${site.name} · BRING IT BACK TO A STAND (E) · SPACE TO JUMP`);
+    if (air) hud.toast('GLADESRUNNER AIRBOAT · -$' + fee, `${site.name} · OVER WATER AND MARSH, NOT DRY LAND · RETURN IT AT AN AIRBOAT STAND (E)`);
+    else hud.toast('ZIPFIN RENTAL · -$' + fee, `${site.name} · BRING IT BACK TO A STAND (E) · SPACE TO JUMP`);
+    if (api.onRent) api.onRent(b, site);
     return true;
   }
   function retire(b) { b.rentedT = 0; if (S.rent === b) S.rent = null; if (unseen(camera, b.x, b.z, 30) || Math.hypot(b.x - b.home.x, b.z - b.home.z) < 20) home(b); else b.returning = true; }
@@ -518,7 +593,7 @@ export function createBoats(game, scene) {
     const site = RENTAL_SITES[si], r = site.ring;
     ashore(b, { x: r.x, y: 0, z: r.z });
     home(b); S.rent = null; stats.returns++;
-    hud.toast('RETURNED · THANKS FOR RIDING ZIPFIN', site.name);
+    hud.toast(siteType(site) === 'airboat' ? 'RETURNED · THANKS FOR RIDING GLADESRUNNER' : 'RETURNED · THANKS FOR RIDING ZIPFIN', site.name);
   }
   function startTest(id) {
     const T = BOAT_TYPES[id];
@@ -582,8 +657,8 @@ export function createBoats(game, scene) {
     const g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, id === 'motor' ? '#ff8a6a' : '#7fd0ff'); g.addColorStop(1, id === 'motor' ? '#ffd9a0' : '#e8f8ff'); c.fillStyle = g; c.fillRect(0, 0, W, H);
     c.fillStyle = id === 'motor' ? '#ffd447' : '#fff6a0'; c.beginPath(); c.arc(250, 40, 18, 0, 6.3); c.fill();
     c.fillStyle = '#2a6a8a'; c.fillRect(0, 92, W, 58); c.fillStyle = 'rgba(255,255,255,.55)'; for (let i = 0; i < 14; i++) c.fillRect((i * 53) % W, 100 + (i * 17) % 40, 26, 2);
-    const s = { jetski: 0.55, runabout: 0.75, sport: 0.95, motor: 1.15 }[id], cx = 150, base = 96, len = 200 * s, hgt = 26 * s;
-    const hullC = { jetski: '#ff3f9a', runabout: '#f6f1e7', sport: '#f6f1e7', motor: '#f6f1e7' }[id], band = { jetski: '#27d8cf', runabout: '#ff6a8a', sport: '#27d8cf', motor: '#1b2350' }[id];
+    const s = { jetski: 0.55, runabout: 0.75, sport: 0.95, motor: 1.15, airboat: 0.7 }[id] || 0.7, cx = 150, base = 96, len = 200 * s, hgt = 26 * s;
+    const hullC = { jetski: '#ff3f9a', runabout: '#f6f1e7', sport: '#f6f1e7', motor: '#f6f1e7', airboat: '#1f9a86' }[id] || '#f6f1e7', band = { jetski: '#27d8cf', runabout: '#ff6a8a', sport: '#27d8cf', motor: '#1b2350', airboat: '#ffd166' }[id] || '#27d8cf';
     // the wake behind her
     c.fillStyle = 'rgba(255,255,255,.85)'; c.beginPath(); c.moveTo(cx - len / 2, base + 2); c.lineTo(cx - len / 2 - 90, base + 14); c.lineTo(cx - len / 2 - 90, base + 6); c.fill();
     c.fillStyle = hullC; c.beginPath(); c.moveTo(cx - len / 2, base - hgt); c.lineTo(cx + len / 2, base - hgt * 1.25); c.lineTo(cx + len / 2 - 22 * s, base + 4); c.lineTo(cx - len / 2, base + 4); c.closePath(); c.fill();
@@ -595,6 +670,7 @@ export function createBoats(game, scene) {
       c.fillStyle = '#f6f1e7'; c.fillRect(cx - len * 0.25, base - hgt - 22 * s, len * 0.48, 22 * s); c.fillStyle = '#3f6f8f'; c.fillRect(cx - len * 0.22, base - hgt - 17 * s, len * 0.42, 9 * s);
       c.fillStyle = '#f6f1e7'; c.fillRect(cx - len * 0.3, base - hgt - 26 * s, len * 0.4, 4 * s);
     }
+    if (id === 'airboat') { c.strokeStyle = '#cbd5e1'; c.lineWidth = 3; c.beginPath(); c.arc(cx - len * 0.32, base - hgt - 26, 24, 0, 6.3); c.stroke(); c.fillStyle = '#22203a'; c.fillRect(cx - len * 0.32 - 3, base - hgt - 50, 6, 48); c.fillStyle = '#d97706'; c.fillRect(cx - len * 0.12, base - hgt - 16, 18, 14); }
     if (id === 'motor') { c.fillStyle = '#f6f1e7'; c.fillRect(cx - len * 0.28, base - hgt - 44 * s, len * 0.34, 20 * s); c.fillStyle = '#3f6f8f'; c.fillRect(cx - len * 0.25, base - hgt - 38 * s, len * 0.28, 7 * s); c.fillStyle = '#5fd8e8'; c.fillRect(cx - len * 0.24, base - hgt - 46 * s, 30, 4); }
     c.fillStyle = 'rgba(10,6,24,.72)'; c.fillRect(0, H - 22, W, 22); c.fillStyle = '#27d8cf'; c.font = 'bold 13px monospace'; c.textAlign = 'left'; c.fillText(T.model, 8, H - 7);
     c.textAlign = 'right'; c.fillStyle = owns(id) ? '#8dff5a' : '#fff'; c.fillText(owns(id) ? 'YOURS' : money(T.price), W - 8, H - 7);
@@ -607,6 +683,7 @@ export function createBoats(game, scene) {
     jetski: 'The Zipfin. Light, loud and it will jump a wave if you ask it nicely. Space, to be precise.',
     runabout: 'The Glintwave nineteen. Open cockpit, an outboard that sings, turns on a coin. My first love.',
     sport: 'The Coralyne thirty-four. A cabin to sleep in, a cockpit for friends, a swim platform for showing off.',
+    airboat: 'The Gladesrunner. A fan, a flat hull and no manners: water, marsh, mud, grass, it does not care. Bring ear plugs to Sawgrass Key.',
     motor: 'The Halcyon Grande fifty-two. A saloon with a bar, cabins below, a hot tub on the flybridge. Fireworks nights out on the bay, darling.',
   };
   const salesMenu = {
@@ -615,7 +692,7 @@ export function createBoats(game, scene) {
     get mode() { return menuMode; },
     open() { menuMode = 'top'; cur = null; showPhoto(true); paint(BOAT_IDS[0]); },
     close() { showPhoto(false); menuMode = 'top'; cur = null; },
-    greet: () => say('Four on the water today. Every one comes with a private berth on the pier, right outside.'),
+    greet: () => say('Five on the water today, the airboat included. Every one comes with a private berth on the pier, right outside.'),
     items() {
       if (menuMode === 'top') return BOAT_IDS.map((id) => { const T = BOAT_TYPES[id]; return { name: T.name, note: specLine(T), tag: owns(id) ? 'YOURS' : money(T.price), boat: T }; });
       return [{ name: 'TEST RIDE', note: `${TEST_S} seconds out on the water off the boardwalk, on the house. E ends it early.`, tag: 'FREE', act: 'test' },
@@ -749,7 +826,7 @@ export function createBoats(game, scene) {
     for (const b of rentals) {
       if (b.driven || b.down) continue;
       const far = Math.hypot(player.pos.x - b.x, player.pos.z - b.z);
-      if (S.rent === b && !(S.aboard && S.aboard.boat === b)) { b.leftT = (b.leftT || 0) + dt; if ((far > 70 || b.leftT > 120) && !(game.swim.wet && far < 30)) { retire(b); hud.toast('RENTAL RETURNED', 'THE ZIPFIN CREW TOWED IT BACK TO THE STAND'); } } else b.leftT = 0;
+      if (S.rent === b && !(S.aboard && S.aboard.boat === b)) { b.leftT = (b.leftT || 0) + dt; if ((far > 70 || b.leftT > 120) && !(game.swim.wet && far < 30)) { retire(b); hud.toast('RENTAL RETURNED', b.spec.kind === 'airboat' ? 'THE PARK CREW TOWED THE AIRBOAT BACK TO ITS DOCK' : 'THE ZIPFIN CREW TOWED IT BACK TO THE STAND'); } } else b.leftT = 0;
       if (b.returning && unseen(camera, b.x, b.z, 40)) { b.returning = false; home(b); }
     }
     for (const id in own) {
@@ -790,7 +867,7 @@ export function createBoats(game, scene) {
     } else if (sp < 0.6) b.wk.last = null;
     if (near > 160) return;
     const k = quality.high ? 1 : 0.45, vf = b.vx * fx + b.vz * fz;
-    if (!b.air && vf > 5 && b.role !== 'ai') {
+    if (!b.air && vf > 5 && b.role !== 'ai' && !(T.kind === 'airboat' && b.y > WL + 0.12)) {
       // bow spray: sheets off both sides of the bow, more with speed (and when turning hard)
       let n = (vf - 5) * (T.kind === 'jetski' ? 3.5 : 3) * k * dt * (1 + Math.abs(b.yawRate) * 1.5);
       while (n > 0) {
@@ -800,6 +877,8 @@ export function createBoats(game, scene) {
         }
         n -= 1;
       }
+      // the airboat's fan blast: a fine mist thrown back high off the stern
+      if (T.kind === 'airboat' && Math.random() < 10 * k * dt * clamp(vf / 8, 0.3, 2)) water.drop(sx, b.y + 0.3, sz, -fx * (6 + vf * 0.4) + (Math.random() - 0.5) * 2, 1.2 + Math.random() * 1.5, -fz * (6 + vf * 0.4) + (Math.random() - 0.5) * 2, 0.5, 0.55);
       // the stern: churned mist (a jet ski throws a rooster tail)
       if (Math.random() < (T.kind === 'jetski' ? 9 : 4) * k * dt * clamp(vf / 10, 0, 2)) {
         if (T.kind === 'jetski') water.drop(sx, WL + b.heave + 0.15, sz, -fx * vf * 0.25 + (Math.random() - 0.5), 3.2 + vf * 0.08, -fz * vf * 0.25 + (Math.random() - 0.5), 0.45, 0.7);
@@ -822,6 +901,8 @@ export function createBoats(game, scene) {
     m.visible = !b.off;
     if (b.off) { for (let i = 0; i < 4; i++) glow.hide(b.g + i); return; }
     m.position.set(b.x, b.y, b.z); m.rotation.set(b.tx, b.yaw, b.tz, 'YXZ');
+    // the airboat's fan and rudders are their own meshes (two more draw calls): only near the camera
+    if (b.parts && b.parts.fan) { const near = Math.hypot(b.x - camera.position.x, b.z - camera.position.z) < 90; b.parts.fan.visible = b.parts.rudders.visible = near; }
     // nav lights: red to port, green to starboard, a white stern / masthead light; a warm deck light on the yachts
     const T = b.spec, hw = T.B * 0.45, l = T.light || [0, T.L * 0.12 + 2, -T.L * 0.2];
     const pr = toWorld(b, hw, (T.L > 8 ? 1.6 : 0.6), T.L * 0.25, {}); glow.set(b.g, pr.x, pr.y, pr.z, '#ff2a3a', 1.6 + T.L * 0.06, 0);
@@ -843,7 +924,7 @@ export function createBoats(game, scene) {
   // ---------------------------------------------------------------- E, hints, touch
   const nearRing = () => { for (const id in rings) if (rings[id].visible && Math.hypot(player.pos.x - rings[id].position.x, player.pos.z - rings[id].position.z) < 1.6) return own[id]; return null; };
   const nearSite = (r = 1.8) => RENTAL_SITES.findIndex((s) => Math.hypot(player.pos.x - s.ring.x, player.pos.z - s.ring.z) < r);
-  const nearRentalReturn = (b) => RENTAL_SITES.findIndex((s) => Math.hypot(b.x - s.ring.x, b.z - s.ring.z) < 16);
+  const nearRentalReturn = (b) => RENTAL_SITES.findIndex((s) => siteType(s) === b.type && Math.hypot(b.x - s.ring.x, b.z - s.ring.z) < 16);
   function boardable(x, z) {
     let best = null, bd = 2.6;
     for (const b of active()) {
@@ -900,8 +981,9 @@ export function createBoats(game, scene) {
     if (v && v.boat) {
       const out = [['W S', 'throttle / reverse'], ['A D', 'steer']];
       if (v.spec.kind === 'jetski') out.push(['Space', 'jump']);
+      if (v.spec.kind === 'airboat') out.push(['Space', 'horn']);
       if (v === S.test && !S.loan) out.push(['E', `end the test ride (${Math.max(0, Math.ceil(S.testT))} s)`]);
-      else if (v === S.rent && nearRentalReturn(v) >= 0) out.push(['E', 'return the jet ski']);
+      else if (v === S.rent && nearRentalReturn(v) >= 0) out.push(['E', v.spec.kind === 'airboat' ? 'return the airboat' : 'return the jet ski']);
       else out.push(['E', v.spec.deck ? 'leave the helm' : 'get off']);
       out.push(['V', 'camera view']);
       return out;
@@ -913,14 +995,14 @@ export function createBoats(game, scene) {
       const u = useNear(), s = seatNear(), b = S.aboard.boat, p = !u && dryHint(b);
       return [...(u ? [['E', u.hint]] : p ? [['E', 'step ashore']] : []), ...(s ? [['F', 'sit']] : []), ['WASD', 'walk the deck'], ['Space', 'dive in'], ['V', 'camera view']];
     }
-    const si = nearSite(); if (si >= 0) return [['E', `rent a jet ski ($${RENT_FEE})`]];
+    const si = nearSite(); if (si >= 0) return [['E', siteType(RENTAL_SITES[si]) === 'airboat' ? `rent an airboat ($${siteFee(RENTAL_SITES[si])})` : `rent a jet ski ($${siteFee(RENTAL_SITES[si])})`]];
     const r = nearRing(); if (r) return [['E', 'board the ' + r.spec.model]];
     if (player.pos.y > -0.3) { const b = boardable(player.pos.x, player.pos.z); if (b) return [['E', 'board the ' + b.spec.model]]; }
     return null;
   }
   function touchButtons() {
     const v = game.vehicle;
-    if (v && v.boat) return [['KeyS', 'REVERSE'], ['KeyE', v === S.test && !S.loan ? 'END' : v === S.rent && nearRentalReturn(v) >= 0 ? 'RETURN' : v.spec.deck ? 'LEAVE HELM' : 'GET OFF'], ...(v.spec.kind === 'jetski' ? [['Space', 'JUMP']] : [])];
+    if (v && v.boat) return [['KeyS', 'REVERSE'], ['KeyE', v === S.test && !S.loan ? 'END' : v === S.rent && nearRentalReturn(v) >= 0 ? 'RETURN' : v.spec.deck ? 'LEAVE HELM' : 'GET OFF'], ...(v.spec.kind === 'jetski' ? [['Space', 'JUMP']] : v.spec.kind === 'airboat' ? [['Space', 'HORN']] : [])];
     if (v) return null;
     if (game.swim && game.swim.wet) { const b = ladderNear(player.pos.x, player.pos.z); return b ? [['KeyE', 'CLIMB ABOARD'], ...game.swim.touchButtons().filter((q) => q[0] !== 'KeyE')] : null; }
     if (S.aboard) {
@@ -935,7 +1017,7 @@ export function createBoats(game, scene) {
   function blips(out) {
     if (game.inside) return;
     for (const id in own) { const b = own[id]; if (b.off) continue; out.push({ x: BERTHS[id].ring.x, z: BERTHS[id].ring.z - 0.01, color: '#7fe0ff', anchor: true }); if (Math.hypot(b.x - b.home.x, b.z - b.home.z) > 30) out.push({ x: b.x, z: b.z, color: '#7fe0ff', near: true }); }
-    for (const s of RENTAL_SITES) out.push({ x: s.ring.x, z: s.ring.z, color: '#ff9ad5', near: true, sq: true });
+    for (const s of RENTAL_SITES) out.push({ x: s.ring.x, z: s.ring.z, color: siteType(s) === 'airboat' ? '#ffd166' : '#ff9ad5', near: true, sq: true });
     if (S.rent && !S.rent.driven) out.push({ x: S.rent.x, z: S.rent.z, color: '#ff9ad5', near: false, diamond: true });
   }
 

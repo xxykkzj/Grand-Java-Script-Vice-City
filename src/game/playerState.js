@@ -22,6 +22,8 @@ export const BUSY = Object.freeze({
   ARCADE: 'arcade',       // at the Skate Surge cabinet or the villa's console (game/venues.js)
   FAIL: 'fail',           // JOB BLOWN: retry or drop (game/missions.js)
   RIDE: 'ride',           // in a gondola of the Starlight Wheel (game/pier.js)
+  SCOPE: 'scope',         // looking through the park camera or the firewatch tower's telescope (game/park.js)
+  ALBUM: 'album',         // the wildlife photo album screen (game/park.js)
 });
 
 export const MODE = Object.freeze({
@@ -29,7 +31,7 @@ export const MODE = Object.freeze({
   CUTSCENE: 'cutscene', MENU: 'menu', RIDE: 'ride', DEAD: 'dead',
 });
 
-const MENU_BUSY = new Set([BUSY.SHOP, BUSY.ARCADE, BUSY.FAIL]);
+const MENU_BUSY = new Set([BUSY.SHOP, BUSY.ARCADE, BUSY.FAIL, BUSY.ALBUM]);
 
 export function playerMode(game) {
   const b = game.busy;

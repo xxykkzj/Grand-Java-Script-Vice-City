@@ -105,6 +105,7 @@ export function createLoop(game, { gpu, signals, cockpit, keyCity, horizon, heat
       peds.update(dt, timeU.value, frameN, vehicles.cars);
       animals.update(dt);
       if (game.started) spire.update(dt);
+      game.fauna.update(dt);
       pier.update(dt);
       cat.update(dt);
       if (game.cherry) game.cherry.update(dt);
@@ -112,6 +113,7 @@ export function createLoop(game, { gpu, signals, cockpit, keyCity, horizon, heat
     // the game itself: saving, heat and health, the patrol, parking, the story, places, venues, homes, street events
     ['game', (f) => {
       const dt = f.dt;
+      if (game.started) game.park.update(dt);
       if (game.started) { saves.tick(f.raw); rules.update(dt); pursuit.update(dt); parking.update(f.raw); heatHint.update(f.raw); story.update(dt); story.tickStar(dt); places.update(dt, ctl); venues.tick(dt); homes.update(dt); events.update(dt); marine.blips(rules.blips); roofs.update(dt); }
     }],
     // the town's animated bits, effects, the fireworks, faces, the blaster in hand, eating
@@ -136,6 +138,7 @@ export function createLoop(game, { gpu, signals, cockpit, keyCity, horizon, heat
       else if (game.shotCam) { const s = game.shotCam; camera.position.set(s[0], s[1], s[2]); camera.lookAt(s[3], s[4], s[5]); }   // debug.shot(): a fixed camera for checks
       else if (riding && pier.camOn) pier.camUpdate(dt);      // in a gondola of the Starlight Wheel
       else if (game.inside) { /* places.update owns the camera indoors */ }
+      else if (game.park.camOn) game.park.camUpdate(dt);     // the park camera or the tower's telescope
       else if (stunts.cam) stunts.camUpdate(dt);
       else if (cine.active) cine.update(dt);
       else if (spire.camOn) spire.camUpdate(dt);     // seated on the terrace: the wide view
@@ -181,7 +184,7 @@ export function createLoop(game, { gpu, signals, cockpit, keyCity, horizon, heat
       hudState.counts[2] = traffic.target; hudState.counts[3] = peds.target; hudState.counts[4] = animals.count();
       hudState.res = adaptive.scale.toFixed(2) + 'x (' + adaptive.ratio().toFixed(2) + ' px)' + (adaptive.enabled ? '' : ' FIXED');
       hudState.gfx = quality.level.toUpperCase() + (bloom.on ? ' + HDR BLOOM' : '') + (gpu.shadows.k > 0 ? ' + SHADOWS' : '');
-      hudState.districts = (districts.showA ? 'OLD TOWN ' : '') + (districts.showB ? 'SOLANO KEY' : '');
+      hudState.districts = (districts.showA ? 'OLD TOWN ' : '') + (districts.showB ? 'SOLANO KEY ' : '') + (districts.showC ? 'SAWGRASS KEY' : '');
       hud.update(f.dt, hudState);
       touch.update();
     }],
@@ -191,6 +194,7 @@ export function createLoop(game, { gpu, signals, cockpit, keyCity, horizon, heat
     ['culling', (f) => {
       districts.update(camera);
       keyCity.update(camera);
+      game.parkWorld.update(camera, f.dt);
       motes.update(f.dt);
     }],
   ];
@@ -206,6 +210,8 @@ export function createLoop(game, { gpu, signals, cockpit, keyCity, horizon, heat
     last = now; f.now = now;
     for (let i = 0; i < SYSTEMS.length; i++) SYSTEMS[i][1](f);
     gpu.draw();
+    // a snapshot of the frame just drawn (game/park.js: the album's photos), while the drawing buffer still holds it
+    if (game.afterDraw) { const fn = game.afterDraw; game.afterDraw = null; fn(); }
     input.endFrame();
   }
   return {

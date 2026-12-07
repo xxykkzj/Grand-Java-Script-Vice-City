@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { clamp } from '../core/util.js';
 import { HX, HZ, PIER, CAUSEWAY, KEY, MPIER } from './layout.js';
 import { APIER } from './pier.js';
+import { parkBed, parkRectDist, inParkGrid, onBridge, BRIDGE, PARK } from './park.js';
 
 export const WL = -0.6;
 export const FLOAT_Y = WL - 1.14;        // feet-level of a swimmer treading at the surface (hips ~0.18 under)
@@ -22,12 +23,14 @@ const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t 
 // distance from the nearer island's rectangle (negative inside it): the old town or Solano Key
 const KCX = (KEY.x0 + KEY.x1) / 2, KHX = (KEY.x1 - KEY.x0) / 2, KHZ = (KEY.z1 - KEY.z0) / 2;
 const rectDist = (x, z, hx, hz) => { const qx = Math.abs(x) - hx, qz = Math.abs(z) - hz; return Math.hypot(Math.max(qx, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qz), 0); };
+// (Sawgrass Key counts with its whole rectangle: the shelf, the current and the sea life treat the park as an island)
 export function islandDist(x, z) {
-  return Math.min(rectDist(x, z, HX, HZ), rectDist(x - KCX, z, KHX, KHZ));
+  return Math.min(rectDist(x, z, HX, HZ), rectDist(x - KCX, z, KHX, KHZ), parkRectDist(x, z));
 }
 // the nearest point on dry land (either island), for currents that push swimmers home
 export function nearestLand(x, z) {
-  const a = rectDist(x, z, HX, HZ), b = rectDist(x - KCX, z, KHX, KHZ);
+  const a = rectDist(x, z, HX, HZ), b = rectDist(x - KCX, z, KHX, KHZ), c = parkRectDist(x, z);
+  if (c < a && c < b) return [clamp(x, PARK.x0, PARK.x1), clamp(z, PARK.z0, PARK.z1)];
   return a <= b ? [clamp(x, -HX, HX), clamp(z, -HZ, HZ)] : [clamp(x, KEY.x0, KEY.x1), clamp(z, KEY.z0, KEY.z1)];
 }
 function profile(d, beach) {
@@ -54,9 +57,11 @@ export function bedAt(x, z) {
     const m = MOUNDS[i], dx = x - m[0], dz = z - m[1], q = (dx * dx + dz * dz) / (m[2] * m[2]);
     if (q < 6) b += m[3] * Math.exp(-q * 1.1);
   }
+  // Sawgrass Key (world/park.js): its own terrain grid, which runs off its edges into the deep, so the higher wins
+  if (inParkGrid(x, z)) { const p = parkBed(x, z); if (p > b) b = p; }
   return b;
 }
-export const onDeck = (x, z) => (x > PIER.x0 && x < PIER.x1 && z > PIER.z0 && z < PIER.z1) || (x > MPIER.x0 && x < MPIER.x1 && z > MPIER.z0 && z < MPIER.z1) || (x > APIER.x0 && x < APIER.x1 && z > HZ - 1 && z < APIER.z1);
+export const onDeck = (x, z) => onBridge(x, z, 0.2) || (x > PIER.x0 && x < PIER.x1 && z > PIER.z0 && z < PIER.z1) || (x > MPIER.x0 && x < MPIER.x1 && z > MPIER.z0 && z < MPIER.z1) || (x > APIER.x0 && x < APIER.x1 && z > HZ - 1 && z < APIER.z1);
 // water depth at a point (0 on land: the island, the pier deck, the causeway deck)
 export function depthAt(x, z) {
   if (Math.abs(x) <= HX && Math.abs(z) <= HZ) return 0;
@@ -95,6 +100,8 @@ export function pushFromSolids(p, r, feetY = -2) {
   if (feetY < -0.25) { out(PIER.x0 - 0.15, PIER.x1 + 0.15, PIER.z0 - 1, PIER.z1 + 0.2); out(MPIER.x0 - 0.15, MPIER.x1 + 0.15, MPIER.z0 - 1, MPIER.z1 + 0.2); out(APIER.x0 - 0.15, APIER.x1 + 0.15, HZ - 1, APIER.z1 + 0.2); }
   const C = CAUSEWAY;
   out(C.x0, -HX, C.z0 - 0.5, C.z1 + 0.5);
+  // the Sawgrass trestle: solid down to the water (its bents every five metres)
+  if (feetY < -0.25) out(BRIDGE.x - BRIDGE.w / 2 - 0.2, BRIDGE.x + BRIDGE.w / 2 + 0.2, BRIDGE.z0, BRIDGE.z1);
   return hit;
 }
 

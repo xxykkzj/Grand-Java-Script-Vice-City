@@ -17,7 +17,7 @@ export function createAudioMixer(game, { underCover, state }) {
     state.update();
     sound.engine = v && v.kind !== 'heli' && !(v.boat && v.down) ? 1 : 0;
     // on the water: the hull rushing through it, the slap and lap of the waves (vehicles/boats.js)
-    { const bs = boats.sound; sound.boat = bs.rush; sound.boatAir = bs.air; sound.roadSpeed = v && v.boat ? 0 : null; }
+    { const bs = boats.sound; sound.boat = bs.rush; sound.boatAir = bs.air; sound.roadSpeed = v && v.boat ? (v.spec.kind === 'airboat' ? Math.min(1, Math.hypot(v.vx, v.vz) / v.spec.top * 1.15) : 0) : null; }
     sound.heavy = !!v && v.kind === 'tank';
     // each type has its own engine (audio/audio.js ENGINES); the revs run up to its own top speed
     sound.engineProfile = !v ? null : v.kind === 'tank' ? 'tank' : (v.spec && v.spec.sound) || (v.kind === 'bike' ? 'comet' : 'sedan');
@@ -32,9 +32,12 @@ export function createAudioMixer(game, { underCover, state }) {
     sound.siren = game.siren || 0; sound.duck = cut.active; sound.purr = cat.purring && !game.inside ? cat.S.purr * Math.max(0, 1 - Math.hypot(camera.position.x - cat.sill.x, camera.position.z - cat.sill.z) / 12) : 0;
     // up on the Solstice Terrace its own theme plays, like an indoor place (it ignores the street music's auto-off)
     sound.room = !game.inside ? (spire.on ? 1 : 0) : game.inside.key === 'club' ? 2 : game.inside.key === 'lounge' ? 3 : 1;
-    sound.themeK = !game.inside && !spire.on && pier.music > 0.01 ? pier.music : 1;
+    // Sawgrass Key: its own theme while you are in the park (it comes and goes with the distance, like the pier's)
+    const pk = game.park ? game.park.music : 0;
+    sound.themeK = !game.inside && !spire.on && pier.music > 0.01 ? pier.music : !game.inside && !spire.on && pk > 0.01 ? pk : 1;
     { const ho = game.inside ? homes.themeFor(game.inside.key) : undefined;
-      sound.theme = !game.inside ? (spire.on ? THEME_OF.terrace : pier.music > 0.01 ? 'pier' : 'street') : game.busy === BUSY.ARCADE ? 'arcadeGame' : ho !== undefined ? ho : THEME_OF[game.inside.key] || null; }
+      sound.theme = !game.inside ? (spire.on ? THEME_OF.terrace : pier.music > 0.01 ? 'pier' : pk > 0.01 ? 'park' : 'street') : game.busy === BUSY.ARCADE ? 'arcadeGame' : ho !== undefined ? ho : THEME_OF[game.inside.key] || null; }
+    sound.marsh = game.park && !game.inside ? game.park.marsh : 0;
     sound.water = homes.water; sound.waves = Math.max(homes.waves, game.inside ? 0 : boats.sound.lap);
     sound.night = nightU.value; sound.wanted = game.wanted;
     music.update(dt, !!game.inside && game.inside.key === 'lounge' && !doorFade && audio.musicOn, game.paused);
