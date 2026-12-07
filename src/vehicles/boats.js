@@ -936,7 +936,18 @@ export function createBoats(game, scene) {
 
   // ---------------------------------------------------------------- E, hints, touch
   const nearRing = () => { for (const id in rings) if (rings[id].visible && Math.hypot(player.pos.x - rings[id].position.x, player.pos.z - rings[id].position.z) < 1.6) return own[id]; return null; };
-  const nearSite = (r = 1.8) => RENTAL_SITES.findIndex((s) => Math.hypot(player.pos.x - s.ring.x, player.pos.z - s.ring.z) < r);
+  // a rental counts from its ring (now 3 m), its stand/sign, or standing right beside one of its waiting boats
+  // (the park dock's rings sat off the deck edge and 1.8 m was easy to miss)
+  const nearSite = (r = 3) => {
+    const px = player.pos.x, pz = player.pos.z;
+    let best = -1, bd = 1e9;
+    RENTAL_SITES.forEach((s, i) => {
+      const d = Math.hypot(px - s.ring.x, pz - s.ring.z); if (d < r && d < bd) { bd = d; best = i; }
+      if (s.stand) { const e = Math.hypot(px - s.stand.x, pz - s.stand.z); if (e < 2.2 && e < bd) { bd = e; best = i; } }
+    });
+    for (const b of rentals) if (!b.driven && !b.down && !b.rentedT && S.rent !== b) { const d = hullDist(b, px, pz); if (d < 2.2 && d < bd) { bd = d; best = b.site; } }
+    return best;
+  };
   const nearRentalReturn = (b) => RENTAL_SITES.findIndex((s) => siteType(s) === b.type && Math.hypot(b.x - s.ring.x, b.z - s.ring.z) < 16);
   function boardable(x, z) {
     let best = null, bd = 2.6;
@@ -972,7 +983,7 @@ export function createBoats(game, scene) {
     }
     if (v) return false;
     // swimming by a ladder
-    if (game.swim && game.swim.wet) { const b = ladderNear(player.pos.x, player.pos.z); if (b) { climb(b); return true; } return false; }
+    if (game.swim && game.swim.wet) { const b = ladderNear(player.pos.x, player.pos.z); if (b) { climb(b); return true; } const si = nearSite(); if (si >= 0) { game.swim.sleep(game.cam); return rent(si); } return false; }
     if (S.aboard) {
       const b = S.aboard.boat, u = useNear();
       if (u && u.kind === 'helm') { takeHelm(b); return true; }
@@ -1002,7 +1013,11 @@ export function createBoats(game, scene) {
       return out;
     }
     if (v) return null;
-    if (game.swim && game.swim.wet) { const b = ladderNear(player.pos.x, player.pos.z); return b ? [['E', b.spec.deck ? 'climb aboard' : 'climb on'], ...game.swim.hint()] : null; }
+    if (game.swim && game.swim.wet) {
+      const b = ladderNear(player.pos.x, player.pos.z); if (b) return [['E', b.spec.deck ? 'climb aboard' : 'climb on'], ...game.swim.hint()];
+      const si = nearSite(); if (si >= 0) { const ty = siteType(RENTAL_SITES[si]); return [['E', `rent ${ty === 'airboat' ? 'an airboat' : ty === 'kayak' ? 'a kayak' : 'a jet ski'} ($${siteFee(RENTAL_SITES[si])})`], ...game.swim.hint()]; }
+      return null;
+    }
     if (S.aboard) {
       if (game.act.mode) return seatedView() ? [['1', 'wait for sunset (19:30)'], ['2', 'wait for night (22:00)'], ['F / E / WASD', 'get up']] : [['F / E / WASD', 'get up']];
       const u = useNear(), s = seatNear(), b = S.aboard.boat, p = !u && dryHint(b);
@@ -1017,7 +1032,7 @@ export function createBoats(game, scene) {
     const v = game.vehicle;
     if (v && v.boat) return [['KeyS', 'REVERSE'], ['KeyE', v === S.test && !S.loan ? 'END' : v === S.rent && nearRentalReturn(v) >= 0 ? 'RETURN' : v.spec.deck ? 'LEAVE HELM' : 'GET OFF'], ...(v.spec.kind === 'jetski' ? [['Space', 'JUMP']] : v.spec.kind === 'airboat' ? [['Space', 'HORN']] : [])];
     if (v) return null;
-    if (game.swim && game.swim.wet) { const b = ladderNear(player.pos.x, player.pos.z); return b ? [['KeyE', 'CLIMB ABOARD'], ...game.swim.touchButtons().filter((q) => q[0] !== 'KeyE')] : null; }
+    if (game.swim && game.swim.wet) { const b = ladderNear(player.pos.x, player.pos.z); if (b) return [['KeyE', 'CLIMB ABOARD'], ...game.swim.touchButtons().filter((q) => q[0] !== 'KeyE')]; return nearSite() >= 0 ? [['KeyE', 'RENT'], ...game.swim.touchButtons().filter((q) => q[0] !== 'KeyE')] : null; }
     if (S.aboard) {
       if (game.act.mode) return seatedView() ? [['Digit1', 'SUNSET'], ['Digit2', 'NIGHT'], ['KeyF', 'GET UP']] : [['KeyF', 'GET UP']];
       const u = useNear(), s = seatNear(), b = S.aboard.boat, p = !u && dryHint(b);
