@@ -22,9 +22,9 @@ import { OUTFITS } from './story.js';
 import { makeCastNPC, addLook } from './interiors.js';
 import { CAST_ROW, hairPieces } from '../actors/blocky.js';
 import { SUNNY_LINES, SUNNY_LOOK } from './parkLines.js';
-import { ALBUM } from './parkAlbum.js';
+import { ALBUM, ALBUM_COMPLETE_REWARD } from './parkAlbum.js';
 import { parkDefaults } from './saves.js';
-import { OUTPOST, SUNNY_AT, TOWER, SLALOM, inPark, onBridge, PARK_ZONES } from '../world/park.js';
+import { OUTPOST, SUNNY_AT, TOWER, SLALOM, inPark, onBridge, PARK_ZONES, inIdleZone, RELIC, parkBed } from '../world/park.js';
 
 const $ = (id) => document.getElementById(id);
 const WL = -0.6;
@@ -33,7 +33,12 @@ export const ALBUM_KEY = 'neon-coast-album';
 export const KNOWN = {
   gator: ['idle', 'basking', 'sliding', 'swim'], spoonbill: ['idle', 'feeding', 'takeoff', 'flying', 'group'], heron: ['idle', 'feeding', 'takeoff', 'flying'],
   pelican: ['flying', 'dive', 'swim', 'idle', 'feeding', 'takeoff'], manatee: ['swim', 'roll', 'idle'], panther: ['silhouette', 'idle'], raccoon: ['idle', 'feeding'],
+  // phase 2
+  dolphin: ['swim', 'idle', 'leaping'], turtle: ['swim', 'idle'], crab: ['idle', 'group'], ibis: ['feeding', 'idle', 'takeoff', 'flying'], fish: ['leaping', 'swim', 'group'],
 };
+// pages that want something more than subject + action + where + when (the animal must carry this tag too): the gator
+// with a heron standing on it, the raccoon in Sunny's hat. When one of these can be had it wins over the plain page.
+export const NEEDS = { gator_heron_ride: 'rider', raccoon_hat: 'hat' };
 const FILTERS = { vhs: 'saturate(1.5) contrast(1.15) hue-rotate(-8deg)', sepia: 'sepia(0.85) contrast(1.05)', neon: 'saturate(2) hue-rotate(35deg) contrast(1.2) brightness(1.08)', mono: 'grayscale(1) contrast(1.2)', polaroid: 'sepia(0.25) saturate(1.25) contrast(0.92) brightness(1.08)' };
 const filterCss = (f) => FILTERS[f] || (f ? 'saturate(1.3)' : 'none');
 const pick = (list) => (Array.isArray(list) && list.length ? list[Math.floor(Math.random() * list.length)] : null);
@@ -110,12 +115,41 @@ export function createPark(game, scene, parkWorld, fauna) {
     return true;
   }
   // scaring the wildlife: Sunny on the megaphone (at most once every 25 s), only when it was you, fast or loud
+  // (her line names the animal where one of her `scared` lines does: the gators, the spoonbills, the manatees...;
+  // otherwise one that names none)
+  const WORD = { gator: /GATOR/i, spoonbill: /SPOONBILL/i, manatee: /MANATEE/i, heron: /HERON/i, pelican: /PELICAN/i, ibis: /IBIS/i, crab: /CRAB/i, raccoon: /RACCOON/i, panther: /PANTHER/i, dolphin: /DOLPHIN/i, turtle: /TURTLE/i };
+  const ANY = /GATOR|SPOONBILL|MANATEE|HERON|PELICAN|IBIS|CRAB|RACCOON|PANTHER|DOLPHIN|TURTLE/i;
+  function scaredLine(why) {
+    const L = Array.isArray(SUNNY_LINES.scared) ? SUNNY_LINES.scared : [];
+    const own = WORD[why] ? L.filter((l) => WORD[why].test(l)) : [];
+    return pick(own.length ? own : L.filter((l) => !ANY.test(l))) || pick(L) || 'Slow down near the wildlife!';
+  }
   fauna.onScare = (a, why, T) => {
     if (!S.inPark || S.scareT > 0) return;
     if (!(T.air || T.v > 7 || (!T.foot && T.v > 3))) return;
     S.scareT = 25;
-    say(pick(SUNNY_LINES.scared) || 'Slow down near the wildlife!', true);
+    S.lastScare = why;
+    // (in the tunnels or the spring, in a boat: the idle-speed line)
+    if (S.zone && game.vehicle) { S.idleT = 20; stats.idleWarnings = (stats.idleWarnings || 0) + 1; say(idleLine(), true); return; }
+    say(scaredLine(why), true);
   };
+  // the idle-speed zone: the mangrove tunnels and Crystal Springs (manatees!): too fast in a boat and Sunny is on the
+  // megaphone (her manatee line, or the idle-speed one)
+  const idleLine = () => pick((SUNNY_LINES.scared || []).filter((l) => /MANATEE|IDLE/i.test(l))) || 'IDLE SPEED IN THE TUNNELS!';
+  function idleZone(dt) {
+    const v = game.vehicle;
+    const z = v && v.boat ? inIdleZone(v.x, v.z) : null;
+    if (z && !S.zone) hud.toast(z === 'spring' ? 'CRYSTAL SPRINGS · IDLE SPEED' : 'MANGROVE TUNNEL · IDLE SPEED ZONE', 'MANATEES ABOUT · NO WAKE');
+    S.zone = z;
+    if (!z) { S.zoneFast = 0; return; }
+    const sp = Math.hypot(v.vx || 0, v.vz || 0);
+    S.zoneFast = sp > 6.5 ? (S.zoneFast || 0) + dt : 0;
+    S.idleT = (S.idleT || 0) - dt;
+    if (S.zoneFast > 0.8 && S.idleT <= 0 && !(S.sayT > 0 && bubble.classList.contains('mega') && /MANATEE|IDLE/i.test(S.lastLine || ''))) {
+      S.idleT = 20; S.scareT = Math.max(S.scareT, 12); stats.idleWarnings = (stats.idleWarnings || 0) + 1;
+      say(idleLine(), true);
+    }
+  }
 
   // ---------------------------------------------------------------- the firewatch tower and its telescope
   const T = TOWER, foot = { x: T.x, z: T.z - 4.1 }, hatch = { x: T.x + T.hatch.lx, z: T.z + T.hatch.lz }, scope = { x: T.x + T.scope.lx, z: T.z + T.scope.lz };
@@ -164,7 +198,10 @@ export function createPark(game, scene, parkWorld, fauna) {
     if (coin) { if (game.money < 1) { hud.toast('THE TELESCOPE TAKES A $1 COIN', 'NOT ENOUGH CASH'); return true; } game.money -= 1; stats.coins++; audio.cash(); }
     stats.scopes++;
     const eye = coin ? { x: scope.x, y: T.deck + 1.5, z: scope.z + 0.3 } : { x: player.pos.x, y: player.pos.y + (game.swim.wet ? 0.35 : 1.58), z: player.pos.z };
-    S.scope = { kind, eye, yaw: game.cam.yaw, pitch: coin ? 0.04 : clamp(game.cam.pitch - 0.25, -0.6, 0.6), fov: coin ? 22 : 50, t: 0, hint: '' };
+    // from the helm of a boat: the eye rides along, and the boat holds her course and speed while the camera is up
+    const boat = !coin && game.vehicle && game.vehicle.boat ? game.vehicle : null;
+    if (boat) { boatEye(boat, eye); if (game.boats) game.boats.S.cruise = Math.max(0, boat.speed || 0); }
+    S.scope = { kind, eye, boat, yaw: game.cam.yaw, pitch: coin ? 0.04 : clamp(game.cam.pitch - 0.25, -0.6, 0.6), fov: coin ? 22 : 50, t: 0, hint: '' };
     game.busy = BUSY.SCOPE;
     player.model.root.visible = false;
     if (kind === 'scope') boost(true);
@@ -182,9 +219,11 @@ export function createPark(game, scene, parkWorld, fauna) {
     overlay(null); vf(false);
     if (k === 'scope' && !onCatwalk()) boost(false);
   }
+  function boatEye(b, eye) { const st = b.spec.seat || [0, 0.8, 0], c = Math.cos(b.yaw), sn = Math.sin(b.yaw); eye.x = b.x + c * st[0] + sn * st[2]; eye.y = b.y + st[1] + 0.75; eye.z = b.z - sn * st[0] + c * st[2]; }
   function camUpdate(dt) {
     const s = S.scope; if (!s) return;
     s.t += dt;
+    if (s.boat) { if (game.vehicle !== s.boat) { closeScope(); return; } boatEye(s.boat, s.eye); }
     // look: drag (mouse / touch), arrows; zoom: the wheel, W / S, + / -
     s.yaw -= input.dragDX * 0.0042 * (s.fov / 50); s.pitch = clamp(s.pitch - input.dragDY * 0.0034 * (s.fov / 50), -1.2, 1.2);
     const kx = input.axis(['ArrowRight', 'KeyD'], ['ArrowLeft', 'KeyA']), ky = input.axis(['ArrowDown'], ['ArrowUp']), kz = input.axis(['KeyS', 'Minus', 'NumpadSubtract'], ['KeyW', 'Equal', 'NumpadAdd']);
@@ -206,7 +245,7 @@ export function createPark(game, scene, parkWorld, fauna) {
 
   // ---------------------------------------------------------------- recognising album pages
   const _v = new THREE.Vector3();
-  const SIZE = { gator: 3, spoonbill: 1.0, heron: 1.4, pelican: 1.5, manatee: 3, panther: 2.2, raccoon: 1.1 };
+  const SIZE = { gator: 3, spoonbill: 1.0, heron: 1.4, pelican: 1.5, manatee: 3, panther: 2.2, raccoon: 1.1, dolphin: 2.6, turtle: 1.2, crab: 0.45, ibis: 0.9, fish: 0.6 };
   const nowWhen = () => {
     const h = env.tod, w = env.weather, rain = env.w ? env.w.rain || 0 : 0, set = new Set(['any']);
     if (h >= 7 && h < 18.2) set.add('day');
@@ -225,7 +264,7 @@ export function createPark(game, scene, parkWorld, fauna) {
     for (const o of list) {
       _v.set(o.x, o.y, o.z).project(camera);
       if (_v.z > 1 || Math.abs(_v.x) > 0.44 || Math.abs(_v.y) > 0.44) continue;
-      const d = Math.hypot(o.x - cam.x, o.y - cam.y, o.z - cam.z), apparent = SIZE[o.species] / (d * th * 2);
+      const d = Math.hypot(o.x - cam.x, o.y - cam.y, o.z - cam.z), apparent = (o.size || SIZE[o.species] || 1) / (d * th * 2);
       if (apparent < 0.045 || d > 420) continue;
       if (segBlocked(cam.x, cam.z, o.x, o.z, game.L.solids) && cam.y < 30) continue;
       inBox.push({ ...o, d, apparent });
@@ -233,10 +272,13 @@ export function createPark(game, scene, parkWorld, fauna) {
     if (!inBox.length) return { any: false, label: 'FRAME AN ANIMAL IN THE BOX', page: null };
     inBox.sort((a, b) => b.apparent - a.apparent);
     let page = null, near = null;
-    for (const o of inBox) for (const e of ALBUM) {
+    const pages = ALBUM.filter((e) => e).sort((a, b) => (NEEDS[b.id] ? 1 : 0) - (NEEDS[a.id] ? 1 : 0));
+    // (the biggest animal in the frame with a page still to be had wins)
+    scan: for (const o of inBox) for (const e of pages) {
       if (!e || e.subject !== o.species) continue;
+      if (NEEDS[e.id] && !o.tags.includes(NEEDS[e.id])) continue;
       const okA = !e.action || o.tags.includes(e.action), okW = !e.where || e.where === 'any' || e.where === o.where || (e.where === 'bay' && !inPark(o.x, o.z, -10)), okT = !e.when || when.has(e.when);
-      if (okA && okW && okT) { if (!PK.album[e.id] || !page) { page = { e, o }; if (!PK.album[e.id]) break; } }
+      if (okA && okW && okT) { if (!PK.album[e.id] || !page) { page = { e, o }; if (!PK.album[e.id]) break scan; } }
       else if (!near && !PK.album[e.id]) near = { e, o, okA, okW, okT };
     }
     const o = inBox[0], name = o.species.toUpperCase();
@@ -290,12 +332,17 @@ export function createPark(game, scene, parkWorld, fauna) {
     if (typeof r.badge === 'string') { const b = r.badge.slice(0, 32); if (!PK.badges.includes(b)) PK.badges.push(b); out.push('BADGE: ' + b.toUpperCase()); }
     return out.join(' · ') || 'A FINE PHOTO';
   }
+  // the full album: Honorary Ranger, and the album file's own grand prize (ALBUM_COMPLETE_REWARD: cash, an outfit (a
+  // voucher badge until it exists), a photo filter, a badge); the Ranger Jacket too if a page has not given it already
   function albumComplete() {
     if (PK.badges.includes('Honorary Ranger')) return;
-    PK.badges.push('Honorary Ranger'); game.money += 2500;
+    PK.badges.push('Honorary Ranger');
+    const R0 = ALBUM_COMPLETE_REWARD && typeof ALBUM_COMPLETE_REWARD === 'object' ? ALBUM_COMPLETE_REWARD : { cash: 2500 };
+    const got = grant({ ...R0, cash: Number.isFinite(R0.cash) ? R0.cash : 2500 });
     if (OUTFITS.find((o) => o.id === 'ranger') && !save.owned.includes('ranger')) save.owned.push('ranger');
-    hud.toast('ALBUM COMPLETE! HONORARY RANGER', '+$2,500 · THE RANGER JACKET IS YOURS · VISIT SUNNY');
+    hud.toast('ALBUM COMPLETE! HONORARY RANGER', got + ' · VISIT SUNNY');
     audio.pickup(); game.persist();
+    if (api.onComplete) api.onComplete();
   }
   // the snapshots: their own small slot (not in the save code), so a reload still shows them
   const thumbs = (() => { try { return JSON.parse(localStorage.getItem(ALBUM_KEY) || '{}') || {}; } catch (e) { return {}; } })();
@@ -317,6 +364,8 @@ export function createPark(game, scene, parkWorld, fauna) {
       case 'manatee': case 'dolphin': case 'turtle': E(96, 60, 50, 18); E(150, 64, 12, 9); E(38, 60, 14, 10); break;
       case 'panther': E(96, 56, 34, 11); E(140, 44, 11, 9); Ln([[70, 64], [66, 92]], 6); Ln([[84, 64], [86, 92]], 6); Ln([[110, 64], [108, 92]], 6); Ln([[124, 62], [128, 92]], 6); Ln([[62, 52], [38, 60], [28, 78]], 5); break;
       case 'raccoon': E(96, 66, 24, 14); E(126, 58, 11, 10); Ln([[72, 64], [52, 54]], 9); break;
+      case 'crab': E(96, 70, 26, 12); E(134, 52, 14, 9, -0.5); Ln([[118, 66], [130, 56]], 5); Ln([[70, 74], [56, 86]], 3); Ln([[78, 78], [68, 92]], 3); Ln([[114, 78], [124, 92]], 3); Ln([[88, 60], [86, 48]], 2); Ln([[102, 60], [104, 48]], 2); break;
+      case 'fish': E(96, 56, 36, 11); Ln([[60, 56], [44, 44]], 5); Ln([[60, 56], [44, 68]], 5); E(124, 54, 3, 3); break;
       default: g.font = '900 54px Trebuchet MS'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('?', 96, 56);
     }
     return c.toDataURL();
@@ -472,6 +521,19 @@ export function createPark(game, scene, parkWorld, fauna) {
     const up = onCatwalk() || (S.scope && S.scope.kind === 'scope');
     if (up !== viewBoost) boost(up);
     if (game.started && !game.busy) slalom(dt); else if (game.busy !== BUSY.SCOPE && S.slalom && !game.vehicle) endSlalom(false);
+    if (game.started && S.inPark) { idleZone(dt); relic(); }
+  }
+  // the relic chest on the bottom of Crystal Springs: dive down to it and it opens (once)
+  function relic() {
+    if (PK.relic || !game.swim || !game.swim.wet || !game.swim.S.submerged) return;
+    const p = player.pos;
+    if (Math.hypot(p.x - RELIC.x, p.z - RELIC.z) > 2.2 || p.y > parkBed(RELIC.x, RELIC.z) + 2.6) return;
+    PK.relic = 1; game.money += 350; stats.relics = (stats.relics || 0) + 1;
+    if (!PK.badges.includes('Spring Diver')) PK.badges.push('Spring Diver');
+    hud.toast('RELIC CHEST: AN OLD RANGER\'S BRASS COMPASS', '+$350 · BADGE: SPRING DIVER');
+    audio.pickup(); if (game.boats && game.boats.water) game.boats.water.burst(RELIC.x, RELIC.z, 6, 0.6, 1, 0.3);
+    game.persist();
+    if (api.onRelic) api.onRelic();
   }
 
   // ---------------------------------------------------------------- E, keys, hints, touch, blips
@@ -484,7 +546,7 @@ export function createPark(game, scene, parkWorld, fauna) {
     if (nearFoot()) { climbUp(); return true; }
     return false;
   }
-  const canCamera = () => game.started && !game.busy && !game.inside && !game.vehicle && !(game.boats && game.boats.aboard) && !game.act.mode && !(game.cheats && game.cheats.open) && !(game.swim.wet && game.swim.S.submerged);
+  const canCamera = () => game.started && !game.busy && !game.inside && (!game.vehicle || (game.vehicle.boat && !game.vehicle.down)) && !(game.boats && game.boats.aboard && game.boats.aboard.boat !== game.vehicle) && !game.act.mode && !(game.cheats && game.cheats.open) && !(game.swim.wet && game.swim.S.submerged);
   function key(e) {
     sync();
     if (game.busy === BUSY.ALBUM) {
@@ -519,7 +581,7 @@ export function createPark(game, scene, parkWorld, fauna) {
     return null;
   }
   // extra hint keys on foot anywhere in the park (appended by app/hints.js)
-  const parkKeys = () => (S.inPark && !game.vehicle ? [['B', 'camera'], ['L', 'album']] : []);
+  const parkKeys = () => (S.inPark && (!game.vehicle || game.vehicle.boat) ? [['B', 'camera'], ['L', 'album']] : []);
   function touchButtons() {
     if (game.busy === BUSY.SCOPE) return [['Space', 'SNAP'], ['KeyW', 'ZOOM +'], ['KeyS', 'ZOOM −'], ['KeyL', 'ALBUM'], ['Escape', 'BACK']];
     if (game.busy === BUSY.ALBUM) return [['KeyF', 'FILTER'], ['Escape', 'CLOSE']];
@@ -528,7 +590,7 @@ export function createPark(game, scene, parkWorld, fauna) {
     if (e) return [['Space', 'JUMP'], ['KeyE', e], ['KeyB', 'CAMERA']];
     return null;
   }
-  const extraButtons = () => (S.inPark && !game.vehicle && !game.busy ? [['KeyB', 'CAMERA'], ['KeyL', 'ALBUM']] : []);
+  const extraButtons = () => (S.inPark && (!game.vehicle || game.vehicle.boat) && !game.busy ? [['KeyB', 'CAMERA'], ['KeyL', 'ALBUM']] : []);
   function blips(out) {
     if (game.inside) return;
     out.push({ x: OUTPOST.x, z: OUTPOST.z, color: '#ffd166', near: true, sq: true });

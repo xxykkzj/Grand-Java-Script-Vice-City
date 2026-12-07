@@ -1,5 +1,14 @@
 # Neon Coast: brief for Sawgrass Key content (Ranger Sunny, the photo album, phase-2 models)
 
+> **Status (phase 2 is in the game):** Parts 1 to 3 were delivered and are used as delivered. `parkLines.js` (Part 1) and
+> `parkAlbum.js` (Part 2, 20 pages plus `ALBUM_COMPLETE_REWARD`) are read by `game/park.js`; every page can be
+> photographed. Two pages need more than subject + action + where + when and the game adds that itself (`NEEDS` in
+> `game/park.js`: `gator_heron_ride` wants a heron standing on the gator, `raccoon_hat` the raccoon in Sunny's hat).
+> The phase-2 models (Part 3, `sawgrassModels2.js`) are all placed: the mangrove tunnels, Crystal Springs (with
+> `springRocks` culled by distance: it is over the per-piece budget in total), Pelican Sandbar, the dolphins, turtles,
+> crabs, ibises and mullet (`actors/parkfauna.js`), the park kayak rental, and the signs, map board, picnic tables and
+> bins. Part 4 (side jobs) was not delivered and is not needed. See the README's Sawgrass Key section.
+
 Paste this whole file to the writer/modeller (Gemini), together with `docs/MODEL_BRIEF.md` (model conventions) and `docs/SCRIPT_BRIEF.md` (story rules and job format). Deliver each part as its own file on a branch (e.g. `park-content`). The game code is being built separately, so **don't edit any other file**.
 
 ## The park in one paragraph
@@ -59,7 +68,9 @@ export const ALBUM = [
 ];
 ```
 
-How the game reads it (game/park.js): any number of entries; `where` and `when` may also be `'any'`; an outfit reward should be `'ranger'` (Ranger Jacket) or `'safari'` (Safari Shorts), the two park outfits in the game (any other outfit id is kept as a voucher badge until it exists); a `filter` reward tints the album's snapshots (`vhs`, `sepia`, `neon` and `mono` have looks, other names a generic one); a subject or action the park has no animal for yet shows as a silhouette marked "not seen on Sawgrass Key yet".
+How the game reads it (game/park.js): any number of entries; `where` and `when` may also be `'any'`; an optional
+`ALBUM_COMPLETE_REWARD` (same shape as a page's `reward`, any of the keys together) is paid on top of the Honorary
+Ranger badge when the album is full; an outfit reward should be `'ranger'` (Ranger Jacket) or `'safari'` (Safari Shorts), the two park outfits in the game (any other outfit id is kept as a voucher badge until it exists); a `filter` reward tints the album's snapshots (`vhs`, `sepia`, `neon` and `mono` have looks, other names a generic one); a subject or action the park has no animal for yet shows as a silhouette marked "not seen on Sawgrass Key yet".
 
 Include some rare ones: the dusk panther silhouette, a manatee barrel roll, a dolphin leap beside a boat, a pelican dive, a gator with a heron standing on it, the whole spoonbill flock at sunset, and a raccoon with a stolen ranger hat. Rewards should be fun (outfits like a ranger jacket or safari shorts, photo filters such as VHS, sepia and neon, badges); the final reward for a full album is something special.
 

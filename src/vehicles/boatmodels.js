@@ -10,6 +10,7 @@
 import * as THREE from 'three';
 import { box, cyl, tint, merge, PI } from '../core/util.js';
 import { airboat as AIRBOAT_M, airboatGlow } from '../world/sawgrassModels.js';
+import { kayak as KAYAK_M } from '../world/sawgrassModels2.js';
 import { PARK_DOCK } from '../world/park.js';
 
 const W = '#f6f1e7', INK = '#22203a', TEAK = '#c8945e', GLASS = '#3f6f8f', CHROME = '#d9d6e6';
@@ -278,6 +279,14 @@ export const BOAT_TYPES = {
     L: 5.0, B: 2.2, draft: AIR_DRAFT, mass: 0.6, top: 31, acc: 12, rev: 3.5, turn: 1.9, turnLow: 0.62, resp: 4.2, grip: 0.75, planeV: 6, hump: 0.035, bank: 0.06, wave: 7.5, hp: 80,
     sound: 'airboat', cam: 1.05, eye: [1.7, 0.1], seat: [0, 1.27, -0.66], geo: airboatGeo, parts: AIRBOAT_PARTS, light: [0, 2.35, -1.72], ladder: [0, -2.75], knots: 60, sleeps: 0 },
 };
+// rental-only craft (not sold at Seaglass Marine): the park's kayak (sawgrassModels2 kayak: the white shell painted
+// park orange, the paddle its own part that the stroke swings)
+function kayakGeo() { const c = KAYAK_M.hull(), col = c.attributes.color, o = new THREE.Color('#ff8a3d'); for (let i = 0; i < col.count; i++) if (col.getX(i) > 0.98 && col.getY(i) > 0.98 && col.getZ(i) > 0.98) col.setXYZ(i, o.r, o.g, o.b); c.translate(0, -0.12, 0); return c; }
+export const RENT_TYPES = {
+  kayak: { id: 'kayak', kind: 'kayak', name: 'PARK KAYAK', model: 'SAWGRASS KAYAK', price: 0, tier: 'KAYAK',
+    L: 3.8, B: 0.78, draft: 0.12, mass: 0.15, top: 3.8, acc: 1.9, rev: 1.3, turn: 1.25, turnLow: 0.7, resp: 3.2, grip: 3.2, planeV: 99, hump: 0, bank: 0.06, wave: 7, hp: 40,
+    sound: null, cam: 0.62, eye: [1.0, 0.1], seat: [0, 0.34, -0.25], geo: kayakGeo, parts: [{ name: 'paddle', geo: () => KAYAK_M.paddle(), at: [KAYAK_M.paddleAt[0], KAYAK_M.paddleAt[1] - 0.12 + 0.3, KAYAK_M.paddleAt[2]] }], light: [0, 0.5, -1.6], ladder: [0, -2.2], knots: 7, sleeps: 0 },
+};
 // the bay's traffic: not for sale, steered along their routes (vehicles/boats.js)
 export const AI_TYPES = {
   ferry: { id: 'ferry', name: 'BAY FERRY', L: 22, B: 7, draft: 1.4, mass: 30, wave: 1.2, geo: ferryGeo, speed: 7, wake: 0.85 },
@@ -308,6 +317,8 @@ export const RENTAL_SITES = [
   // airboats (Sawgrass Key): one stand on the east side of the marina pier, one on the Ranger Outpost's dock
   { id: 'marinaAir', type: 'airboat', fee: 40, name: 'STARBOARD MARINA', ring: { x: -785.3, z: 168 }, slots: [{ x: -776.6, z: 165, yaw: PI / 2 }, { x: -776.6, z: 171.5, yaw: PI / 2 }], stand: { x: -785.6, z: 172.5 } },
   { id: 'park', type: 'airboat', fee: 40, name: 'RANGER OUTPOST DOCK', ring: PARK_DOCK.ring, slots: PARK_DOCK.slots, stand: PARK_DOCK.stand, built: true },
+  // park kayaks (Sawgrass Key phase 2): a rack on the outpost dock, slow and silent, for the mangrove tunnels
+  { id: 'parkKayak', type: 'kayak', fee: 10, name: 'RANGER OUTPOST DOCK', ring: PARK_DOCK.kayakRing, slots: PARK_DOCK.kayaks, stand: null, built: true },
 ];
 export const RENT_FEE = 25;
 export const siteType = (s) => s.type || 'jetski';

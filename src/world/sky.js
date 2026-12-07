@@ -107,6 +107,9 @@ export function createOcean(scene) {
     uPark: { value: new THREE.Vector4(...PARK_RECT) },
     // Sawgrass Key's water (world/parkWorld.js fills the mask): r shallow marsh water, g grass in it, b a lapping edge
     uPMask: { value: new THREE.DataTexture(new Uint8Array(4), 1, 1) }, uPMaskR: { value: new THREE.Vector4(0, 0, 1, 1) },
+    // (a: clear turquoise water where it is low: Crystal Springs, the sandbar's shallows; uSpr: x, z, r, on: the hole
+    // left for Crystal Springs' own clear water disc while it is drawn)
+    uSpr: { value: new THREE.Vector4(0, 0, 0, 0) },
     uFoam: { value: 1 },
     uTime: timeU, uWaveA: waveU, ...fogU,
   };
@@ -131,7 +134,7 @@ export function createOcean(scene) {
       }`,
     fragmentShader: /* glsl */`
       uniform vec3 uDeep, uShallow, uSky, uSunCol, uSunDir;
-      uniform vec2 uIsle; uniform vec4 uKey, uPMaskR; uniform sampler2D uPMask;
+      uniform vec2 uIsle; uniform vec4 uKey, uPMaskR, uSpr; uniform sampler2D uPMask;
       const float HZ_ = ${HZ.toFixed(1)}, HX_ = ${HX.toFixed(1)};
       uniform float uTime, uFoam;
       ${FOG_PARS}
@@ -152,6 +155,9 @@ export function createOcean(scene) {
       }
       void main(){
         vec2 p = vW.xz;
+        #ifdef SPRING_HOLE
+          if (length(p - uSpr.xy) < uSpr.z) discard;
+        #endif
         float t = uTime;
         float n = sin(p.x * 0.21 + t * 1.3) * sin(p.y * 0.17 - t * 1.1) + sin((p.x + p.y) * 0.07 + t * 0.6);
         float n2 = sin(p.x * 0.9 + t * 2.1 + n) * sin(p.y * 1.1 - t * 1.7);
@@ -188,7 +194,7 @@ export function createOcean(scene) {
         float pEdge = 0.0;
         { vec2 mu = (p - uPMaskR.xy) / uPMaskR.zw;
           if (mu.x > 0.0 && mu.x < 1.0 && mu.y > 0.0 && mu.y < 1.0) {
-            vec3 mk = texture2D(uPMask, mu).rgb;
+            vec4 mk4 = texture2D(uPMask, mu); vec3 mk = mk4.rgb;
             // (as dark as the sea itself at night: the light follows the shallow water's own colour, squared)
             float lit = clamp(dot(uShallow, vec3(0.333)) * 1.9, 0.0, 1.15); lit = lit * lit * 1.35;
             vec3 tea = vec3(0.13, 0.18, 0.12) * lit + uSky * fres * 0.2 + uSunCol * pow(max(dot(R, uSunDir), 0.0), 60.0) * 0.8;
@@ -196,6 +202,9 @@ export function createOcean(scene) {
             float gv = 0.82 + 0.18 * sin(p.x * 0.7 + p.y * 0.9) * sin(p.x * 0.23 - p.y * 0.31);
             col = mix(col, vec3(0.5, 0.5, 0.2) * lit * gv, mk.g * 0.85);
             pEdge = mk.b;
+            // clear water: turquoise over pale limestone and sand
+            float clr = 1.0 - mk4.a;
+            if (clr > 0.01) col = mix(col, vec3(0.16, 0.66, 0.68) * lit * 1.1 + uSky * fres * 0.35 + uSunCol * pow(max(dot(R, uSunDir), 0.0), 60.0), clr * 0.85);
           } }
         // surf rolling up the sand
         float foam;
@@ -255,8 +264,17 @@ export function createOcean(scene) {
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 3300);
     return g;
   })();
+  // near Crystal Springs (Sawgrass Key) the ocean leaves a hole for the spring's own clear water: a second program
+  // with the discard compiled in, swapped in only while the spring is drawn (world/parkWorld.js), so the sea
+  // everywhere else keeps a shader without a discard in it
+  let holeMat = null;
+  const hole = (on) => {
+    if (on && !holeMat) holeMat = new THREE.ShaderMaterial({ uniforms, fog: false, side: THREE.DoubleSide, vertexShader: mat.vertexShader, fragmentShader: mat.fragmentShader, defines: { SPRING_HOLE: '' } });
+    const want = on ? holeMat : mat;
+    if (mesh.material !== want) mesh.material = want;
+  };
   const mesh = new THREE.Mesh(geo, mat);
   mesh.position.y = -0.6;
   scene.add(mesh);
-  return { mesh, uniforms };
+  return { mesh, uniforms, hole };
 }

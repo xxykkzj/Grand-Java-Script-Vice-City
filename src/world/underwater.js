@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { box, cyl, tint, merge, rng, clamp, lerp, timeU, nightU, fogU, pointScaleU, reducedMotion, PI } from '../core/util.js';
 import { HX, HZ, PIER, KEY } from './layout.js';
 import { WL, bedAt, depthAt, islandDist, MOUNDS } from './sea.js';
+import { inParkGrid, SPRING } from './park.js';
 
 // ---- shared uniforms for every underwater material
 export const SU = {
@@ -153,6 +154,9 @@ export function createUnderwater(scene, camera, sky, ocean, env, game) {
       const x = X0 + i * ST, z = Z0 + j * ST;
       if (islandDist(x + ST / 2, z + ST / 2) < -4) continue;      // under an island
       if (islandDist(x + ST / 2, z + ST / 2) > 268) continue;
+      // Sawgrass Key's own terrain (world/parkWorld.js, 2 m quads) covers its grid wherever the bed is above -4.5 m:
+      // leave that to it (this coarse grid poked up through it underwater)
+      if (inParkGrid(x, z) && inParkGrid(x + ST, z + ST) && Math.min(bedAt(x, z), bedAt(x + ST, z), bedAt(x, z + ST), bedAt(x + ST, z + ST), bedAt(x + ST / 2, z + ST / 2)) > -4.3) continue;
       const a = j * nx + i, b = a + 1, d = a + nx, e = d + 1;
       idx.push(a, d, b, b, d, e);
     }
@@ -362,7 +366,7 @@ export function createUnderwater(scene, camera, sky, ocean, env, game) {
   })();
 
   // ---------------- the switch
-  const fogDay = col('#2aa7b3'), fogNight = col('#04102a'), fogCol = new THREE.Color(), bg = new THREE.Color();
+  const fogDay = col('#2aa7b3'), fogClear = col('#5fd6d0'), fogNight = col('#04102a'), fogCol = new THREE.Color(), bg = new THREE.Color();
   let under = false, depthCam = 0, fade = 0;
   const sea = {
     group, bubbles: bub, weed, plank, shafts,
@@ -381,9 +385,12 @@ export function createUnderwater(scene, camera, sky, ocean, env, game) {
       fade = Math.min(1, fade + dt * 4);
       depthCam = clamp(WL - cp.y, 0, 60);
       const dk = Math.exp(-depthCam * 0.06), night = nightU.value;
-      fogCol.copy(fogDay).lerp(fogNight, night).multiplyScalar(0.3 + 0.7 * dk * (1 - 0.15 * env.w.cloud));
+      // Crystal Springs (Sawgrass Key): gin-clear turquoise water, you see right across the bowl
+      const clear = clamp((SPRING.r + 4 - Math.hypot(cp.x - SPRING.x, cp.z - SPRING.z)) / 4, 0, 1);
+      fogCol.copy(fogDay).lerp(fogClear, clear).lerp(fogNight, night).multiplyScalar(0.3 + 0.7 * lerp(dk, 1, clear * 0.7) * (1 - 0.15 * env.w.cloud));
       SU.uFog.value.copy(fogCol);
-      SU.uNear.value = 1.2; SU.uFar.value = (lerp(40, 19, night)) * (0.55 + 0.45 * dk) * (1 - 0.25 * env.w.fog);
+      SU.uNear.value = 1.2 + clear * 6; SU.uFar.value = (lerp(lerp(40, 70, clear), 19, night)) * (0.55 + 0.45 * lerp(dk, 1, clear)) * (1 - 0.25 * env.w.fog);
+      sea.clear = clear;
       SU.uLight.value = lerp(1, 0.17, night) * (1 - 0.4 * env.w.cloud) * (0.55 + 0.45 * dk) + 0.05;
       SU.uShaft.value = (1 - night) * (1 - env.w.cloud * 0.7) * dk * (reducedMotion ? 0.6 : 1);
       SU.uGlow.value = 0.12 + night * 1.1;

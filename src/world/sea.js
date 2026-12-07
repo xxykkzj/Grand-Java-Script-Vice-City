@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { clamp } from '../core/util.js';
 import { HX, HZ, PIER, CAUSEWAY, KEY, MPIER } from './layout.js';
 import { APIER } from './pier.js';
-import { parkBed, parkRectDist, inParkGrid, onBridge, BRIDGE, PARK } from './park.js';
+import { parkBed, parkRectDist, inParkGrid, onBridge, BRIDGE, PARK, SPRING_ROCKS, PARK_DOCK, inSpring } from './park.js';
 
 export const WL = -0.6;
 export const FLOAT_Y = WL - 1.14;        // feet-level of a swimmer treading at the surface (hips ~0.18 under)
@@ -58,10 +58,12 @@ export function bedAt(x, z) {
     if (q < 6) b += m[3] * Math.exp(-q * 1.1);
   }
   // Sawgrass Key (world/park.js): its own terrain grid, which runs off its edges into the deep, so the higher wins
-  if (inParkGrid(x, z)) { const p = parkBed(x, z); if (p > b) b = p; }
+  // (Crystal Springs is the one place deeper than the sea's own shelf there: its bowl wins)
+  if (inParkGrid(x, z)) { const p = parkBed(x, z); if (p > b || inSpring(x, z, 0.8)) b = p; }
   return b;
 }
-export const onDeck = (x, z) => onBridge(x, z, 0.2) || (x > PIER.x0 && x < PIER.x1 && z > PIER.z0 && z < PIER.z1) || (x > MPIER.x0 && x < MPIER.x1 && z > MPIER.z0 && z < MPIER.z1) || (x > APIER.x0 && x < APIER.x1 && z > HZ - 1 && z < APIER.z1);
+const PD = PARK_DOCK.deck;
+export const onDeck = (x, z) => onBridge(x, z, 0.2) || (x > PD.x0 && x < PD.x1 && z > PD.z0 && z < PD.z1) || (x > PIER.x0 && x < PIER.x1 && z > PIER.z0 && z < PIER.z1) || (x > MPIER.x0 && x < MPIER.x1 && z > MPIER.z0 && z < MPIER.z1) || (x > APIER.x0 && x < APIER.x1 && z > HZ - 1 && z < APIER.z1);
 // water depth at a point (0 on land: the island, the pier deck, the causeway deck)
 export function depthAt(x, z) {
   if (Math.abs(x) <= HX && Math.abs(z) <= HZ) return 0;
@@ -102,6 +104,12 @@ export function pushFromSolids(p, r, feetY = -2) {
   out(C.x0, -HX, C.z0 - 0.5, C.z1 + 0.5);
   // the Sawgrass trestle: solid down to the water (its bents every five metres)
   if (feetY < -0.25) out(BRIDGE.x - BRIDGE.w / 2 - 0.2, BRIDGE.x + BRIDGE.w / 2 + 0.2, BRIDGE.z0, BRIDGE.z1);
+  // Crystal Springs' rock pillars (the bridge arch over the run, the grotto on the bottom): solid in their height
+  if (p.x < -985 && p.x > -1025 && p.z > 450 && p.z < 500) for (const [x, z, rr, y0, y1] of SPRING_ROCKS.solids) {
+    if (feetY + 1.6 < y0 || feetY > y1) continue;
+    const dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz), m = rr + r;
+    if (d < m && d > 1e-4) { p.x = x + dx / d * m; p.z = z + dz / d * m; hit = true; }
+  }
   return hit;
 }
 

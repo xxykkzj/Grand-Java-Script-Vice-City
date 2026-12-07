@@ -15,7 +15,7 @@ export function createAudioMixer(game, { underCover, state }) {
   state.onBusy(BUSY.DOOR, { enter() { doorFade = true; }, exit() { doorFade = false; } });
   function update(dt, v, speed, ctl) {
     state.update();
-    sound.engine = v && v.kind !== 'heli' && !(v.boat && v.down) ? 1 : 0;
+    sound.engine = v && v.kind !== 'heli' && !(v.boat && v.down) && !(v.spec && v.spec.kind === 'kayak') ? 1 : 0;
     // on the water: the hull rushing through it, the slap and lap of the waves (vehicles/boats.js)
     { const bs = boats.sound; sound.boat = bs.rush; sound.boatAir = bs.air; sound.roadSpeed = v && v.boat ? (v.spec.kind === 'airboat' ? Math.min(1, Math.hypot(v.vx, v.vz) / v.spec.top * 1.15) : 0) : null; }
     sound.heavy = !!v && v.kind === 'tank';

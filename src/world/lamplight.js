@@ -13,8 +13,8 @@ export const LAMP_GAIN_CHAR = 1.45;
 // gets the lamp patch (the uniform objects are shared, so swapping the texture later reaches every program)
 const blackTex = () => { const t = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); t.needsUpdate = true; return t; };
 export const lampU = {
-  uLampOld: { value: blackTex() }, uLampKey: { value: blackTex() },
-  uLampROld: { value: new THREE.Vector4(0, 0, 1, 1) }, uLampRKey: { value: new THREE.Vector4(0, 0, 1, 1) },
+  uLampOld: { value: blackTex() }, uLampKey: { value: blackTex() }, uLampPark: { value: blackTex() },
+  uLampROld: { value: new THREE.Vector4(0, 0, 1, 1) }, uLampRKey: { value: new THREE.Vector4(0, 0, 1, 1) }, uLampRPark: { value: new THREE.Vector4(0, 0, 1, 1) },
   uLampOn: { value: 1 }, uNight: nightU, uGlare: glareU,
   // the soft roll-off of lamp-lit colours (and the ground's): knee and range. Low: 0.55 / 0.33 (the screen clips at
   // 1.0, so it has to roll off early); High (an HDR target with a tone curve after it) lets more through
@@ -27,9 +27,11 @@ export const lampU = {
 };
 export function setDeckLight(i, x0, z0, x1, z1, y, hex, k) { lampU.uDeck.value[i].set(x0, z0, x1, z1); lampU.uDeckY.value[i] = y; lampU.uDeckC.value[i].set(hex).multiplyScalar(k); }
 // called by city.js / keyCity.js once their lamp maps exist (x0, z0, width, depth of the canvas in metres)
+// ('park': Sawgrass Key and its trestle, world/parkWorld.js)
 export function setLampMap(which, tex, x0, z0, w, h) {
-  lampU[which === 'key' ? 'uLampKey' : 'uLampOld'].value = tex;
-  lampU[which === 'key' ? 'uLampRKey' : 'uLampROld'].value.set(x0, z0, w, h);
+  const k = which === 'key' ? 'Key' : which === 'park' ? 'Park' : 'Old';
+  lampU['uLamp' + k].value = tex;
+  lampU['uLampR' + k].value.set(x0, z0, w, h);
 }
 
 // patch a Lambert material's onBeforeCompile shader (sh): call from inside the material's own hook
@@ -46,7 +48,7 @@ export function lampPatch(sh) {
       #endif
       vLWP = (modelMatrix * lw).xyz;
     }`);
-  sh.fragmentShader = 'varying vec3 vLWP; uniform sampler2D uLampOld, uLampKey; uniform vec4 uLampROld, uLampRKey; uniform float uLampOn, uNight, uGlare, uKnee, uKneeR; uniform vec4 uDeck[2]; uniform float uDeckY[2]; uniform vec3 uDeckC[2];\n' + HEAD_GLSL
+  sh.fragmentShader = 'varying vec3 vLWP; uniform sampler2D uLampOld, uLampKey, uLampPark; uniform vec4 uLampROld, uLampRKey, uLampRPark; uniform float uLampOn, uNight, uGlare, uKnee, uKneeR; uniform vec4 uDeck[2]; uniform float uDeckY[2]; uniform vec3 uDeckC[2];\n' + HEAD_GLSL
     + sh.fragmentShader.replace('#include <opaque_fragment>', `
     // the nearest cars' headlights (world/headlamps.js), on the side facing the car; outdoors only
     if (uHeadN > 0 && uLampOn > 0.5) {
@@ -63,6 +65,9 @@ export function lampPatch(sh) {
         float io = step(0.0, uo.x) * step(uo.x, 1.0) * step(0.0, uo.y) * step(uo.y, 1.0);
         float ik = step(0.0, uk.x) * step(uk.x, 1.0) * step(0.0, uk.y) * step(uk.y, 1.0);
         vec3 lampL = texture2D(uLampOld, clamp(uo, 0.0, 1.0)).rgb * io * (1.0 - ik) + texture2D(uLampKey, clamp(uk, 0.0, 1.0)).rgb * ik;
+        // Sawgrass Key and its trestle (world/parkWorld.js): only read out there
+        vec2 up = (vLWP.xz - uLampRPark.xy) / uLampRPark.zw;
+        if (io + ik < 0.5 && up.x > 0.0 && up.x < 1.0 && up.y > 0.0 && up.y < 1.0) lampL += texture2D(uLampPark, up).rgb;
         float hk = mix(1.0, 0.78, clamp(vLWP.y / 1.8, 0.0, 1.0)) * (1.0 - smoothstep(3.0, 5.5, vLWP.y));
         // on a raised, lit deck: its own light, by the height above that deck
         for (int d = 0; d < 2; d++) {

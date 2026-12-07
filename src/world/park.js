@@ -13,7 +13,7 @@
 // World units are metres. +z is south (the open sea), -z is north (Solano Key, then the bay and the fireworks).
 import { clamp, rng } from '../core/util.js';
 
-const WL = -0.6;                                   // the sea's still surface (world/sea.js WL)
+const WL = -0.6, PI_ = Math.PI;                                   // the sea's still surface (world/sea.js WL)
 export const PARK = { x0: -1055, x1: -765, z0: 270, z1: 512 };
 export const PARK_C = { x: (PARK.x0 + PARK.x1) / 2, z: (PARK.z0 + PARK.z1) / 2 };
 // the trestle: from the end of Dockside Road (x = -880) over the water to the arrival hammock. Abutments (concrete
@@ -38,7 +38,9 @@ export const CLEARING = { x: -1010, z: 346, r: 13, path: [[-1036, 356], [-1012, 
 // the outpost lagoon: open water east of the outpost, joined to the sea
 export const LAGOON = { x: -818, z: 368, r: 24 };
 // the airboat dock beside the outpost (its own rental stand; vehicles/boats.js)
-export const PARK_DOCK = { ring: { x: -841.6, z: 366 }, slots: [{ x: -836.6, z: 362.5, yaw: Math.PI / 2 }, { x: -836.6, z: 369.5, yaw: Math.PI / 2 }], stand: { x: -842.6, z: 363.3 } };
+export const PARK_DOCK = { ring: { x: -841.6, z: 366 }, slots: [{ x: -836.6, z: 362.5, yaw: Math.PI / 2 }, { x: -836.6, z: 369.5, yaw: Math.PI / 2 }], stand: { x: -842.6, z: 363.3 },
+  // the kayak rack (phase 2): its ring on the dock's north corner, two kayaks off it
+  kayakRing: { x: -843.4, z: 367.4 }, deck: { x0: -846.0, x1: -841.0, z0: 364.2, z1: 367.8 }, kayaks: [{ x: -831.0, z: 364.6, yaw: Math.PI / 2 }, { x: -831.0, z: 367.4, yaw: Math.PI / 2 }] };
 
 // ---- the boardwalk loop over the cypress swamp (sawgrassModels: segment 6 m, corner 2.5 m, stairs 3 m; deck 1.2 m)
 // A rectangle of runs between four corner pieces, with a gap segment on the east run (a spur and stairs down to the
@@ -69,7 +71,66 @@ export const CHANNELS = [
   // west: through the flats to the mangrove channel (quiet water, manatees) and out to sea in the west
   { id: 'west', w: 10, bed: -1.95, pts: [[-890, 450], [-924, 440], [-958, 432], [-990, 428]] },
   { id: 'mangrove', w: 9, bed: -1.9, pts: [[-990, 428], [-1022, 431], [-1046, 427], [-1090, 424]] },
+  // phase 2: the spring run, a narrow tunnel south off the mangrove channel to Crystal Springs
+  { id: 'springrun', w: 7, bed: -1.8, pts: [[-1004, 428], [-1005.5, 445], [-1004, 463]] },
 ];
+// ---- phase 2: Crystal Springs, the mangrove tunnels, Pelican Sandbar
+// Crystal Springs: a round, clear, turquoise limestone spring inland on the mangrove lobe, ringed by a firm limestone
+// hammock (cut by the spring run), deep in the middle (an underwater grotto arch to swim through, a relic chest)
+export const SPRING = { x: -1004, z: 476, r: 15, bank: 23, deep: -6.6 };
+export const inSpring = (x, z, m = 0) => Math.hypot(x - SPRING.x, z - SPRING.z) < SPRING.r + m;
+// the rock pieces (sawgrassModels2 springRocks): the archA bridge over the spring run's mouth, archB a grotto on the
+// bottom (swim between its pillars), three ledges round the rim; and their solid parts as circles for swimmers and
+// boats: [x, z, r, yLow, yHigh]
+export const SPRING_ROCKS = (() => {
+  const S = SPRING, out = [], solids = [];
+  const at = (a, r) => [S.x + Math.sin(a) * r, S.z + Math.cos(a) * r];
+  // archA straddles the run where it meets the spring (its span across the channel, along x)
+  out.push({ id: 'archA', x: -1004, z: S.z - S.r - 1.2, y: WL + 0.05, yaw: 0, s: [1.3, 1.1, 1.1] });
+  for (const sx of [-1, 1]) solids.push([-1004 + sx * 4.6, S.z - S.r - 1.2, 1.9, -9, 9]);
+  // archB on the bottom: two pillars, swim through the gap between them
+  out.push({ id: 'archB', x: S.x - 3, z: S.z + 3, y: S.deep + 0.15, yaw: 0.5, s: [1.5, 0.95, 1.2] });
+  { const c = Math.cos(0.5), s = Math.sin(0.5); for (const [lx, r] of [[-4.05, 2.9], [4.35, 2.1]]) solids.push([S.x - 3 + lx * c, S.z + 3 - lx * s, r, -9, S.deep + 4.3]); }
+  // the ledges: a terrace on the rim facing the water (+z of the model to the centre)
+  for (const a of [PI_ * 0.5, PI_ * 1.5, PI_ * 0.04]) { const [x, z] = at(a, S.r + 1.4); out.push({ id: 'ledge', x, z, y: WL + 0.15, yaw: a + PI_, s: 1 }); }
+  return { pieces: out, solids };
+})();
+// sunken logs and the relic chest on the bottom
+export const SPRING_LOGS = [[-997, 470, 0.4], [-1010, 486, 2.1], [-998.5, 486, -0.9]];
+export const RELIC = { x: -1000.5, z: 481.5, yaw: 0.7 };
+// the mangrove tunnels: stretches of channel roofed by mangroveArch tiles every 6 m (polyline id, from, to in metres
+// along it, the arch's sideways scale for the channel's width). Idle speed in here (game/park.js).
+export const TUNNELS = [{ ch: 'mangrove', t0: 23, t1: 65, sx: 1.42 }, { ch: 'springrun', t0: 6, t1: 24, sx: 1.12 }];
+// along a channel polyline: the point and heading t metres from its start
+export function alongChannel(id, t) {
+  const pts = CHANNELS.find((c) => c.id === id).pts;
+  for (let i = 1; i < pts.length; i++) {
+    const [ax, az] = pts[i - 1], [bx, bz] = pts[i], L = Math.hypot(bx - ax, bz - az);
+    if (t <= L || i === pts.length - 1) { const k = clamp(t / L, 0, 1); return { x: ax + (bx - ax) * k, z: az + (bz - az) * k, ux: (bx - ax) / L, uz: (bz - az) / L }; }
+    t -= L;
+  }
+  return null;
+}
+// is (x, z) in a tunnel (or the spring): the idle-speed zone
+export function inIdleZone(x, z) {
+  if (inSpring(x, z, 2)) return 'spring';
+  for (const tn of TUNNELS) {
+    const c = CHANNELS.find((q) => q.id === tn.ch), a = alongChannel(tn.ch, tn.t0), b = alongChannel(tn.ch, tn.t1);
+    if (polyD(x, z, [[a.x, a.z], ...c.pts.filter((p) => between(p, a, b)), [b.x, b.z]]) < c.w / 2 + 1.5) return 'tunnel';
+  }
+  return null;
+}
+const between = (p, a, b) => (p[0] - a.x) * (b.x - a.x) + (p[1] - a.z) * (b.z - a.z) > 0 && (p[0] - b.x) * (a.x - b.x) + (p[1] - b.z) * (a.z - b.z) > 0;
+// Pelican Sandbar: a white bar off the south shore between the main channel's mouth and the loop's, just out of the
+// water, with tidal pools, crab holes, driftwood and a bonfire ring
+export const SANDBAR = { x: -834, z: 531, rx: 34, rz: 7.5, yaw: -0.12 };
+export function sandbarE(x, z) { const S = SANDBAR, c = Math.cos(S.yaw), s = Math.sin(S.yaw), dx = x - S.x, dz = z - S.z; return Math.hypot((dx * c - dz * s) / S.rx, (dx * s + dz * c) / S.rz); }
+const sbPt = (u, v) => { const S = SANDBAR, c = Math.cos(S.yaw), s = Math.sin(S.yaw), lx = u * S.rx, lz = v * S.rz; return [S.x + lx * c + lz * s, S.z - lx * s + lz * c]; };
+export const TIDEPOOLS = [sbPt(-0.55, 0.05), sbPt(-0.12, -0.18), sbPt(0.3, 0.12), sbPt(0.62, -0.05)];
+// fiddler-crab colonies: a few holes round each tide pool
+export const CRAB_HOLES = (() => { const out = []; TIDEPOOLS.forEach(([x, z], k) => { for (let i = 0; i < 9; i++) { const a = i * 0.7 + k, r = 2.6 + (i % 3) * 0.7; out.push([x + Math.cos(a) * r, z + Math.sin(a) * r * 0.55, k]); } }); return out; })();
+export const BONFIRE = (() => { const [x, z] = sbPt(0.08, 0.3); return { x, z }; })();
+export const DRIFTWOOD = [[...sbPt(-0.32, 0.38), 0.4, 2.6], [...sbPt(0.22, -0.4), -0.3, 3.1], [...sbPt(0.5, 0.36), 1.2, 2.0], [...sbPt(-0.05, 0.45), 0.1, 1.8], [...sbPt(-0.75, -0.2), 2.0, 2.4]];
 // mudbanks: [x, z, radius] (gators bask on them; the airboat slides over them)
 export const MUDBANKS = [[-846, 412, 3.4], [-873, 449, 3.2], [-912, 452, 3.0], [-905, 488, 3.3], [-831, 475, 3.1], [-946, 444, 2.9], [-812, 494, 3.0], [-870, 418, 2.8]];
 // dock ramps for airboat jumps: centre, yaw (the way up the ramp, +z of the model), on open water
@@ -81,10 +142,10 @@ export const RAMPS = [
 // the slalom course: rings over the water in order (start, gates, finish); each faces along the course
 export const SLALOM = { pts: [[-821, 390], [-834, 414], [-852, 428], [-866, 444], [-852, 452], [-838, 462], [-822, 476], [-806, 488], [-792, 504]], r: 3.2, y: 1.6 };
 // the zones the album and the HUD know (game/parkAlbum.js `where`)
-export const PARK_ZONES = { flats: 'SAWGRASS FLATS', mangroves: 'MANGROVE CHANNEL', boardwalk: 'CYPRESS BOARDWALK', outpost: 'RANGER OUTPOST', bay: 'SAWGRASS BAY', spring: 'SAWGRASS KEY', sandbar: 'SAWGRASS KEY' };
+export const PARK_ZONES = { flats: 'SAWGRASS FLATS', mangroves: 'MANGROVE CHANNEL', boardwalk: 'CYPRESS BOARDWALK', outpost: 'RANGER OUTPOST', bay: 'SAWGRASS BAY', spring: 'CRYSTAL SPRINGS', sandbar: 'PELICAN SANDBAR' };
 
 // kinds of ground
-export const K = { SEA: 0, MARSH: 1, FIRM: 2, CHANNEL: 3, MUD: 4, SWAMP: 5, HUMMOCK: 6 };
+export const K = { SEA: 0, MARSH: 1, FIRM: 2, CHANNEL: 3, MUD: 4, SWAMP: 5, HUMMOCK: 6, SAND: 7, SPRING: 8 };
 
 // ---------------------------------------------------------------- the terrain
 const h2 = (x, z) => { const n = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return n - Math.floor(n); };
@@ -111,6 +172,9 @@ function firmSD(x, z) {
   // the bridge lands straight onto the hammock: keep its north shore square under the trestle
   if (Math.abs(x - BRIDGE.x) < 10 && z > 276 && z < 300) f = Math.min(f, z - 279.5);
   f = Math.min(f, sdE(x, z, -880, 472, 8, 7) + n * 0.25, sdE(x, z, -960, 486, 7, 6) + n * 0.25);
+  // Crystal Springs' limestone ring (the spring itself and the spring run's cut through it stay open)
+  { const dS = Math.hypot(x - SPRING.x, z - SPRING.z), ring = Math.max(dS - SPRING.bank - n * 0.6, SPRING.r + 0.6 - dS), cut = polyD(x, z, CHANNELS[5].pts) - 5.5;
+    f = Math.min(f, Math.max(ring, -cut)); }
   return f;
 }
 // the island's outline (negative inside)
@@ -154,6 +218,15 @@ function evaluate(x, z) {
       if (dc < 0.5 && kind !== K.SEA) kind = K.CHANNEL;
     }
   }
+  // Crystal Springs: a clear limestone bowl, steep at the rim, deep in the middle
+  { const dS = Math.hypot(x - SPRING.x, z - SPRING.z);
+    if (dS < SPRING.r + 0.6) {
+      const k = ss(SPRING.r + 0.6, SPRING.r - 4.5, dS), nb = WL - 0.25 + (SPRING.deep - (WL - 0.25)) * k + (fbm(x * 0.2, z * 0.2) - 0.5) * 0.6 * k;
+      bed = Math.min(bed, nb); kind = K.SPRING;
+    } }
+  // Pelican Sandbar: white sand just out of the water, shelving into turquoise shallows
+  { const e = sandbarE(x, z);
+    if (e < 1.6) { const top = WL + 0.3 - 1.2 * ss(0.55, 1.15, e) + (fbm(x * 0.15, z * 0.15) - 0.5) * 0.12; if (top > bed) { bed = top; kind = top > WL + 0.02 ? K.SAND : kind; } } }
   // mudbanks: low mounds just out of the water
   for (const [mx, mz, r] of MUDBANKS) {
     const d = Math.hypot(x - mx, z - mz) / r;
@@ -201,11 +274,14 @@ export function parkWhere(x, z) {
   if (!inPark(x, z, 160)) return null;
   if (z < BRIDGE.z1 - 2 && Math.abs(x - BRIDGE.x) < 30) return 'bay';
   if (Math.hypot(x - OUTPOST.x, z - OUTPOST.z) < 34 || (x > PLAZA.x0 - 4 && x < -836 && z > PLAZA.z0 - 6 && z < PLAZA.z1 + 8)) return 'outpost';
+  if (sandbarE(x, z) < 1.9) return 'sandbar';
+  if (inSpring(x, z, 9)) return 'spring';
   if (x < -972 && z > 400 && z < 470) return 'mangroves';
-  if (x > BW.xW - 50 && x < BW.xE + 14 && z > BW.zN - 26 && z < BW.zS + 14) return 'boardwalk';
+  // (the boardwalk's cypress swamp and, west of it, the tower hammock with the panther's clearing)
+  if (x > -1048 && x < BW.xE + 14 && z > BW.zN - 26 && z < BW.zS + 14) return 'boardwalk';
   const k = parkKind(x, z);
   if (k === K.SEA || !inPark(x, z, -4)) return 'bay';
-  if (k === K.FIRM && x > -940) return 'outpost';
+  if (k === K.FIRM && x > -940 && z < 400) return 'outpost';            // (the arrival hammock; the tree islands are the flats')
   return 'flats';
 }
 // the district name on the HUD
@@ -260,6 +336,17 @@ export const FAUNA = {
   manatees: [[-1010, 430], [-1035, 428], [-1060, 426]],
   // raccoons come out of the swamp to the picnic bins at dusk
   raccoonDens: [[-938, 362], [-936, 330], [-930, 372]],
+  // phase 2: herons that wade the flats (and now and then ride a basking gator), herons in the mangrove tunnels
+  heronFlats: [[-866, 426], [-921, 463], [-838, 446], [-953, 458], [-890, 486]],
+  heronTunnel: [[-1031, 435.2, -1.4], [-1000.4, 448, 1.6]],
+  // pelicans: two on the dock pilings by the outpost, three resting on Pelican Sandbar
+  pelicanPilings: [[-840.4, 359.6], [-840.4, 372.4]],
+  // the dolphin pod's beat: open water round the south of the park, out and back (never under the trestle)
+  dolphinRoute: [[-930, 222], [-1000, 250], [-1095, 300], [-1105, 400], [-1090, 520], [-960, 568], [-850, 575], [-760, 555], [-725, 450], [-735, 340], [-770, 260], [-815, 215]],
+  // sea turtles: two in the spring, two in the bay off the east shore
+  turtlesBay: [[-745, 400], [-760, 300]],
+  // mullet: a school circling in the spring, two in the channels of the flats (they leap)
+  mulletFlats: [[-873, 446], [-938, 436]],
 };
 
 // trees and plants (world/parkWorld.js scatters the grass from the grid itself)
@@ -296,6 +383,7 @@ export const TREES = (() => {
     for (let t = 4; t < L; t += 8.5) {
       const x = ax + ux * t, z = az + uz * t;
       if (x < PARK.x0 + 6) continue;
+      if (Math.abs(x - -1004) < 8) continue;                       // the spring run's mouth
       for (const s of [1, -1]) {
         const o = mc.w / 2 + 2.2, yaw = Math.atan2(-ux * s, -uz * s) + (r() - 0.5) * 0.4;      // the model's +x (the arch) leans over the water
         mang.push({ x: x + uz * s * o, z: z - ux * s * o, yaw, s: 0.85 + r() * 0.3, b: r() < 0.5 });

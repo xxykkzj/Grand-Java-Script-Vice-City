@@ -35,7 +35,7 @@ const $ = (id) => document.getElementById(id);
 const fin = (v) => typeof v === 'number' && Number.isFinite(v);
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
-export const parkDefaults = () => ({ album: {}, best: {}, rents: 0, badges: [], filters: [], filter: null, visits: 0, shown: 0, done: 0 });
+export const parkDefaults = () => ({ album: {}, best: {}, rents: 0, badges: [], filters: [], filter: null, visits: 0, shown: 0, done: 0, relic: 0 });
 export const profileDefaults = () => ({ outfit: 'classic', owned: [], story: 0, gift: {}, arms: {}, armsIntro: 0, vest: 0, motel: null, arcade: 0, hair: { ...DEFAULT_HAIR }, cap: 1, stunts: [], homes: [], garage: {}, lastHome: null, bankroll: 1, boats: [], side: [], perks: [], park: parkDefaults() });
 const PROFILE_KEYS = Object.keys(profileDefaults());
 
@@ -86,7 +86,7 @@ function cleanPark(p) {
   if (Array.isArray(p.badges)) o.badges = [...new Set(p.badges.filter((b) => typeof b === 'string').map((b) => b.slice(0, 40)))].slice(0, 60);
   if (Array.isArray(p.filters)) o.filters = [...new Set(p.filters.filter((f) => typeof f === 'string' && /^[a-z0-9_-]{1,16}$/i.test(f)))].slice(0, 20);
   o.filter = typeof p.filter === 'string' && o.filters.includes(p.filter) ? p.filter : null;
-  for (const k of ['visits', 'shown', 'done']) o[k] = fin(p[k]) ? clamp(Math.floor(p[k]), 0, 1e6) : 0;
+  for (const k of ['visits', 'shown', 'done', 'relic']) o[k] = fin(p[k]) ? clamp(Math.floor(p[k]), 0, 1e6) : 0;
   return o;
 }
 export function cleanSlot(raw) {
