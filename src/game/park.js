@@ -34,13 +34,13 @@ export const KNOWN = {
   gator: ['idle', 'basking', 'sliding', 'swim'], spoonbill: ['idle', 'feeding', 'takeoff', 'flying', 'group'], heron: ['idle', 'feeding', 'takeoff', 'flying'],
   pelican: ['flying', 'dive', 'swim', 'idle', 'feeding', 'takeoff'], manatee: ['swim', 'roll', 'idle'], panther: ['silhouette', 'idle'], raccoon: ['idle', 'feeding'],
 };
-const FILTERS = { vhs: 'saturate(1.5) contrast(1.15) hue-rotate(-8deg)', sepia: 'sepia(0.85) contrast(1.05)', neon: 'saturate(2) hue-rotate(35deg) contrast(1.2) brightness(1.08)', mono: 'grayscale(1) contrast(1.2)' };
+const FILTERS = { vhs: 'saturate(1.5) contrast(1.15) hue-rotate(-8deg)', sepia: 'sepia(0.85) contrast(1.05)', neon: 'saturate(2) hue-rotate(35deg) contrast(1.2) brightness(1.08)', mono: 'grayscale(1) contrast(1.2)', polaroid: 'sepia(0.25) saturate(1.25) contrast(0.92) brightness(1.08)' };
 const filterCss = (f) => FILTERS[f] || (f ? 'saturate(1.3)' : 'none');
 const pick = (list) => (Array.isArray(list) && list.length ? list[Math.floor(Math.random() * list.length)] : null);
 
 // Ranger Sunny's look (SUNNY_LOOK in parkLines.js describes her; this is the build): khaki shirt and shorts, a ranger
-// hat, oversized gold aviators, an auburn braid, a megaphone in her right hand
-const SKIN = '#c98d62', KHAKI = '#c9b37c', KHAKI2 = '#a8915c', HAT = '#8a6a3a', GOLD = '#e8c040', HR = '#8a3a1e';
+// campaign hat with a green band, oversized gold aviators, a honey feathered bob, a white-and-coral megaphone (per SUNNY_LOOK)
+const SKIN = '#d9a47c', KHAKI = '#c9b37c', KHAKI2 = '#a8915c', HAT = '#a8955e', GOLD = '#e8c040', HR = '#e5a95e';
 const SUNNY = {
   skin: SKIN, top: KHAKI, topPat: 'weave', legs: KHAKI2, legPat: 'weave', shin: SKIN, cuff: KHAKI, shoe: '#5a3a22', sole: '#2a1a10', belt: '#3a2a18', shoulder: KHAKI,
   wear(K, P) {
@@ -49,17 +49,17 @@ const SUNNY = {
       K.decal(0.06, 0.07, -0.1, 1.37, 0.146, GOLD, 'badge'), K.B(0.16, 0.06, 0.02, 0, 1.49, 0.13, '#2a6f63'), K.B(0.03, 0.42, 0.012, 0, 1.24, 0.139, '#f1ece1'));
     P.head.push(
       // the hat: a wide flat brim, a pinched crown, a band
-      K.B(0.52, 0.025, 0.5, 0, 0.345, 0, HAT, 'weave'), K.B(0.3, 0.12, 0.29, 0, 0.42, 0, HAT, 'weave'), K.B(0.305, 0.035, 0.295, 0, 0.375, 0, '#3a2a18'),
+      K.B(0.52, 0.025, 0.5, 0, 0.345, 0, HAT, 'weave'), K.B(0.3, 0.12, 0.29, 0, 0.42, 0, HAT, 'weave'), K.B(0.305, 0.035, 0.295, 0, 0.375, 0, '#2f6b3a'),
       K.B(0.06, 0.04, 0.3, 0, 0.495, 0, HAT), K.B(0.3, 0.04, 0.06, 0, 0.49, 0, HAT),
-      // the braid and the hair under the hat
+      // a feathered bob under the hat
       ...hairPieces(K, { w: 0.3, h: 0.31, d: 0.28, y: 0.17 }, HR, { slots: ['cap', 'bobBack', 'hairL', 'hairR'] }),
-      K.B(0.075, 0.3, 0.075, 0, 0.0, -0.17, HR, 'braid'), K.B(0.05, 0.05, 0.05, 0, -0.17, -0.17, '#2a6f63'),
+      K.B(0.33, 0.06, 0.05, 0, 0.1, -0.15, HR, 'weave'), K.B(0.05, 0.07, 0.2, 0.165, 0.11, -0.02, HR), K.B(0.05, 0.07, 0.2, -0.165, 0.11, -0.02, HR),
       // oversized aviators: two big dark lenses on a gold bar
       K.B(0.125, 0.1, 0.02, 0.07, 0.205, 0.152, '#1a2028'), K.B(0.125, 0.1, 0.02, -0.07, 0.205, 0.152, '#1a2028'),
       K.B(0.3, 0.018, 0.024, 0, 0.258, 0.153, GOLD), K.B(0.025, 0.02, 0.024, 0, 0.22, 0.156, GOLD), K.B(0.04, 0.02, 0.025, 0.06, 0.225, 0.165, '#8fd8ff'));
     // a park patch on each sleeve; a megaphone in the right hand (bell forward), white with a red band
     P.arms((sx) => [K.B(0.136, 0.07, 0.146, 0, -0.08, 0, '#2a6f63')]);
-    P.armR.push(K.C(0.045, 0.12, 0.26, 10, 0, -0.56, 0.16, '#f4f1ea', { rx: PI / 2 }), K.C(0.122, 0.122, 0.04, 10, 0, -0.56, 0.29, '#d0303a', { rx: PI / 2 }), K.B(0.04, 0.1, 0.04, 0, -0.6, 0.06, '#3a3a3a'));
+    P.armR.push(K.C(0.045, 0.12, 0.26, 10, 0, -0.56, 0.16, '#f4f1ea', { rx: PI / 2 }), K.C(0.122, 0.122, 0.04, 10, 0, -0.56, 0.29, '#ff7a6a', { rx: PI / 2 }), K.B(0.04, 0.1, 0.04, 0, -0.6, 0.06, '#3a3a3a'));
   },
 };
 
@@ -280,7 +280,9 @@ export function createPark(game, scene, parkWorld, fauna) {
     const out = [];
     if (Number.isFinite(r.cash) && r.cash > 0) { game.money += Math.min(r.cash, 100000); out.push('+$' + Math.round(r.cash).toLocaleString('en-US')); }
     if (typeof r.outfit === 'string') {
-      const o = OUTFITS.find((q) => q.id === r.outfit);
+      // album files may use longer ids (Gemini's album says safari_shorts / ranger_jacket / campaign_hat)
+      const id = ({ safari_shorts: 'safari', ranger_jacket: 'ranger', campaign_hat: 'campaign' })[r.outfit] || r.outfit;
+      const o = OUTFITS.find((q) => q.id === id);
       if (o) { if (!save.owned.includes(o.id)) save.owned.push(o.id); out.push('NEW OUTFIT: ' + o.name + ' (AT ZIGZAG THREADS)'); }
       else { const k = 'outfit:' + String(r.outfit).slice(0, 24); if (!PK.badges.includes(k)) PK.badges.push(k); out.push('OUTFIT VOUCHER: ' + String(r.outfit).toUpperCase()); }
     }

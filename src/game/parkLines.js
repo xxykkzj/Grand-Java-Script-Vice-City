@@ -1,69 +1,79 @@
-// Ranger Sunny's lines and the park's signboards. PLACEHOLDER text: the finished file is written separately (see
-// docs/PARK_BRIEF.md, Part 1) and replaces this one as it is: keep the export names and shapes exactly as they are.
-// game/park.js reads every list at random (any length works; an empty or missing list is skipped), SUNNY_LOOK
-// builds her look (actors: game/park.js sunnyLook) and PARK_SIGNS goes on the trail signs (world/parkWorld.js).
+/**
+ * Sawgrass Key National Park — Ranger Sunny look, dialogue & park signboards.
+ * Speaker key: SUNNY
+ */
 
 export const SUNNY_LOOK = {
-  hair: 'a long auburn braid under the hat', hairColour: 'auburn', skin: 'sun-tanned', shirt: 'khaki ranger shirt with a teal park patch',
-  shorts: 'khaki shorts', hat: 'flat-brimmed ranger hat', extras: 'oversized gold aviator shades, a megaphone',
-  personality: 'Sunny by name, loud by megaphone, soft on manatees.',
+  hair: 'feathered 80s bob',
+  hairColour: '#e5a95e',
+  skin: '#d9a47c',
+  shirt: 'khaki short-sleeve ranger shirt with forest-green tabs and brass badge',
+  shorts: 'high-waisted khaki field shorts with brown utility belt',
+  hat: 'olive-tan wide-brimmed campaign hat with green band',
+  extras: 'oversized gold-rimmed aviator shades, white-and-coral megaphone',
+  personality: 'Warm, fiercely protective of manatees, and thrilled by every wildlife photo Skye snaps.',
 };
 
 export const SUNNY_LINES = {
   greet: [
-    'Welcome to Sawgrass Key! Leave nothing but footprints. Wet ones, mostly.',
-    'Morning, courier! The gators are sunbathing, so walk soft out there.',
-    'Need an airboat? Ear plugs are free. Hearing loss is not.',
-    'Trail maps are on the wall. Snacks are in my pocket. Not for sharing.',
-    'The firewatch tower has the best view in the county. Two hundred steps. Or one E.',
-    'If you see a manatee, wave. If it waves back, call me immediately.',
-    'Spoonbills are pink because of shrimp. I am pink because of sunburn.',
-    'Album going well? Bring me pictures, not trophies.',
+    'Welcome to Sawgrass Key, Skye! Keep your wake low and your shutter ready.',
+    'Fresh iced tea behind the counter, fresh gators out on the flats.',
+    'Grab a trail map! The spoonbills are putting on a show today.',
+    'Hey Skye—if you spot Bandit the raccoon, check if he has my stapler.',
+    'Airboat keys are on the peg. Remember: idle speed in the mangrove tunnels!',
+    'Best office on the whole coast, even with the humidity.',
+    'Got room on your film roll? The turquoise spring is crystal clear today.',
+    'Step right up, Skye! Any new wildlife sightings to log?',
   ],
+
   photoGood: [
-    'Oh, that is a keeper! Pin it on the board!',
-    'Look at that focus! You could do postcards.',
-    'Now THAT is wildlife appreciation. Nobody got chased!',
-    'I have been here nine years and never got that shot. Jealous? Me? Very.',
-    'Frame-worthy. Fridge-worthy, even.',
-    'You waited for the moment. The marsh rewards patience.',
-    'That one goes in the newsletter. Circulation: eleven.',
-    'Beautiful! And the critter looks happy too. Ten out of ten.',
+    'Whoa, look at that framing! Putting that straight on the outpost wall.',
+    'National Geographic is gonna be calling my landline over this one, Skye.',
+    'Not a single feather ruffled—now that is how you shoot the marsh!',
+    'Crystal sharp! You’ve got a real eye for the wild side of the coast.',
+    'Oh, that’s a keeper! Check the counter for your reward.',
+    'I’ve worked here six summers and never got an angle that clean.',
+    'Ten out of ten! The manatees practically posed for you.',
+    'Pure 80s postcard magic, Skye. Keep filling up those pages!',
   ],
+
   scared: [
-    'HEY! Throttle down near the gators, please!',
-    'Birds are not bowling pins! Ease off!',
-    'This is a park, not a racetrack! Slow it down out there!',
-    'Let the spoonbills eat their lunch in peace!',
-    'Camera, yes. Chasing, no. Thank you!',
-    'Airboat operator, the wildlife has right of way!',
+    'HEY! EASE OFF THE THROTTLE—YOU’RE SPOOKING THE LOCALS!',
+    'SKYE! THAT’S A MANATEE ZONE, NOT A DRAG STRIP!',
+    'EASY ON THE FAN! THOSE SPOONBILLS JUST SETTLED DOWN!',
+    'SLOW DOWN, SPEED RACER—LET THE GATORS NAP IN PEACE!',
+    'THIS IS A NATIONAL PARK, NOT A DEMOLITION DERBY! IDLE SPEED!',
+    'WHOA THERE! PHOTOGRAPH THE WILDLIFE, DON’T CHASE IT!',
   ],
+
   storm: [
-    'Storm rolling in. Stay off the tower and away from the open water!',
-    'Lightning loves tall things and airboats. Come in under the porch.',
-    'The gators do not mind the rain. You might.',
+    'Squall line’s rolling over the flats—tie down your boat and stay off the firewatch tower!',
+    'The pelicans have the right idea: tuck in under the porch until the lightning clears.',
+    'Nothing like a warm marsh downpour. Check the sandbar after—the ibises love storm puddles.',
   ],
+
   night: [
-    'Night shift. Keep an eye on the clearing by the tower... something big and tawny walks there after dusk.',
-    'The raccoons are on the picnic bins again. Masked bandits, every one of them.',
-    'Listen to those frogs. Best concert on the coast, and free.',
+    'Keep your eyes peeled along the cypress boardwalk at dusk—the key’s ghost panther likes the shadows.',
+    'Ever see the spring and mangrove lagoon glow after dark? Cut your engine and just drift.',
+    'Raccoons clock in for the night shift right around sunset. Guard your snacks, Skye.',
   ],
+
   albumDone: [
-    'Every page filled? You are an honorary ranger now. Hat not included. Okay, hat included.',
-    'The whole album! I am framing a copy for the outpost wall.',
-    'You saw it all and scared none of it. That is the job, ranger.',
+    'Every single page filled! Skye, you officially know Sawgrass Key better than I do.',
+    'From fiddler crabs to the dusk panther—this album belongs in the park museum!',
+    'You didn’t just visit the wild coast, you protected it. Here’s the park’s highest honour!',
   ],
 };
 
 export const PARK_SIGNS = [
-  'CYPRESS BOARDWALK LOOP · 0.3 MI · STAY ON THE BOARDS',
-  'FIREWATCH TOWER · VIEW OF THE WHOLE KEY',
-  'ALLIGATORS BASK HERE · KEEP 15 FT AWAY',
-  'PARK HOURS: SUNRISE TO WHENEVER THE FROGS STOP',
-  'RANGER OUTPOST · MAPS · AIRBOATS · ADVICE',
-  'AIRBOAT DOCK · SLOW NEAR WILDLIFE',
-  'PICNIC AREA · LOCK THE BINS (RACCOONS CAN READ)',
-  'PANTHER COUNTRY · RARE · SHY · DUSK',
-  'NO FEEDING THE WILDLIFE · THEY HAVE A DIET',
-  'SAWGRASS FLATS · THE RIVER OF GRASS',
+  'SAWGRASS KEY NATIONAL PARK — EST. 1981. LEAVE ONLY RIPPLES.',
+  'MANATEE SANCTUARY — IDLE SPEED ONLY. NO WAKE BEYOND THIS POST.',
+  'CYPRESS BOARDWALK TRAIL — 1.2 KM TO FIREWATCH LOOKOUT.',
+  'ALLIGATORS ARE SHY SUNBATHERS. ADMIRE FROM A SAFE LENS DISTANCE.',
+  'MANGROVE TUNNEL LOOP — WATCH FOR LOW ARCHING ROOTS.',
+  'TURQUOISE SPRING — CLEAR LIMESTONE BASIN. NO MOTORIZED BOATS.',
+  'PELICAN SANDBAR — LOW TIDE POOLS & FIDDLER CRAB HABITAT.',
+  'PLEASE LATCH PICNIC BINS — LOCAL RACCOONS HAVE OPPOSABLE THUMBS.',
+  'FIREWATCH TOWER — 20 M CLIMB. BEST SUNSET VIEW ON THE COAST.',
+  'PROTECTED PANTHER CORRIDOR — QUIET HOURS FROM DUSK TO DAWN.',
 ];
