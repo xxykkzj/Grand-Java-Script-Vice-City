@@ -2,7 +2,7 @@
 // crossfaded on the way in and out), Club Prism's phrase-built track, plus engine, rotor, skates, rain and
 // explosions. The one exception is the Blue Pelican Lounge, which streams recorded tracks from assets/music
 // (audio/music.js) through recordBus() when there are any.
-// Music on / off (M): the street music plays for a couple of minutes after the start, then fades out and
+// Music on / off (the ♪ button, top right): the street music plays for a couple of minutes after the start, then fades out and
 // stays off unless the player turns it back on; the player's choice is remembered (localStorage).
 import { BPM } from '../core/util.js';
 import { THEMES } from './themes.js';
@@ -173,14 +173,14 @@ export function createAudio() {
       return (song - (nextT - ctx.currentTime + lat) / STEP) / 4;
     },
     setMuted(m) { A.muted = m; if (ctx) master.gain.setTargetAtTime(m ? 0 : 0.85, ctx.currentTime, 0.03); },
-    // a bus for recorded music (audio/music.js): it goes through the master gain, so M mutes it too
+    // a bus for recorded music (audio/music.js): it goes through the master gain, so the ♪ button mutes it too
     recordBus() {
       if (!ctx) return null;
       if (!A._rec) { A._rec = ctx.createGain(); A._rec.gain.value = 0.9; A._rec.connect(master); }
       return { ctx, out: A._rec };
     },
     toggleMute() { A.setMuted(!A.muted); return A.muted; },
-    // ---- music (M). 'street' = the street music came back after the auto-off, 'on' / 'off' = all music
+    // ---- music (the ♪ button). 'street' = the street music came back after the auto-off, 'on' / 'off' = all music
     get musicOn() { return mus.on; },
     get streetOn() { return mus.on && (mus.keep || !mus.fired); },
     onAutoOff: null,

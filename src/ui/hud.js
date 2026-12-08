@@ -93,6 +93,8 @@ export function createHud(L, groundCanvas, renderer, keyCanvas, parkCanvas) {
   let toastT = 0, lastHint = '', lastClock = '', frames = 0, fpsT = 0, fps = 0, pageKB = 0, perfOn = false;
   let shown = -1, lastHp = -1, lastStars = -1, lastObj = '', tick = 0;
   const hud = {
+    // the painted ground layer (1 px a metre) and its origin, for the full-screen map (ui/bigmap.js)
+    mapBase: { canvas: base, OX, OZ },
     show() { el.hud.hidden = false; fitMap(); },
     resize() { fitMap(); lastHint = ''; },
     touch: false,
@@ -187,6 +189,18 @@ export function createHud(L, groundCanvas, renderer, keyCanvas, parkCanvas) {
       g.beginPath(); g.arc(R, R, R, 0, 6.2832); g.clip();
       g.translate(R, R); g.rotate(rot); g.scale(SCALE, SCALE); g.translate(-(focus.x + OX), -(focus.z + OZ));
       g.drawImage(base, 0, 0);
+      // the GPS route (game/gps.js): a glowing line, the off-road leg dashed
+      const GR = st.gps && st.gps.mini;
+      if (GR) {
+        const pts = GR.r.pts;
+        g.save(); g.translate(OX, OZ);
+        g.lineJoin = 'round'; g.lineCap = 'round';
+        g.strokeStyle = 'rgba(255,63,208,.45)'; g.lineWidth = 7;
+        g.beginPath(); g.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) g.lineTo(pts[i][0], pts[i][1]); g.stroke();
+        g.strokeStyle = '#ff6ae0'; g.lineWidth = 3; g.stroke();
+        if (GR.r.tail) { const l = pts[pts.length - 1]; g.setLineDash([5, 4]); g.lineWidth = 2.5; g.beginPath(); g.moveTo(l[0], l[1]); g.lineTo(GR.r.tail[0], GR.r.tail[1]); g.stroke(); g.setLineDash([]); }
+        g.restore();
+      }
       const flash = (performance.now() / 250) % 2 < 1;
       const dots = hud.dots || (hud.dots = { police: 0, traffic: 0, other: 0, vacantSkipped: 0 });
       dots.police = dots.traffic = dots.other = dots.vacantSkipped = 0;
@@ -218,6 +232,7 @@ export function createHud(L, groundCanvas, renderer, keyCanvas, parkCanvas) {
         else if (p.sq) g.rect(x - 4, y - 4, 8, 8);
         else if (p.anchor) { g.moveTo(x - 1.2, y - 7); g.lineTo(x + 1.2, y - 7); g.lineTo(x + 1.2, y - 4); g.lineTo(x + 4, y - 4); g.lineTo(x + 4, y - 2.5); g.lineTo(x + 1.2, y - 2.5); g.lineTo(x + 1.2, y + 4); g.lineTo(x + 5, y + 1); g.lineTo(x + 7, y + 2.5); g.lineTo(x, y + 7.5); g.lineTo(x - 7, y + 2.5); g.lineTo(x - 5, y + 1); g.lineTo(x - 1.2, y + 4); g.lineTo(x - 1.2, y - 2.5); g.lineTo(x - 4, y - 2.5); g.lineTo(x - 4, y - 4); g.lineTo(x - 1.2, y - 4); g.closePath(); }
         else if (p.house) { g.moveTo(x, y - 7); g.lineTo(x + 7, y - 1); g.lineTo(x + 5, y - 1); g.lineTo(x + 5, y + 6); g.lineTo(x - 5, y + 6); g.lineTo(x - 5, y - 1); g.lineTo(x - 7, y - 1); g.closePath(); }
+        else if (p.pin) { g.moveTo(x, y + 6); g.lineTo(x - 5.5, y - 3); g.arc(x, y - 6, 6, Math.PI * 0.8, Math.PI * 0.2); g.closePath(); }
         else if (p.star) { for (let k = 0; k < 10; k++) { const a = k * 0.6283 - 1.5708, q = k % 2 ? r * 0.55 : r + 3; g.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); } g.closePath(); }
         else g.arc(x, y, r, 0, 6.2832);
         g.stroke(); g.fill();

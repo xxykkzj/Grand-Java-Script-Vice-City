@@ -20,9 +20,9 @@ export function createHints(game) {
     else if (!v) {
       const n = vehicles.nearest(player.pos), f = act.fHint(), wh = combat.hints(), pu = pier.nearUse(), ch = cat.hint() || (game.cherry && game.cherry.hint()), ph = pu ? [['E', pu.hint]] : ch ? [ch] : [];
       const pk = game.park ? game.park.parkKeys() : [];
-      hud.setHint(n && !pu && !ch ? [['E', n.ai ? `take the ${n.label} (heat!)` : n.kind === 'bike' ? `ride the ${n.label}` : `enter the ${n.label}`], ...(f ? [f] : []), ...wh, ...pk, ['V', 'camera view'], ['~ / T', 'cheat console']]
-        : [...ph, ...(f ? [f] : []), ...wh, ...pk, ['WASD', 'skate'], ['Shift', 'sprint'], ['Space', 'jump'], ['Drag', 'look'], ['V', 'camera view'], ['~ / T', 'cheat console']]);
-    } else if (v.kind === 'car') hud.setHint([['E', 'exit ' + (v.label || 'car')], ['WASD', 'drive'], ['Space', 'handbrake'], ...combat.hints(), ['V', 'camera view']]);
+      hud.setHint(n && !pu && !ch ? [['E', n.ai ? `take the ${n.label} (heat!)` : n.kind === 'bike' ? `ride the ${n.label}` : `enter the ${n.label}`], ...(f ? [f] : []), ...wh, ...pk, ['M', 'map'], ['V', 'camera view'], ['~ / T', 'cheat console']]
+        : [...ph, ...(f ? [f] : []), ...wh, ...pk, ['WASD', 'skate'], ['Shift', 'sprint'], ['Space', 'jump'], ['Drag', 'look'], ['M', 'map'], ['V', 'camera view'], ['~ / T', 'cheat console']]);
+    } else if (v.kind === 'car') hud.setHint([['E', 'exit ' + (v.label || 'car')], ['WASD', 'drive'], ['Space', 'handbrake'], ...combat.hints(), ['M', 'map'], ['V', 'camera view']]);
     else if (v.kind === 'bike') hud.setHint([['E', 'get off'], ['W', 'throttle (wheelie from low speed)'], ['A D', 'lean'], ['S', 'brake'], ...combat.hints(), ['V', 'camera view']]);
     else if (v.kind === 'tank') hud.setHint([['E', 'exit tank'], ['WASD', 'drive'], ['Drag', 'aim turret'], ['Click / F', 'fire'], ['V', 'camera view']]);
     else hud.setHint([['W S', 'forward / back'], ['A D', 'yaw'], ['Space', 'up'], ['C / Ctrl', 'down'], ['E', v.y - (v.floor || 0) > 0.6 ? 'land to exit' : 'exit helicopter'], ['V', 'camera view']]);

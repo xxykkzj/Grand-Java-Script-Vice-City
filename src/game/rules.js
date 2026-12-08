@@ -302,6 +302,8 @@ export function createRules(game, scene) {
       bl.length = 0;
       for (const p of picks) if (p.t <= 0) bl.push({ x: p.x, z: p.z, color: p.med ? '#ff8ad0' : '#6dffb0', near: true });
       game.places.blips(bl); if (game.boats) game.boats.blips(bl); game.story.blips(bl); if (game.events) game.events.blips(bl); if (game.pursuit) game.pursuit.blips(bl);
+      // the GPS waypoint (game/gps.js): a pink pin, pointing the way from the rim when it is far off
+      if (game.gps && game.gps.wp && !game.inside) bl.push({ x: game.gps.wp.x, z: game.gps.wp.z, color: '#ff3fd0', pin: true });
     },
   };
   return rules;

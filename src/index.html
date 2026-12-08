@@ -397,6 +397,39 @@ body.touch #cmd{font-size:16px}     /* 16px stops iOS zooming in on focus */
 #palbum .ak button{font:800 13px var(--disp);letter-spacing:.12em;padding:7px 14px;border-radius:8px;border:1px solid #c9a46a;background:#2a4a3c;color:#f6efe0;cursor:pointer}
 @media (max-width:640px),(max-height:480px){#palbum .ag{grid-template-columns:repeat(3,minmax(0,1fr))}#palbum{inset:8px;font-size:12px}}
 @media (prefers-reduced-motion:reduce){#psay{transition:none}}
+
+/* the GPS chip under the objective (game/gps.js) */
+#gps{display:grid;grid-template-columns:auto 1fr;column-gap:calc(10 * var(--u));align-items:center;max-width:min(calc(330 * var(--u)),44vw);padding:calc(6 * var(--u)) calc(14 * var(--u)) calc(7 * var(--u));border-color:rgba(255,63,208,.75)}
+#gps[hidden]{display:none}
+#gpsa{grid-row:span 2;font:900 calc(26 * var(--u))/1 var(--disp);color:#ff6ae0;text-shadow:0 0 10px rgba(255,63,208,.8)}
+#gpsi{font:800 calc(13 * var(--u)) var(--disp);letter-spacing:.12em;color:var(--paper)}
+#gpsd{font-size:calc(10 * var(--u));letter-spacing:.14em;color:#ffb3ee;font-variant-numeric:tabular-nums}
+#gps.obj{border-color:rgba(255,209,102,.8)}#gps.obj #gpsa{color:var(--sun);text-shadow:0 0 10px rgba(255,209,102,.8)}
+#mapwrap{pointer-events:auto;cursor:pointer}
+body:not(.touch) #bmute,body:not(.touch) #bmap{min-width:34px;height:34px;opacity:.8}body:not(.touch) #bmute{font-size:17px}
+#bmap{font-size:11px}
+/* the full-screen map (ui/bigmap.js): a neon street map under a CRT glass */
+#bigmap{position:fixed;inset:0;z-index:7;background:#0b1036;color:var(--paper);font:12px var(--mono);user-select:none;-webkit-user-select:none;touch-action:none}
+#bigmap[hidden]{display:none}
+#bmc{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:crosshair;touch-action:none}
+#bigmap::after{content:'';position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(0,0,0,.16) 0 1px,transparent 1px 3px),radial-gradient(ellipse at center,transparent 60%,rgba(5,2,16,.65) 100%);box-shadow:inset 0 0 0 2px rgba(255,63,180,.6),inset 0 0 40px rgba(255,63,180,.25)}
+#bmhead{position:absolute;z-index:1;top:calc(10px + var(--sat));left:calc(12px + var(--sal));right:calc(12px + var(--sar));display:flex;flex-wrap:wrap;align-items:center;gap:6px;pointer-events:none}
+#bmhead h2{margin:0 10px 0 0;font:900 italic 20px var(--disp);letter-spacing:.12em;color:var(--pink);text-shadow:0 0 12px rgba(255,63,180,.8),2px 2px 0 #27e8ff}
+#bmhead button,#bmleg button{pointer-events:auto;font:800 11px var(--disp);letter-spacing:.12em;color:var(--paper);background:rgba(10,5,24,.8);border:1px solid rgba(39,232,255,.6);padding:7px 10px;cursor:pointer;min-height:34px}
+#bmhead button:hover,#bmhead button:focus-visible{background:rgba(255,63,180,.4);outline:none}
+#bmhead .sp{flex:1}
+#bmleg{position:absolute;z-index:1;left:calc(12px + var(--sal));bottom:calc(40px + var(--sab));display:flex;flex-direction:column;gap:4px;padding:8px;background:rgba(10,5,24,.72);border:1px solid rgba(255,63,180,.55)}
+#bmleg button{display:flex;align-items:center;gap:8px;text-align:left;min-height:26px;padding:4px 8px}
+#bmleg button i{width:10px;height:10px;display:inline-block;box-shadow:0 0 6px currentColor}
+#bmleg button[aria-pressed=false]{opacity:.38;text-decoration:line-through}
+#bmstat{position:absolute;z-index:1;left:50%;transform:translateX(-50%);bottom:calc(12px + var(--sab));max-width:80vw;padding:6px 12px;background:rgba(10,5,24,.78);border:1px solid rgba(255,63,208,.6);font:700 11px var(--mono);letter-spacing:.1em;color:#ffb3ee;text-align:center;pointer-events:none}
+#bmcard{position:absolute;z-index:2;max-width:260px;padding:8px 12px;background:rgba(10,5,24,.92);border:1px solid var(--cyan);box-shadow:0 0 18px rgba(39,232,255,.35);pointer-events:none;display:flex;flex-direction:column;gap:3px}
+#bmcard[hidden]{display:none}
+#bmcard b{font:800 13px var(--disp);letter-spacing:.1em}
+#bmcard span{font-size:11px;line-height:1.45;color:var(--paper)}
+#bmcard em{font-style:normal;font-size:10px;letter-spacing:.14em;color:var(--sun)}
+#bmcard small{font-size:9px;letter-spacing:.16em;color:rgba(255,246,236,.6)}
+@media (max-width:640px),(max-height:480px){#bmhead h2{font-size:15px;width:100%}#bmleg{bottom:calc(44px + var(--sab));gap:2px;padding:5px}#bmleg button{font-size:9px;min-height:22px}}
 </style>
 </head>
 <body>
@@ -407,6 +440,7 @@ body.touch #cmd{font-size:16px}     /* 16px stops iOS zooming in on focus */
     <div id="mapbox"><div id="mapwrap"><canvas id="map" width="312" height="312" aria-label="Minimap"></canvas></div><svg id="saveic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h13l3 3v15H4z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 3v5h7V3M8 21v-7h8v7" fill="none" stroke="currentColor" stroke-width="2"/></svg></div>
     <div id="zone">THE PROMENADE</div>
     <div id="obj" class="chip" hidden><em id="objm"></em><b id="objt"></b><span id="objs"></span></div>
+    <div id="gps" class="chip" hidden role="status" aria-live="polite"><b id="gpsa">↑</b><span id="gpsi"></span><span id="gpsd"></span></div>
   </div>
   <div id="tr">
     <div id="stack">
@@ -421,7 +455,8 @@ body.touch #cmd{font-size:16px}     /* 16px stops iOS zooming in on focus */
     <div id="tbar">
       <button id="bview" class="tb tonly" type="button" aria-label="Camera view">VIEW</button>
       <button id="bcodes" class="tb tonly" type="button" aria-label="Cheat codes">CODES</button>
-      <button id="bmute" class="tb tonly" type="button" aria-label="Music on or off (M)" aria-pressed="true">♪</button>
+      <button id="bmap" class="tb" type="button" aria-label="Map (M)" title="Map (M)">MAP</button>
+      <button id="bmute" class="tb" type="button" aria-label="Music on or off (right-click or long-press: all sound)" title="Music on / off · right-click or long-press: all sound (Shift+M)" aria-pressed="true">♪</button>
       <button id="bgear" class="tb" type="button" aria-label="Pause and settings" title="Pause and settings"><svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="21.8,10.0 22.0,12.0 19.5,13.5 19.0,14.9 20.3,17.6 19.1,19.1 16.2,18.3 14.9,19.0 14.0,21.8 12.0,22.0 10.5,19.5 9.1,19.0 6.4,20.3 4.9,19.1 5.7,16.2 5.0,14.9 2.2,14.0 2.0,12.0 4.5,10.5 5.0,9.1 3.7,6.4 4.9,4.9 7.8,5.7 9.1,5.0 10.0,2.2 12.0,2.0 13.5,4.5 14.9,5.0 17.6,3.7 19.1,4.9 18.3,7.8 19.0,9.1"/><circle cx="12" cy="12" r="3.6" fill="#0a0518"/></svg></button>
     </div>
   </div>
@@ -512,18 +547,29 @@ body.touch #cmd{font-size:16px}     /* 16px stops iOS zooming in on focus */
     <p id="tkeys" class="tonly" hidden>
       <b>Left thumb</b>: stick to skate, drive and steer (push it all the way to sprint) &nbsp;·&nbsp; <b>right side</b>: swipe to look<br>
       Buttons on the right change with what you are doing: jump, <kbd>E</kbd> enter / use, <kbd>F</kbd> sit / dance, drift, fire, up / down<br>
-      Top right: camera view, cheat codes, mute, pause &amp; settings
+      Top right: camera view, cheat codes, the map, music on / off, pause &amp; settings · tap the minimap for the full map
     </p>
     <p id="keys" class="kbonly" hidden>
       <kbd>W A S D</kbd> move &nbsp; <kbd>Shift</kbd> sprint &nbsp; <kbd>Space</kbd> jump &nbsp; <kbd>Drag</kbd> look &nbsp; <kbd>V</kbd> camera view &nbsp; <kbd>E</kbd> vehicles, bikes, counters<br>
       Skate into a glowing ring to walk into a place &nbsp;·&nbsp; the pulsing blip on the map is your next job<br>
-      <kbd>~</kbd> / <kbd>T</kbd> cheat console &nbsp; <kbd>N</kbd> time of day &nbsp; <kbd>[</kbd> <kbd>]</kbd> time speed &nbsp; <kbd>M</kbd> music on / off (<kbd>Shift</kbd>+<kbd>M</kbd> all sound) &nbsp; <kbd>P</kbd> perf panel &nbsp; <kbd>K</kbd> cinematic camera
+      <kbd>~</kbd> / <kbd>T</kbd> cheat console &nbsp; <kbd>N</kbd> time of day &nbsp; <kbd>[</kbd> <kbd>]</kbd> time speed &nbsp; <kbd>M</kbd> map &amp; GPS &nbsp; <kbd>J</kbd> route to the objective &nbsp; <kbd>♪</kbd> (top right) music on / off (<kbd>Shift</kbd>+<kbd>M</kbd> all sound) &nbsp; <kbd>P</kbd> perf panel &nbsp; <kbd>K</kbd> cinematic camera
     </p>
     <nav id="tlinks" aria-label="About this demo">
     <button id="whyBtn" type="button">WHY 3D ON THE WEB?</button>
     <a id="deckBtn" href="https://xxykkzj.github.io/Grand-Java-Script-Vice-City/deck/">VIEW THE SLIDE DECK</a>
   </nav>
   </div>
+</div>
+
+<div id="bigmap" hidden role="dialog" aria-label="Map">
+  <canvas id="bmc" aria-label="Map of the coast: click or tap to set a waypoint"></canvas>
+  <div id="bmhead"><h2>NEON COAST · STREET MAP</h2>
+    <button id="bmin" type="button" aria-label="Zoom in">＋</button><button id="bmout" type="button" aria-label="Zoom out">－</button>
+    <button id="bmctr" type="button">CENTRE (C)</button><button id="bmobj" type="button">ROUTE TO OBJECTIVE (J)</button><button id="bmclr" type="button">CLEAR (X)</button>
+    <span class="sp"></span><button id="bmx" type="button">CLOSE (M)</button></div>
+  <div id="bmleg" role="group" aria-label="Show on the map"></div>
+  <div id="bmcard" hidden></div>
+  <div id="bmstat"></div>
 </div>
 
 <div id="nogl" hidden>

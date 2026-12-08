@@ -179,7 +179,7 @@ export function createHomes(game) {
   const radioMenu = {
     get title() { return homeKey() === 'penthouse' ? 'RECORD PLAYER' : 'RADIO'; },
     label: 'PLAY',
-    items() { const k = homeKey(), cur0 = S.music[k]; return [{ name: 'THE HOUSE SOUND', note: 'This home\'s own tune.', tag: cur0 === undefined ? 'ON' : '', id: undefined }, ...RADIO.map(([id, n]) => ({ name: n, note: homeKey() === 'penthouse' ? 'Drop the needle on this one.' : 'Turn the dial.', tag: cur0 === id ? 'ON' : '', id })), { name: 'SWITCH OFF', note: 'Silence (the M key still rules all music).', tag: cur0 === null ? 'OFF' : '', id: null }]; },
+    items() { const k = homeKey(), cur0 = S.music[k]; return [{ name: 'THE HOUSE SOUND', note: 'This home\'s own tune.', tag: cur0 === undefined ? 'ON' : '', id: undefined }, ...RADIO.map(([id, n]) => ({ name: n, note: homeKey() === 'penthouse' ? 'Drop the needle on this one.' : 'Turn the dial.', tag: cur0 === id ? 'ON' : '', id })), { name: 'SWITCH OFF', note: 'Silence (the ♪ button still rules all music).', tag: cur0 === null ? 'OFF' : '', id: null }]; },
     greet: () => (homeKey() === 'penthouse' ? 'THE VINYL WALL: PICK A SLEEVE' : 'THE DIAL GLOWS AMBER'),
     pick(o) { S.music[homeKey()] = o.id; stats.songs++; audio.blip(true); return o.id === null ? 'SWITCHED OFF' : '♪ ' + o.name; },
   };

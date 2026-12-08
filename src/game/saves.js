@@ -36,7 +36,7 @@ const fin = (v) => typeof v === 'number' && Number.isFinite(v);
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 export const parkDefaults = () => ({ album: {}, best: {}, rents: 0, badges: [], filters: [], filter: null, visits: 0, shown: 0, done: 0, relic: 0 });
-export const profileDefaults = () => ({ outfit: 'classic', owned: [], story: 0, gift: {}, arms: {}, armsIntro: 0, vest: 0, motel: null, arcade: 0, hair: { ...DEFAULT_HAIR }, cap: 1, stunts: [], homes: [], garage: {}, lastHome: null, bankroll: 1, boats: [], side: [], perks: [], park: parkDefaults() });
+export const profileDefaults = () => ({ outfit: 'classic', owned: [], story: 0, gift: {}, arms: {}, armsIntro: 0, vest: 0, motel: null, arcade: 0, hair: { ...DEFAULT_HAIR }, cap: 1, stunts: [], homes: [], garage: {}, lastHome: null, bankroll: 1, boats: [], side: [], perks: [], park: parkDefaults(), wp: null });
 const PROFILE_KEYS = Object.keys(profileDefaults());
 
 // FNV-1a over the JSON text: catches a code that got cut short or edited
@@ -120,6 +120,8 @@ export function cleanSlot(raw) {
   s.lastHome = HOME_IDS.includes(raw.lastHome) && s.homes.includes(raw.lastHome) ? raw.lastHome : null;
   if (raw.motel && fin(raw.motel.cash) && fin(raw.motel.tod)) s.motel = { cash: raw.motel.cash, tod: raw.motel.tod, at: fin(raw.motel.at) ? raw.motel.at : 0 };
   s.park = cleanPark(raw.park);
+  // the GPS waypoint (game/gps.js): a point on the map and its label
+  { const w = raw.wp; if (w && fin(w.x) && fin(w.z) && Math.abs(w.x) < 4000 && Math.abs(w.z) < 4000) s.wp = { x: +w.x.toFixed(1), z: +w.z.toFixed(1), label: typeof w.label === 'string' ? w.label.slice(0, 40) : 'WAYPOINT', obj: w.obj ? 1 : 0 }; }
   return {
     profile: s,
     jobs: fin(raw.jobs) ? clamp(Math.floor(raw.jobs), 0, 1e6) : 0,

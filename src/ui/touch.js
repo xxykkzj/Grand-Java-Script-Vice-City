@@ -170,7 +170,13 @@ export function createTouch(game) {
   // ---------------------------------------------------------------- top bar
   const tap = (id, fn) => { const el = $(id); el.addEventListener('click', (e) => { e.stopPropagation(); fn(); }); el.addEventListener('pointerdown', (e) => e.stopPropagation()); };
   tap('bview', () => { if (input.enabled) input.onKey({ code: 'KeyV', repeat: false, preventDefault() {} }); });
-  tap('bmute', () => { if (input.enabled) input.onKey({ code: 'KeyM', repeat: false, preventDefault() {} }); });
+  // ♪: music on / off (keyboard and touch alike); right-click or a long press: all sound on / off
+  { const mb = $('bmute'); let lp = 0, longed = false;
+    mb.addEventListener('click', (e) => { e.stopPropagation(); if (longed) { longed = false; return; } if (input.enabled) game.toggleMusic(); });
+    mb.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); if (input.enabled && !longed) game.toggleMute(); });
+    mb.addEventListener('pointerdown', (e) => { e.stopPropagation(); longed = false; clearTimeout(lp); if (e.pointerType !== 'mouse') lp = setTimeout(() => { longed = true; if (input.enabled) game.toggleMute(); }, 650); });
+    for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) mb.addEventListener(ev, () => clearTimeout(lp)); }
+  tap('bmap', () => { if (input.enabled && game.bigmap && !game.bigmap.toggle() && !game.bigmap.open) hud.toast('NO MAP RIGHT NOW', 'FINISH WHAT YOU ARE DOING FIRST'); });
   tap('bcodes', () => { if (input.enabled && !game.busy) game.cheats.toggle(true); });
   tap('bgear', () => openSettings(true));
 

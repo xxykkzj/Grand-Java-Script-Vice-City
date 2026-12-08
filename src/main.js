@@ -71,6 +71,8 @@ import { createLoop } from './app/loop.js';
 import { createHints } from './app/hints.js';
 import { createAudioMixer } from './app/audioMixer.js';
 import { installDebug } from './app/debug.js';
+import { createGps } from './game/gps.js';
+import { createBigMap } from './ui/bigmap.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('gl');
@@ -208,6 +210,9 @@ async function boot() {
   const park = game.park = createPark(game, scene, parkWorld, fauna);
   // Act II's props, cast, scenes and perks (game/jobs2.js) dress systems made above
   story.init();
+  // the GPS (game/gps.js: the waypoint, the route, the chevrons, the chip) and the full-screen map (ui/bigmap.js, M)
+  const gps = game.gps = createGps(game, scene);
+  const bigmap = game.bigmap = createBigMap(game);
   // indoors the camera renders layer 1 only: the room, the courier, the rings and the lights
   scene.traverse((o) => { if (o.isLight) o.layers.enable(1); });
   sky.mesh.layers.enable(2);                  // the villa's courtyard: only the sky behind the room
@@ -271,6 +276,8 @@ async function boot() {
   // a tap or click during a scene: finish the line, then move on
   canvas.addEventListener('click', () => { if (game.busy === BUSY.CUT) cut.next(); });
   input.onKey = (e) => {
+    // the full-screen map takes every key while it is open (pan, zoom, route, close)
+    if (bigmap.open) { bigmap.key(e); return; }
     if (game.busy === BUSY.CUT) {
       if (e.code === 'Space' || e.code === 'Enter' || e.code === 'NumpadEnter') cut.next();
       else if (e.code === 'KeyX' || e.code === 'Escape') cut.skip();
@@ -303,12 +310,14 @@ async function boot() {
       case 'KeyE': interact(); break;
       case 'KeyF': if (game.mode === 'tank') fire(); else if (game.started && !game.busy && !cheats.open) act.toggle(); break;
       case 'KeyN': hud.toast('TIME SKIP', 'FAST-FORWARDING TO ' + env.cycle().replace('GOLDEN', 'GOLDEN HOUR')); break;
-      case 'KeyM':
-        if (e.shiftKey) { hud.toast(audio.toggleMute() ? 'ALL SOUND OFF' : 'ALL SOUND ON', 'SHIFT+M · M ALONE SWITCHES THE MUSIC'); break; }
-        { const r = audio.toggleMusic(); syncMusicBtn();
-          if (r === 'off') hud.toast('MUSIC OFF', 'SOUND EFFECTS STAY ON · M (TOUCH: ♪) TURNS IT BACK ON');
-          else hud.toast('MUSIC ON', r === 'street' ? 'THE STREET MUSIC IS BACK · M AGAIN SWITCHES ALL MUSIC OFF' : 'STREET AND INDOOR THEMES · M TO SWITCH OFF'); }
+      // M (or Tab): the full-screen map; Shift+M mutes everything (the ♪ button, top right, switches the music)
+      case 'KeyM': case 'Tab':
+        if (e.preventDefault) e.preventDefault();
+        if (e.shiftKey && e.code === 'KeyM') { toggleMute(); break; }
+        if (game.started && !cheats.open && !bigmap.toggle() && !bigmap.open) hud.toast('NO MAP RIGHT NOW', 'FINISH WHAT YOU ARE DOING FIRST');
         break;
+      // J: the GPS to the current objective (the story's star, else the nearest side job)
+      case 'KeyJ': if (game.started && !cheats.open) gps.toObjective(); break;
       case 'KeyP': hud.togglePerf(); break;
       // headlights: high beam / low beam in your car (vehicles.js, world/headlamps.js)
       case 'KeyH': if (game.vehicle && game.vehicle.kind === 'car' && game.started && !game.busy) { vehicles.highBeam = !vehicles.highBeam; hud.toast(vehicles.highBeam ? 'HIGH BEAM' : 'LOW BEAM', 'H SWITCHES THE HEADLIGHTS'); } break;
@@ -323,7 +332,18 @@ async function boot() {
   const ctl = { move: 0, strafe: 0, sprint: false, jump: false, throttle: 0, steer: 0, hand: false, up: false, down: false };
   // the touch top bar's music button shows whether the street music is on
   const syncMusicBtn = () => { const b = $('bmute'); if (b) { b.classList.toggle('off', !audio.streetOn); b.setAttribute('aria-pressed', String(audio.streetOn)); } };
-  audio.onAutoOff = () => { syncMusicBtn(); hud.toast('MUSIC OFF', 'PRESS M (TOUCH: ♪) TO TURN IT BACK ON'); };
+  audio.onAutoOff = () => { syncMusicBtn(); hud.toast('MUSIC OFF', 'TAP ♪ (TOP RIGHT) TO TURN IT BACK ON'); };
+  // the ♪ button (top right, ui/touch.js): music on / off; right-click or a long press (or Shift+M): all sound
+  function toggleMusic() {
+    const r = audio.toggleMusic(); syncMusicBtn();
+    if (r === 'off') hud.toast('MUSIC OFF', 'SOUND EFFECTS STAY ON · ♪ (TOP RIGHT) TURNS IT BACK ON');
+    else hud.toast('MUSIC ON', r === 'street' ? 'THE STREET MUSIC IS BACK · ♪ AGAIN SWITCHES ALL MUSIC OFF' : 'STREET AND INDOOR THEMES · ♪ TO SWITCH OFF');
+  }
+  function toggleMute() { hud.toast(audio.toggleMute() ? 'ALL SOUND OFF' : 'ALL SOUND ON', 'SHIFT+M OR RIGHT-CLICK ♪ · ♪ ALONE SWITCHES THE MUSIC'); }
+  game.toggleMusic = toggleMusic; game.toggleMute = toggleMute;
+  // a click or tap on the minimap opens the full map
+  $('mapwrap').addEventListener('click', (e) => { e.stopPropagation(); if (input.enabled && !bigmap.open) bigmap.toggle(); });
+  $('mapwrap').addEventListener('pointerdown', (e) => e.stopPropagation());
   syncMusicBtn();
   // the player's named mode (game/playerState.js), the key hints, the audio mix and the frame loop (app/)
   const state = game.state = createPlayerState(game);
@@ -395,6 +415,7 @@ async function boot() {
     hud.show();
     if (how === 'continue') {
       const r = saves.resume();
+      gps.restore();
       hud.toast('PROGRESS RESTORED', r.where === 'vehicle' ? 'RIGHT WHERE YOU PARKED IT' : r.where === 'boat' ? 'ABOARD YOUR BOAT' : r.where.startsWith('door') ? 'OUTSIDE WHERE YOU LEFT OFF' : saves.summary());
       if (!saves.storage) setTimeout(() => saves.warnOnce(), 3200);
     } else {
