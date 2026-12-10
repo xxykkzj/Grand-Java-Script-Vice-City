@@ -512,7 +512,10 @@ export function createPark(game, scene, parkWorld, fauna) {
       sunny.talking = S.talkT > 0; sunny.tickFace(dt);
     }
     // (the line stays up for its reading time in real seconds, whatever the clock or the frame rate does)
-    if (S.sayT > 0) { S.sayT -= dt; if (performance.now() > S.sayUntil) { S.sayT = 0; bubble.classList.remove('on'); } }
+    // (checked on its own: the game clock can run down sayT before the real-time deadline, e.g. while time is
+    // fast-forwarded or during a knock-out and respawn, and the bubble then never closed)
+    if (S.sayT > 0) S.sayT -= dt;
+    if (bubble.classList.contains('on') && (performance.now() > S.sayUntil || game.inside || game.busy === BUSY.DOWN || game.busy === BUSY.WALKOUT || game.busy === BUSY.CUT || (!S.inPark && !nearSunny()))) { S.sayT = 0; bubble.classList.remove('on', 'mega'); }
     if (S.talkT > 0) S.talkT -= dt;
     if (S.scareT > 0) S.scareT -= dt;
     if (S.gateFlash > 0) { S.gateFlash -= dt; if (S.gateFlash <= 0) paintRings(); }
