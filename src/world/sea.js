@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { clamp } from '../core/util.js';
 import { HX, HZ, PIER, CAUSEWAY, KEY, MPIER } from './layout.js';
 import { APIER } from './pier.js';
-import { parkBed, parkRectDist, inParkGrid, onBridge, BRIDGE, PARK, SPRING_ROCKS, PARK_DOCK, inSpring } from './park.js';
+import { BW_BOXES, BW_EXTENT, parkBed, parkRectDist, inParkGrid, onBridge, BRIDGE, PARK, SPRING_ROCKS, PARK_DOCK, inSpring } from './park.js';
 
 export const WL = -0.6;
 export const FLOAT_Y = WL - 1.14;        // feet-level of a swimmer treading at the surface (hips ~0.18 under)
@@ -99,7 +99,9 @@ export function pushFromSolids(p, r, feetY = -2) {
   };
   out(WALLR.x0, WALLR.x1, WALLR.z0, WALLR.z1);
   out(KEY.x0 - 0.8, KEY.x1 + 0.8, KEY.z0 - 0.8, KEY.z1 + 0.8);
-  if (feetY < -0.25) { out(PIER.x0 - 0.15, PIER.x1 + 0.15, PIER.z0 - 1, PIER.z1 + 0.2); out(MPIER.x0 - 0.15, MPIER.x1 + 0.15, MPIER.z0 - 1, MPIER.z1 + 0.2); out(APIER.x0 - 0.15, APIER.x1 + 0.15, HZ - 1, APIER.z1 + 0.2); }
+  if (feetY < -0.25) { out(PD.x0 - 0.1, PD.x1 + 0.1, PD.z0 - 0.1, PD.z1 + 0.1); out(PIER.x0 - 0.15, PIER.x1 + 0.15, PIER.z0 - 1, PIER.z1 + 0.2); out(MPIER.x0 - 0.15, MPIER.x1 + 0.15, MPIER.z0 - 1, MPIER.z1 + 0.2); out(APIER.x0 - 0.15, APIER.x1 + 0.15, HZ - 1, APIER.z1 + 0.2); }
+  // Sawgrass Key's boardwalk: its posts and deck stand in the marsh, solid for swimmers and boats
+  if (feetY < 0.4 && p.x > BW_EXTENT.x0 - 3 && p.x < BW_EXTENT.x1 + 3 && p.z > BW_EXTENT.z0 - 3 && p.z < BW_EXTENT.z1 + 3) for (const b of BW_BOXES) out(b[0], b[1], b[2], b[3]);
   const C = CAUSEWAY;
   out(C.x0, -HX, C.z0 - 0.5, C.z1 + 0.5);
   // the Sawgrass trestle: solid down to the water (its bents every five metres)

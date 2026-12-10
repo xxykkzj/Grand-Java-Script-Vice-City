@@ -238,6 +238,27 @@ export function installDebug(game, ctx) {
     fish: () => homes.fishState(), biteNow: () => homes.biteNow(), fishM: (m) => homes.fishSetM(m),
     useKind: (kind) => { const r = game.inside && game.inside.room; if (!r) return null; const u = (r.uses || [r.use]).find((q) => q.kind === kind); if (!u) return 'no ' + kind; places.setLy(u.fy || 0); player.pos.set(r.ox + u.x, OY + (u.fy || 0), r.oz + u.z); places.use(); return game.busy || (homes.act && homes.act.kind) || 'used'; },
     sitAt: (i) => { const r = game.inside && game.inside.room; const s = r.seats[i]; places.setLy(s.fy || 0); player.pos.set(r.ox + s.x, OY + (s.fy || 0), r.oz + s.z); return act.toggle() && act.mode; },
+    // walk the courier outdoors to each point in turn with the real walking rules (swim.update, then player.update), in
+    // fixed 1/30 s steps; logs her height and whether the water took her. opts.sprint / opts.blind (no stopping when stuck)
+    walkOut: (pts, opts = {}) => {
+      const c = { move: 0, strafe: 0, sprint: !!opts.sprint, jump: false, down: false, throttle: 0, steer: 0, up: false }, out = [];
+      let yMin = 1e9, yMax = -1e9, wet = 0, maxDrop = 0, prevY = player.pos.y, frames = 0;
+      for (const [tx, tz, tag] of pts) {
+        let t = 0, best = 1e9, still = 0, ok = false;
+        while (t < (opts.maxT || 30)) {
+          const dx = tx - player.pos.x, dz = tz - player.pos.z, d = Math.hypot(dx, dz);
+          if (d < 0.25) { ok = true; break; }
+          { const fx = Math.sin(cam.yaw), fz = Math.cos(cam.yaw), ux = dx / d, uz = dz / d; c.move = fx * ux + fz * uz; c.strafe = -fz * ux + fx * uz; }
+          if (!swim.update(1 / 30, c, cam)) player.update(1 / 30, c, cam.yaw, vehicles, audio);
+          t += 1 / 30; frames++;
+          const y = player.pos.y; yMin = Math.min(yMin, y); yMax = Math.max(yMax, y); if (swim.S.wet) wet++; maxDrop = Math.max(maxDrop, prevY - y); prevY = y;
+          if (d < best - 0.02) { best = d; still = 0; } else if (!opts.blind && (still += 1 / 30) > 1) break;
+        }
+        out.push({ tag, to: [tx, tz], ok, at: [+player.pos.x.toFixed(2), +player.pos.y.toFixed(2), +player.pos.z.toFixed(2)], t: +t.toFixed(1), wet: swim.S.wet });
+      }
+      player.vel.set(0, 0, 0);
+      return { out, yMin: +yMin.toFixed(2), yMax: +yMax.toFixed(2), wetFrames: wet, maxDrop: +maxDrop.toFixed(2), frames };
+    },
     // walk the courier indoors to each point in turn with the real walking rules (places.update: blocks, stairs,
     // levels), in fixed 1/30 s steps; stops at a point when she is there or has made no progress for a second
     walkPath: (pts, maxT = 40) => {

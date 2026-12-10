@@ -60,6 +60,20 @@ export const BW = (() => {
   return { xE, xW, zN, zS, S, C, runs, corners, spurs, y: 1.2 };
 })();
 
+// the boardwalk's footprint as solid boxes [x0, x1, z0, z1] for boats and swimmers (posts and deck: nothing passes under
+// it): the four runs, the four corners, the two spurs and their stairs (boats.js, sea.js pushFromSolids, game/nav.js)
+export const BW_BOXES = (() => {
+  const out = [], h = 1.3;
+  for (const r of BW.runs) {
+    const a1 = r.a0 + r.n * BW.S;
+    out.push(r.along === 'z' ? [r.x - h, r.x + h, r.a0 - 0.1, a1 + 0.1] : [r.a0 - 0.1, a1 + 0.1, r.z - h, r.z + h]);
+  }
+  for (const [x, z] of BW.corners) out.push([x - h, x + h, z - h, z + h]);
+  for (const sp of BW.spurs) { const e = sp.x0 + sp.dir * 9; out.push([Math.min(sp.x0 - sp.dir * 0.1, e), Math.max(sp.x0 - sp.dir * 0.1, e), sp.z - h, sp.z + h]); }
+  return out;
+})();
+export const BW_EXTENT = { x0: BW.xW - 12, x1: BW.xE + 12, z0: BW.zN - 3, z1: BW.zS + 3 };
+
 // ---- channels: polylines with a width and a depth (bed height in the middle)
 export const CHANNELS = [
   // the lagoon out to sea (east)

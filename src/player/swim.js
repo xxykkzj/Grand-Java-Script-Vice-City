@@ -186,7 +186,9 @@ export function createSwim(game) {
       if (S.climb) { S.wet = true; stepClimb(dt, cam); return true; }
       const x = pos.x, z = pos.z, depth = depthAt(x, z);
       const onPierDeck = onDeck(x, z) && pos.y > -0.3;
-      const wet = depth > 0.04 && !onPierDeck;
+      // (a deck or stairs over the marsh: the boardwalk, the outpost's porch ... world/surfaces.js: she stands on it, dry)
+      const sh = depth > 0.04 && !onPierDeck ? L.surf.at(x, z, pos.y + 0.6) : 0, onSurf = sh > 0.3 && pos.y > sh - 0.35;
+      const wet = depth > 0.04 && !onPierDeck && !onSurf;
       if (!wet) {
         if (S.wet) { leave(); setCam(cam, false); }
         S.depth = 0; S.submerged = false; S.current = 0; S.ladder = null;

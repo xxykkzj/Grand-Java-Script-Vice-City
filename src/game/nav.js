@@ -13,7 +13,7 @@
 // can reach and the route ends with a straight "off-road" leg.
 // Pure data and functions (no rendering, no game state): route(L, mode, sx, sz, ex, ez).
 import { ROAD_RECTS, onLand, onCauseway, KEY, HX, seaPull } from '../world/layout.js';
-import { onBridge, BRIDGE, BW, PARK, inParkGrid, parkFirmD } from '../world/park.js';
+import { onBridge, BRIDGE, BW, BW_BOXES, PARK, inParkGrid, parkFirmD } from '../world/park.js';
 import { depthAt, onDeck } from '../world/sea.js';
 // (the airboat's firm ground, as vehicles/boats.js airFirm has it)
 const airFirm = (x, z) => (inParkGrid(x, z) ? parkFirmD(x, z) < 0.25 : onLand(x, z) && !onDeck(x, z));
@@ -38,6 +38,9 @@ const onBoardwalk = (x, z) => {
   if ((Math.abs(x - BW.xW) < h || Math.abs(x - BW.xE) < h) && z > BW.zN - h && z < BW.zS + h) return true;
   return BW.spurs.some((s) => Math.abs(z - s.z) < h && (s.dir > 0 ? x > s.x0 - 1 && x < s.x0 + 12 : x < s.x0 + 1 && x > s.x0 - 12));
 };
+
+// within m of the boardwalk's posts and deck (boats cannot pass under it: world/park.js BW_BOXES)
+const nearBoardwalk = (x, z, m) => { for (const b of BW_BOXES) if (x > b[0] - m && x < b[1] + m && z > b[2] - m && z < b[3] + m) return true; return false; };
 
 function makeGrid(kind, L) {
   const B = BOUNDS[kind], cs = B.cs, w = Math.ceil((B.x1 - B.x0) / cs), h = Math.ceil((B.z1 - B.z0) / cs), n = w * h;
@@ -69,7 +72,7 @@ function makeGrid(kind, L) {
     const air = kind === 'air';
     for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
       const x = cx(i), z = cz(j);
-      if (onDeck(x, z) || onBridge(x, z, 2.5) || onCauseway(x, z, 2) || seaPull(x, z).over > -12) continue;
+      if (onDeck(x, z) || onBridge(x, z, 2.5) || onCauseway(x, z, 2) || seaPull(x, z).over > -12 || nearBoardwalk(x, z, 3.2)) continue;
       const dp = depthAt(x, z);
       const ok = air ? (inParkGrid(x, z) ? !airFirm(x, z) : dp > 0.3) : dp > 0.9;
       if (ok) cost[j * w + i] = 1;

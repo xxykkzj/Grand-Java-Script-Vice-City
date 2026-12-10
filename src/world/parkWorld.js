@@ -270,7 +270,7 @@ export function buildPark(scene, L, renderer, ocean) {
     // colliders: under the floor (people on the ground walk round it), the walls and porch rails (for people on
     // the floor), the counter; the floor, the ramp, the dock steps and the dock are surfaces
     const lbox = (lx0, lx1, lz0, lz1, h, y0) => { const [x, z] = local(O, (lx0 + lx1) / 2, (lz0 + lz1) / 2); const a = Math.abs(Math.round(Math.sin(oyaw))) === 1; P.box(x, z, a ? lz1 - lz0 : lx1 - lx0, a ? lx1 - lx0 : lz1 - lz0, h, 0, y0); };
-    lbox(-6.1, 6.1, -4.1, 4.1, 1.1);
+    lbox(-6.1, 6.1, -4.1, 4.1, 0.8);     // (lower than the ramps' last step, so they are not walled off at the porch edge)
     for (const [a, b, c, d] of [[-4.3, -0.75, 2.5, 2.7], [0.75, 4.3, 2.5, 2.7], [-4.3, 4.3, -2.7, -2.5], [-4.3, -4.1, -2.6, 2.6], [4.1, 4.3, -2.6, -0.65], [4.1, 4.3, 0.65, 2.6],
       [-5.95, -3.45, 3.8, 3.96], [-1.35, 5.95, 3.8, 3.96], [-5.95, 5.95, -3.96, -3.8], [-5.96, -5.8, -3.9, 3.9], [5.8, 5.96, -3.9, -0.8], [5.8, 5.96, 0.8, 3.9]]) lbox(a, b, c, d, 4, 1.15);
     lbox(ct.lx - 1.4, ct.lx + 1.4, ct.lz - 0.3, ct.lz + 0.3, 2.3, 1.15);
@@ -307,10 +307,13 @@ export function buildPark(scene, L, renderer, ocean) {
       const parts = [box(0.16, 0.2, 6, -0.95, 1.06, 0, '#6b4d32'), box(0.16, 0.2, 6, 0.95, 1.06, 0, '#6b4d32'), box(0.1, 0.09, 6, -1.2, 2.18, 0, '#8f6c47'), box(0.08, 0.08, 6, -1.2, 1.68, 0, '#8f6c47')];
       for (let i = 0; i < 8; i++) parts.push(box(2.5, 0.09, 0.68, 0, 1.16, -2.625 + i * 0.75, i % 2 ? '#9c7852' : '#8a6845'));
       for (const bz of [-1.5, 1.5]) { for (const sx of [-1.02, 1.02]) parts.push(box(0.18, 1.5, 0.18, sx, 0.35, bz, '#6b4d32')); parts.push(box(0.12, 1.1, 0.12, -1.2, 1.72, bz, '#6b4d32')); }
+      // ... but only the spur's 2.5 m is open: rails and posts close the rest of that side
+      for (const zc of [-2.125, 2.125]) { parts.push(box(0.1, 0.09, 1.75, 1.2, 2.18, zc, '#8f6c47'), box(0.08, 0.08, 1.75, 1.2, 1.68, zc, '#8f6c47')); }
+      for (const bz of [-3, -1.25, 1.25, 3]) parts.push(box(0.12, 1.1, 0.12, 1.2, 1.72, bz, '#6b4d32'));
       S.push(place(merge(parts), x, y0, z, yaw + (open > 0 ? 0 : PI)));
     };
-    const deck = (x0, x1, z0, z1) => { surf.rect(x0, x1, z0, z1, BW.y, 'deck', { boardwalk: true }); P.box((x0 + x1) / 2, (z0 + z1) / 2, x1 - x0, z1 - z0, 1.1); };
-    const rail = (x0, z0, x1, z1) => { rails.push([x0, z0, x1, z1]); const len = Math.hypot(x1 - x0, z1 - z0); P.box((x0 + x1) / 2, (z0 + z1) / 2, Math.abs(x1 - x0) + 0.16, Math.abs(z1 - z0) + 0.16, 2.3, 0, 1.15); void len; };
+    const deck = (x0, x1, z0, z1) => { surf.rect(x0, x1, z0, z1, BW.y, 'deck', { boardwalk: true }); P.box((x0 + x1) / 2, (z0 + z1) / 2, x1 - x0, z1 - z0, 0.9); };
+    const rail = (x0, z0, x1, z1) => { rails.push([x0, z0, x1, z1]); const len = Math.hypot(x1 - x0, z1 - z0); P.box((x0 + x1) / 2, (z0 + z1) / 2, Math.abs(x1 - x0) + 0.16, Math.abs(z1 - z0) + 0.16, 3.4, 0, 1.15); void len; };
     for (const run of BW.runs) {
       const L0 = run.a0, L1 = run.a0 + run.n * BW.S;
       for (let k = 0; k < run.n; k++) {
@@ -321,7 +324,10 @@ export function buildPark(scene, L, renderer, ocean) {
       if (run.along === 'z') {
         deck(run.x - 1.25, run.x + 1.25, L0, L1);
         for (const s of [-1, 1]) {
-          if (run.gap !== undefined && s === run.side) { const g0 = run.a0 + run.gap * BW.S, g1 = g0 + BW.S; rail(run.x + s * 1.2, L0, run.x + s * 1.2, g0); rail(run.x + s * 1.2, g1, run.x + s * 1.2, L1); }
+          if (run.gap !== undefined && s === run.side) {
+            const g0 = run.a0 + run.gap * BW.S, g1 = g0 + BW.S, gm = (g0 + g1) / 2, xr = run.x + s * 1.2;
+            rail(xr, L0, xr, gm - 1.25); rail(xr, gm + 1.25, xr, L1);      // (only the spur's 2.5 m stays open)
+          }
           else rail(run.x + s * 1.2, L0, run.x + s * 1.2, L1);
         }
       } else { deck(L0, L1, run.z - 1.25, run.z + 1.25); for (const s of [-1, 1]) rail(L0, run.z + s * 1.2, L1, run.z + s * 1.2); }
@@ -340,7 +346,7 @@ export function buildPark(scene, L, renderer, ocean) {
       const sx = sp.x0 + sp.dir * 7.5;
       S.push(place(model('bws', SM.boardwalkStairs), sx, y0, sp.z, sp.dir > 0 ? PI / 2 : -PI / 2));
       surf.ramp(sx, sp.z, sp.dir > 0 ? -PI / 2 : PI / 2, 3, 2.4, 0, BW.y, 'ramp', { boardwalk: true });
-      for (const s of [-1, 1]) { rail(sp.x0, sp.z + s * 1.2, sp.x0 + sp.dir * 6, sp.z + s * 1.2); P.box(sx, sp.z + s * 1.2, 3, 0.16, 2.2, 0, 0.3); }
+      for (const s of [-1, 1]) { rail(sp.x0, sp.z + s * 1.2, sp.x0 + sp.dir * 6, sp.z + s * 1.2); P.box(sx, sp.z + s * 1.2, 3, 0.16, 3.4, 0, 0.3); }
       footBox('boardwalk stairs', Math.min(sp.x0, sx + sp.dir * 1.5), Math.max(sp.x0, sx + sp.dir * 1.5), sp.z - 1.3, sp.z + 1.3);
     }
   }
