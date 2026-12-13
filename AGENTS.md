@@ -4,7 +4,9 @@ Read this first, whichever agent you are (Claude Code, Codex, Gemini/Antigravity
 
 ## What the project is
 
-**Neon Coast** is an original 80s neon open-world browser game. It's a single HTML file built from `src/` with esbuild (`npm run build` → `dist/index.html`) and hosted on GitHub Pages. Three.js 0.187. Read `README.md` for the feature map and source layout. The story is in `STORY.md`, and the briefs for content written by other models are in `docs/*_BRIEF.md`.
+**Neon Coast** is an original 80s neon open-world browser game. It's a single HTML file built from `src/` with esbuild (`npm run build` → `dist/index.html`) and hosted on GitHub Pages. Three.js 0.187. Read `README.md` for the feature map and source layout. The story is in `STORY.md`; the house style for models is `docs/MODEL_BRIEF.md`, and the story rules are in `docs/SCRIPT_BRIEF.md`.
+
+**Don't read `docs/archive/`** (history: finished tasks, old handoffs and briefs, decided reviews, the changelog) unless your task links to a file there or you need to know why something was decided.
 
 ## Hard rules (never break)
 

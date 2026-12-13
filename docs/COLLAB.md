@@ -10,7 +10,7 @@ This protocol lets several agents (Claude Code, Codex, Gemini/Antigravity, plus 
 | **Lead** | Claude (the "founder" seat) | Owns the roadmap and the board, splits work into tasks with briefs and acceptance criteria, assigns them, reviews handoffs and diffs, decides, merges. Writes code itself only for small fixes, integration glue or when a task is blocked, so its context stays free for decisions. |
 | **Integrator** | the lead, unless it hands this over | Merges feature branches, rebuilds `dist/`, runs the full checks, deploys. The only role that commits `dist/index.html`. |
 | **Builder** | any agent | Implements one claimed task on its own branch. |
-| **Content author** | e.g. Gemini | Writes self-contained files from a brief (`docs/*_BRIEF.md`): models, scripts, lines, data. Never edits existing files. |
+| **Content author** | e.g. Gemini | Writes self-contained files from a brief (`docs/*_BRIEF.md`; delivered briefs move to `docs/archive/briefs/`): models, scripts, lines, data. Never edits existing files. |
 | **Reviewer / advisor** | any agent other than the builder (e.g. ChatGPT via its GitHub connector) | Reads a branch's diff and leaves findings in the handoff (see §6). Cross-model review is encouraged. |
 
 ## 2. The board: `docs/collab/BOARD.md`
@@ -101,10 +101,21 @@ When the owner has several CLIs installed and signed in on the same computer (Cl
   - Sub-agents may not delegate further, and agent-cast blocks delegation while the work tree has uncommitted changes, so commit or stash first.
 - **Read-only is enforced only by prompt plus a diff check afterwards**, not by sandboxing, so don't point it at untrusted code.
 
+## 8b. The archive: `docs/archive/`
+
+History lives in `docs/archive/` (see its README), so that the files every agent reads stay short:
+- **Finished tasks:** once a task is merged and reviewed (or dropped), the lead moves its board line to `BOARD-done.md` and its handoff to `handoffs/`.
+- **Decided reviews:** once the lead has written its decisions into a review, the review moves to `reviews/`.
+- **Delivered briefs** move to `briefs/`.
+- **Changelog:** every merge, review decision or protocol change adds one line to `CHANGELOG.md`.
+- **LOG.md:** short notes older than two weeks are deleted from it; anything worth keeping goes into the changelog first.
+
+Agents don't read the archive unless their task links to it.
+
 ## 9. Integrator checklist (merging a branch)
 
 1. Read the handoff and diff; check that only the claimed files changed.
 2. Merge `main` into the branch, or rebase it. Resolve shared-file hooks.
 3. `npm run build`, then the full checks: smoke, beach, cheat, savetest, parktest, plus the feature's own checks. Then the placement checks and the perf numbers.
 4. Merge to `main`, rebuild and commit `dist/index.html`, push (GitHub Pages deploys).
-5. Set the board line to `merged`, and add a LOG line with anything the next agent must know.
+5. Set the board line to `merged`, add a LOG line with anything the next agent must know, and add a line to `docs/archive/CHANGELOG.md`. Once the task is reviewed, archive it (§8b).
