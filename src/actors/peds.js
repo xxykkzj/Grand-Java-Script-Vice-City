@@ -115,9 +115,13 @@ export function createPeds(scene, R, grid, game) {
   const UMB_C = ['#ff3f6a', '#27d8cf', '#ffd447', '#22203a', '#9b7bff', '#ff8a4c', '#f6f1e7', '#2f6fb0', '#8dff9a', '#ff5fa8'];
   for (let i = 0; i < N; i++) umb.setColorAt(i, new THREE.Color(UMB_C[i % UMB_C.length]));
   let rainK = 0;
-  // drivers' arms: upper arm + forearm per arm, 4 instances per vehicle slot, one extra draw call (placed in update())
+  // Driver arms use four consecutive instances per visible driver. Heads and torsos stay indexed by car.
   const arms = mk(mergeParts([K.B(0.1, 1, 0.1, 0, -0.5, 0, W, 'weave', P0)]), DRIVERS * 4);
   instExtras(arms);
+  arms.name = 'driver-arms';
+  arms.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(DRIVERS * 4 * 3), 3);
+  arms.count = 0;
+  const armOwner = new Int16Array(DRIVERS).fill(-1);
   const xT = instExtras(torso), xH = instExtras(head, true, true), xDH = instExtras(dHead, true, true), xL = instExtras(limb), xHat = instExtras(hat);
   const shadow = new THREE.InstancedMesh(new THREE.CircleGeometry(0.42, 10).rotateX(-PI / 2), new THREE.MeshBasicMaterial({
     color: 0, transparent: true, opacity: 0.26, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), N + BN);
@@ -180,9 +184,7 @@ export function createPeds(scene, R, grid, game) {
   const drivers = [];
   for (let i = 0; i < DRIVERS; i++) {
     const k = N + BN + i, sk = pick(SKIN), sh = pick(SHIRT);
-    for (let a = 0; a < 4; a++) arms.setColorAt(i * 4 + a, col.set(a & 1 ? sk : sh));      // sleeve, then bare forearm
     dHead.setMatrixAt(i, ZERO0);
-    arms.setMatrixAt(i * 4, ZERO0); arms.setMatrixAt(i * 4 + 1, ZERO0); arms.setMatrixAt(i * 4 + 2, ZERO0); arms.setMatrixAt(i * 4 + 3, ZERO0);
     torso.setColorAt(k, col.set(sh)); xT.b(k, pick(LEGS)); xT.c(k, pick(SHIRT));
     dHead.setColorAt(i, col.set(sk));
     const h = pickHair(Math.random, { slots: DRIVER_SLOTS }); xDH.b(i, h.hex); xDH.face(i, h.face); xDH.hair(i, lookMask(h)); drivers.push(h);
@@ -845,11 +847,23 @@ export function createPeds(scene, R, grid, game) {
         draw(p);
       }
       beach.update(dt, t, frame, draw);
-      // drivers sit on the left: a torso and a head per occupied car
+      let slots = 0, recolor = false;
       for (const c of cars) {
-        const i = N + BN + c.idx, ai = c.idx * 4;
+        const i = N + BN + c.idx;
         // (the player's own car too: the figure shows through the glass; the convertible gets Skye herself, app/loop.js)
-        if (c.off || !(c.hasDriver || c.driven) || !(c.ai || c.jacking || (c.driven && c.kind === 'car' && c.type !== 'coupe' && !game.vehicles.firstPerson))) { torso.setMatrixAt(i, ZERO); dHead.setMatrixAt(c.idx, ZERO); for (let a = 0; a < 4; a++) arms.setMatrixAt(ai + a, ZERO); continue; }
+        if (c.off || !(c.hasDriver || c.driven) || !(c.ai || c.jacking || (c.driven && c.kind === 'car' && c.type !== 'coupe' && !game.vehicles.firstPerson))) { torso.setMatrixAt(i, ZERO); dHead.setMatrixAt(c.idx, ZERO); continue; }
+        const ai = slots * 4;
+        // Reuse the original shirt and skin colours, uploading only when a slot changes hands.
+        if (armOwner[slots] !== c.idx) {
+          armOwner[slots] = c.idx;
+          const colors = arms.instanceColor;
+          colors.copyAt(ai, torso.instanceColor, i);
+          colors.copyAt(ai + 1, dHead.instanceColor, c.idx);
+          colors.copyAt(ai + 2, colors, ai);
+          colors.copyAt(ai + 3, colors, ai + 1);
+          recolor = true;
+        }
+        slots++;
         B.compose(v.set(c.x, c.y, c.z), q.setFromEuler(eu.set(c.tx, c.yaw, c.tz)), sc.set(1, 1, 1));
         // the wheel angle follows the car's steering input a little late
         c.wa = (c.wa || 0) + ((c.steerLast || 0) * 1.1 - (c.wa || 0)) * Math.min(1, dt * 10);
@@ -865,6 +879,8 @@ export function createPeds(scene, R, grid, game) {
         const ca = Math.cos(c.wa), sa = Math.sin(c.wa);
         for (const sd of [1, -1]) arm(ai + (sd > 0 ? 0 : 2), st[0] + sd * 0.24, st[1] + 0.49, st[2] - 0.11, st[0] + sd * 0.16 * ca, st[1] + 0.22 + sd * 0.16 * sa, st[2] + 0.42 - sd * 0.16 * sa * 0.3, 0.3);
       }
+      arms.count = slots * 4;
+      if (recolor) arms.instanceColor.needsUpdate = true;
       for (const m of [torso, head, dHead, limb, hat, shadow, arms, umb]) m.instanceMatrix.needsUpdate = true;
       umb.visible = rainK > 0.15;
     },
