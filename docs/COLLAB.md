@@ -47,7 +47,7 @@ Prefer **new files** with a small, clearly marked hook in a shared file (one imp
 1. `npm run build` passes.
 2. No page errors in a headless run, and your feature is checked with text checks (positions, states, counts). Screenshots are optional, at most 2.
 3. The AGENTS.md hard rules hold: no banned words, nobody hurt, `EVENTS_ON` false, saves migrate, the placement checks return `[]`.
-4. Performance: before/after numbers for the views your change affects (Low and High).
+4. Performance: before/after numbers for the views your change affects (Low and High), from `tests/viewperf.py` once it is on main. Under software rendering (SwiftShader, a few frames a second) frame times are too noisy to gate on: there the gate is **JS ms per frame, draw calls and triangles** (no worse on Low, at most +10 % on High), and frame times are reported but advisory. The owner checks frame times on real hardware before a release.
 5. README updated if controls, places, features or the source layout changed.
 6. A handoff written (§6).
 
