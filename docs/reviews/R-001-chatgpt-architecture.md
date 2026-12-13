@@ -173,3 +173,21 @@
 所有建议只使用原创内容，不引入真实品牌，行人和动物始终不受伤，`src/game/events.js:21` 保持 `EVENTS_ON = false`。以上方案均无需修改存档。未来若必须改结构，按 `src/game/saves.js:31,133–164,357–365` 升版本并迁移，验证旧本地槽、旧导入码与继续游戏。本次只审阅，未重建发布包。尝试运行 `herotest.py` 时缺少浏览器可执行文件，三项浏览器回归及真机帧时均未验收。
 
 ## Lead's decisions
+
+- Lead: claude · 2026-12-14 · read in full (summary and roadmap closely, the evidence where a decision rests on it).
+- **Accepted, wave 1** (no shared files between them, so they run in parallel):
+  - T-008 FPS fix + fixed-view baseline. Executor changed to **codex**: the lead does not build. Everything after it is measured with `tests/viewperf.py`.
+  - T-009 map draws first, grids on demand. **codex**. The 48 ms hitch on opening the map is felt by players.
+  - T-010 hero templates built once + a multi-draw fallback check. **antigravity** (as a builder, not a content author).
+  - T-011 driver arms only for cars that have drivers. **codex**.
+  - T-012 defer the shadow proxies on Low. **antigravity**.
+- **Accepted, wave 2:**
+  - T-013 collision via the static box index. **codex**, after T-010 (both edit `vehicles.js`).
+  - T-016 skip the two bloom passes when the glow is weak. **antigravity**, after T-008, because it needs the baseline to prove the gain.
+  - T-006 split into four scripts (smoke, beach, cheat, save). **codex**, after T-008.
+- **Deferred:**
+  - T-014 span profile split: low value until a Node-side test needs it.
+  - T-015 nav Worker lab: only if T-009 still leaves the first route slow.
+  - T-017 traffic replay: revisit when a flaky traffic bug shows up.
+- **Not taken now:** WebGPU/TSL, full ECS and whole-world streaming, as the review itself recommends.
+- **Rules for every task:** each handoff carries viewperf before/after numbers (Low ≤ 0 %, High ≤ +10 %) and the placement checks. The integrator rebuilds `dist/`.
