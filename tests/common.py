@@ -1,0 +1,24 @@
+# Shared boot for the headless checks: Chrome with SwiftShader (no GPU needed), the built dist/index.html
+# with the debug API, a new game started and its opening scene skipped. Usage: see tests/README.md.
+import os, time
+from playwright.sync_api import sync_playwright  # noqa: F401  (re-exported for the scripts)
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+CHROME = os.environ.get('CHROME', '/usr/bin/google-chrome')
+ARGS = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required']
+
+def boot(p, vw=960, vh=540, query='debug'):
+    kw = {'args': ARGS, 'headless': True}
+    if os.path.exists(CHROME): kw['executable_path'] = CHROME
+    b = p.chromium.launch(**kw)
+    pg = b.new_page(viewport={'width': vw, 'height': vh})
+    errs = []
+    pg.on('pageerror', lambda e: errs.append(str(e)))
+    pg.goto('file://' + os.path.join(ROOT, 'dist', 'index.html') + '?' + query)
+    pg.wait_for_function('window.__neon && window.__neon.debug', timeout=180000)
+    pg.wait_for_function("!document.getElementById('go').disabled && document.getElementById('go').offsetParent !== null", timeout=180000)
+    pg.evaluate("document.getElementById('go').click()")
+    for _ in range(6):
+        time.sleep(0.5)
+        try: pg.evaluate('__neon.debug.skip()')
+        except Exception: pass
+    return b, pg, errs

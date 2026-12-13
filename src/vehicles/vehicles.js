@@ -6,6 +6,7 @@ import { carGeometry, carGlassGeometry, patrolKitGeometry, tankGeometry, heliGeo
 import { kitGeometry, kitPaint } from '../world/kits.js';
 import { createGlow } from '../world/glow.js';
 import { VTYPES, BATCHED, shapeOf, pickWeighted, PARKED_WEIGHTS, proxyGeometry } from './types.js';
+import { HERO, HERO_N, createHeroLayer, heroBody, heroWheel, heroLength } from './heroCars.js';
 import { quality } from '../core/quality.js';
 import { lampPatch } from '../world/lamplight.js';
 import { shadowTag, shadowMoving } from '../world/shadows.js';
@@ -121,7 +122,10 @@ export function createVehicles(scene, L, fx, audio) {
   let kv = 0;
   const loGeo = {};
   for (const id of kitIds) {
-    const T = VTYPES[id]; kitGeo[id] = T.geo ? T.geo() : kitGeometry(T.kit, { scale: T.s, flags: true }); kv += kitGeo[id].attributes.position.count;
+    const T = VTYPES[id]; kitGeo[id] = T.geo ? T.geo() : kitGeometry(T.kit, { scale: T.s, flags: true });
+    // a type with a close-up model (vehicles/heroCars.js): its everyday model stretched to the close-up's length
+    if (HERO[id] && id !== 'wedge') { const g = kitGeo[id]; g.computeBoundingBox(); const b = g.boundingBox; g.scale(1, 1, heroLength(id) / (b.max.z - b.min.z)); }
+    kv += kitGeo[id].attributes.position.count;
     if (T.kind === 'car') { loGeo[id] = proxyGeometry(id, kitGeo[id]); kv += loGeo[id].attributes.position.count; }
   }
   const kitMat = envMaterial(shadowTag(new THREE.MeshLambertMaterial({ vertexColors: true }), true, true));
@@ -135,7 +139,8 @@ export function createVehicles(scene, L, fx, audio) {
     envPaint(sh);
     lampPatch(sh);
   };
-  const kitMesh = new THREE.BatchedMesh(CAP + BIKES, kv + 16, 0, kitMat);
+  for (const id in HERO) kv += heroBody(id).attributes.position.count + heroWheel(id).attributes.position.count;
+  const kitMesh = new THREE.BatchedMesh(CAP + BIKES + HERO_N * 5, kv + 16, 0, kitMat);
   const kitGid = {};
   for (const id of kitIds) kitGid[id] = kitMesh.addGeometry(kitGeo[id]);
   // far away a batched car is drawn as its simple stand-in (types.js proxyGeometry): LOD_LOW / LOD_HIGH metres
@@ -152,6 +157,9 @@ export function createVehicles(scene, L, fx, audio) {
   kitMesh.frustumCulled = false;
   kitMesh.perObjectFrustumCulled = true;
   scene.add(kitMesh);
+  const heroes = createHeroLayer(kitMesh);
+  // who may have a close-up: a car on the street (not the patrol cars, whose light-bar kit fits the everyday sedan)
+  const heroOk = (c) => !c.off && !c.sink && c.kind === 'car' && !c.police;
   const v4 = new THREE.Vector4();
   // headlight pools on the road: one additive instanced quad per car (traffic, kit vehicles, patrol, the
   // Comets and yours), faded in by the night uniform. The instance colour's red channel is the strength:
@@ -600,6 +608,7 @@ export function createVehicles(scene, L, fx, audio) {
     cars, glowU, addCar, PAINTS, BIKE_PAINT, onCollide: null, onBoom: null, onShot: null, onThrow: null, onImpact: null, onBlast: null, onCrash: null, circlesOf, bodyDist,
     paint(c, color) { c.color = color; tintOf(c); },
     setType, VTYPES, eye: null,            // eye: the camera position (main.js), for the far-away stand-ins
+    heroStats: () => heroes.stats(),      // the close-up cars in use (vehicles/heroCars.js)
     retint(c) { if (c.kind === 'car' || c.kind === 'bike') tintOf(c); else if (c.mat) c.mat.color.setScalar(1 - Math.min(1, c.char || 0) * 0.8); },
     removeTank() { if (tank) { tank.group.visible = false; scene.remove(tank.group); tank = null; } },
     get tank() { return tank; }, get heli() { return heliNow(); }, helis,
@@ -695,6 +704,7 @@ export function createVehicles(scene, L, fx, audio) {
 
       // write instance matrices + light sprites
       carMesh.count = shadows.count = cars.length;
+      heroes.assign(cars, api.eye, heroOk);
       let nk = 0;
       nc = 0;
       const blink = reducedMotion ? 0.5 : (performance.now() / 180) % 2 < 1 ? 1 : 0;
@@ -738,7 +748,14 @@ export function createVehicles(scene, L, fx, audio) {
           continue;
         }
         m4.compose(p3.set(c.x, c.y, c.z), q.setFromEuler(e), s3);
-        if (c.model) {
+        if (c.hero) {
+          // up close: the hero body and its four wheels stand in for the everyday model (vehicles/heroCars.js)
+          col.set(neon ? HOT_PINK : c.color);
+          const steer = c.driven ? inp.steer : c.ai && c.ai.pursuit ? c.ai.inp.steer : null;
+          heroes.place(c, m4, col, c.wreck ? 0.15 : 1 - Math.min(1, c.char || 0) * 0.8, c.vx * fx_ + c.vz * fz, steer, dt, !(c.driven && api.firstPerson));
+          if (c.model) kitMesh.setVisibleAt(c.ki, false);
+          m4.makeScale(0, 0, 0);
+        } else if (c.model) {
           // driving it in first person: the cockpit overlay stands in for the body, whose glass is opaque from inside
           kitMesh.setMatrixAt(c.ki, m4); kitMesh.setVisibleAt(c.ki, !(c.driven && api.firstPerson)); m4.makeScale(0, 0, 0);
           if (kitLo[c.model] !== undefined && api.eye) {
@@ -748,7 +765,7 @@ export function createVehicles(scene, L, fx, audio) {
           }
         }
         carMesh.setMatrixAt(c.idx, m4);
-        if (c.model) m4.compose(p3, q, s3);
+        if (c.model || c.hero) m4.compose(p3, q, s3);
         if (c.sink) { m4.makeScale(0, 0, 0); shadows.setMatrixAt(c.idx, m4); pools.setMatrixAt(c.idx, m4); for (let k = 0; k < GPC; k++) glow.hide(g + k); continue; }
         if (c.police) {
           kit.setMatrixAt(nk, m4);

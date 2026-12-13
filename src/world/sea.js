@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { clamp } from '../core/util.js';
 import { HX, HZ, PIER, CAUSEWAY, KEY, MPIER } from './layout.js';
+import { CHANNEL_X0, CHANNEL_X1, inChannelX } from './causewaySpan.js';
 import { APIER } from './pier.js';
 import { BW_BOXES, BW_EXTENT, parkBed, parkRectDist, inParkGrid, onBridge, BRIDGE, PARK, SPRING_ROCKS, PARK_DOCK, inSpring } from './park.js';
 
@@ -69,7 +70,7 @@ export function depthAt(x, z) {
   if (Math.abs(x) <= HX && Math.abs(z) <= HZ) return 0;
   if (x >= KEY.x0 && x <= KEY.x1 && z >= KEY.z0 && z <= KEY.z1) return 0;
   const C = CAUSEWAY;
-  if (x < -HX && x > C.x0 - 2 && z > C.z0 - 1 && z < C.z1 + 1) return 0;
+  if (x < -HX && x > C.x0 - 2 && z > C.z0 - 1 && z < C.z1 + 1 && !inChannelX(x)) return 0;   // (the sea runs under the arched span)
   return Math.max(0, WL - bedAt(x, z));
 }
 // the water's surface height with a hint of the swell (used by splashes, floating things)
@@ -103,7 +104,8 @@ export function pushFromSolids(p, r, feetY = -2) {
   // Sawgrass Key's boardwalk: its posts and deck stand in the marsh, solid for swimmers and boats
   if (feetY < 0.4 && p.x > BW_EXTENT.x0 - 3 && p.x < BW_EXTENT.x1 + 3 && p.z > BW_EXTENT.z0 - 3 && p.z < BW_EXTENT.z1 + 3) for (const b of BW_BOXES) out(b[0], b[1], b[2], b[3]);
   const C = CAUSEWAY;
-  out(C.x0, -HX, C.z0 - 0.5, C.z1 + 0.5);
+  // the causeway, except under the arched span's crown: the channel between its piers' fenders is open water
+  out(C.x0, CHANNEL_X0, C.z0 - 0.5, C.z1 + 0.5); out(CHANNEL_X1, -HX, C.z0 - 0.5, C.z1 + 0.5);
   // the Sawgrass trestle: solid down to the water (its bents every five metres)
   if (feetY < -0.25) out(BRIDGE.x - BRIDGE.w / 2 - 0.2, BRIDGE.x + BRIDGE.w / 2 + 0.2, BRIDGE.z0, BRIDGE.z1);
   // Crystal Springs' rock pillars (the bridge arch over the run, the grotto on the bottom): solid in their height

@@ -4,6 +4,7 @@
 //
 //   rect:  { x0, x1, z0, z1, y }                              a flat top
 //   ramp:  { x, z, yaw, len, w, y0, y1 }                       rises from y0 to y1 along yaw (the way you drive up)
+//   curve: { x0, x1, z0, z1, fn }                             y = fn(x, z) over the box (the causeway's arched span)
 // Roof doors ({ x, z, y, out: { x, z, yaw } }) take you down the stairs to the street (game/rooftops.js).
 const CELL = 16;
 const key = (i, j) => (i + 512) * 1024 + (j + 512);
@@ -26,11 +27,13 @@ export function createSurfaces() {
       const o = { rect: false, x, z, yaw, fx, fz, len, w, y0, y1, slope: (y1 - y0) / len, tag, x0: x - hx, x1: x + hx, z0: z - hz, z1: z + hz, ...extra };
       list.push(o); file(o, o.x0, o.x1, o.z0, o.z1); return o;
     },
+    curve(x0, x1, z0, z1, fn, tag = 'bridge', extra = {}) { const o = { rect: false, curve: true, x0, x1, z0, z1, fn, tag, ...extra }; list.push(o); file(o, x0, x1, z0, z1); return o; },
     door(x, z, y, out, b) { const d = { x, z, y, out, b }; doors.push(d); return d; },
     // height of surface o at (x, z), or -Infinity if (x, z) is not on it
     heightOn(o, x, z) {
       if (x < o.x0 || x > o.x1 || z < o.z0 || z > o.z1) return -Infinity;
       if (o.rect) return o.y;
+      if (o.curve) return o.fn(x, z);
       const dx = x - o.x, dz = z - o.z, u = dx * o.fx + dz * o.fz, v = dx * o.fz - dz * o.fx;
       if (Math.abs(u) > o.len / 2 || Math.abs(v) > o.w / 2) return -Infinity;
       return o.y0 + (u + o.len / 2) * o.slope;

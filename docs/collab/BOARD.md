@@ -4,10 +4,10 @@ Protocol: `docs/COLLAB.md`. Claim by editing your line and committing `board: cl
 
 | ID | Task | Owner agent | Status | Branch | Files claimed | Notes |
 | --- | --- | --- | --- | --- | --- | --- |
-| T-001 | Arched causeway span models (`bridgeModels.js`) | gemini | review | agent/gemini/T-001-bridge-models | src/world/bridgeModels.js (new) | Brief: docs/BRIDGE_CAR_BRIEF.md Part 1; Handoff: docs/collab/handoffs/T-001-bridge-models.md |
-| T-002 | Hero car models (`heroCarModels.js`) | gemini | review | agent/gemini/T-002-hero-cars | src/vehicles/heroCarModels.js (new) | Brief: docs/BRIDGE_CAR_BRIEF.md Part 2; Handoff: docs/collab/handoffs/T-002-hero-cars.md |
-| T-003 | Wire the arched span into the causeway (driving height, boat channel, nav) | claude | blocked | agent/claude/T-003-arched-span | src/world/layout.js, src/world/key.js, src/vehicles/*, src/game/nav.js | Waits for T-001 |
-| T-004 | Hero cars in game (wheels spin/steer, body roll, LOD swap) | — | blocked | — | src/vehicles/vehicles.js, types.js | Waits for T-002 |
+| T-001 | Arched causeway span models (`bridgeModels.js`) | gemini | merged | agent/gemini/T-001-bridge-models | src/world/bridgeModels.js (new) | PR #1; reviewed by claude |
+| T-002 | Hero car models (`heroCarModels.js`) | gemini | merged | agent/gemini/T-002-hero-cars | src/vehicles/heroCarModels.js (new) | PR #2; reviewed by claude |
+| T-003 | Wire the arched span into the causeway (driving height, boat channel, nav) | claude | merged | main | src/world/causewaySpan.js (new), edges.js, surfaces.js, layout.js, sea.js, game/nav.js, actors/traffic.js | handoffs/T-003-arched-span.md · needs a review by another agent |
+| T-004 | Hero cars in game (wheels spin/steer, LOD swap, wedge type) | claude | merged | main | src/vehicles/heroCars.js (new), vehicles.js, types.js, game/parking.js | handoffs/T-004-hero-cars.md · needs a review by another agent |
 | T-005 | Curved bridge approach ramps + seawall/bridge-rail detail | — | todo | — | src/world/layout.js, src/world/edges.js | |
-| T-006 | Move the test scripts from /tmp into `tests/` in the repo | — | todo | — | tests/ (new) | So every agent can run the same checks |
+| T-006 | Rewrite the lost smoke / beach / cheat / save checks in `tests/` | — | todo | — | tests/ | common.py, bridgetest, herotest, parktest are in; the rest were lost with /tmp |
 | T-007 | Bioluminescent lagoon nights (Sawgrass) | — | todo | — | src/world/park*.js | Optional; perf budget |

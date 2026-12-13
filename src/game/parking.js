@@ -12,7 +12,7 @@ import { resetDamage } from '../vehicles/vehicles.js';
 
 const POOL_CARS = 10, POOL_BIKES = 4;
 // the spare cars come in all sizes; a long one only goes where its whole body fits (see fits())
-const POOL_TYPES = ['sedan', 'hatch', 'muscle', 'coupe', 'suv', 'pickup', 'van', 'delivery', 'icecream', 'bus'];
+const POOL_TYPES = ['sedan', 'hatch', 'muscle', 'coupe', 'wedge', 'suv', 'pickup', 'van', 'delivery', 'icecream', 'bus'];
 const TRIGGER = 48, MIN_D = 16, MAX_D = 58, PLAN = 60;
 
 export function createParking(game) {

@@ -1,0 +1,113 @@
+import time, sys, json
+import os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from common import *
+res=[]
+def ok(n,c,e=''):
+    res.append((n,bool(c))); print(('PASS ' if c else 'FAIL ')+n, e if isinstance(e,str) else json.dumps(e)[:400], flush=True)
+with sync_playwright() as p:
+    b,pg,errs=boot(p, vw=960, vh=540); J=pg.evaluate; D='__neon.debug'
+    J(f"{D}.time(10)")
+    ok('checks: propsOnRoad', J(f"{D}.propsOnRoad()")==[], J(f"{D}.propsOnRoad()"))
+    ok('checks: footprints', J(f"{D}.footprints().bad")==[], J(f"{D}.footprints().bad"))
+    ok('checks: doorCheck', J(f"{D}.doorCheck()")==[], J(f"{D}.doorCheck()"))
+    ok('checks: beachCheck (+park)', J(f"{D}.beachCheck()")==[], J(f"{D}.beachCheck()")[:6])
+    print('park world', J(f"{D}.parkWorld()"))
+    # --- drive across the trestle: up the key's abutment, along the deck, down onto the park road (software GL is
+    # slow: the car is placed at each stage and driven with W held for a few seconds of game time)
+    car=J(f"{D}.asType('sedan', -880, 132, 0)"); J(f"{D}.drive(__neon.vehicles.cars[{car}])"); J(f"{D}.camYaw(0)")
+    pos=lambda: J("(()=>{const v=__neon.vehicle;return v&&{x:+v.x.toFixed(1),z:+v.z.toFixed(1),y:+(v.y||0).toFixed(2),sink:!!v.sink,sp:+Math.hypot(v.vx,v.vz).toFixed(1)}})()")
+    stage=[]
+    for z0 in [132, 205, 274]:
+        J(f"{D}.put(__neon.vehicle, -880, {z0}, 0)")
+        pg.keyboard.down('KeyW'); time.sleep(9); pg.keyboard.up('KeyW'); time.sleep(0.5)
+        stage.append(pos())
+    ok('car up the abutment onto the deck', stage[0]['z']>139 and stage[0]['y']>0.05, stage[0])
+    ok('car along the trestle deck', stage[1]['z']>207 and abs(stage[1]['y']-0.6)<0.05 and not stage[1]['sink'], stage[1])
+    ok('car down onto the park road', stage[2]['z']>280 and not stage[2]['sink'], [stage[2], J(f"{D}.parkSeaFn({stage[2]['x']},{stage[2]['z']})")])
+    # steering at the rail: the car stays between the guard rails
+    J(f"{D}.put(__neon.vehicle, -876.5, 220, 1.2)"); J("(()=>{const v=__neon.vehicle; v.vx=10; v.vz=3;})()"); time.sleep(2)
+    q=pos(); ok('the guard rails hold the car', abs(q['x']+880)<3.0 and not q['sink'], q)
+    # a car pushed off the hammock onto the marsh is kept on firm ground
+    J(f"{D}.put(__neon.vehicle, -905, 386, 0)"); J("(()=>{const v=__neon.vehicle; v.vx=0; v.vz=12;})()"); time.sleep(3)
+    q=pos(); ok('cars stay on firm ground in the park', not q['sink'] and J(f"__neon.debug.parkSeaFn({q['x']},{q['z']}).depth")==0, [q, J(f"{D}.parkSeaFn({q['x']},{q['z']})")])
+    J(f"{D}.leave()"); time.sleep(0.5)
+    # --- the airboat: rent at the outpost dock, open water, the flats, a mudbank, firm ground refused, a ramp hop
+    B='__neon.boats.debug'
+    r=J(f"{B}.rent(3)"); ok('rent an airboat at the park dock', r and r['on']=='airboat' and r['role']=='rent', r and r['b'])
+    J(f"{B}.put(-830, 368, Math.PI/2)"); s1=J(f"{B}.sim(4, 1, 0)"); ok('airboat on open water (fast)', s1['b']['speed']>20, s1['b'])
+    J(f"{B}.put(-866, 415, 0)"); s2=J(f"{B}.sim(1.5, 1, 0)"); ok('airboat over the marsh flats', s2['b']['z']>418 and not s2['b']['down'], [s2['b'], J(f"{D}.parkSeaFn({s2['b']['x']},{s2['b']['z']})")])
+    J(f"{B}.put(-846, 404, 0)"); s3=J(f"{B}.sim(1.2, 0.7, 0)"); ok('airboat slides over mud', s3['b']['y']>-0.45, s3['b'])
+    J(f"{B}.put(-900, 398, Math.PI)"); s4=J(f"{B}.sim(3, 1, 0)"); fd=J(f"__neon.boats.debug.state().b"); ok('airboat refuses firm ground', fd['z']>385 and J(f"{D}.parkSeaFn({fd['x']},{fd['z']-3}).depth")>=0, [fd, J("document.getElementById('toast').textContent")])
+    J(f"{B}.put(-866, 418, 0)"); s5=J(f"{B}.sim(3, 1, 0)"); ok('airboat jumps a dock ramp', s5['maxAir']>0.4 and s5['stats'].get('rampHops',0)>=1, {'maxAir': s5['maxAir'], 'hops': s5['stats'].get('rampHops'), 'landed': s5['stats'].get('airLandings')})
+    ok('airboat engine sound profile', J(f"{D}.engineState()")['profile']=='airboat', J(f"{D}.engineState()"))
+    fan=J("(()=>{const v=__neon.vehicle;return v&&v.parts&&[+v.fanSpin.toFixed(1), +v.parts.fan.rotation.z.toFixed(2), +v.rudder.toFixed(2)]})()")
+    J(f"{B}.sim(0.6, 1, 1)"); fan2=J("(()=>{const v=__neon.vehicle;return v&&v.parts&&[+v.fanSpin.toFixed(1), +v.parts.fan.rotation.z.toFixed(2), +v.rudder.toFixed(2)]})()")
+    ok('fan spins, rudders turn', fan2 and fan2[0]>20 and abs(fan2[2])>0.2, [fan, fan2])
+    # --- the slalom: through every ring in order (the boat is placed either side of each ring, a frame apart)
+    gates=[J(f"{D}.park.slalomGate({i})") for i in range(9)]
+    import math
+    for gx,gz,gy in gates:
+        fx,fz=math.sin(gy),math.cos(gy)
+        J(f"{B}.put({gx-fx*3}, {gz-fz*3}, {gy})"); time.sleep(0.7)
+        J(f"{B}.put({gx+fx*3}, {gz+fz*3}, {gy})"); time.sleep(0.7)
+    st=J(f"{D}.park.state()")
+    ok('slalom completes with a time', st['park']['best'].get('slalom',0)>0, {'best': st['park']['best'], 'toast': J("document.getElementById('toast').textContent")})
+    J(f"{B}.e()"); time.sleep(0.5)
+    # --- Ranger Sunny
+    J(f"{D}.time(10)"); J(f"{D}.park.sunny()"); time.sleep(1.2)
+    J(f"{D}.park.talk()"); time.sleep(0.6)
+    ok('Sunny talks', J(f"{D}.park.state().say"), J(f"{D}.park.state().say"))
+    # --- the firewatch tower and its telescope
+    J(f"{D}.park.towerFoot()"); time.sleep(0.6); J(f"{D}.park.e()"); time.sleep(2.5)
+    st=J(f"{D}.park.state()"); ok('climb the firewatch tower', st['tower'] and st['view']['far']>1.2, {'tower': st['tower'], 'view': st['view'], 'y': J("__neon.player.pos.y")})
+    J(f"{D}.park.toScope()"); time.sleep(0.6); m0=J("__neon.money"); J(f"{D}.park.e()"); time.sleep(3)
+    st=J(f"{D}.park.state()"); ok('coin telescope zooms the camera', st['scope'] and st['scope']['kind']=='scope' and J("__neon.camera.fov")<40 and abs(m0-J("__neon.money")-1)<0.01, {'scope': st['scope'], 'fov': J("__neon.camera.fov"), 'paid': m0-J("__neon.money")})
+    J(f"{D}.park.zoom(6)"); time.sleep(1); print('  scope fov', J("__neon.camera.fov"), 'label', J(f"{D}.park.state().scope"))
+    J(f"{D}.park.key('Escape')"); time.sleep(0.5)
+    ok('telescope closes', not J(f"{D}.park.state().scope") and not J("__neon.busy"), J(f"{D}.park.state().busy"))
+    # --- the wildlife: a gator basking (photograph it for the album), then too close: it slides in and goes under
+    J(f"{D}.time(10.5)")
+    J("__neon.fauna.animals.filter(a=>a.species==='gator').forEach(a=>{a.st='bask';a.t=0;a.x=a.home.x;a.z=a.home.z;})")
+    gi=0
+    g0=J("(()=>{const a=__neon.fauna.gatorAt(0);return {x:a.x,z:a.z,st:a.st}})()")
+    J(f"{D}.foot({g0['x']-4}, 0, {g0['z']-19})"); time.sleep(2)
+    fa=J(f"{D}.fauna()"); ok('gators bask on the mudbanks', sum(1 for g in fa['by']['gator'] if g['st']=='bask')>=5, [g['st'] for g in fa['by']['gator']])
+    J(f"{D}.park.key('KeyB')"); time.sleep(1)
+    lab=J(f"{D}.park.aim({g0['x']}, -0.3, {g0['z']})"); time.sleep(1.2)
+    fr=J(f"{D}.park.frame()"); m0=J("__neon.money")
+    ok('the camera recognises an album page', fr['page']=='gator_bask', fr)
+    J(f"{D}.park.key('Space')"); time.sleep(1.5)
+    st=J(f"{D}.park.state()")
+    ok('photograph it for real: page + reward + snapshot', 'gator_bask' in st['park']['album'] and J("__neon.money")>=m0+250 and 'gator_bask' in st['thumbs'], {'album': list(st['park']['album'].keys()), 'cash+': J("__neon.money")-m0, 'thumbs': st['thumbs'], 'toast': J("document.getElementById('toast').textContent")})
+    J(f"{D}.park.key('KeyB')"); time.sleep(0.5)
+    J(f"{D}.foot({g0['x']}, 0, {g0['z']-6})"); time.sleep(1)
+    for _ in range(70):
+        st0=J("__neon.fauna.gatorAt(0).st")
+        if st0=='under': break
+        time.sleep(1)
+    ok('the gator slides into the water and submerges', st0=='under' and J("__neon.fauna.stats.slides")>=1, {'st': st0, 'stats': J("__neon.fauna.stats")})
+    # spoonbills: walk up to a feeding flock and it bursts into flight
+    sb=J("(()=>{const a=__neon.fauna.first('spoonbill');return {x:a.x,z:a.z,st:a.st}})()")
+    t0=J("__neon.fauna.stats.takeoffs")
+    J(f"{D}.foot({sb['x']+6}, 0, {sb['z']+6})"); time.sleep(4)
+    ok('spoonbills take off when approached', J("__neon.fauna.stats.takeoffs")>t0 and any(b['st'] in ('takeoff','fly') for b in J(f"{D}.fauna()")['by']['spoonbill']), {'takeoffs': J("__neon.fauna.stats.takeoffs")-t0, 'sts': [b['st'] for b in J(f"{D}.fauna()")['by']['spoonbill']]})
+    # the panther: never by day; at dusk it crosses the clearing, and seen close it melts back into the trees
+    ok('no panther by day', J(f"{D}.faunaPanther()")=='not dusk', J(f"{D}.faunaPantherState()"))
+    J(f"{D}.time(19.6)"); time.sleep(0.5)
+    ok('the panther crosses the clearing at dusk', J(f"{D}.faunaPanther()")=='crossing' and J(f"{D}.faunaPantherState()")['on'], J(f"{D}.faunaPantherState()"))
+    ps=J(f"{D}.faunaPantherState()"); J(f"{D}.foot({ps['x']+8}, 0, {ps['z']+8})"); time.sleep(3)
+    ok('it retreats when seen close', J(f"{D}.faunaPantherState()")['st'] in ('retreat','hidden') and J("__neon.fauna.stats.pantherFled")>=1, J(f"{D}.faunaPantherState()"))
+    # the album screen
+    J(f"{D}.park.key('KeyL')"); time.sleep(1)
+    ok('the album opens (key)', J("__neon.busy")=='album' and J("!document.getElementById('palbum').hidden"), J("document.querySelector('#palbum .ah').textContent"))
+    J(f"{D}.park.key('Escape')"); time.sleep(0.4)
+    ok('the album closes', not J("__neon.busy"), J("__neon.busy"))
+    J(f"{D}.park.sunny()"); time.sleep(1); J(f"{D}.park.talk()"); time.sleep(0.5)
+    ok('Sunny reacts to the new photo', J(f"{D}.park.state().say"), J(f"{D}.park.state().say"))
+    # parked cars: the spare pool parks in the park's car park too
+    J(f"{D}.foot(-905, 0, 336)"); time.sleep(6)
+    pc=J(f"{D}.parkedCheck()"); ok('checks: parkedCheck', pc['bad']==[], pc)
+    ok('checks: parkCheck', J(f"{D}.parkCheck()")==[], J(f"{D}.parkCheck()")[:5])
+    print('errors', errs[:10])
+    b.close()
+print('SUMMARY', sum(1 for r in res if r[1]), '/', len(res))

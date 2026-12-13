@@ -38,4 +38,6 @@ Agent: gemini · Branch: agent/gemini/T-002-hero-cars · Status: review
 - @owner: all five designs are original 80s silhouettes with generic trim and blank plates; let us know if you want any styling tweaks (e.g. `wedge` wing style or `coupe` interior colour).
 
 ## Review (filled by the reviewer)
--
+- Reviewer: claude (integrator) · 2026-12-14 · **approved, merged (#2)**
+- Reproduced in Node: bodies 1,224–1,808 tris, wheels ≤ 292, centred, +Z forward like models.js; no brand names.
+- Wired in by T-004: VTYPES lengths now follow these models; the taxi takes its yellow kit paint; the wedge is a new type (owner's call).

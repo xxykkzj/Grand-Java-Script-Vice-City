@@ -3,6 +3,7 @@
 import { rng, clamp } from '../core/util.js';
 import { createProps } from './props.js';
 import { createSurfaces, registerRamps } from './surfaces.js';
+import { registerSpan } from './causewaySpan.js';
 import { planBeach } from './beach.js';
 import { APIER, planPier, onAPier } from './pier.js';
 export { APIER };
@@ -295,6 +296,8 @@ export function makeLayout() {
 
   // Solano Key, across the causeway (world/key.js): its own buildings, lamps and palms, but one collision
   // list, one prop grid and one fleet of parked cars
+  // the Halcyon Causeway's arched middle span (world/causewaySpan.js): its deck, its median, its pylons
+  registerSpan(surf, props, footprint);
   const key = makeKey(props, solids, surf);
   for (const p of key.parking) parking.push(p);
   const ramps = [...A_RAMPS, ...key.ramps];
@@ -388,7 +391,7 @@ export function propsOnRoad(L) {
   const bad = footprintsOnRoad();
   const t = (what, x, z, r) => { const b = onRoad(x, z, r); if (b) bad.push({ what, x: +x.toFixed(2), z: +z.toFixed(2), road: b.name }); };
   for (const o of L.props.cols) {
-    if (o.tag === 'mast') continue;                  // signal masts stand at the kerb on purpose
+    if (o.tag === 'mast' || o.tag === 'median') continue;   // signal masts stand at the kerb on purpose; the span's median divides it
     if (o.c) t(o.tag || 'prop', o.x, o.z, o.r - 0.05); else t(o.tag || 'box', (o.x0 + o.x1) / 2, (o.z0 + o.z1) / 2, Math.min(o.x1 - o.x0, o.z1 - o.z0) / 2 - 0.05);
   }
   for (const s of L.props.seats) if (s.kind !== 'towel' && s.kind !== 'lounger') t('seat:' + s.kind, s.x, s.z, 0.2);

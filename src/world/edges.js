@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { box, cyl, tint, rng, PI } from '../core/util.js';
 import { HX, HZ, SIDE_X, ROADS, CAUSEWAY, EDGE_SIGNS, footprint } from './layout.js';
+import { SPAN_X0, SPAN_X1, spanGeometry } from './causewaySpan.js';
 
 const WALL_C = '#e9d8c4', COPING = '#27c9bf', RAIL = '#fbf7f0', INK = '#1d1630', ASPH = '#3b3548';
 const ROCK = ['#9a8f86', '#b0a497', '#857a72', '#a89a88'];
@@ -91,24 +92,32 @@ export function addEdges(S, N, glows, signs) {
   sign(EDGE_SIGNS[1], HX - 0.9, 3.4, BZ, -PI / 2, 9, '#18f0ff');
   for (const s of SIDE_X) for (let k = 0; k < 6; k++) footprint('bollard', s - 5 + k * 2, ROADS.sideZ0 - 0.6, 0.18);
 
-  // ---- the Halcyon Causeway to Solano Key: reopened after the storm repairs (the new span is a fresher grey)
-  const len = -HX - C.x0, cx = (-HX + C.x0) / 2, wz = C.z1 - C.z0;
-  S.push(box(len, 1.3, wz, cx, -0.65, BZ, ASPH));
-  S.push(box(len, 0.02, 0.25, cx, 0.012, BZ - 0.32, '#ffd35c'), box(len, 0.02, 0.25, cx, 0.012, BZ + 0.32, '#ffd35c'));
-  S.push(box(len, 0.02, 0.3, cx, 0.012, BZ - 8.75, '#ff8fc4'), box(len, 0.02, 0.3, cx, 0.012, BZ + 8.75, '#ff8fc4'));
-  for (let x = -HX - 2; x > C.x0 + 1; x -= 7) for (const o of [-4.4, 4.4]) S.push(box(3, 0.02, 0.22, x - 1.5, 0.012, BZ + o, '#f4eef7'));
-  for (const z of [C.z0 + 0.25, C.z1 - 0.25]) {
-    S.push(box(len, 0.9, 0.5, cx, 0.45, z, WALL_C), box(len, 0.08, 0.6, cx, 0.92, z, COPING), box(len, 0.07, 0.08, cx, 1.5, z, RAIL));
-    for (let x = -HX - 1; x > C.x0; x -= 2.5) S.push(box(0.09, 0.6, 0.09, x, 1.2, z, RAIL));
-    for (let x = -HX - 14; x > C.x0 + 2; x -= 24) {
-      footprint('causeway lamp', x, z, 0.08);
-      S.push(cyl(0.08, 0.12, 6, 6, x, 3.4, z, '#3b3350'), box(0.1, 0.1, 1.4, x, 6.3, z + (z < BZ ? 0.6 : -0.6), '#3b3350'));
-      glows.push([x, 6.1, z + (z < BZ ? 1.2 : -1.2), '#ffcf8a', 6.5, 0]);
+  // ---- the Halcyon Causeway to Solano Key: reopened after the storm repairs. Its middle 120 m is the new
+  // arched span over a boat channel (world/causewaySpan.js); here are the two flat stubs either side of it
+  // and the gateway pylons at the old-town end
+  const wz = C.z1 - C.z0;
+  const stubs = [[C.x0, SPAN_X0], [SPAN_X1, -HX]];
+  for (const [a0, a1] of stubs) {
+    const len = a1 - a0, cx = (a0 + a1) / 2;
+    S.push(box(len, 1.3, wz, cx, -0.65, BZ, ASPH));
+    // the double yellow sits either side of the span's median line (bridgeModels.js: z = ±0.52)
+    S.push(box(len, 0.02, 0.25, cx, 0.012, BZ - 0.52, '#ffd35c'), box(len, 0.02, 0.25, cx, 0.012, BZ + 0.52, '#ffd35c'));
+    S.push(box(len, 0.02, 0.3, cx, 0.012, BZ - 8.75, '#ff8fc4'), box(len, 0.02, 0.3, cx, 0.012, BZ + 8.75, '#ff8fc4'));
+    for (let x = a1 - 2; x > a0 + 1; x -= 7) for (const o of [-4.4, 4.4]) S.push(box(3, 0.02, 0.22, x - 1.5, 0.012, BZ + o, '#f4eef7'));
+    for (const z of [C.z0 + 0.25, C.z1 - 0.25]) {
+      S.push(box(len, 0.9, 0.5, cx, 0.45, z, WALL_C), box(len, 0.08, 0.6, cx, 0.92, z, COPING), box(len, 0.07, 0.08, cx, 1.5, z, RAIL));
+      for (let x = a1 - 1; x > a0; x -= 2.5) S.push(box(0.09, 0.6, 0.09, x, 1.2, z, RAIL));
+      const lx = cx;
+      footprint('causeway lamp', lx, z, 0.08);
+      S.push(cyl(0.08, 0.12, 6, 6, lx, 3.4, z, '#3b3350'), box(0.1, 0.1, 1.4, lx, 6.3, z + (z < BZ ? 0.6 : -0.6), '#3b3350'));
+      glows.push([lx, 6.1, z + (z < BZ ? 1.2 : -1.2), '#ffcf8a', 6.5, 0]);
     }
+    for (const x of [a0 + 8, a1 - 8]) S.push(box(3, 9, wz - 4, x, -5.6, BZ, '#cbbfb0'));
   }
-  // piers under the deck, and the repaired middle span marked by a pair of pylons with neon tops
-  for (let x = -HX - 10; x > C.x0 + 4; x -= 22) S.push(box(3, 9, wz - 4, x, -5.6, BZ, '#cbbfb0'));
-  const mx = (-HX + C.x0) / 2;
+  spanGeometry(S, N, glows);
+  // the gateway at the old-town end: a pair of pylons with neon tops and a welcome sign hung from their beam,
+  // facing traffic heading out to the key
+  const mx = -HX - 12;
   for (const z of [C.z0 - 0.6, C.z1 + 0.6]) {
     S.push(box(1.4, 14, 1.4, mx, 6, z, '#e9d8c4'), box(1.8, 0.6, 1.8, mx, 13.2, z, '#27c9bf'));
     footprint('causeway pylon', mx, z, 0.7);
@@ -117,12 +126,9 @@ export function addEdges(S, N, glows, signs) {
   }
   S.push(box(1, 0.8, wz + 2.4, mx, 13.6, BZ, '#e9d8c4'));
   N.push(box(0.14, 0.14, wz + 2.4, mx - 0.55, 13.2, BZ, '#18f0ff'));
-  // a welcome sign over the old closure line, facing traffic heading out to the key. It hangs from the
-  // pylons' crossbeam (it used to stand on two legs in the middle of the lanes): a short bracket out from
-  // the beam on each side carries the rods
   S.push(box(1.1, 0.16, 0.16, mx + 0.4, 13.3, BZ - 4.56, '#3b3350'), box(1.1, 0.16, 0.16, mx + 0.4, 13.3, BZ + 4.56, '#3b3350'));
   sign(EDGE_SIGNS[0], mx + 0.8, 10.4, BZ, PI / 2, 12, '#ffb000', 13.3);
   // a couple of amber lamps where the barrier used to be, left as a memento (they blink slowly)
-  for (const z of [C.z0 + 0.25, C.z1 - 0.25]) { N.push(box(0.22, 0.22, 0.22, -338, 1.1, z, '#ffb000')); blink.push([-338, 1.16, z]); }
+  for (const z of [C.z0 + 0.25, C.z1 - 0.25]) { N.push(box(0.22, 0.22, 0.22, -HX - 26, 1.1, z, '#ffb000')); blink.push([-HX - 26, 1.16, z]); }
   return blink;
 }

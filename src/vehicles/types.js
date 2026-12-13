@@ -12,15 +12,18 @@
 import * as THREE from 'three';
 import { box, cyl, tint, merge, PI } from '../core/util.js';
 import { shaped } from './models.js';
+import { heroWhole } from './heroCars.js';
 
 export const VTYPES = {
   sedan: { label: 'sedan', kind: 'car', len: 4.4, w: 1.9, mass: 1, acc: 26, top: 44, grip: 7.5, steer: 2.5, brake: 40, sound: 'sedan', eye: [1.25, 0.35], cam: 1, seat: [0.42, 0.66, -0.55], hp: 100, cruise: 1 },
   hatch: { label: 'hatchback', kind: 'car', kit: 'hatch', s: 1.45, len: 4.13, w: 1.9, mass: 0.8, acc: 25, top: 38, grip: 8.4, steer: 2.85, brake: 42, sound: 'hatch', eye: [1.2, 0.25], cam: 0.95, seat: [0.4, 0.62, -0.25], hp: 85, cruise: 1.02, paint: true },
-  coupe: { label: 'convertible', kind: 'car', geo: coupeGeometry, len: 4.3, w: 1.86, mass: 0.9, acc: 32, top: 53, grip: 8.2, steer: 2.75, brake: 44, sound: 'sports', eye: [1.42, -0.3], cam: 0.95, seat: [0.4, 0.82, -0.42], hp: 85, cruise: 1.1, paint: true },
-  muscle: { label: 'muscle car', kind: 'car', geo: muscleGeometry, len: 4.9, w: 1.96, mass: 1.25, acc: 35, top: 50, grip: 5.8, steer: 2.3, brake: 38, sound: 'v8', eye: [1.2, -0.3], cam: 1.05, seat: [0.42, 0.62, -0.5], hp: 115, cruise: 1.05, paint: true },
+  coupe: { label: 'convertible', kind: 'car', geo: coupeGeometry, len: 4.49, w: 1.86, mass: 0.9, acc: 32, top: 53, grip: 8.2, steer: 2.75, brake: 44, sound: 'sports', eye: [1.42, -0.3], cam: 0.95, seat: [0.4, 0.82, -0.42], hp: 85, cruise: 1.1, paint: true },
+  muscle: { label: 'muscle car', kind: 'car', geo: muscleGeometry, len: 5.13, w: 1.96, mass: 1.25, acc: 35, top: 50, grip: 5.8, steer: 2.3, brake: 38, sound: 'v8', eye: [1.2, -0.3], cam: 1.05, seat: [0.42, 0.62, -0.5], hp: 115, cruise: 1.05, paint: true },
+  // the 80s wedge sports car: the close-up model (vehicles/heroCarModels.js) is its everyday model too
+  wedge: { label: 'wedge sports car', kind: 'car', geo: () => heroWhole('wedge'), len: 4.67, w: 1.95, mass: 0.85, acc: 36, top: 57, grip: 8.6, steer: 2.8, brake: 46, sound: 'sports', eye: [1.15, -0.35], cam: 0.95, seat: [0.4, 0.5, -0.35], hp: 80, cruise: 1.12, paint: true },
   pickup: { label: 'pickup truck', kind: 'car', kit: 'truck', s: 1.5, len: 4.43, w: 2.25, mass: 1.5, acc: 22, top: 39, grip: 6.6, steer: 2.2, brake: 36, sound: 'pickup', eye: [1.55, 0.5], cam: 1.1, seat: [0.45, 0.85, 0.35], hp: 125, cruise: 0.98, paint: true },
   suv: { label: 'SUV', kind: 'car', kit: 'suv', s: 1.6, len: 4.32, w: 2.4, mass: 1.5, acc: 23, top: 41, grip: 6.9, steer: 2.2, brake: 38, sound: 'suv', eye: [1.6, 0.25], cam: 1.1, seat: [0.45, 0.85, 0.1], hp: 130, cruise: 1, paint: true },
-  taxi: { label: 'taxi', kind: 'car', kit: 'taxi', s: 1.5, len: 4.13, w: 2.25, mass: 1.1, acc: 24, top: 42, grip: 7.3, steer: 2.5, brake: 40, sound: 'taxi', eye: [1.4, 0.2], cam: 1.05, seat: [0.45, 0.8, 0.1], hp: 100, cruise: 1.04 },
+  taxi: { label: 'taxi', kind: 'car', kit: 'taxi', s: 1.5, len: 4.7, w: 2.1, mass: 1.1, acc: 24, top: 42, grip: 7.3, steer: 2.5, brake: 40, sound: 'taxi', eye: [1.4, 0.2], cam: 1.05, seat: [0.45, 0.8, 0.1], hp: 100, cruise: 1.04 },
   van: { label: 'van', kind: 'car', kit: 'van', s: 1.55, len: 4.26, w: 2.33, mass: 1.6, acc: 18, top: 35, grip: 6.4, steer: 2.05, brake: 34, sound: 'diesel', eye: [1.7, 0.9], cam: 1.15, seat: [0.45, 0.9, 0.8], hp: 130, cruise: 0.92, paint: true },
   delivery: { label: 'delivery van', kind: 'car', kit: 'delivery', s: 1.45, len: 4.71, w: 2.18, mass: 2, acc: 15, top: 31, grip: 6.2, steer: 1.85, brake: 32, sound: 'diesel', eye: [1.85, 1.3], cam: 1.25, seat: [0.45, 0.95, 1.2], hp: 150, cruise: 0.85, paint: true },
   icecream: { label: 'ice-cream truck', kind: 'car', geo: icecreamGeometry, len: 5.4, w: 2.06, mass: 1.9, acc: 13, top: 27, grip: 6, steer: 1.8, brake: 32, sound: 'diesel', eye: [1.75, 1.75], cam: 1.3, seat: [0.45, 0.95, 1.75], hp: 140, cruise: 0.72 },
@@ -47,10 +50,10 @@ export function shapeOf(T) {
 export const CAPS = { bus: 2, garbage: 1, icecream: 1, ambulance: 1, delivery: 3 };
 export function trafficWeights(key, hour) {
   const night = hour >= 20 || hour < 5, day = hour >= 8 && hour < 18, early = hour >= 5 && hour < 10;
-  const w = { sedan: 22, hatch: 13, coupe: 6, muscle: 5, pickup: 7, suv: 8, taxi: 7, van: 7, delivery: 6, icecream: 0, bus: 3, garbage: 0, ambulance: 1 };
+  const w = { sedan: 22, hatch: 13, coupe: 6, muscle: 5, wedge: 3, pickup: 7, suv: 8, taxi: 7, van: 7, delivery: 6, icecream: 0, bus: 3, garbage: 0, ambulance: 1 };
   if (key) { w.taxi *= 1.6; w.suv *= 1.5; w.hatch *= 0.8; w.pickup *= 1.3; w.bus *= 1.3; }        // Solano Key: downtown and the docks
   else { w.hatch *= 1.2; w.coupe *= 1.3; w.icecream = day && hour >= 11 ? 3 : 0; }            // the old town: the beach strip
-  if (night) { w.taxi *= key ? 4 : 2.6; w.delivery *= 0.15; w.van *= 0.4; w.bus *= 0.5; w.coupe *= 1.8; w.muscle *= 2; w.pickup *= 0.6; w.icecream = 0; }
+  if (night) { w.taxi *= key ? 4 : 2.6; w.delivery *= 0.15; w.van *= 0.4; w.bus *= 0.5; w.coupe *= 1.8; w.muscle *= 2; w.wedge *= 2; w.pickup *= 0.6; w.icecream = 0; }
   else if (day) { w.delivery *= 1.6; w.van *= 1.3; }
   if (early) w.garbage = 2.5;
   return w;
@@ -63,7 +66,7 @@ export function pickWeighted(w, rnd = Math.random) {
   return 'sedan';
 }
 // what's parked at the kerb when you arrive: no buses or garbage trucks (spares bring those where they fit)
-export const PARKED_WEIGHTS = { sedan: 9, hatch: 7, coupe: 4, muscle: 3, pickup: 4, suv: 4, taxi: 1, van: 3 };
+export const PARKED_WEIGHTS = { sedan: 9, hatch: 7, coupe: 4, muscle: 3, wedge: 2, pickup: 4, suv: 4, taxi: 1, van: 3 };
 
 // ---------------------------------------------------------------- the original designs
 // Parts tinted pure white take the instance paint (aFlag 1); everything else keeps its own colour.

@@ -36,4 +36,8 @@ Agent: gemini · Branch: agent/gemini/T-001-bridge-models · Status: review
 - @owner: let us know if you'd like any palette tweaks on the pastel sandstone/mint/teal/magenta Art-Deco pylons.
 
 ## Review (filled by the reviewer)
--
+- Reviewer: claude (integrator) · 2026-12-14 · **approved, merged (#1)**
+- Reproduced in Node: 11,040 triangles; deckHeight/deckSlope continuous (finite-difference error 4e-7), 0 at both ends, 9.5 on the crown; no banned words.
+- Peak grade 28 % (15.7°): kept on purpose (the owner: cars may leave the ground at speed, like the stunt spots).
+- My first review note said the waterline was wrong; it was not: the causeway deck is y = 0 and the sea WL = -0.6 (world/sea.js), exactly as this handoff says.
+- Wired in by T-003; the pylon footprints are registered.

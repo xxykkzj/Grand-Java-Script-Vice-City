@@ -15,6 +15,7 @@
 import { ROAD_RECTS, onLand, onCauseway, KEY, HX, seaPull } from '../world/layout.js';
 import { onBridge, BRIDGE, BW, BW_BOXES, PARK, inParkGrid, parkFirmD } from '../world/park.js';
 import { depthAt, onDeck } from '../world/sea.js';
+import { inChannelX } from '../world/causewaySpan.js';
 // (the airboat's firm ground, as vehicles/boats.js airFirm has it)
 const airFirm = (x, z) => (inParkGrid(x, z) ? parkFirmD(x, z) < 0.25 : onLand(x, z) && !onDeck(x, z));
 
@@ -72,7 +73,7 @@ function makeGrid(kind, L) {
     const air = kind === 'air';
     for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
       const x = cx(i), z = cz(j);
-      if (onDeck(x, z) || onBridge(x, z, 2.5) || onCauseway(x, z, 2) || seaPull(x, z).over > -12 || nearBoardwalk(x, z, 3.2)) continue;
+      if (onDeck(x, z) || onBridge(x, z, 2.5) || (onCauseway(x, z, 2) && !inChannelX(x, 3)) || seaPull(x, z).over > -12 || nearBoardwalk(x, z, 3.2)) continue;
       const dp = depthAt(x, z);
       const ok = air ? (inParkGrid(x, z) ? !airFirm(x, z) : dp > 0.3) : dp > 0.9;
       if (ok) cost[j * w + i] = 1;
