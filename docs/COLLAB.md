@@ -6,11 +6,12 @@ This protocol lets several agents (Claude Code, Codex, Gemini/Antigravity, plus 
 
 | Role | Who (default) | Does |
 | --- | --- | --- |
-| **Owner** | the human | Decides priorities, approves anything that changes the look or feel or the rules, merges to `main` (or lets the integrator do it). |
-| **Integrator** | one agent at a time (default: Claude Code) | Reviews and merges feature branches, wires content into the game, rebuilds `dist/`, runs the full checks, deploys. The only role that commits `dist/index.html`. |
+| **Owner** | the human | Sets the direction, has the final say on look and feel and on the rules, relays work to agents that can't read the repo by themselves. |
+| **Lead** | Claude (the "founder" seat) | Owns the roadmap and the board, splits work into tasks with briefs and acceptance criteria, assigns them, reviews handoffs and diffs, decides, merges. Writes code itself only for small fixes, integration glue or when a task is blocked, so its context stays free for decisions. |
+| **Integrator** | the lead, unless it hands this over | Merges feature branches, rebuilds `dist/`, runs the full checks, deploys. The only role that commits `dist/index.html`. |
 | **Builder** | any agent | Implements one claimed task on its own branch. |
 | **Content author** | e.g. Gemini | Writes self-contained files from a brief (`docs/*_BRIEF.md`): models, scripts, lines, data. Never edits existing files. |
-| **Reviewer** | any agent other than the builder | Reads a branch's diff and leaves findings in the handoff (see §6). Cross-model review is encouraged. |
+| **Reviewer / advisor** | any agent other than the builder (e.g. ChatGPT via its GitHub connector) | Reads a branch's diff and leaves findings in the handoff (see §6). Cross-model review is encouraged. |
 
 ## 2. The board: `docs/collab/BOARD.md`
 
@@ -79,6 +80,10 @@ Agent: codex · Branch: agent/codex/T-012-hero-cars · Status: review
 
 - **Quick notes** (less than a handoff) go in `docs/collab/LOG.md`, newest at the top, one line each: `2026-12-13 · codex → claude: T-012 needs a hook in loop.js, left a TODO at the vehicles step.`
 - **Agents can't see each other live.** Always assume the reader has no context: name files, functions and numbers.
+
+## 6b. Reviews and advice: `docs/reviews/`
+
+Long reviews and advice (an architecture review, a performance audit) go in a file, not into a chat: `docs/reviews/R-xxx-<agent>-<topic>.md`, on a branch `agent/<agent>/R-xxx-<topic>`, with a pull request. Start the file with a summary of at most 15 lines; the lead reads the summary first and opens the rest only where it decides something. The lead answers in the file's own "Lead's decisions" section at the end (accepted, rejected and why, which board tasks it became).
 
 ## 7. Delivering from tools that can't push
 

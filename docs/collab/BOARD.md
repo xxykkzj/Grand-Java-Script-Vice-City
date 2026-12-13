@@ -11,3 +11,4 @@ Protocol: `docs/COLLAB.md`. Claim by editing your line and committing `board: cl
 | T-005 | Curved bridge approach ramps + seawall/bridge-rail detail | — | todo | — | src/world/layout.js, src/world/edges.js | |
 | T-006 | Rewrite the lost smoke / beach / cheat / save checks in `tests/` | — | todo | — | tests/ | common.py, bridgetest, herotest, parktest are in; the rest were lost with /tmp |
 | T-007 | Bioluminescent lagoon nights (Sawgrass) | — | todo | — | src/world/park*.js | Optional; perf budget |
+| R-001 | Architecture, rendering and load review + next-step roadmap | chatgpt | todo | agent/chatgpt/R-001-architecture-review | docs/reviews/R-001-chatgpt-architecture.md (new) | Prompt from the lead; summary first; lead decides in the file |
