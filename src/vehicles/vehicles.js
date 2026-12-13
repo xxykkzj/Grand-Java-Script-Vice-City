@@ -74,6 +74,22 @@ export function bodyDist(v, x, z) {
   return best;
 }
 
+// Dents (game/damage.js c.dent, 0..1): the bonnet sags and crumples, the nose pushes in, the bumpers hang
+// askew. Written for the everyday sedan (half length 2.26 m, 1.6 m tall); any other body is mapped onto it by
+// its own half length hl and height ht, so every car (the batch's kit cars and the close-ups too) dents alike.
+const DENT_GLSL = `
+vec3 dentOffset(vec3 p, float dmg, float hl, float ht) {
+  if (dmg <= 0.0) return vec3(0.0);
+  vec3 q = vec3(p.x, p.y * 1.6 / ht, p.z * 2.26 / hl), d = vec3(0.0);
+  float front = smoothstep(0.85, 2.2, q.z), top = smoothstep(0.55, 0.98, q.y);
+  d.y -= dmg * front * top * (0.15 + 0.07 * sin(q.x * 9.0 + q.z * 5.0));
+  d.z -= dmg * smoothstep(1.7, 2.3, q.z) * 0.16;
+  float lowB = 1.0 - smoothstep(0.5, 0.62, q.y);
+  d.y -= dmg * lowB * (step(2.1, q.z) * (q.x + 1.0) * 0.07 + step(q.z, -2.1) * (1.0 - q.x) * 0.06);
+  d.x += dmg * lowB * step(2.1, abs(q.z)) * 0.08;
+  return d * vec3(1.0, ht / 1.6, hl / 2.26);
+}
+`;
 export function createVehicles(scene, L, fx, audio) {
   const solids = L.solids, surf = L.surf;
   const glowU = { value: 0 };
@@ -82,13 +98,8 @@ export function createVehicles(scene, L, fx, audio) {
   carMat.onBeforeCompile = (sh) => {
     sh.uniforms.uGlow = glowU;
     // dents: a damaged car's bonnet sags and crumples, the nose pushes in and the bumpers hang askew
-    sh.vertexShader = 'attribute float aDmg;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
-      float front = smoothstep(0.85, 2.2, position.z), top = smoothstep(0.55, 0.98, position.y);
-      transformed.y -= aDmg * front * top * (0.15 + 0.07 * sin(position.x * 9.0 + position.z * 5.0));
-      transformed.z -= aDmg * smoothstep(1.7, 2.3, position.z) * 0.16;
-      float lowB = 1.0 - smoothstep(0.5, 0.62, position.y);
-      transformed.y -= aDmg * lowB * (step(2.1, position.z) * (position.x + 1.0) * 0.07 + step(position.z, -2.1) * (1.0 - position.x) * 0.06);
-      transformed.x += aDmg * lowB * step(2.1, abs(position.z)) * 0.08;`);
+    sh.vertexShader = 'attribute float aDmg;\n' + DENT_GLSL + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      transformed += dentOffset(position, aDmg, 2.26, 1.6);`);
     sh.fragmentShader = 'uniform float uGlow;\n' + sh.fragmentShader.replace(
       '#include <color_fragment>', '#include <color_fragment>\n  totalEmissiveRadiance += diffuseColor.rgb * uGlow;');
     envPaint(sh);
@@ -116,8 +127,8 @@ export function createVehicles(scene, L, fx, audio) {
   scene.add(kit);
   // Every type but the sedan and the Comet (vehicles/types.js: Kenney Car Kit models and the original
   // convertible, muscle car, ice-cream truck, bus and scooter): one BatchedMesh, one draw call for all of
-  // them. The body paint takes the instance colour (aFlag bit 1); the instance alpha darkens the whole
-  // vehicle as it gets damaged (the procedural sedan dents instead)
+  // them. The body paint takes the instance colour (aFlag bit 1); the instance alpha chars the whole
+  // vehicle when it burns, and every body dents like the sedan (DENT_GLSL, through a per-instance texture)
   const kitIds = BATCHED, kitGeo = {};
   let kv = 0;
   const loGeo = {};
@@ -130,8 +141,23 @@ export function createVehicles(scene, L, fx, audio) {
   }
   const kitMat = envMaterial(shadowTag(new THREE.MeshLambertMaterial({ vertexColors: true }), true, true));
   kitMat.customProgramCacheKey = () => 'vehicle-kit';
+  // per-instance dents for the batch: one RGBA texel per instance (dent, half length, height), read by its id
+  const DENT_W = 64, DENT_N = CAP + BIKES + HERO_N * 5, dentData = new Float32Array(DENT_W * Math.ceil(DENT_N / DENT_W) * 4);
+  const dentTex = new THREE.DataTexture(dentData, DENT_W, Math.ceil(DENT_N / DENT_W), THREE.RGBAFormat, THREE.FloatType);
+  dentTex.needsUpdate = true;
+  const dims = (g) => { g.computeBoundingBox(); const b = g.boundingBox; return [Math.max(-b.min.z, b.max.z), b.max.y]; };
+  const kitDims = {}, heroDims = {};
+  for (const id of kitIds) kitDims[id] = dims(kitGeo[id]);
+  for (const id in HERO) heroDims[id] = dims(heroBody(id));
+  const setDent = (i, dent, d) => { const k = i * 4; dentData[k] = dent; dentData[k + 1] = d[0]; dentData[k + 2] = d[1]; };
   kitMat.onBeforeCompile = (sh) => {
-    sh.vertexShader = 'attribute float aFlag;\n' + sh.vertexShader.replace('#include <color_vertex>', `#include <color_vertex>
+    sh.uniforms.uDentTex = { value: dentTex };
+    sh.vertexShader = 'attribute float aFlag;\nuniform highp sampler2D uDentTex;\n' + DENT_GLSL + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      #ifdef USE_BATCHING
+        { int di = int(getIndirectIndex(gl_DrawID)), dw = textureSize(uDentTex, 0).x;
+          vec4 dd = texelFetch(uDentTex, ivec2(di % dw, di / dw), 0);
+          if (dd.r > 0.0) transformed += dentOffset(position, dd.r, dd.g, dd.b); }
+      #endif`).replace('#include <color_vertex>', `#include <color_vertex>
       #ifdef USE_BATCHING_COLOR
         vec4 bc = getBatchingColor( getIndirectIndex( gl_DrawID ) );
         vColor.rgb = mix(color.rgb, bc.rgb, step(0.5, mod(aFlag, 2.0))) * bc.a;
@@ -722,7 +748,12 @@ export function createVehicles(scene, L, fx, audio) {
         e.set(c.tx, c.yaw, c.tz);
         const fx_ = Math.sin(c.yaw), fz = Math.cos(c.yaw), y = c.y + 0.9;
         const dent = c.wreck ? 1 : c.dent || 0;
-        if (c.kind === 'bike') dentBike.array[c.bi] = dent; else dentCar.array[c.idx] = dent;
+        if (c.kind === 'bike') dentBike.array[c.bi] = dent;
+        else {
+          dentCar.array[c.idx] = dent;
+          if (c.model) setDent(c.ki, dent, kitDims[c.model]);
+          if (c.hero) setDent(c.hero.body, dent, heroDims[c.type]);
+        }
         const burning = c.burn > 0 || (c.wreck && c.wreckT < 7);
         if (c.kind === 'bike') {
           // pivot the wheelie on the rear axle
@@ -814,7 +845,7 @@ export function createVehicles(scene, L, fx, audio) {
       headlamps();
       glass.count = pools.count = cars.length; pools.instanceColor.needsUpdate = true;
       kit.count = nk; kit.instanceMatrix.needsUpdate = true; kit.instanceColor.needsUpdate = true; bikeMesh.instanceMatrix.needsUpdate = true; pools.instanceMatrix.needsUpdate = true;
-      dentCar.needsUpdate = true; dentBike.needsUpdate = true;
+      dentCar.needsUpdate = true; dentBike.needsUpdate = true; dentTex.needsUpdate = true;
       carMesh.instanceMatrix.needsUpdate = true; shadows.instanceMatrix.needsUpdate = true;
       if (tank) {
         const fx_ = Math.sin(tank.yaw), fz = Math.cos(tank.yaw);

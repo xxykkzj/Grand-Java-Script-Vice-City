@@ -17,7 +17,7 @@ Agent: claude · Branch: main (integrator) · Status: merged
 - Street view: Low 605k → 617k triangles (+2 %), High 676k → 700k (+3.6 %).
 
 ## Not done / risky
-- Up close the sedan's dents are replaced by the batch's darkening, because the dent shader lives on the everyday sedan mesh.
+- (Fixed 2026-12-14: dents are now unified. The sedan's dent shader is shared (`DENT_GLSL` in vehicles.js) and the batch reads each instance's dent from a small texture, so kit cars and close-ups dent too.)
 - Seat and eye heights for the wedge are first guesses; check them in first person.
 
 ## Review (filled by the reviewer)
