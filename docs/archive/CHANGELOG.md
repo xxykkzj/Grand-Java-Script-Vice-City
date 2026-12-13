@@ -2,7 +2,7 @@
 
 `date · id · what · where`. Details are in the linked handoff or review; the full history is in git.
 
-- 2026-12-14 · R-001 · ChatGPT's architecture, rendering and load review. Lead accepted 8 tasks (T-006, T-008…T-013, T-016) and deferred 3 · PR #3, `reviews/R-001-chatgpt-architecture.md` once merged
+- 2026-12-14 · R-001 · ChatGPT's architecture, rendering and load review. Lead accepted 8 tasks (T-006, T-008…T-013, T-016) and deferred 3 · PR #3, `reviews/R-001-chatgpt-architecture.md`
 - 2026-12-14 · protocol · lead ("founder") role; written reviews in `docs/reviews/`; this archive folder · `docs/COLLAB.md`
 - 2026-12-14 · fix · unified dents: every car dents like the sedan, close-ups and kit cars included · `src/vehicles/vehicles.js`
 - 2026-12-14 · T-004 · close-up hero cars with rolling, steering wheels; new wedge sports car · `docs/collab/handoffs/T-004-hero-cars.md`
