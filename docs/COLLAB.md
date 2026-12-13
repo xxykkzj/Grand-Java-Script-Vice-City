@@ -84,12 +84,17 @@ Agent: codex · Branch: agent/codex/T-012-hero-cars · Status: review
 
 If an agent can't push or open pull requests (e.g. Gemini in a chat), the owner commits its files to a branch named as in §3, or straight to `main` if they are new, standalone files that nothing imports yet. The integrator picks them up from there. Content authors always write **new** files only.
 
-## 8. Cross-model help on one machine (optional)
+## 8. Cross-model help on one machine (agent-cast)
 
-When the owner runs several CLIs locally (Claude Code, Codex, Gemini CLI/Antigravity), a skill such as **agent-cast** (from `khazix-skills`) lets the agent in charge ask another installed agent for an independent plan, a review or a delegated task. Treat that as a reviewer or builder role under this same protocol:
-- The asking agent stays responsible for the result.
-- Anything that changes files still goes through a branch, a claim and a handoff.
-- The answering model's output is advice, not authority.
+When the owner has several CLIs installed and signed in on the same computer (Claude Code, Codex, Antigravity `agy`, Gemini CLI…), the **agent-cast** skill (`KKKKhazix/khazix-skills`, MIT, Python 3.9+, no dependencies) lets the agent in charge call another one. Its five scenes are: independent plan, plan review, delegate work, review changes, and quick question.
+
+- **Install:** `git clone --depth 1 https://github.com/KKKKhazix/khazix-skills /tmp/ks && cp -R /tmp/ks/agent-cast ~/.agents/skills/`, then symlink it into `~/.claude/skills/` and `~/.gemini/config/skills/`. GitHub web pages often refuse AI fetchers, so clone with git instead of fetching the page.
+- **How it maps to this protocol:**
+  - The calling agent is the main assistant and owns the result; the answers it gets back are leads, to be checked against the code.
+  - "Delegate work" (派活) runs in a clean, separate copy. Give it a claimed task on its own branch (§3). The report it returns (result / changes / checks / not done) goes into the handoff (§6).
+  - "Review changes" (审改动) is a valid reviewer pass; paste its findings into the handoff's Review section.
+  - Sub-agents may not delegate further, and agent-cast blocks delegation while the work tree has uncommitted changes, so commit or stash first.
+- **Read-only is enforced only by prompt plus a diff check afterwards**, not by sandboxing, so don't point it at untrusted code.
 
 ## 9. Integrator checklist (merging a branch)
 
