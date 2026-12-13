@@ -11,7 +11,7 @@
 //   - an objective waypoint follows the objective as the job moves on
 // The waypoint is kept with the save (save.wp); the route is worked out again after a reload.
 import * as THREE from 'three';
-import { route as findRoute, polyLen, onRoadShare, waterShare, navGrid } from './nav.js';
+import { route as findRoute, polyLen, onRoadShare, waterShare, navGrid, navStats } from './nav.js';
 import { WL } from '../world/sea.js';
 import { BUSY } from './playerState.js';
 
@@ -206,8 +206,8 @@ export function createGps(game, scene) {
       return { ok: r.ok, why: r.why || null, len: Math.round(r.len), straight: Math.round(sl), ratio: +(r.len / Math.max(1, sl)).toFixed(2), pts: r.pts.length, tail: !!r.tail, ms: r.ms,
         road: +onRoadShare(r.pts).toFixed(2), wet: mode === 'boat' || mode === 'air' ? +waterShare(r.pts, mode === 'air').toFixed(3) : null, line: r.pts.map((q) => [Math.round(q[0]), Math.round(q[1])]) };
     },
-    // build the road and sidewalk grids now (the map calls it while the game is paused, so the first route has no hitch)
-    warm() { navGrid(L, 'drive'); navGrid(L, 'walk'); },
+    navStats,
+    // Explicit diagnostics only. Unlike navStats(), this builds any missing grids.
     gridMs: () => Object.fromEntries(['drive', 'walk', 'boat', 'air'].map((k) => [k, navGrid(L, k).ms])),
   };
   return api;

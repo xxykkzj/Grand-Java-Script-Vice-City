@@ -393,7 +393,6 @@ export function createBigMap(game) {
       if (!game.started || game.busy || (game.cheats && game.cheats.open) || game.paused || game.cine.active) return false;
       open = true; root.hidden = false;
       game.paused = true; input.clearKeys(); audio.suspend();
-      gps.warm();
       pois = build(); card.hidden = true; hover = null;
       fit();
       const f = gps.here();

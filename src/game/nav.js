@@ -1,4 +1,4 @@
-// Navigation for the map's GPS (game/gps.js): three walkable grids over the whole coast and A* on them.
+// Navigation for the map's GPS (game/gps.js): four routing grids over the whole coast and A* on them.
 //   drive  the carriageways of all three districts (ROAD_RECTS: the old town's boulevard, avenues and side streets,
 //          the Halcyon Causeway, Solano Key's avenues and streets, the Sawgrass trestle, the park road, the outpost
 //          plaza and car park) plus the few short joins the rectangles leave open; 3 m cells, dearer near the kerb
@@ -94,10 +94,33 @@ function makeGrid(kind, L) {
     }
     nc++;
   }
-  return { kind, ...B, w, h, n, cost, comp, g: new Float32Array(n), from: new Int32Array(n), seen: new Uint32Array(n), closed: new Uint32Array(n), stamp: 0, heap: new Int32Array(n * 2), hf: new Float32Array(n * 2) };
+  return { kind, ...B, w, h, n, cost, comp };
 }
 
 const grids = {};
+// Searches are synchronous. Keep only the largest workspace needed so far, with a single
+// generation counter across modes: the same cell index can mean four different places.
+let work = null;
+function workspace(n) {
+  if (!work || work.g.length < n) {
+    work = { g: new Float32Array(n), from: new Int32Array(n),
+      seen: new Uint32Array(n), closed: new Uint32Array(n), stamp: 0,
+      heap: new Int32Array(n * 2), hf: new Float32Array(n * 2) };
+  }
+  if (work.stamp === 0xffffffff) {
+    work.seen.fill(0); work.closed.fill(0); work.stamp = 0;
+  }
+  work.stamp++;
+  return work;
+}
+
+// Diagnostics must not build any grids. Count retained typed arrays, excluding build scratch.
+export function navStats() {
+  const bytes = (obj) => Object.values(obj).reduce((n, v) => n + (ArrayBuffer.isView(v) ? v.byteLength : 0), 0);
+  return { grids: Object.fromEntries(Object.entries(grids).map(([k, grid]) => [k, bytes(grid)])),
+    work: work ? bytes(work) : 0 };
+}
+
 export function navGrid(L, kind) {
   if (!grids[kind]) { const t = performance.now(); grids[kind] = makeGrid(kind, L); grids[kind].ms = +(performance.now() - t).toFixed(1); }
   return grids[kind];
@@ -129,8 +152,8 @@ function nearest(G, x, z, maxD, c = -1) {
 }
 // A* with a binary heap; 8 neighbours, no cutting corners. Returns the cells from s to e, or null
 function astar(G, s, e) {
-  const { w, cost, g, from, seen, closed, heap, hf } = G;
-  const st = ++G.stamp;
+  const { w, cost } = G;
+  const { g, from, seen, closed, heap, hf, stamp: st } = workspace(G.n);
   const [ex, ez] = ctr(G, e), cs = G.cs;
   const hx = (k) => { const i = k % w, j = (k - i) / w, dx = Math.abs(G.x0 + (i + 0.5) * cs - ex) / cs, dz = Math.abs(G.z0 + (j + 0.5) * cs - ez) / cs; return (Math.max(dx, dz) + 0.4142 * Math.min(dx, dz)) * cs; };
   let n = 0;
