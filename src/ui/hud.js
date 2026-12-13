@@ -90,7 +90,8 @@ export function createHud(L, groundCanvas, renderer, keyCanvas, parkCanvas) {
   // touch mode: only hints that match an on-screen button (E, F, the door) are worth showing
   const TOUCH_KEY = { E: 'E', F: 'F', 'F / E / WASD': 'F', 'F / WASD': 'F', '1-8': '1-8', Door: 'DOOR' };
 
-  let toastT = 0, lastHint = '', lastClock = '', frames = 0, fpsT = 0, fps = 0, pageKB = 0, perfOn = false;
+  let toastT = 0, lastHint = '', lastClock = '', mapFrame = 0, pageKB = 0, perfOn = false;
+  let fpsStart = null, frames = 0;
   let shown = -1, lastHp = -1, lastStars = -1, lastObj = '', tick = 0;
   const hud = {
     // the painted ground layer (1 px a metre) and its origin, for the full-screen map (ui/bigmap.js)
@@ -117,12 +118,14 @@ export function createHud(L, groundCanvas, renderer, keyCanvas, parkCanvas) {
         kb.textContent = k; s.append(kb, text); el.hint.appendChild(s);
       }
     },
+    resetFps() { fpsStart = null; frames = 0; },
     togglePerf(on = !perfOn) {
+      hud.resetFps();
       perfOn = on; el.perf.hidden = !perfOn; perf.on = perfOn;
       if (perfOn && !pageKB) { pageKB = document.documentElement.outerHTML.length / 1024; el.perf.textContent = 'MEASURING…'; }
     },
     // st: { env, focus, heading, camYaw, vehicles, inVehicle, game, counts: [cars, peds], blips: [{x, z, color, big, ring}] }
-    update(dt, st) {
+    update(dt, st, now) {
       const { env, focus, game } = st;
       const h = Math.floor(env.tod), m = Math.floor((env.tod - h) * 60);
       const clock = String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0');
@@ -164,10 +167,13 @@ export function createHud(L, groundCanvas, renderer, keyCanvas, parkCanvas) {
         }
       }
 
-      frames++; fpsT += dt;
-      if (fpsT >= 0.5) {
-        fps = frames / fpsT; frames = 0; fpsT = 0;
-        if (perfOn) {
+      // Count intervals between live rAF timestamps. Simulation dt is capped and can run in slow motion.
+      if (perfOn) {
+        if (fpsStart === null) fpsStart = now;
+        else frames++;
+        if (now - fpsStart >= 500) {
+          const fps = 1000 * frames / (now - fpsStart);
+          fpsStart = now; frames = 0;
           const i = renderer.info.render;
           el.perf.textContent =
             `FPS         ${fps.toFixed(0)}\nDRAW CALLS  ${i.calls}\nTRIANGLES   ${(i.triangles / 1000).toFixed(1)}k\n` +
@@ -181,7 +187,7 @@ export function createHud(L, groundCanvas, renderer, keyCanvas, parkCanvas) {
         }
       }
       // minimap, redrawn every third frame; "up" is where the camera looks
-      if (frames % 3 !== 0) return;
+      if (++mapFrame % 3 !== 0) return;
       const rot = st.camYaw + Math.PI, cs = Math.cos(rot), sn = Math.sin(rot);
       g.setTransform(mk, 0, 0, mk, 0, 0);
       g.clearRect(0, 0, R * 2, R * 2);

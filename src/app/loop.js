@@ -189,7 +189,7 @@ export function createLoop(game, { gpu, signals, cockpit, keyCity, horizon, heat
       hudState.res = adaptive.scale.toFixed(2) + 'x (' + adaptive.ratio().toFixed(2) + ' px)' + (adaptive.enabled ? '' : ' FIXED');
       hudState.gfx = quality.level.toUpperCase() + (bloom.on ? ' + HDR BLOOM' : '') + (gpu.shadows.k > 0 ? ' + SHADOWS' : '');
       hudState.districts = (districts.showA ? 'OLD TOWN ' : '') + (districts.showB ? 'SOLANO KEY ' : '') + (districts.showC ? 'SAWGRASS KEY' : '');
-      hud.update(f.dt, hudState);
+      hud.update(f.dt, hudState, f.now);
       // still slow with the resolution already at its floor: suggest Low graphics, once a session
       if (quality.high && adaptive.enabled && !slowTold && adaptive.scale <= adaptive.minScale() + 0.001 && adaptive.avg > 30) {
         slowT += f.raw;
@@ -212,6 +212,7 @@ export function createLoop(game, { gpu, signals, cockpit, keyCity, horizon, heat
   function frame(now) {
     raf = requestAnimationFrame(frame);
     // paused: draw the frozen scene once (and again after a resize or a quality change), not every frame
+    if (game.paused && !pausedDrawn) hud.resetFps();
     if (game.paused) { last = now; music.update(0, true, true); if (!pausedDrawn || gpu.redraw) { pausedDrawn = true; gpu.redraw = false; gpu.draw(); } input.endFrame(); return; }
     pausedDrawn = false;
     adaptive.tick(now - last);
@@ -238,6 +239,6 @@ export function createLoop(game, { gpu, signals, cockpit, keyCity, horizon, heat
     start() { if (!raf) raf = requestAnimationFrame(frame); },
     stop() { cancelAnimationFrame(raf); raf = 0; },
     // after a pause in the frames (a hidden tab, a lost GPU): no catching up
-    resetClock() { last = performance.now(); },
+    resetClock() { last = performance.now(); hud.resetFps(); },
   };
 }
