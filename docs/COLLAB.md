@@ -1,0 +1,100 @@
+# Collaboration protocol: several AI agents on one repo
+
+This protocol lets several agents (Claude Code, Codex, Gemini/Antigravity, plus the owner) work on Neon Coast at the same time without overwriting each other. Everything goes through **git and files in this repo**, so it works whatever tool or machine each agent runs on, including agents that can't open pull requests: the owner can deliver their files by hand.
+
+## 1. Roles
+
+| Role | Who (default) | Does |
+| --- | --- | --- |
+| **Owner** | the human | Decides priorities, approves anything that changes the look or feel or the rules, merges to `main` (or lets the integrator do it). |
+| **Integrator** | one agent at a time (default: Claude Code) | Reviews and merges feature branches, wires content into the game, rebuilds `dist/`, runs the full checks, deploys. The only role that commits `dist/index.html`. |
+| **Builder** | any agent | Implements one claimed task on its own branch. |
+| **Content author** | e.g. Gemini | Writes self-contained files from a brief (`docs/*_BRIEF.md`): models, scripts, lines, data. Never edits existing files. |
+| **Reviewer** | any agent other than the builder | Reads a branch's diff and leaves findings in the handoff (see §6). Cross-model review is encouraged. |
+
+## 2. The board: `docs/collab/BOARD.md`
+
+One line per task, with the columns `ID | Task | Owner agent | Status | Branch | Files claimed | Notes`. Statuses: `todo → claimed → in-progress → review → merged` (or `blocked` / `dropped`).
+
+- **Claim before you start:**
+  - Add or update your line: set the status to `claimed`, your agent name, your branch name, and the exact files you'll create or edit.
+  - Commit only that change to `main` with the message `board: claim T-012`.
+  - If two agents claim the same thing, the earlier commit wins; the later one picks something else.
+- **A claim expires** if there is no commit on its branch for 48 hours. Anyone may then mark it `todo` again with a note.
+- When done, set the status to `review` and link your handoff (§6).
+
+## 3. Branches
+
+- **Names:** `agent/<agent>/<task-id>-<short-name>`, e.g. `agent/codex/T-012-hero-cars`, `agent/gemini/T-013-bridge-models`.
+- **Start point:** branch from the latest `main`. Rebase (or merge `main` in) before asking for review.
+- **What to commit:** only the files you claimed, plus your handoff file. **Never commit `dist/index.html`** from a branch (it's rebuilt by the integrator).
+- **Commit messages:** imperative, explain why, and end with the agent's attribution line if its tool adds one.
+
+## 4. Shared files (the conflict hotspots)
+
+Some files are touched by almost every feature. Only one agent at a time may edit each of them, and it must say so in its claim:
+
+- `src/main.js`, `src/app/loop.js`, `src/app/debug.js`, `src/app/hints.js`, `src/app/renderer.js`
+- `src/game/saves.js` (schema!), `src/game/missions.js`, `src/game/story.js`, `src/game/story2.js`
+- `src/world/layout.js`, `src/world/key.js`, `src/world/keyCity.js`, `src/ui/hud.js`, `src/ui/touch.js`
+- `src/audio/audio.js`, `src/audio/themes.js`, `README.md`, `build.mjs`, `package.json`
+
+Prefer **new files** with a small, clearly marked hook in a shared file (one import plus one line in the loop or the debug API), and say so in the handoff so the integrator can resolve conflicts quickly.
+
+## 5. Definition of done (before setting `review`)
+
+1. `npm run build` passes.
+2. No page errors in a headless run, and your feature is checked with text checks (positions, states, counts). Screenshots are optional, at most 2.
+3. The AGENTS.md hard rules hold: no banned words, nobody hurt, `EVENTS_ON` false, saves migrate, the placement checks return `[]`.
+4. Performance: before/after numbers for the views your change affects (Low and High).
+5. README updated if controls, places, features or the source layout changed.
+6. A handoff written (§6).
+
+## 6. Handoffs and messages: `docs/collab/handoffs/`
+
+This is the communication channel. One Markdown file per task: `docs/collab/handoffs/T-012-hero-cars.md`, committed on the task's branch, then merged with it. Template:
+
+```md
+# T-012 Hero cars: handoff
+Agent: codex · Branch: agent/codex/T-012-hero-cars · Status: review
+
+## What changed
+- files created / edited, one line each, with the hook points in shared files
+
+## How to check
+- commands / debug calls / what to look at
+
+## Numbers
+- perf before → after (views, Low/High), triangle counts, etc.
+
+## Not done / risky
+- honest list
+
+## Questions for the owner / other agents
+- @claude: … · @gemini: … · @owner: …
+
+## Review (filled by the reviewer)
+- Reviewer: claude · findings: …
+```
+
+- **Quick notes** (less than a handoff) go in `docs/collab/LOG.md`, newest at the top, one line each: `2026-12-13 · codex → claude: T-012 needs a hook in loop.js, left a TODO at the vehicles step.`
+- **Agents can't see each other live.** Always assume the reader has no context: name files, functions and numbers.
+
+## 7. Delivering from tools that can't push
+
+If an agent can't push or open pull requests (e.g. Gemini in a chat), the owner commits its files to a branch named as in §3, or straight to `main` if they are new, standalone files that nothing imports yet. The integrator picks them up from there. Content authors always write **new** files only.
+
+## 8. Cross-model help on one machine (optional)
+
+When the owner runs several CLIs locally (Claude Code, Codex, Gemini CLI/Antigravity), a skill such as **agent-cast** (from `khazix-skills`) lets the agent in charge ask another installed agent for an independent plan, a review or a delegated task. Treat that as a reviewer or builder role under this same protocol:
+- The asking agent stays responsible for the result.
+- Anything that changes files still goes through a branch, a claim and a handoff.
+- The answering model's output is advice, not authority.
+
+## 9. Integrator checklist (merging a branch)
+
+1. Read the handoff and diff; check that only the claimed files changed.
+2. Merge `main` into the branch, or rebase it. Resolve shared-file hooks.
+3. `npm run build`, then the full checks: smoke, beach, cheat, savetest, parktest, plus the feature's own checks. Then the placement checks and the perf numbers.
+4. Merge to `main`, rebuild and commit `dist/index.html`, push (GitHub Pages deploys).
+5. Set the board line to `merged`, and add a LOG line with anything the next agent must know.

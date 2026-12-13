@@ -1,0 +1,45 @@
+# AGENTS.md: rules for every AI agent working on Neon Coast
+
+Read this first, whichever agent you are (Claude Code, Codex, Gemini/Antigravity, Cursor…). It is the single source of truth for working in this repo. `CLAUDE.md` and `GEMINI.md` only point here. The collaboration protocol (claiming tasks, branches, handoffs) is in **`docs/COLLAB.md`**; the task board is **`docs/collab/BOARD.md`**.
+
+## What the project is
+
+**Neon Coast** is an original 80s neon open-world browser game. It's a single HTML file built from `src/` with esbuild (`npm run build` → `dist/index.html`) and hosted on GitHub Pages. Three.js 0.187. Read `README.md` for the feature map and source layout. The story is in `STORY.md`, and the briefs for content written by other models are in `docs/*_BRIEF.md`.
+
+## Hard rules (never break)
+
+1. **Original IP only:**
+   - Never write the words *Vice City, GTA, Grand Theft Auto, Rockstar, WASTED, BUSTED* anywhere (code, text, commits).
+   - No real brands, logos, songs, films, people, or replicas of real cars or buildings.
+   - Assets must be CC0/MIT and credited in README.
+2. **Nobody gets hurt:** weapons and vehicles damage cars and props only, never pedestrians or animals; animals flee.
+3. **`EVENTS_ON = false`** in `src/game/events.js` stays false until the owner says otherwise.
+4. **Don't break saves:** change the save schema in `src/game/saves.js` only with a version bump and a migration; old saves must load.
+5. **Performance budget:**
+   - Low graphics must not get slower.
+   - High may cost at most +10% per view unless the owner agrees.
+   - Measure with the perf overlay (`P`/`F3`, `?perf`) or a benchmark run, and report before/after numbers in your handoff.
+6. **The placement checks stay clean:** `debug.footprints()`, `debug.propsOnRoad()`, `debug.doorCheck()`, `debug.beachCheck()` and `debug.parkedCheck().bad` must all return `[]`.
+7. **Don't commit `dist/index.html` from a feature branch:** only the integrator rebuilds and commits it on `main`. This avoids merge conflicts in a 2.6 MB file. See COLLAB.md.
+8. **Stay inside your claimed files:** touch only the files listed in your claim on the board. If you need another file, note it on the board first (see COLLAB.md, "Shared files").
+
+## How to build and check
+
+```bash
+npm install          # once
+npm run build        # → dist/index.html; must pass with no errors
+```
+
+- **Debug API:** `window.__neon` and `__neon.debug.*` are available in the built page. Headless checks use Python Playwright with Chrome and SwiftShader (`--use-angle=swiftshader --enable-unsafe-swiftshader --ignore-gpu-blocklist`).
+- **Model lab:** `tools/model-lab/` renders model modules with triangle counts.
+- **Z-fighting scan:** `tools/zfight-scan.py` checks interiors for flickering faces.
+- **Known expected test failures** (not regressions):
+  - smoke: "enter bar" and "enter mart" (story behaviour);
+  - savetest: two "$250" starting-cash checks (the game now starts with $150,000).
+
+## House style
+
+- **Models:** procedural low-poly in code using `box`/`cyl`/`shaped`/`merge`, with vertex colours and no textures (see `docs/MODEL_BRIEF.md`). Instance repeated things; merge static things.
+- **UI text:** short, upper-case toasts; keyboard and touch both supported for every interaction.
+- **Comments:** explain *why*, not *what*. Keep file headers accurate.
+- **Tone of game text:** warm, funny 80s caper.
