@@ -45,6 +45,14 @@ The lead keeps an ordered **Dispatch queue** at the bottom of `docs/collab/BOARD
 7. **Ship:** commit in the worktree (`T-xxx <title>` with the member named), `git push -u origin HEAD`, then `gh pr create --base main --title "T-xxx <title>" --body-file docs/collab/handoffs/T-xxx-<short>.md`. Set the board status to `review` and add a LOG line with the PR link.
 8. **Clean up** after the lead merges: `git worktree remove ..\gjsvc-T-xxx`.
 
+## Usage: don't burn through a subscription
+- **Codex:** after every Codex run, read the newest `token_count` event in `~\.codex\sessions\**\*.jsonl`, under `payload.rate_limits`:
+  - `primary.used_percent` is the 5-hour window, `secondary.used_percent` the weekly window, each with `resets_at`.
+  - Add a LOG line: `codex usage: 5h N % (resets HH:MM), week M %`.
+  - Stop giving Codex new tasks when the 5-hour window passes **85 %** or the week passes **90 %**, and resume after `resets_at`.
+- **Antigravity:** its command line reports no quota that we know of. Treat a quota or rate-limit error from `agy` as "full": stop giving it tasks, write `@owner antigravity quota?` in LOG, and let the owner check the quota in the Antigravity app.
+- When the owner asks "how much is left?", answer from the latest Codex numbers and the last Antigravity error, if any.
+
 ## When something goes wrong
 - **A member fails twice:** set the task to `blocked` with the reason in LOG, and move on to the next entry.
 - **Anything that needs the owner** (a sign-in, a design choice, a cost decision): write it in LOG with `@owner` and stop that task.
