@@ -116,12 +116,39 @@ export function pickSpecies(mix, r) {
   return mix[0][0];
 }
 
+// Trees and lamp posts use opaque depth writes. A screen-door fade keeps their silhouettes in the
+// distance fog without sorting transparent instances. Keep a 5 m buffer beyond the last visible pixel
+// so even a fast drive or a camera cut cannot outrun the list between refreshes.
+export function instanceRange(low, high) {
+  const edge = { value: 0 };
+  let x = 0, z = 0;
+  return {
+    refresh(cam) {
+      const p = cam.position, radius = (quality.high ? high : low) * VIEW.far;
+      if (edge.value === radius && (p.x - x) ** 2 + (p.z - z) ** 2 < 25) return 0;
+      x = p.x; z = p.z; edge.value = radius;
+      return (radius + 5) ** 2;
+    },
+    fade(sh) {
+      sh.uniforms.uEdge = edge;
+      sh.vertexShader = 'uniform float uEdge; varying float vFade;\n' + sh.vertexShader.replace(
+        '#include <project_vertex>', `#include <project_vertex>
+        vFade = smoothstep(0.0, 20.0, uEdge - distance(instanceMatrix[3].xz, cameraPosition.xz));`);
+      sh.fragmentShader = 'varying float vFade;\n' + sh.fragmentShader.replace(
+        '#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+        if (vFade < 1.0 && vFade <= fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(0.06711, 0.00584))))) discard;`);
+    },
+  };
+}
+
 // trees: [{ x, z, sp, s, yaw }]; returns { meshes, counts }
 export function createStreetTrees(scene, trees) {
   const r = rng(8181), meshes = [], counts = {};
+  const range = instanceRange(180, 250);
   const mat = shadowTag(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), true, false);
   mat.customProgramCacheKey = () => 'streettrees';
   mat.onBeforeCompile = (sh) => {
+    range.fade(sh);
     sh.uniforms.uTime = timeU;
     sh.vertexShader = 'attribute float aLeaf; attribute vec3 aTint; uniform float uTime;\n' + sh.vertexShader
       .replace('#include <color_vertex>', '#include <color_vertex>\n  vColor.xyz *= mix(vec3(1.0), aTint, aLeaf);')
@@ -155,18 +182,16 @@ export function createStreetTrees(scene, trees) {
     shadowStatic(mesh, lo);          // the shadow: the simpler model, only the trees round the shadow box (world/shadows.js)
     scene.add(mesh); meshes.push(mesh);
   }
-  quality.on(() => { for (const m of meshes) m.geometry = quality.high ? m.userData.geos.hi : m.userData.geos.lo; lodT = 0; });
-  // street trees are many and small: only those within reach of the camera are drawn (refreshed every 20 frames)
-  let lodT = 0;
+  quality.on(() => { for (const m of meshes) m.geometry = quality.high ? m.userData.geos.hi : m.userData.geos.lo; });
   const lod = (cam) => {
-    if ((lodT -= 1) > 0) return;
-    lodT = 20;
-    const R = (quality.high ? 230 : 160) * VIEW.far, cx = cam.position.x, cz = cam.position.z;
+    const r2 = range.refresh(cam);
+    if (!r2) return;
+    const cx = cam.position.x, cz = cam.position.z;
     for (const mesh of meshes) {
       const { all, tint } = mesh.userData;
       let n = 0;
       for (const a of all) {
-        if ((a.x - cx) ** 2 + (a.z - cz) ** 2 > R * R) continue;
+        if ((a.x - cx) ** 2 + (a.z - cz) ** 2 > r2) continue;
         mesh.setMatrixAt(n, a.m); tint.setXYZ(n, a.c[0], a.c[1], a.c[2]); n++;
       }
       mesh.count = n; mesh.visible = n > 0;

@@ -20,6 +20,9 @@ VIEWS = {
     'bridge': [12, 'clear', [-390, 9.5, 58], [-390, 14, 58, -440, 6, 57]],
     'rain': [21, 'rain', *STREET],
     'quiet': [4, 'clear', *STREET],
+    'key-east': [12, 'clear', [-485, 0, 57], [-485, 2.5, 57, -390, 9.5, 53]],
+    'crown': [12, 'clear', [-390, 9.5, 48], [-390, 12, 48, -300, 3, 53]],
+    'west-wall': [12, 'clear', [-298, 0, 67], [-298, 2.5, 67, -390, 9.5, 53]],
 }
 
 # A separate page per tier is essential: texture sizes are chosen at startup.

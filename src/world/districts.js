@@ -28,14 +28,15 @@ export function createDistricts(horizon, L, cityGroup, keyGroup, park = null) {
       const p = cam.position;
       const dA = rectDist(p.x, p.z, -HX, HX, -HZ, HZ + 110), dB = rectDist(p.x, p.z, KEY.x0, KEY.x1, KEY.z0, KEY.z1 + 90);
       // a little hysteresis so nothing flickers at the threshold
-      const f = VIEW.far;
-      showA = showA ? dA < 250 * f : dA < 230 * f;
-      showB = showB ? dB < 250 * f : dB < 230 * f;
+      const show = 380 * VIEW.far, hide = 420 * VIEW.far;
+      showA = showA ? dA < hide : dA < show;
+      showB = showB ? dB < hide : dB < show;
       cityGroup.visible = showA; silA.visible = !showA;
       keyGroup.visible = showB; silB.visible = !showB;
       if (park) {
         const dC = Math.min(rectDist(p.x, p.z, PARK.x0, PARK.x1, PARK.z0, PARK.z1), rectDist(p.x, p.z, BRIDGE.x - 6, BRIDGE.x + 6, BRIDGE.z0, BRIDGE.z1));
-        showC = showC ? dC < 250 * f : dC < 230 * f;
+        // The trestle already has a silhouette. At 380 m the whole marsh draws from the east shore.
+        showC = dC < (showC ? 330 : 300) * VIEW.far;
         park.group.visible = showC; silC.visible = !showC;
       }
     },
