@@ -2,6 +2,12 @@
 
 `date · id · what · where`. Details are in the linked handoff or review; the full history is in git.
 
+- 2026-12-15 · T-019b · the back row is a neighbourhood: 13 model types on the lots, an open lot per block, a mart, a diner and a roller-rink arcade you can enter (codex) · PR #13
+- 2026-12-15 · T-022 · hero cars part 2 wired: 9 more types get close-ups with rolling, steering wheels and dents (codex) · PR #21
+- 2026-12-15 · T-007 · the glowing lagoon: Sawgrass nights glow where boats, paddles and swimmers move; motes and jumping fish; a Sunny line (codex) · PR #19
+- 2026-12-15 · T-020b · Chinese: 2,283/2,283 strings (antigravity); +158.6 KB, the zh cap raised to 170 KB by the lead · PR #22
+- 2026-12-15 · A3 · 12 original 80s street props (antigravity) · PR #20
+- 2026-12-15 · T-021 · viewperf's built-in gate matches COLLAB §5 (codex) · PR #23
 - 2026-12-14 · T-016 · dropped with evidence: the weak-bloom skip changes a sunset highlight by 14/255 and doesn't reliably save time; the experiment stays as `tests/postviews.py` (codex) · PR #18
 - 2026-12-14 · A2 · waterfront kit: seawall, rails, bollards, buoys, beacon, lighthouse, pier bits (antigravity) · PR #15
 - 2026-12-14 · A1 · hero cars part 2: 9 types, bodies 1.2–2.3k tris, within 5 % of today's lengths (antigravity) · PR #17

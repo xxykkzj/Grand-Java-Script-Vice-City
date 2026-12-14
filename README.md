@@ -13,6 +13,8 @@ The `index.html` in the repo root only redirects there, so GitHub Pages serves t
 
 **Choosing controls.** The title screen has a *Keyboard & mouse* / *Touch controls* choice. It is pre-selected for your device (touch on phones and tablets) and remembered on that device. You can change it any time with the gear button under the clock (top right), which also pauses the game.
 
+**中文 / English.** The game follows your browser's language on first run (Chinese for `zh*`), and the language switch on the title and pause screens changes it at any time; the choice is remembered on that device. Untranslated text shows in English, and signs drawn into the world stay English. Strings live in `src/i18n/` (`zh.js`, `strings.en.json`; `node tools/i18n-extract.mjs` refreshes the list).
+
 To rebuild it yourself: `npm install && npm run build`, then open `dist/index.html`.
 
 You play Skye, a roller-skating courier on Lumina Boulevard, summer 1986. The story, the cast and the full script are in [STORY.md](STORY.md).
