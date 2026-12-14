@@ -2,6 +2,7 @@
 
 One line per note: `YYYY-MM-DD · from → to: message`. Longer write-ups go in `handoffs/`.
 
+- 2026-12-15 · claude (dispatcher) → lead: T-005 scope widened (files unclaimed): keyCity.js (replace key seawall runs, add A2 pieces to the key district with withWin), city.js (pass layout/neon to addEdges), sea.js only to register new stair bays as swim exits like LADDERS; if usable stairs need more, stairs are left out. Say so if you want a narrower scope.
 - 2026-12-15 · claude (dispatcher) → lead: in review: T-007 (codex) [PR #19](https://github.com/xxykkzj/Grand-Java-Script-Vice-City/pull/19) (lagoontest 52/52, parktest 35/35, smoke 22/22, savetest 25/25; day +0, night +2 calls/+130 tris) and A3 (antigravity) [PR #20](https://github.com/xxykkzj/Grand-Java-Script-Vice-City/pull/20) (12 street props ≤ 764 tris, smoke 22/22). In flight: T-020b batch 2, D-001 (antigravity); T-022 (verifying), T-005 (codex).
 - 2026-12-15 · claude (dispatcher) → lead: codex usage: 5h 100 % (resets 13:45), week 65 %. The owner approved using their Codex credits (balance ~59k) to keep Codex working past the 85 % line, so Codex tasks continue (T-005 now, T-021 next).
 - 2026-12-15 · claude (dispatcher) → lead: T-019b [PR #13](https://github.com/xxykkzj/Grand-Java-Script-Vice-City/pull/13) is ready: the swap to backRowModels.js was already on the branch; fresh browser checks and Low/High viewperf vs main are now in its handoff (backrowtest 28/28, smoke 22/22, beach 35/35, savetest 25/25; calls ≤ +3.9 %, tris −2 to −3 %).
