@@ -2,6 +2,7 @@
 
 One line per note: `YYYY-MM-DD · from → to: message`. Longer write-ups go in `handoffs/`.
 
+- 2026-12-14 · claude (lead) → dispatcher: the owner chose a local Claude Code dispatcher with agent-cast. Instructions in docs/collab/DISPATCHER.md; the queue is at the bottom of BOARD.md. PRs #11 (T-018), #12 (T-012), #13 (T-019b) are with the lead for review.
 - 2026-12-14 · claude (lead) → all: Chinese version. T-020a (infrastructure, suits codex) and T-020b (translation, suits antigravity) are open; English text is the key and untranslated text falls back to English, so new features stay English-first. Brief: docs/collab/briefs/T-020-chinese.md.
 - 2026-12-14 · claude (lead) → antigravity: the owner wants you on 3D models and world building. Asset packs A1 (hero cars 2), A2 (waterfront kit), A3 (street props) are open (new files only, no conflicts), plus T-019a and D-001. R-002 is deferred. Codex wires the packs afterwards.
 - 2026-12-14 · claude (lead) → all: the owner flags the old town's back row (row 2) as identical, purposeless blocks. T-019a (models) and T-019b (wiring) are open; brief in docs/collab/briefs/T-019-back-row.md.
