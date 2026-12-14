@@ -6,25 +6,24 @@ Protocol: `docs/COLLAB.md`. Claim by editing your line and committing `board: cl
 
 | ID | Task | Owner agent | Status | Branch | Files claimed | Notes |
 | --- | --- | --- | --- | --- | --- | --- |
-| T-005 | Wire the waterfront kit (A2) along the causeway and the waterfronts | — | blocked (waits for A2 and T-018) | — | src/world/edges.js, src/world/waterfront.js (new) | Polish. The models are A2 |
+| T-005 | Wire the waterfront kit (A2, `src/world/waterfrontModels.js`) along the causeway approaches and the old town's and the key's waterfronts | — | todo | — | src/world/edges.js, src/world/waterfront.js (new), tests/waterfronttest.py (new) | Polish. Instance repeated pieces; budget +10 % |
 | T-007 | The glowing lagoon: Sawgrass nights | codex | in-progress | agent/codex/T-007-glow-lagoon | src/world/lagoonGlow.js (new), tests/lagoontest.py (new), src/world/parkWorld.js, src/game/parkAlbum.js or src/game/parkLines.js, docs/collab/handoffs/T-007-glow-lagoon.md | Nature & night. Brief: docs/collab/briefs/T-007-glow-lagoon.md |
-| T-016 | Skip the two bloom passes when the glow is weak | codex | review | agent/codex/T-016-weak-bloom | tests/postviews.py (new), docs/collab/handoffs/T-016-weak-bloom.md | [PR #18](https://github.com/xxykkzj/Grand-Java-Script-Vice-City/pull/18) · dropped as allowed: sunset saves 2 passes but a highlight shifts 14/255 and the timing gain is unstable; post.js unchanged; postviews 65/65 (dispatcher-verified) |
 | R-002 | Polish walk: what looks unfinished, from a player's eyes (real GPU browser preferred) | — | deferred (owner: models and world building first) | — | docs/reviews/R-002-*.md (new) | Polish. Brief: docs/collab/briefs/R-002-polish-walk.md. Becomes polish tasks |
 | D-001 | A new district: three concepts for the owner to choose from | — | todo | — | docs/reviews/D-001-*.md (new) | New area. Brief: docs/collab/briefs/D-001-new-district.md. No building until the owner picks |
-| T-019a | Old town back row: 6–8 original building types (models) | antigravity | review | agent/antigravity/T-019a-back-row-models | src/world/backRowModels.js (new), docs/collab/handoffs/T-019a-back-row-models.md, docs/collab/handoffs/T-019a-img/ | [PR #16](https://github.com/xxykkzj/Grand-Java-Script-Vice-City/pull/16) · 8 building + 5 open-lot types, max 3,332 solid / 372 neon tris; 18 row-2 lots ≈ 25.4k tris; smoke 22/22 (dispatcher-verified). Brief: docs/collab/briefs/T-019-back-row.md |
-| T-019b | Old town back row: types on the lots, open lots, 3–4 working places (wiring) | codex | on hold (PR #13 waits for T-019a) | agent/codex/T-019b-back-row | src/world/layout.js, src/world/backRow.js, src/world/details.js, src/main.js, src/world/textures.js, src/game/venues.js, src/game/venuerooms.js, src/game/places.js, src/game/interiors.js, tests/backrowtest.py, README.md, docs/collab/handoffs/T-019b-back-row.md, docs/collab/handoffs/T-019b-avenue.jpg, docs/collab/handoffs/T-019b-beach.jpg | [Handoff](https://github.com/xxykkzj/Grand-Java-Script-Vice-City/blob/0672670cde56d11d592200d76eb52d8069a796e9/docs/collab/handoffs/T-019b-back-row.md) · [Brief](briefs/T-019-back-row.md) |
-| A1 | Asset pack: hero cars part 2 (hatch, pickup, suv, van, delivery, icecream, bus, garbage, ambulance) | antigravity | claimed | agent/antigravity/A1-hero-cars-2 | src/vehicles/heroCarModels2.js (new), docs/collab/handoffs/A1-hero-cars-2.md, docs/collab/handoffs/A1-img/ (new) | Models. Brief: docs/collab/briefs/ASSET_PACKS.md |
-| A2 | Asset pack: waterfront kit (seawall, rails, bollards, buoys, harbour light, pier bits) | antigravity | claimed | agent/antigravity/A2-waterfront-kit | src/world/waterfrontModels.js (new), docs/collab/handoffs/A2-waterfront-kit.md, docs/collab/handoffs/A2-img/ (new) | Models. Brief: docs/collab/briefs/ASSET_PACKS.md |
+| T-019b | Old town back row: types on the lots, open lots, 3–4 working places (wiring) | codex | todo: rebase #13 onto main and swap the stub for backRowModels.js | agent/codex/T-019b-back-row | src/world/layout.js, src/world/backRow.js, src/world/details.js, src/main.js, src/world/textures.js, src/game/venues.js, src/game/venuerooms.js, src/game/places.js, src/game/interiors.js, tests/backrowtest.py, README.md, docs/collab/handoffs/T-019b-back-row.md, docs/collab/handoffs/T-019b-avenue.jpg, docs/collab/handoffs/T-019b-beach.jpg | [Handoff](https://github.com/xxykkzj/Grand-Java-Script-Vice-City/blob/0672670cde56d11d592200d76eb52d8069a796e9/docs/collab/handoffs/T-019b-back-row.md) · [Brief](briefs/T-019-back-row.md) |
 | A3 | Asset pack: 80s street props (gaps only) | antigravity | blocked (antigravity quota, resets ~02:50) | agent/antigravity/A3-street-props | src/world/streetPropModels.js (new), docs/collab/handoffs/A3-street-props.md, docs/collab/handoffs/A3-img/ (new) | Antigravity quota hit before work started (resets ~02:50). Models. Brief: docs/collab/briefs/ASSET_PACKS.md |
 | T-020b | Chinese version: translate what is on main now (zh.js) | antigravity | blocked (antigravity quota, resets ~02:50) | agent/antigravity/T-020b-zh | src/i18n/zh.js (new) | Antigravity quota hit at 22:56 (resets ~02:50); zh.js draft with 1,965 entries kept in the worktree, continues from strings.en.json after reset. Brief: docs/collab/briefs/T-020-chinese.md. Suits antigravity |
 | T-021 | viewperf's built-in --baseline gate: calls + triangles at most +10 % on both tiers, JS ms advisory (COLLAB §5) | — | todo | — | tests/viewperf.py | Three handoffs in a row noted the old gate (zero Low growth, JS gate) |
+| T-022 | Wire hero cars part 2 (A1, `src/vehicles/heroCarModels2.js`) into the close-up layer: add to `HERO`, stretch everyday models to the new lengths, check the pool and dents | — | todo | — | src/vehicles/heroCars.js, src/vehicles/vehicles.js, src/vehicles/types.js, tests/herotest.py | Polish. Patrol cars stay out |
 
 ## Dispatch queue (kept by the lead; the dispatcher takes the first `todo` entries, see docs/collab/DISPATCHER.md)
 
-1. T-019a → antigravity (back-row models; T-019b's PR #13 waits for it)
-2. T-020b → antigravity (Chinese translation; start from your own string inventory if T-020a isn't merged yet)
-3. T-016 → codex (skip the bloom passes when the glow is weak)
-4. A3 → antigravity (street props)
-5. T-007 → codex (glowing lagoon)
-6. D-001 → antigravity (three new-district concepts, docs only)
-7. T-021 → codex (bring `tests/viewperf.py`'s built-in gate in line with COLLAB §5)
+Both quotas are paused until about 02:50–03:00 (dispatcher's LOG). Then:
+1. T-019b → codex (rebase PR #13, swap in the real models; quick)
+2. T-020b → antigravity (finish zh.js from the kept 1,965-entry draft)
+3. T-022 → codex (wire hero cars part 2)
+4. T-005 → codex (wire the waterfront kit)
+5. A3 → antigravity (street props)
+6. D-001 → antigravity (new-district concepts, docs only)
+7. T-007 → codex (glowing lagoon; continue if a run is already under way)
+8. T-021 → codex (viewperf's built-in gate)

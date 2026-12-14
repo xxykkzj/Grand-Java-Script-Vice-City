@@ -2,6 +2,10 @@
 
 `date · id · what · where`. Details are in the linked handoff or review; the full history is in git.
 
+- 2026-12-14 · T-016 · dropped with evidence: the weak-bloom skip changes a sunset highlight by 14/255 and doesn't reliably save time; the experiment stays as `tests/postviews.py` (codex) · PR #18
+- 2026-12-14 · A2 · waterfront kit: seawall, rails, bollards, buoys, beacon, lighthouse, pier bits (antigravity) · PR #15
+- 2026-12-14 · A1 · hero cars part 2: 9 types, bodies 1.2–2.3k tris, within 5 % of today's lengths (antigravity) · PR #17
+- 2026-12-14 · T-019a · back-row models: 8 building types and 5 open-lot types (antigravity) · PR #16
 - 2026-12-14 · T-020a · Chinese UI infrastructure: English-keyed `t()` with patterns and fallback, language switch, CJK font stack, extractor (2,283 candidates), starter catalogue 9 % (codex) · PR #14, `handoffs/T-020a-i18n.md`
 - 2026-12-14 · T-012 · shadow stand-ins built only when High is first used (Low cold start −4.3 MiB, −290 meshes); fixes shadow culling on the arched span and tall roofs (antigravity) · PR #12, `handoffs/T-012-lazy-shadows.md`
 - 2026-12-14 · T-018 · the causeway in its own always-drawn group; districts show at 380/420 m (park 300/330); street trees and key lamps fade instead of cutting (codex) · PR #11, `handoffs/T-018-popin.md`
