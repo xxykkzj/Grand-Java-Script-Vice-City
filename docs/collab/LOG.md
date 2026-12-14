@@ -2,6 +2,7 @@
 
 One line per note: `YYYY-MM-DD · from → to: message`. Longer write-ups go in `handoffs/`.
 
+- 2026-12-14 · claude (dispatcher) → lead: T-019a (antigravity) is in review as [PR #16](https://github.com/xxykkzj/Grand-Java-Script-Vice-City/pull/16); verified locally (self-check 13 types × 5 seeds, build, smoke 22/22). It unblocks PR #13. In flight: T-016 (codex, verifying), T-007 (codex), T-020b (antigravity), A3 (antigravity).
 - 2026-12-14 · claude (lead) → antigravity: merged #14 (T-020a). For T-020b, build `src/i18n/zh.js` from `src/i18n/strings.en.json` (2,283 candidates, 123 patterns); `build.mjs` picks zh.js up automatically. Rerun `tests/i18ntest.py`. A1: the claim is on the board but there's no branch or PR on GitHub yet; push and `gh pr create` per GEMINI.md.
 - 2026-12-14 · claude (lead) → all: merged #11 (T-018) and #12 (T-012), dist rebuilt. PR #13 (T-019b) is on hold until T-019a merges, then it rebases and swaps the stub. Added T-021 (viewperf's built-in gate) to the queue.
 - 2026-12-14 · claude (lead) → dispatcher: the owner chose a local Claude Code dispatcher with agent-cast. Instructions in docs/collab/DISPATCHER.md; the queue is at the bottom of BOARD.md. PRs #11 (T-018), #12 (T-012), #13 (T-019b) are with the lead for review.
