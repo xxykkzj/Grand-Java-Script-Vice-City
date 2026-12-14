@@ -1,4 +1,4 @@
-// Close-up hero cars (T-004). The detailed models are in vehicles/heroCarModels.js (T-002): a body without
+// Close-up hero cars (T-004, T-022). heroCarModels.js and heroCarModels2.js supply a body without
 // wheels, one wheel mesh and the four hub positions. Up close (HERO_R) the nearest HERO_N cars of those types
 // swap their usual model for the hero body plus four separate wheels that spin with the road speed and whose
 // front pair steers. Further out the usual models stay (stretched to the hero length, so the swap does not
@@ -7,8 +7,13 @@
 import * as THREE from 'three';
 import { clamp, damp, angleDelta, merge } from '../core/util.js';
 import * as HM from './heroCarModels.js';
+import * as HM2 from './heroCarModels2.js';
 
-export const HERO = { sedan: HM.sedan, coupe: HM.coupe, muscle: HM.muscle, taxi: HM.taxi, wedge: HM.wedge };
+export const HERO = {
+  sedan: HM.sedan, coupe: HM.coupe, muscle: HM.muscle, taxi: HM.taxi, wedge: HM.wedge,
+  hatch: HM2.hatch, pickup: HM2.pickup, suv: HM2.suv, van: HM2.van, delivery: HM2.delivery,
+  icecream: HM2.icecream, bus: HM2.bus, garbage: HM2.garbage, ambulance: HM2.ambulance,
+};
 export const HERO_N = 10, HERO_R = 34;
 
 // pure white takes the instance paint (aFlag 1), as in vehicles/types.js
@@ -19,24 +24,28 @@ function flag(g) {
   return g;
 }
 // One pair per type per fleet. BatchedMesh copies the attributes, so only its ids need to live on.
-// the parts of glow() a close-up needs as solid geometry: the taxi's roof-sign insert (lamps use sprites instead)
+// Roof signs, beacons and clearance lights need solid inserts; head/tail lamps use sprites instead.
 function signParts(id) {
-  if (id !== 'taxi') return null;
+  if (id !== 'taxi' && !HM2[id]) return null;
   const g = HERO[id].glow(), p = g.attributes.position.array, n = g.attributes.position.count / 3, keep = [];
   for (let t = 0; t < n; t++) if ((p[t * 9 + 1] + p[t * 9 + 4] + p[t * 9 + 7]) / 3 > 1.5) keep.push(t);
+  if (!keep.length) { g.dispose(); return null; }
   const out = new THREE.BufferGeometry();
   for (const k of Object.keys(g.attributes)) {
     const a = g.attributes[k], s = a.itemSize, arr = new Float32Array(keep.length * 3 * s);
     keep.forEach((t, i) => arr.set(a.array.subarray(t * 3 * s, t * 3 * s + 3 * s), i * 3 * s));
     out.setAttribute(k, new THREE.BufferAttribute(arr, s));
   }
+  g.dispose();
   return out;
 }
 export function heroTemplate(id) {
   const sign = signParts(id), body = flag(sign ? merge([HERO[id].body(), sign]) : HERO[id].body()), wheel = flag(HERO[id].wheel());
   body.computeBoundingBox();
   const { min, max } = body.boundingBox;
-  return { body, wheel, length: max.z - min.z };
+  // One default-seed template per type keeps factory work and pool size independent of fleet size.
+  // A1 also fits the everyday width; keep the earlier types' established silhouettes unchanged.
+  return { body, wheel, length: max.z - min.z, width: HM2[id] ? max.x - min.x : null };
 }
 
 // The wedge uses the close-up with fixed wheels at middle distance. merge disposes its inputs.

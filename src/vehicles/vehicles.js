@@ -136,8 +136,16 @@ export function createVehicles(scene, L, fx, audio) {
   const loGeo = {};
   for (const id of kitIds) {
     const T = VTYPES[id]; kitGeo[id] = T.geo ? T.geo(templates[id]) : kitGeometry(T.kit, { scale: T.s, flags: true });
-    // a type with a close-up model (vehicles/heroCars.js): its everyday model stretched to the close-up's length
-    if (HERO[id] && id !== 'wedge') { const g = kitGeo[id]; g.computeBoundingBox(); const b = g.boundingBox; g.scale(1, 1, templates[id].length / (b.max.z - b.min.z)); }
+    // Fit before making the proxy or reading dent dimensions, so all distance levels agree on size.
+    if (HERO[id] && id !== 'wedge') {
+      const g = kitGeo[id], { length, width } = templates[id];
+      g.computeBoundingBox(); const b = g.boundingBox;
+      g.scale(width ? width / (b.max.x - b.min.x) : 1, 1, length / (b.max.z - b.min.z));
+      if (width) {
+        const target = templates[id].body.boundingBox;
+        g.translate(target.min.x - b.min.x, 0, target.min.z - b.min.z);
+      }
+    }
     kv += kitGeo[id].attributes.position.count;
     if (T.kind === 'car') { loGeo[id] = proxyGeometry(id, kitGeo[id]); kv += loGeo[id].attributes.position.count; }
   }
@@ -827,15 +835,20 @@ export function createVehicles(scene, L, fx, audio) {
         const reversing = c.driven && inp.throttle < 0 && vf < 0.3;
         const braking = c.driven ? inp.throttle < 0 && vf > 0.3 : !!c.ai && c.ai.braking;
         const ts = braking ? 2.6 : on ? 1.7 : 1.1, tb = braking ? 1 : on ? Math.max(0.3, lk * 0.6) : 0;
-        glow.set(g, c.x - fx_ * hl + fz * hw, y, c.z - fz * hl - fx_ * hw, RED, ts, tb);
-        glow.set(g + 1, c.x - fx_ * hl - fz * hw, y, c.z - fz * hl + fx_ * hw, RED, ts, tb);
+        const lamps = c.hero ? HERO[c.type].lights : null;
+        for (let k = 0; k < 2; k++) {
+          const lp = lamps && lamps.tail[k], x = lp ? lp[0] : (k ? -hw : hw), z = lp ? lp[2] : -hl;
+          glow.set(g + k, c.x + fz * x + fx_ * z, c.y + (lp ? lp[1] : 0.9), c.z - fx_ * x + fz * z, RED, ts, tb);
+        }
         let face = 0;
         if (on && api.eye) { const ex = api.eye.x - c.x, ez = api.eye.z - c.z, el = Math.hypot(ex, ez) || 1; face = Math.max(0, (fx_ * ex + fz * ez) / el); }
         const hb = c.driven && api.highBeam, f4 = face * face * face * face, hs = on ? (1.7 + 1.3 * f4) * (hb ? 1.15 : 1) : 0;
         // seen from in front the lens is a hot core (past 1.0: the bloom flares it on High); from the side a small point
         _hc.copy(HEADC).multiplyScalar((0.75 + 0.25 * face) * (1 + (lk > 0.05 ? 0.9 * f4 * f4 : 0) * (hb ? 1.4 : 1)));
-        glow.set(g + 2, c.x + fx_ * hl + fz * hw, y - 0.28, c.z + fz * hl - fx_ * hw, _hc, hs, Math.max(0.12, lk));
-        glow.set(g + 3, c.x + fx_ * hl - fz * hw, y - 0.28, c.z + fz * hl + fx_ * hw, _hc, hs, Math.max(0.12, lk));
+        for (let k = 0; k < 2; k++) {
+          const lp = lamps && lamps.head[k], x = lp ? lp[0] : (k ? -hw : hw), z = lp ? lp[2] : hl;
+          glow.set(g + 2 + k, c.x + fz * x + fx_ * z, c.y + (lp ? lp[1] : 0.62), c.z - fx_ * x + fz * z, _hc, hs, Math.max(0.12, lk));
+        }
         if (reversing) {
           glow.set(g + 5, c.x - fx_ * hl + fz * hw * 0.55, y - 0.12, c.z - fz * hl - fx_ * hw * 0.55, REV, 1.3, 0.6);
           glow.set(g + 6, c.x - fx_ * hl - fz * hw * 0.55, y - 0.12, c.z - fz * hl + fx_ * hw * 0.55, REV, 1.3, 0.6);
