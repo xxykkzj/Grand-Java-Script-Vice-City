@@ -7,7 +7,7 @@ Protocol: `docs/COLLAB.md`. Claim by editing your line and committing `board: cl
 | ID | Task | Owner agent | Status | Branch | Files claimed | Notes |
 | --- | --- | --- | --- | --- | --- | --- |
 | T-005 | Wire the waterfront kit (A2) along the causeway and the waterfronts | — | blocked (waits for A2 and T-018) | — | src/world/edges.js, src/world/waterfront.js (new) | Polish. The models are A2 |
-| T-007 | The glowing lagoon: Sawgrass nights | — | todo | — | see brief | Nature & night. Brief: docs/collab/briefs/T-007-glow-lagoon.md |
+| T-007 | The glowing lagoon: Sawgrass nights | codex | in-progress | agent/codex/T-007-glow-lagoon | src/world/lagoonGlow.js (new), tests/lagoontest.py (new), src/world/parkWorld.js, src/game/parkAlbum.js or src/game/parkLines.js, docs/collab/handoffs/T-007-glow-lagoon.md | Nature & night. Brief: docs/collab/briefs/T-007-glow-lagoon.md |
 | T-016 | Skip the two bloom passes when the glow is weak | codex | in-progress | agent/codex/T-016-weak-bloom | src/world/post.js, tests/postviews.py (new) | R-001 (docs/archive/reviews/). Two fewer passes in the test views, no brightness jump at sunset or indoors; drop it if the gain is not stable |
 | R-002 | Polish walk: what looks unfinished, from a player's eyes (real GPU browser preferred) | — | deferred (owner: models and world building first) | — | docs/reviews/R-002-*.md (new) | Polish. Brief: docs/collab/briefs/R-002-polish-walk.md. Becomes polish tasks |
 | D-001 | A new district: three concepts for the owner to choose from | — | todo | — | docs/reviews/D-001-*.md (new) | New area. Brief: docs/collab/briefs/D-001-new-district.md. No building until the owner picks |
