@@ -174,24 +174,31 @@ export function segBlocked(x0, z0, x1, z1, solids) {
   return false;
 }
 
-// Push a circle at p (radius r) out of the solids, box by box in their array order (as many passes as asked), the
-// same as calling pushOut with every box in turn: a box further than r away leaves p where it is, so only the boxes
-// near p (asked again after every push) are tried.
-export function pushOutSolids(p, r, solids, passes = 1) {
-  if (!(Number.isFinite(p.x) && Number.isFinite(p.z))) { for (let n = 0; n < passes; n++) for (const b of solids) pushOut(p, r, b); return; }
+// Return the first possible contact after this index in the original box order. A push can move
+// the circle into another cell, so query again with its current centre, never revisiting old indices.
+export function nextSolidIndex(solids, p, r, after = -1) {
+  if (after + 1 >= solids.length) return -1;
+  if (!Number.isFinite(p.x) || !Number.isFinite(p.z) || !Number.isFinite(r)) return after + 1;
   const g = solidGrid(solids), C = SOLID_CELL;
-  // the lowest box index above `after` whose cells overlap the square round p
-  const next = (after) => {
-    let best = -1;
-    for (const k of g.always) if (k > after && (best < 0 || k < best)) best = k;
-    const i1 = Math.floor((p.x + r) / C), j0 = Math.floor((p.z - r) / C), j1 = Math.floor((p.z + r) / C);
-    for (let i = Math.floor((p.x - r) / C); i <= i1; i++) for (let j = j0; j <= j1; j++) {
-      const a = g.cells.get(cellKey(i, j));
-      if (a) for (const k of a) if (k > after && (best < 0 || k < best)) best = k;
+  let best = solids.length;
+  // Buckets are populated in ascending order, including the fallback list for unbounded boxes.
+  for (const k of g.always) if (k > after) { best = k; break; }
+  const i1 = Math.floor((p.x + r) / C), j0 = Math.floor((p.z - r) / C), j1 = Math.floor((p.z + r) / C);
+  for (let i = Math.floor((p.x - r) / C); i <= i1; i++) for (let j = j0; j <= j1; j++) {
+    const a = g.cells.get(cellKey(i, j));
+    if (a) for (const k of a) {
+      if (k >= best) break;
+      if (k > after) { best = k; break; }
     }
-    return best;
-  };
-  for (let n = 0; n < passes; n++) for (let k = next(-1); k >= 0; k = next(k)) pushOut(p, r, solids[k]);
+  }
+  return best === solids.length ? -1 : best;
+}
+
+// Push a circle out of nearby boxes in array order, restarting the scan for each pass.
+export function pushOutSolids(p, r, solids, passes = 1) {
+  for (let n = 0; n < passes; n++) {
+    for (let k = nextSolidIndex(solids, p, r); k >= 0; k = nextSolidIndex(solids, p, r, k)) pushOut(p, r, solids[k]);
+  }
 }
 
 // Uniform spatial hash for neighbour queries (cars, pedestrians, the player). Rebuilt every frame.

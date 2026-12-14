@@ -1,6 +1,6 @@
 // Cars (one InstancedMesh for the whole fleet), the tank, the helicopter and tank shells.
 import * as THREE from 'three';
-import { clamp, damp, angleDelta, pushOut, PI, reducedMotion, nightU, wetU, rng } from '../core/util.js';
+import { clamp, damp, angleDelta, pushOut, nextSolidIndex, PI, reducedMotion, nightU, wetU, rng } from '../core/util.js';
 import { clampToWorld, seaPull } from '../world/layout.js';
 import { carGeometry, carGlassGeometry, patrolKitGeometry, tankGeometry, heliGeometry, bikeGeometry } from './models.js';
 import { kitGeometry, kitPaint } from '../world/kits.js';
@@ -351,7 +351,8 @@ export function createVehicles(scene, L, fx, audio) {
       const fx = Math.sin(o.yaw), fz = Math.cos(o.yaw);
       tp.x = o.x + fx * off; tp.z = o.z + fz * off;
       const x0 = tp.x, z0 = tp.z;
-      for (const b of solids) {
+      for (let i = nextSolidIndex(solids, tp, r); i >= 0; i = nextSolidIndex(solids, tp, r, i)) {
+        const b = solids[i];
         if (o.y > b.h) continue;
         const n = pushOut(tp, r, b);
         if (!n) continue;
