@@ -71,11 +71,46 @@ export function createShadows(renderer, scene, sun, { touch = false } = {}) {
   const dir = new THREE.Vector3(), c = new THREE.Vector3(), X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), m = new THREE.Matrix4();
   let on = false, half = 25;
   cam.layers.enable(SHADOW_LAYER);        // the shadow camera also sees the stand-ins (and still layer 0)
-  // the stand-ins (shadowStatic above), made at tagScene; inst: [{ src, proxy }] refreshed round the shadow box
+  // the stand-ins (shadowStatic above), made once when High is first enabled; inst: [{ src, proxy }] refreshed round the shadow box
   const inst = [];
-  let instX = 1e9, instZ = 1e9, instHalf = 0, instT = 0;
-  const _p = new THREE.Vector3();
-  function refreshInstances(cx, cz, hs, moving) {
+  let instX = 1e9, instY = 1e9, instZ = 1e9, instHalf = 0, instT = 0;
+  const instDir = new THREE.Vector3();
+  function buildProxies() {
+    if (!on || !statics.length) return;
+    let built = false;
+    const pending = statics.splice(0);
+    for (const m of pending) {
+      if (m.userData.shadowProxied) continue;
+      if (!m.parent) { statics.push(m); continue; }
+      if (!m.castShadow) {
+        // Keep meshes whose material tags them as casters until tagScene() flags castShadow (High cold start calls set(true) first).
+        const mat = Array.isArray(m.material) ? m.material[0] : m.material;
+        if (mat && mat.userData.shadow && mat.userData.shadow[0]) statics.push(m);
+        continue;
+      }
+      if (m.isInstancedMesh) {
+        const g = m.userData.shadowStatic === true ? m.geometry : m.userData.shadowStatic;
+        const proxy = new THREE.InstancedMesh(g, m.material, m.instanceMatrix.count);
+        proxy.count = 0; proxy.frustumCulled = false; proxy.layers.set(SHADOW_LAYER); proxy.castShadow = true;
+        proxy.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        if (!g.boundingSphere) g.computeBoundingSphere();
+        m.parent.add(proxy); m.castShadow = false; m.userData.shadowProxied = true;
+        inst.push({ src: m, proxy, moving: !!m.userData.shadowMoving, r: g.boundingSphere.radius + g.boundingSphere.center.length() });
+        api.stats.instProxies = inst.length;
+        built = true;
+      } else {
+        const tiles = tileProxies(m);
+        if (!tiles) continue;
+        for (const t of tiles) m.parent.add(t);
+        m.castShadow = false; m.userData.shadowProxied = true; api.stats.tiles += tiles.length;
+        // the tiles follow the original's own visibility (the districts' parent groups hide them too)
+        m.userData.shadowTiles = tiles;
+        built = true;
+      }
+    }
+    if (built) { instX = 1e9; instY = 1e9; instZ = 1e9; }
+  }
+  function refreshInstances(cx, cy, cz, hs, moving) {
     const margin = moving ? 4 : 14;
     for (const it of inst) {
       if (it.moving !== moving) continue;
@@ -87,9 +122,8 @@ export function createShadows(renderer, scene, sun, { touch = false } = {}) {
       let n = 0;
       for (let i = 0; i < src.count; i++) {
         const o = i * 16;
-        _p.set(a[o + 12], a[o + 13], a[o + 14]);
-        // light space, relative to the box centre: inside the box (with the instance's size and the margin)?
-        const dx = _p.x - cx, dz = _p.z - cz, dy = _p.y;
+        // light space, relative to the box centre (including elevation for the arched bridge and tall roofs)
+        const dx = a[o + 12] - cx, dy = a[o + 13] - cy, dz = a[o + 14] - cz;
         const px = dx * X.x + dy * X.y + dz * X.z, py = dx * Y.x + dy * Y.y + dz * Y.z;
         if (Math.abs(px) > hs + r || Math.abs(py) > hs + r) continue;
         for (let k = 0; k < 16; k++) b[n * 16 + k] = a[o + k];
@@ -101,42 +135,29 @@ export function createShadows(renderer, scene, sun, { touch = false } = {}) {
   }
   const api = {
     k: 0,                     // the current strength 0..1 (the blob shadows fade by 1 - k)
-    stats: { maps: 0, half: 25, tiles: 0, proxyInst: 0, refreshes: 0 },
+    stats: { maps: 0, half: 25, tiles: 0, instProxies: 0, proxyInst: 0, refreshes: 0 },
     get on() { return on; },
     set(v) {
       on = !!v;
       renderer.shadowMap.enabled = on; sun.castShadow = on;
       api.k = 0; S.intensity = 0;          // fades in from the next frame (an empty map must never darken anything)
-      if (!on) { sun.target.position.set(0, 0, 0); sun.target.updateMatrixWorld(); api.k = 0; if (S.map) { S.map.dispose(); S.map = null; } }
+      if (on) {
+        buildProxies();
+        instX = 1e9; instY = 1e9; instZ = 1e9;
+      } else {
+        sun.target.position.set(0, 0, 0); sun.target.updateMatrixWorld();
+        if (S.map) { S.map.dispose(); S.map = null; }
+      }
     },
-    // flag every mesh whose material is tagged (call once the world is built, and again for late additions)
+    // flag every mesh whose material is tagged (call once the world is built, and again for late additions);
+    // stand-in proxies are deferred until High is first enabled so Low avoids building and allocating them
     tagScene(root = scene) {
       root.traverse((o) => {
         if (!o.isMesh || !o.material) return;
         const t = (Array.isArray(o.material) ? o.material[0] : o.material).userData.shadow;
         if (t) { o.castShadow = t[0] && !o.userData.shadowProxied; o.receiveShadow = t[1]; }
       });
-      // the shadow stand-ins for the static casters (made once)
-      for (const m of statics.splice(0)) {
-        if (!m.castShadow || !m.parent) continue;
-        if (m.isInstancedMesh) {
-          const g = m.userData.shadowStatic === true ? m.geometry : m.userData.shadowStatic;
-          const proxy = new THREE.InstancedMesh(g, m.material, m.instanceMatrix.count);
-          proxy.count = 0; proxy.frustumCulled = false; proxy.layers.set(SHADOW_LAYER); proxy.castShadow = true;
-          proxy.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-          if (!g.boundingSphere) g.computeBoundingSphere();
-          m.parent.add(proxy); m.castShadow = false; m.userData.shadowProxied = true;
-          inst.push({ src: m, proxy, moving: !!m.userData.shadowMoving, r: g.boundingSphere.radius + g.boundingSphere.center.length() });
-        } else {
-          const tiles = tileProxies(m);
-          if (!tiles) continue;
-          for (const t of tiles) m.parent.add(t);
-          m.castShadow = false; m.userData.shadowProxied = true; api.stats.tiles += tiles.length;
-          // the tiles follow the original's own visibility (the districts' parent groups hide them too)
-          m.userData.shadowTiles = tiles;
-        }
-      }
-      instX = 1e9;
+      if (on) buildProxies();
     },
     // after env.update, before rendering. at: the point to centre on; speed: m/s; air: flying; strength: 0..1
     update(aim, at, speed, air, strength, dtSec) {
@@ -159,11 +180,11 @@ export function createShadows(renderer, scene, sun, { touch = false } = {}) {
       c.addScaledVector(X, Math.round(px / tex) * tex - px).addScaledVector(Y, Math.round(py / tex) * tex - py);
       // the instanced stand-ins: refilled when the box has moved (or grown) a few metres, or every second or so (trees
       // come and go with the camera's own LOD)
-      if (api.k > 0 && inst.length && (Math.hypot(c.x - instX, c.z - instZ) > 5 || hs !== instHalf || (instT -= dtSec) <= 0)) {
-        instX = c.x; instZ = c.z; instHalf = hs; instT = 1.2; api.stats.refreshes++;
-        refreshInstances(c.x, c.z, hs, false);
+      if (api.k > 0 && inst.length && (Math.hypot(c.x - instX, c.y - instY, c.z - instZ) > 5 || hs !== instHalf || dir.dot(instDir) < 0.995 || (instT -= dtSec) <= 0)) {
+        instX = c.x; instY = c.y; instZ = c.z; instDir.copy(dir); instHalf = hs; instT = 1.2; api.stats.refreshes++;
+        refreshInstances(c.x, c.y, c.z, hs, false);
       }
-      if (api.k > 0 && inst.length) refreshInstances(c.x, c.z, hs, true);
+      if (api.k > 0 && inst.length) refreshInstances(c.x, c.y, c.z, hs, true);
       sun.target.position.copy(c); sun.target.updateMatrixWorld();
       sun.position.copy(c).addScaledVector(dir, 160); sun.updateMatrixWorld();
       // off (night, indoors): the map is not redrawn and S.intensity 0 ignores whatever it still holds
