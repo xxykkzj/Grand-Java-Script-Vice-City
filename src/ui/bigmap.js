@@ -8,6 +8,7 @@
 //   J (or G here): a route to the current objective · X / Delete: clear · M, Tab or Esc: close
 //   hover an icon (mouse): its card (name, what is there, opening hours where it has them)
 //   the legend's buttons switch whole categories on and off (remembered on this device)
+import { localText, t } from '../i18n/i18n.js';
 import { ROAD_RECTS, PIER, CAUSEWAY, KEY, MPIER, APIER, HX, HZ } from '../world/layout.js';
 import { PARK, BRIDGE, PROAD, PLAZA, CARPARK, OUTPOST, TOWER, SPRING, SANDBAR, ENTRANCE, BW, PARK_DOCK } from '../world/park.js';
 import { CHERRY_TREE, KH, KV } from '../world/key.js';
@@ -63,6 +64,7 @@ export function createBigMap(game) {
   const base = hud.mapBase;
   const view = { x: -300, z: 60, k: 1 };
   let open = false, dirty = true, raf = 0, W = 0, H = 0, dpr = 1, lastT = 0, lastDraw = 0, hover = null, pois = [];
+  document.addEventListener('neon-language', () => { dirty = true; });
   let on = {};
   try { on = JSON.parse(localStorage.getItem(CATK) || '{}') || {}; } catch (e) { on = {}; }
   for (const c of CATS) if (typeof on[c.id] !== 'boolean') on[c.id] = true;
@@ -72,7 +74,7 @@ export function createBigMap(game) {
   for (const c of CATS) {
     const b = document.createElement('button'); b.type = 'button'; b.dataset.cat = c.id;
     const sw = document.createElement('i'); sw.style.background = c.color;
-    b.append(sw, document.createTextNode(c.label));
+    b.append(sw, localText(c.label));
     b.setAttribute('aria-pressed', String(on[c.id]));
     b.addEventListener('click', (e) => { e.stopPropagation(); on[c.id] = !on[c.id]; b.setAttribute('aria-pressed', String(on[c.id])); try { localStorage.setItem(CATK, JSON.stringify(on)); } catch (err) { /* private mode */ } dirty = true; });
     leg.appendChild(b);
@@ -173,6 +175,7 @@ export function createBigMap(game) {
   }
   const labelRects = [];
   function label(g, text, x, y, color, size = 11, force = false) {
+    text = t(text);
     g.font = `700 ${size}px ui-monospace,Menlo,Consolas,monospace`;
     const w = g.measureText(text).width + 6, h = size + 4, r = [x - w / 2, y - h / 2, w, h];
     if (!force && labelRects.some((q) => r[0] < q[0] + q[2] && r[0] + r[2] > q[0] && r[1] < q[1] + q[3] && r[1] + r[3] > q[1])) return false;
@@ -269,7 +272,7 @@ export function createBigMap(game) {
       for (const r of roads) {
         const x = sx(r.x), y = sz(r.z);
         if (x < -100 || x > W + 100 || y < -100 || y > H + 100) continue;
-        if (r.v) { g.save(); g.translate(x, y); g.rotate(-Math.PI / 2); g.font = '700 10px ui-monospace,monospace'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 3; g.lineJoin = 'round'; g.strokeStyle = 'rgba(8,4,22,.9)'; g.strokeText(r.name, 0, 0); g.fillStyle = '#ffe14a'; g.fillText(r.name, 0, 0); g.restore(); }
+        if (r.v) { g.save(); g.translate(x, y); g.rotate(-Math.PI / 2); g.font = '700 10px ui-monospace,monospace'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 3; g.lineJoin = 'round'; g.strokeStyle = 'rgba(8,4,22,.9)'; g.strokeText(t(r.name), 0, 0); g.fillStyle = '#ffe14a'; g.fillText(t(r.name), 0, 0); g.restore(); }
         else label(g, r.name, x, y, '#ffe14a', 10);
       }
     }

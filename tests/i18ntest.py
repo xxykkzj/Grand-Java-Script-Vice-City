@@ -1,0 +1,156 @@
+"""Run after extraction and build. Use --shots DIR for the two handoff views."""
+import argparse
+import json
+import re
+import subprocess
+from pathlib import Path
+
+from common import ARGS, CHROME, ROOT, sync_playwright
+
+
+def coverage():
+    folder = Path(ROOT) / 'src/i18n'
+    index = json.loads((folder / 'strings.en.json').read_text(encoding='utf8'))
+    catalog = 'zh.js' if (folder / 'zh.js').exists() else 'starter.js'
+    script = "import * as m from './" + catalog + "';console.log(JSON.stringify(Object.values(m)[0]))"
+    table = json.loads(subprocess.check_output(['node', '--input-type=module', '-e', script], cwd=folder))
+    translated = sum(bool(table.get(k, '').strip()) for k in index)
+    print(f'{catalog} coverage {translated}/{len(index)} ({translated / len(index):.1%})', flush=True)
+    for k in ['ABOARD THE {0}', 'CHECKPOINT {0}/{1}', 'STUNTS FOUND {0}/{1}']:
+        assert index[k].endswith('[pattern]'), k
+    for k in ['FIZZ RUN', 'PAUSED', 'HAIRSTYLE', 'PLACES', 'Skye! Tell me those wheels are warmed up.']:
+        assert k in index, k
+
+
+def check(browser, phone, shots):
+    w, h = (390, 844) if phone else (1280, 720)
+    page = browser.new_page(viewport={'width': w, 'height': h}, has_touch=phone,
+                            locale='zh-TW' if phone else 'en-AU')
+    errors = []
+    page.on('pageerror', lambda e: errors.append(str(e)))
+    js = page.evaluate
+    page.set_default_timeout(90000)
+
+    def click(selector):
+        page.locator(selector).click()
+
+    def chinese(selector):
+        text = page.locator(selector).inner_text()
+        assert re.search('[一-鿿]', text), (selector, text)
+        return text
+
+    def fits(selector):
+        bad = page.locator(selector).evaluate_all("""els => els.filter(el => {
+            const r = el.getBoundingClientRect();
+            return r.width && (r.left < -1 || r.right > innerWidth + 1 ||
+                el.scrollWidth > el.clientWidth + 2 ||
+                (getComputedStyle(el).overflowY === 'hidden' && el.scrollHeight > el.clientHeight + 2));
+        }).map(el => [el.id || el.className, el.scrollWidth, el.clientWidth])""")
+        assert not bad, (w, bad)
+
+    def shot(name):
+        if shots:
+            shots.mkdir(parents=True, exist_ok=True)
+            page.screenshot(path=shots / ('T-020a-' + name + '.jpg'), quality=86)
+
+    page.goto((Path(ROOT) / 'dist/index.html').as_uri() + '?debug')
+    page.wait_for_function("window.__neon?.debug && document.querySelector('#go').offsetParent", timeout=180000)
+    assert js('document.documentElement.lang') == ('zh-CN' if phone else 'en')
+    if phone:
+        chinese('#go')
+        chinese('#tkeys')
+        fits('#title, #title .card, #ctlpick, #go, #tkeys')
+        shot('phone')
+    else:
+        assert page.locator('#go').inner_text() == 'CLICK TO START'
+    click('#go')
+    page.wait_for_function('__neon.started && document.querySelector("#title").hidden')
+    click('#bgear')
+    click('[data-lang=en]')
+    assert page.locator('#settings h3').inner_text() == 'PAUSED'
+    click('[data-lang=zh]')
+    assert js("localStorage.getItem('neon-lang')") == 'zh'
+    assert js("document.querySelector('[data-lang=zh]').ariaPressed") == 'true'
+    for selector in ['#settings h3', '#sresume', '#stuntc', '#hp span', '#keys']:
+        chinese(selector)
+    fits('#settings, #settings .panel, #settings button')
+    click('#sresume')
+    js("""() => __neon.hud.toast('ABOARD THE PLACES', 'CHECKPOINT 7/12')""")
+    toast = chinese('#toast')
+    assert 'PLACES' not in toast and '7' in toast and '12' in toast, toast
+    js("""() => __neon.hud.toast('NOT ENOUGH CASH: PLACES IS $1,234')""")
+    assert '$1,234' in chinese('#toast')
+    js("""() => __neon.hud.toast('FUTURE ENGLISH KEY 987', '$1,234 / 09:30')""")
+    assert js('document.querySelector("#toast").textContent') == 'FUTURE ENGLISH KEY 987$1,234 / 09:30'
+    click('#bmap')
+    page.wait_for_function('__neon.bigmap.open')
+    chinese('#bmhead')
+    chinese('#bmleg [data-cat=place]')
+    fits('#bmhead, #bmleg, #bmstat')
+    click('#bmx')
+
+    for menu, selector in [('mart', '#shopl li:first-child span'), ('salon', '#shopl li:first-child b'),
+                           ('listings_realty', '#shopt')]:
+        js('kind => __neon.places.openShop(kind)', menu)
+        chinese(selector)
+        fits('#shop, #shopl, #shopf')
+        js('__neon.places.closeShop()')
+
+    # First conversation: the visible typed span, not the hidden remainder.
+    js("__neon.debug.warp('bar')")
+    page.wait_for_function(r"/[\u4e00-\u9fff]/.test(document.querySelector('#sub .txt span')?.textContent)")
+    fits('#sub')
+    js('__neon.debug.skip()')
+    page.wait_for_function('!__neon.cut.active')
+    page.wait_for_function('!__neon.rules.walking && !__neon.busy && !__neon.inside')
+    js('__neon.debug.foot(-10, 0, 67)')
+    for job in ['fizz', 'paper', 'cold']:
+        js('id => __neon.debug.job(id)', job)
+        page.wait_for_function('''() => document.querySelector('#objm').textContent &&
+            document.querySelector('#objm').textContent === document.querySelector('#toast').firstChild.data''')
+        chinese('#objm')
+        chinese('#objs')
+        fits('#obj, #hint, #toast')
+        if job == 'paper':
+            assert re.search(r'\d+/\d+', page.locator('#objs').inner_text())
+            if not phone:
+                page.wait_for_timeout(350)
+                shot('desktop')
+
+    js("""() => {
+        const g = __neon, d = g.debug;
+        d.time(10); g.env.setWeather('clear'); g.env.w.rain = 0;
+        d.park.sunny(); d.park.talk();
+    }""")
+    chinese('#psay span')
+    fits('#psay')
+    js("__neon.debug.park.key('KeyL')")
+    chinese('#palbum .ah b')
+    fits('#palbum, #palbum .ah')
+    js("__neon.debug.park.key('Escape')")
+    click('#bgear')
+    click('[data-lang=en]')
+    assert page.locator('#objm').inner_text() == 'COLD FEET'
+    assert page.locator('#bmleg [data-cat=place]').text_content() == 'PLACES'
+    if not phone:
+        click('[data-lang=zh]')
+    page.reload()
+    page.wait_for_selector('#go', timeout=180000)
+    assert js('document.documentElement.lang') == ('en' if phone else 'zh-CN')
+    assert not errors, errors
+    page.close()
+    print(f'PASS {w}x{h} title, switch, HUD, fallback, patterns, map, shops, subtitles, jobs, ranger, album, persistence', flush=True)
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--shots', type=Path)
+    args = parser.parse_args()
+    coverage()
+    with sync_playwright() as p:
+        b = p.chromium.launch(args=ARGS, executable_path=CHROME if Path(CHROME).exists() else None)
+        try:
+            for mobile in [False, True]:
+                check(b, mobile, args.shots)
+        finally:
+            b.close()

@@ -2,6 +2,7 @@
 // letterbox, coloured speaker names, typewriter subtitles and a shot grammar for conversations:
 // wide establishing shots, over-the-shoulder, close-ups and side-on two-shots. Speakers turn to
 // face whoever they are talking to and gesture while they talk.
+import { t } from '../i18n/i18n.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp, lerp, angleDelta, timeU, PI, reducedMotion } from '../core/util.js';
@@ -21,6 +22,18 @@ export function createDirector(camera, game) {
   const cine = $('cine'), sub = $('sub'), fade = $('fade');
   const who = document.createElement('b'), txt = document.createElement('span'), typed = document.createElement('span'), rest = document.createElement('span'), nx = document.createElement('i');
   rest.className = 'rest'; txt.className = 'txt'; nx.className = 'nx'; nx.textContent = '▸ next'; nx.setAttribute('aria-hidden', 'true');
+  // Translate the complete line before slicing. Keep the original beat timing and
+  // speaker animation even when switching languages halfway through a line.
+  txt.dataset.dialogue = '';
+  let activeLine = '', shown = 0;
+  const revealText = (n) => {
+    shown = n;
+    const text = t(activeLine);
+    const end = activeLine ? Math.round(text.length * n / activeLine.length) : 0;
+    typed.textContent = text.slice(0, end);
+    rest.textContent = text.slice(end);
+  };
+  document.addEventListener('neon-language', () => revealText(shown));
   txt.append(typed, rest);
   const look = new THREE.Vector3(), pos = new THREE.Vector3();
   let beats = [], bi = -1, bt = 0, done = null, ending = false, savedFov = 62, fov = 40;
@@ -31,7 +44,7 @@ export function createDirector(camera, game) {
     if (!line) return;
     const c = CAST[line[0]] || { name: line[0], color: '#fff' };
     who.textContent = c.name; who.style.color = c.color;
-    typed.textContent = reducedMotion ? line[1] : ''; rest.textContent = reducedMotion ? '' : line[1];
+    activeLine = line[1]; revealText(reducedMotion ? activeLine.length : 0);
     nx.classList.toggle('on', reducedMotion);
     sub.append(who, txt, nx);
   };
@@ -105,11 +118,11 @@ export function createDirector(camera, game) {
         start() { say(line); n = reducedMotion ? line[1].length : 0; },
         full() { return n >= line[1].length; },
         // tap / Enter / Space while typing: show the whole line now, then give it its reading time
-        reveal(bt) { n = line[1].length; typed.textContent = line[1]; rest.textContent = ''; nx.classList.add('on'); beat.dur = Math.max(bt + readTime(line[1]), beat.dur - typeT); },
+        reveal(bt) { n = line[1].length; revealText(n); nx.classList.add('on'); beat.dur = Math.max(bt + readTime(line[1]), beat.dur - typeT); },
         tick(k, dt, t) {
           if (!reducedMotion && n < line[1].length) {
             const m = Math.min(line[1].length, Math.floor(t * CPS));
-            if (m !== n) { if (Math.floor(m / 4) !== Math.floor(n / 4) && line[1][m - 1] !== ' ') audio.talk((CAST[line[0]] || {}).voice || 1); n = m; typed.textContent = line[1].slice(0, n); rest.textContent = line[1].slice(n); if (n >= line[1].length) nx.classList.add('on'); }
+            if (m !== n) { if (Math.floor(m / 4) !== Math.floor(n / 4) && line[1][m - 1] !== ' ') audio.talk((CAST[line[0]] || {}).voice || 1); n = m; revealText(n); if (n >= line[1].length) nx.classList.add('on'); }
           }
           room.idle(timeU.value, dt, reducedMotion);
           const dx = Lr.x - S.x, dz = Lr.z - S.z, d = Math.hypot(dx, dz) || 1, ux = dx / d, uz = dz / d, px = uz * side, pz = -ux * side;

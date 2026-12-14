@@ -9,7 +9,11 @@ def saves(page, check):
         page.wait_for_function("""window.__neon?.debug && !__neon.started &&
             !document.querySelector('#go').disabled && document.querySelector('#go').offsetParent""",
                                timeout=180000)
-        check('Continue offered', page.locator('#go').inner_text().strip(), 'CONTINUE')
+        label = page.locator('#go').inner_text().strip()
+        if js("document.documentElement.lang.startsWith('zh')"):
+            check('Continue offered in Chinese', '继续' in label)
+        else:
+            check('Continue offered', label, 'CONTINUE')
 
     def resume():
         js("document.querySelector('#go').click()")

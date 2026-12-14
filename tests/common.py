@@ -10,7 +10,7 @@ def boot(p, vw=960, vh=540, query='debug'):
     kw = {'args': ARGS, 'headless': True}
     if os.path.exists(CHROME): kw['executable_path'] = CHROME
     b = p.chromium.launch(**kw)
-    pg = b.new_page(viewport={'width': vw, 'height': vh})
+    pg = b.new_page(viewport={'width': vw, 'height': vh}, locale=os.environ.get('NEON_LOCALE', 'en-US'))
     errs = []
     pg.on('pageerror', lambda e: errs.append((e.stack or str(e)) if os.environ.get('ERR_STACK') else str(e)))
     pg.goto('file://' + os.path.join(ROOT, 'dist', 'index.html') + '?' + query)

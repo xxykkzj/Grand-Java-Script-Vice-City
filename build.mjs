@@ -47,7 +47,10 @@ const kitsPlugin = {
   },
 };
 
+// T-020b can land independently. Both builds stay single-file, including offline.
+const zh = path.join(root, 'src/i18n/zh.js');
 const options = {
+  alias: { 'i18n:zh': fs.existsSync(zh) ? zh : path.join(root, 'src/i18n/starter.js') },
   entryPoints: [path.join(root, 'src/main.js')],
   bundle: true,
   minify: !watch && !process.argv.includes('--debug'),
