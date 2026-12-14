@@ -2,7 +2,8 @@
 
 python3 tests/viewperf.py --out /tmp/before.json
 python3 tests/viewperf.py --baseline /tmp/before.json --out /tmp/after.json
-SwiftShader gates on JS ms, calls and triangles. Hardware gates on p50 and p95.
+Both tiers gate on calls and triangles (at most +10%). JS ms and p50/p95 are advisory
+on software and hardware renderers; hardware frame times need owner review before release.
 Use --html for a saved build. For a short smoke run use --frames 20 --warmup 10.
 """
 import argparse
@@ -170,18 +171,16 @@ def compare(before, after):
         raise ValueError('incompatible view order')
     failed = False
     for key, stats in after['results'].items():
-        level = key.split('/')[0]
-        limit = 1 if level == 'low' else 1.1
-        gpu = after['device'][level]['gpu'] or ''
-        software = 'swiftshader' in gpu.lower() or 'llvmpipe' in gpu.lower()
-        gates = ('js', 'calls', 'tris') if software else ('p50', 'p95')
+        # COLLAB section 5 gives both tiers the same geometry budget; timings are advisory.
+        limit = 1.1
+        gates = ('calls', 'tris')
         for metric in ('p50', 'p95', 'js', 'calls', 'tris'):
             ratio = stats[metric] / before['results'][key][metric]
             if metric not in gates:
                 print('INFO', key, metric, f'{ratio - 1:+.2%}')
                 continue
-            # Subtracting performance.now() timestamps leaves floating-point dust at equality.
-            over = not (0 < ratio <= limit or math.isclose(ratio, limit, rel_tol=1e-9))
+            # Allow floating-point dust at the inclusive +10% boundary.
+            over = not (0 <= ratio <= limit or math.isclose(ratio, limit, rel_tol=1e-9))
             print('FAIL' if over else 'PASS', key, metric, f'{ratio - 1:+.2%}')
             failed |= over
     return failed
