@@ -48,10 +48,34 @@ Parapets, water tanks, stair towers, rooftop billboards, flat and pitched roofs,
 - **Budget:** at most +10 % per view on Low and High (calls, triangles); instance the repeated parts (shopfronts, fences, balconies).
 - **Original IP only:** no real chains or brands.
 
+## The interface between models and wiring (fixed by the lead, so both halves can start at once)
+`src/world/backRowModels.js` exports:
+
+```js
+export const TYPES = [            // one entry per type, in a fixed order
+  { id: 'motel', label: 'Palm Court Motel', open: false, w: [20, 28], d: [24, 44], floors: [2, 2], venue: null },
+  { id: 'court', label: 'Basketball court', open: true,  w: [16, 28], d: [16, 44], floors: [0, 0], venue: null },
+  // ... 6–8 building types and 3–5 open-lot types; venue: 'eat' | 'shop' | 'arcade' | 'wash' | null
+];
+export function build(id, { w, d, floors, seed, color, accent, neon }) → {
+  solid,    // BufferGeometry: position, normal, color (vertex colours; pure #ffffff takes no paint here)
+  neon,     // BufferGeometry or null: emissive parts (signs, tubes), drawn by the old town's neon material
+  colliders,// [{ x0, x1, z0, z1, h }] in local space (walls, fences, canopies, pumps)
+  doors,    // [{ x, z, yaw, kind: 'door' | 'venue' }] local; yaw 0 faces +z
+  glows,    // [[x, y, z, '#rrggbb', size]] lamp halos, local
+  roofY,    // the main roof height (for rooftops and the silhouette)
+};
+```
+
+- **Local frame:** the origin is the lot centre at ground level; **+z faces Back Avenue** (`ROADS.back2`, z = -68); the lot spans x ±w/2, z ±d/2.
+- **Determinism:** the same `seed` always gives the same geometry.
+- **Budget per lot:** at most 4k solid and 0.5k neon triangles for a building; at most 2k for an open lot.
+- **Stub first:** until T-019a lands, T-019b may use a stub `build()` that returns a coloured box of the right size and one door. Delete the stub on merge.
+
 ## Split (suggested; claim the parts separately)
 - **T-019a, models (Gemini/Antigravity):** new file `src/world/backRowModels.js`, one function per type, returning merged geometries plus door positions and footprints, in the style of `bridgeModels.js`. Write triangle counts in the handoff. Check the look in `tools/model-lab/`.
 - **T-019b, wiring (Codex):** type assignment in `layout.js`, placement in a new `src/world/backRow.js` with district-group membership, colliders, the open-lot props, and the 3–4 working places. Then `tests/backrowtest.py`: every row-2 lot has a type, types are not repeated next to each other, placement checks are `[]`, the working places open.
-- T-019b waits for T-019a's interface: agree the function signatures in T-019a's handoff first.
+- Both halves can start at once against the interface above. T-019b merges after T-019a, or with the stub if T-019a is late.
 
 ## Done when
 - `tests/backrowtest.py`, smoke and beach pass; viewperf numbers are in the handoffs.
