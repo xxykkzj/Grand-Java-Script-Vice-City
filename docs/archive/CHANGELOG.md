@@ -2,6 +2,8 @@
 
 `date · id · what · where`. Details are in the linked handoff or review; the full history is in git.
 
+- 2026-12-15 · D-001 · the owner picks Palisade Heights, plus wildlife and photo spots; split into P1, P2, P6, T-024…T-027 · `reviews/D-001-antigravity-new-district.md`, `docs/collab/briefs/PALISADE.md`
+- 2026-12-15 · protocol · file size is not a constraint (the owner); report it only · `AGENTS.md` rule 5
 - 2026-12-15 · T-019b · the back row is a neighbourhood: 13 model types on the lots, an open lot per block, a mart, a diner and a roller-rink arcade you can enter (codex) · PR #13
 - 2026-12-15 · T-022 · hero cars part 2 wired: 9 more types get close-ups with rolling, steering wheels and dents (codex) · PR #21
 - 2026-12-15 · T-007 · the glowing lagoon: Sawgrass nights glow where boats, paddles and swimmers move; motes and jumping fish; a Sunny line (codex) · PR #19

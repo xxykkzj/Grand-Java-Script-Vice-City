@@ -20,6 +20,7 @@ Read this first, whichever agent you are (Claude Code, Codex, Gemini/Antigravity
 5. **Performance budget:**
    - **Each change** may cost at most **+10 %** per view on Low and on High (draw calls and triangles; see COLLAB §5), and must say so in its handoff.
    - Fixes and optimisations should cost nothing. New content is what the budget is for.
+   - **File size is not a constraint** (the owner, 2026-12-15: a few MB is fine on any current device). Report the `dist/index.html` growth in the handoff; nobody trims content for size.
    - Watch the total too: if several changes together pass the R-001 savings (wave 1 and 2, 2026-12-14), the lead schedules an optimisation pass before more content.
    - Measure with the perf overlay (`P`/`F3`, `?perf`) or a benchmark run, and report before/after numbers in your handoff.
 6. **The placement checks stay clean:** `debug.footprints()`, `debug.propsOnRoad()`, `debug.doorCheck()`, `debug.beachCheck()` and `debug.parkedCheck().bad` must all return `[]`.

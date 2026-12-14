@@ -195,3 +195,7 @@ Astra Cay reads like a 1986 synthwave album cover across the northern bay. Twin 
 ---
 
 ## Lead's decisions
+
+- 2026-12-15 · **The owner picks Concept 1, Palisade Heights**, and adds **wildlife and photo opportunities**: osprey, peregrine falcon, green iguana, gopher tortoise, monarchs, cliff swallows, cove dolphins, and a Palisade chapter in the album with about 12 pages and photo spots.
+- Split into P1 (models), P2 (wildlife models), P6 (story), T-024 (terrain and access), T-025 (activities, schema 7), T-026 (wildlife and photo spots), T-027 (jobs wiring). Brief: `docs/collab/briefs/PALISADE.md`.
+- District culling uses today's distances (380/420 m since T-018), not the 300/330 m quoted above; recheck the silhouette budget against them.
