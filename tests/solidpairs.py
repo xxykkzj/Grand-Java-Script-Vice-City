@@ -69,6 +69,8 @@ CHECK = """() => {
     for (const [type,x,z,vx,vz,yaw] of cars) {
       v.addCar(x,z,yaw,'#ffbbcc',{type,y,vx,vz});
     }
+    // Vehicle model UUIDs also consume random numbers. Keep pair spin independent of model builds.
+    Math.random = rng(42);
     v.onImpact = (a,k,b) => events.push(['impact',a.idx,k,b?.idx]);
     v.onCollide = (a,b,k) => events.push(['pair',a.idx,b.idx,k]);
     for (let frame = 0; frame < 30; frame++) {
