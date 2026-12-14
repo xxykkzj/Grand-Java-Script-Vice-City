@@ -3,11 +3,10 @@
 // swap their usual model for the hero body plus four separate wheels that spin with the road speed and whose
 // front pair steers. Further out the usual models stay (stretched to the hero length, so the swap does not
 // change the car's size), and past LOD_LOW the stand-ins: the close-ups cost at most HERO_N bodies.
-// Everything lives in vehicles.js's BatchedMesh (one draw call), painted through aFlag like the kit cars.
+// Everything lives in vehicles.js's BatchedMesh (one call with multi-draw), painted through aFlag like the kit cars.
 import * as THREE from 'three';
-import { clamp, damp, angleDelta } from '../core/util.js';
+import { clamp, damp, angleDelta, merge } from '../core/util.js';
 import * as HM from './heroCarModels.js';
-import { merge } from '../core/util.js';
 
 export const HERO = { sedan: HM.sedan, coupe: HM.coupe, muscle: HM.muscle, taxi: HM.taxi, wedge: HM.wedge };
 export const HERO_N = 10, HERO_R = 34;
@@ -19,24 +18,33 @@ function flag(g) {
   g.setAttribute('aFlag', new THREE.BufferAttribute(f, 1));
   return g;
 }
-export const heroBody = (id) => flag(HERO[id].body());
-export const heroWheel = (id) => flag(HERO[id].wheel());
-// the body with its wheels fixed in place: the wedge's everyday model (it is new, so it has no other)
-export function heroWhole(id) {
-  const H = HERO[id], parts = [H.body()];
-  for (const [x, y, z] of H.wheelAt) parts.push(H.wheel().translate(x, y, z));
-  return flag(merge(parts));
+// One pair per type per fleet. BatchedMesh copies the attributes, so only its ids need to live on.
+export function heroTemplate(id) {
+  const body = flag(HERO[id].body()), wheel = flag(HERO[id].wheel());
+  body.computeBoundingBox();
+  const { min, max } = body.boundingBox;
+  return { body, wheel, length: max.z - min.z };
 }
-// the body's length (bounding box along z), to stretch a type's everyday model to it
-export function heroLength(id) { const g = HERO[id].body(); g.computeBoundingBox(); return g.boundingBox.max.z - g.boundingBox.min.z; }
+
+// The wedge uses the close-up with fixed wheels at middle distance. merge disposes its inputs.
+export function heroWhole(id, template = heroTemplate(id)) {
+  const parts = [template.body.clone()];
+  for (const [x, y, z] of HERO[id].wheelAt) parts.push(template.wheel.clone().translate(x, y, z));
+  return merge(parts);
+}
 
 const _m = new THREE.Matrix4(), _w = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YXZ'), _p = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1), _c = new THREE.Vector4();
 const HIDE = new THREE.Matrix4().makeScale(0, 0, 0);
 
 // slots in the batch: a body and four wheels each, handed to the nearest eligible cars
-export function createHeroLayer(batch) {
+export function createHeroLayer(batch, templates) {
   const bodyG = {}, wheelG = {};
-  for (const id in HERO) { bodyG[id] = batch.addGeometry(heroBody(id)); wheelG[id] = batch.addGeometry(heroWheel(id)); }
+  for (const id in templates) {
+    const { body, wheel } = templates[id];
+    bodyG[id] = batch.addGeometry(body);
+    wheelG[id] = batch.addGeometry(wheel);
+    body.dispose(); wheel.dispose();
+  }
   const slots = [];
   for (let i = 0; i < HERO_N; i++) {
     const s = { car: null, type: 'sedan', body: batch.addInstance(bodyG.sedan), wheels: [] };
