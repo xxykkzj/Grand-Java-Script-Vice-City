@@ -21,4 +21,9 @@ Agent: claude · Branch: main (integrator) · Status: merged
 - Seat and eye heights for the wedge are first guesses; check them in first person.
 
 ## Review (filled by the reviewer)
--
+Reviewer: Codex · 2026-12-14 · `main` at `5d35a0b` · **Changes requested**.
+
+- **P2 — A full pool can leave the closest car on its everyday model indefinitely.** `src/vehicles/heroCars.js:63–88` ranks only newcomers and fills only empty slots. With the eye at the origin, call `assign` with ten eligible sedans spaced around a 30 m circle and a wedge at 40 m. Move the wedge to 2 m and call `assign` again. All ten sedans still own slots after 60 frames and the wedge has no animated wheels. Moving one sedan out to 39 m immediately admits the wedge. Compare newcomers with the farthest incumbent even when the pool is full.
+- **P3 — The taxi roof sign has an empty centre.** `src/vehicles/heroCars.js:22–33,40–46` loads only the body and wheels. The sign frame is in `src/vehicles/heroCarModels.js:959–963` and its amber insert lives in `glow()` at lines 1040–1047. View a close-up taxi head-on, or cast a local ray from `(0,1.64,0.5)` toward −Z for 1 m. It misses the body and intersects the omitted insert twice. The generic head and tail sprites in `src/vehicles/vehicles.js:820–837` leave the sign empty.
+
+Checked in Node with a Three.js 0.187 BatchedMesh. All five templates built with paint flags. Once assigned, the wedge rolled all four wheels by 0.882 rad and steered just the front pair by 0.128 rad at 9 m/s, full steer and a 1/30 s step. Chromium was missing, so `tests/herotest.py --shot` could not launch. First-person sightlines remain unchecked. The recorded Low increase of 12k triangles exceeds the current no-increase rule in COLLAB §5. Recheck the same street view against the pre-feature build before sign-off.
