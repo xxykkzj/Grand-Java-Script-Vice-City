@@ -32,7 +32,11 @@ The lead keeps an ordered **Dispatch queue** at the bottom of `docs/collab/BOARD
      - the performance budget (at most +10 % per view in calls and triangles);
      - don't commit and don't touch `dist/`;
    - "write the handoff at `docs/collab/handoffs/T-xxx-<short>.md` from the template".
-4. **Run** `py -3 $CAST run work ..\gjsvc-T-xxx ..\gjsvc-T-xxx.task.md --to <member> --me claude`. It can take a long time; let it finish. Its last reply is a report: result / changes / checks / not done.
+4. **Run** `py -3 $CAST run work ..\gjsvc-T-xxx ..\gjsvc-T-xxx.task.md --to <member> --me claude`. Its last reply is a report: result / changes / checks / not done.
+   - **Time limit:** agent-cast stops a run after `AGENT_CAST_TIMEOUT` minutes (default **60**). Set it per run to the task's size: `$env:AGENT_CAST_TIMEOUT = 180` for a model pack or a big wiring task, 60 for small ones.
+   - **Split big work into batches** that each fit comfortably. For example, T-020b goes in batches of about 400 strings, file by file, each batch its own run that continues the same `zh.js` with `--resume`.
+   - **Checking in:** run it in the background and look at its log every **5 minutes**, not every minute: each check-in costs Claude usage and the run doesn't go faster.
+   - **If it times out:** the worktree keeps whatever was done. Read the log, then continue with `run work ... --resume <session id>` and a note on what is left (at most 2 continuations). Never start over in a fresh worktree.
 5. **Verify** it yourself before anything leaves the machine:
    - `git status`: only the claimed files changed;
    - `npm run build` passes;
