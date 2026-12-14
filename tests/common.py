@@ -12,7 +12,7 @@ def boot(p, vw=960, vh=540, query='debug'):
     b = p.chromium.launch(**kw)
     pg = b.new_page(viewport={'width': vw, 'height': vh})
     errs = []
-    pg.on('pageerror', lambda e: errs.append(str(e)))
+    pg.on('pageerror', lambda e: errs.append((e.stack or str(e)) if os.environ.get('ERR_STACK') else str(e)))
     pg.goto('file://' + os.path.join(ROOT, 'dist', 'index.html') + '?' + query)
     pg.wait_for_function('window.__neon && window.__neon.debug', timeout=180000)
     pg.wait_for_function("!document.getElementById('go').disabled && document.getElementById('go').offsetParent !== null", timeout=180000)

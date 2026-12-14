@@ -245,7 +245,8 @@ async function boot() {
     if (!v && cat.canPat() && cat.pat()) { story.onPat(); return; }
     if (!v && cherry.canPick() && cherry.pick()) return;
     if (v) {
-      const floor = v.floor || 0;
+      // what it stands on: a heli's landing floor, a ground vehicle's surface (a roof, a deck, the causeway's arched span)
+      const floor = v.floor || (v.kind !== 'heli' ? v.gy : 0) || 0;
       if (v.kind === 'heli' && v.y - floor > 0.6) { hud.toast('LAND FIRST', 'HOLD C TO DESCEND'); return; }
       const dry = onLand(v.x, v.z) || floor > 0.3;
       if (v.kind === 'heli' && !dry) { hud.toast('NOWHERE TO STAND', 'FLY BACK OVER LAND FIRST'); return; }

@@ -2,6 +2,7 @@
 
 `date · id · what · where`. Details are in the linked handoff or review; the full history is in git.
 
+- 2026-12-14 · review · Codex reviewed T-003/T-004 (PR #10): stepping out on the deck, old flat-road saves, the airboat channel, uphill GPS arrows, the hero pool when full, the taxi sign; all fixed by claude · `handoffs/T-003-arched-span.md`, `handoffs/T-004-hero-cars.md`
 - 2026-12-14 · T-013 · vehicle and foot collisions query only nearby static boxes, in the same order (candidates 113k → 571 on the fixtures; query loop 8.5 → 1.7 ms per 10k) (codex) · PR #9, `handoffs/T-013-solid-index.md`
 - 2026-12-14 · T-010 · hero car templates built once (bodies 19 → 5); multi-draw fallback verified (codex) · PR #7, `handoffs/T-010-hero-templates.md`
 - 2026-12-14 · T-006 · smoke, beach, cheat and save checks rewritten (106/106) (codex) · PR #8, `handoffs/T-006-restore-checks.md`

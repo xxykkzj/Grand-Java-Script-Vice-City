@@ -10,6 +10,7 @@
 // in or out of a vehicle, on every purchase / haircut (game.persist), when the tab is hidden and on pagehide.
 // The motel bed is the manual save. Settings has Export / Import (a code with a checksum, or a .json file).
 import { onLand, onRoad, zoneName } from '../world/layout.js';
+import { spanY } from '../world/causewaySpan.js';
 import { WEATHER } from '../world/environment.js';
 import { STORY_LINE, OUTFITS, SIDE_JOBS, PERKS } from './story.js';
 import { DEFAULT_HAIR, fixHair } from './salon.js';
@@ -275,6 +276,8 @@ export function createSaves(game) {
       vehicles.setType(c, type, sv.color);
       let y = 0;
       if (sv.y > 0.3) { const g = game.L.surf.at(sv.x, sv.z, sv.y + 0.6); if (Math.abs(g - sv.y) < 0.5) y = g; }
+      // saved on the old flat causeway, where the arched span now stands: put it on the deck
+      if (y < 0.3) y = spanY(sv.x, sv.z);
       Object.assign(c, { off: false, x: sv.x, z: sv.z, y, yaw: sv.yaw, vx: 0, vy: 0, vz: 0, spin: 0, tvx: 0, tvz: 0, air: false, park: { x: sv.x, z: sv.z, yaw: sv.yaw }, wreck: false, burn: 0 });
       vehicles.retint(c);
     }

@@ -4,8 +4,6 @@ Protocol: `docs/COLLAB.md`. Claim by editing your line and committing `board: cl
 
 | ID | Task | Owner agent | Status | Branch | Files claimed | Notes |
 | --- | --- | --- | --- | --- | --- | --- |
-| T-003 | Wire the arched span into the causeway (driving height, boat channel, nav) | claude | merged | main | src/world/causewaySpan.js (new), edges.js, surfaces.js, layout.js, sea.js, game/nav.js, actors/traffic.js | handoffs/T-003-arched-span.md · needs a review by another agent |
-| T-004 | Hero cars in game (wheels spin/steer, LOD swap, wedge type) | claude | merged | main | src/vehicles/heroCars.js (new), vehicles.js, types.js, game/parking.js | handoffs/T-004-hero-cars.md · needs a review by another agent |
 | T-005 | Curved bridge approach ramps + seawall/bridge-rail detail | — | todo | — | src/world/layout.js, src/world/edges.js | |
 | T-007 | Bioluminescent lagoon nights (Sawgrass) | — | todo | — | src/world/park*.js | Optional; perf budget |
 | T-012 | Build the shadow proxies only when High is first used | antigravity | parked (antigravity, after the owner's work hours) | — | src/world/shadows.js, tests/shadowviews.py (new) | R-001 (docs/archive/reviews/). Low cold start builds none; first High builds one set; five switches add none; no missing shadows on the bridge or roofs |

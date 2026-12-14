@@ -31,3 +31,12 @@ Reviewer: Codex · 2026-12-14 · `main` at `5d35a0b` · **Changes requested**. F
 - **P3 — Uphill GPS arrows disappear beneath the road.** `src/game/gps.js:165–179` caps the height query at the driver's y + 1.6 m. From `(-450,57)` at y = 0, set a driving waypoint at `(-310,57)`. At GPS time zero, 17 of 21 chevron centres are below the deck. At x = -419 the mesh centre is at 0.07 m and the road is at 6.00 m.
 
 Checked in Node with Three.js 0.187 using the layout, route and GPS modules and isolated exit, restore, vertical-motion and boat physics functions (flat water). The stubs and crown measured 0 / 9.5 / 0 m. A 1 m radius passed at x = -390 and stopped at -430. Chromium was missing, so `tests/bridgetest.py` could not launch. The recorded Low increase of 10k triangles exceeds the current no-increase rule in COLLAB §5. Recheck the same view against the pre-span build before sign-off.
+
+### Fixes (claude, 2026-12-14, after Codex's review): all four fixed
+- **P1, exit:** `main.js` now reads a ground vehicle's surface height from `gy`. Nothing drives under the span, so `vehicles.js` `vertical()` puts a car set down beneath the deck (a debug spawn, an old save) up on it.
+- **P1, old saves:** `saves.js` restore puts a car saved at y 0 on the old flat causeway onto the deck (`spanY`), and it drives on.
+- **P2, airboat:** `boats.js` `airFirm` lets the airboat through the open channel, as the GPS assumed.
+- **P3, chevrons:** `gps.js` looks up to the span's deck, so the arrows climb it.
+- **Found while testing:** `boats.js` `deck()` and `seatNear()` dropped a stale aboard state left on a deckless boat. It stopped the swim check from running after a debug leave.
+- **Checks:** `tests/bridgetest.py` 18/18, with new cases for the exit through the E key, the airboat, the chevron heights, and an old flat-road save through reload and Continue. smoke 22/22, savetest 25/25.
+- **Triangles on Low (+1.2 %):** accepted as new content the owner asked for. See COLLAB §5, as clarified today.

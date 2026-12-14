@@ -18,6 +18,7 @@ import * as THREE from 'three';
 import { clamp, damp, angleDelta, PI, timeU, reducedMotion, unseen, pushOut } from '../core/util.js';
 import { WL, depthAt, pushFromSolids, onDeck, bedAt } from '../world/sea.js';
 import { onLand, seaPull, MPIER } from '../world/layout.js';
+import { inChannelX } from '../world/causewaySpan.js';
 import { waveAt, SEA, waveU, shoreDist } from '../world/waves.js';
 import { BOAT_TYPES, AI_TYPES, RENT_TYPES, ROUTES, BERTHS, RENTAL_SITES, RENT_FEE, TEST_SPOT, BOAT_IDS, PONTOON_X, siteType, siteFee } from './boatmodels.js';
 import { parkBed, parkKind, parkFirmD, inParkGrid, RAMPS as PARK_RAMPS, K as PK } from '../world/park.js';
@@ -55,7 +56,8 @@ export function rampAt(x, z) {
 }
 export function airFirm(x, z) {
   if (inParkGrid(x, z)) return parkFirmD(x, z) < 0.25;
-  return onLand(x, z) && !onDeck(x, z);
+  // (the causeway counts as land, except the open channel under its arched span)
+  return onLand(x, z) && !onDeck(x, z) && !(inChannelX(x) && depthAt(x, z) > 0);
 }
 function airGround(x, z) {
   AIRG.ramp = null; AIRG.slope = 0; AIRG.y = WL; AIRG.kind = 'water';
@@ -513,7 +515,7 @@ export function createBoats(game, scene) {
     const A = S.aboard;
     if (!A || game.vehicle) return false;
     const b = A.boat;
-    if (b.off) { S.aboard = null; return false; }
+    if (b.off || !b.spec.deck) { S.aboard = null; return false; }   // (a deckless boat: nothing to stand on)
     // seated: keep the seat under her as the boat moves (game/activity.js does the pose)
     if (game.act.mode) {
       if (A.seat) { const s = A.seat, r = s.ref, p = toWorld(b, r.x, heightAt(b.spec, r.x, r.z, r.fy) ?? r.fy, r.z, {}); s.x = p.x; s.z = p.z; s.floorY = p.y; s.yaw = b.yaw + r.yaw; }
@@ -764,6 +766,7 @@ export function createBoats(game, scene) {
   function seatNear() {
     const A = S.aboard; if (!A || game.vehicle) return null;
     const b = A.boat, T = b.spec;
+    if (!T.deck) return null;   // (a jet ski or an airboat: no deck to walk to a seat on)
     let best = null, bd = 1.3;
     for (const s of T.seats || []) {
       const h = heightAt(T, s.x, s.z, A.ly); if (h === null || (s.fy !== undefined && Math.abs(s.fy - A.ly) > 0.6)) continue;

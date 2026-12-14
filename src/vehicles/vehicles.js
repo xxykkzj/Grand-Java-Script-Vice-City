@@ -7,6 +7,7 @@ import { kitGeometry, kitPaint } from '../world/kits.js';
 import { createGlow } from '../world/glow.js';
 import { VTYPES, BATCHED, shapeOf, pickWeighted, PARKED_WEIGHTS, proxyGeometry } from './types.js';
 import { HERO, HERO_N, createHeroLayer, heroTemplate } from './heroCars.js';
+import { spanY } from '../world/causewaySpan.js';
 import { quality } from '../core/quality.js';
 import { lampPatch } from '../world/lamplight.js';
 import { shadowTag, shadowMoving } from '../world/shadows.js';
@@ -415,7 +416,10 @@ export function createVehicles(scene, L, fx, audio) {
       }
       return;
     }
-    const gh = c.gy = surf.at(c.x, c.z, c.y + 0.75), sl = surf.last, top = surf.at(c.x, c.z);
+    // nothing drives under the causeway's arched span (there is only sea there): a car set down beneath it (a debug
+    // spawn, a save from before the span) belongs on the deck
+    const sy = spanY(c.x, c.z);
+    const gh = c.gy = surf.at(c.x, c.z, Math.max(c.y + 0.75, sy > 0 ? sy + 0.5 : 0)), sl = surf.last, top = surf.at(c.x, c.z);
     if (top - c.y > 0.75 && top > gh) {
       // a face too tall to climb: back to where we were, bounce off
       c.x = px; c.z = pz; c.impact = Math.max(c.impact || 0, hs); c.vx *= -0.25; c.vz *= -0.25;

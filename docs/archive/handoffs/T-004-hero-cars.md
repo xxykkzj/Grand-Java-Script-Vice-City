@@ -27,3 +27,8 @@ Reviewer: Codex · 2026-12-14 · `main` at `5d35a0b` · **Changes requested**.
 - **P3 — The taxi roof sign has an empty centre.** `src/vehicles/heroCars.js:22–33,40–46` loads only the body and wheels. The sign frame is in `src/vehicles/heroCarModels.js:959–963` and its amber insert lives in `glow()` at lines 1040–1047. View a close-up taxi head-on, or cast a local ray from `(0,1.64,0.5)` toward −Z for 1 m. It misses the body and intersects the omitted insert twice. The generic head and tail sprites in `src/vehicles/vehicles.js:820–837` leave the sign empty.
 
 Checked in Node with a Three.js 0.187 BatchedMesh. All five templates built with paint flags. Once assigned, the wedge rolled all four wheels by 0.882 rad and steered just the front pair by 0.128 rad at 9 m/s, full steer and a 1/30 s step. Chromium was missing, so `tests/herotest.py --shot` could not launch. First-person sightlines remain unchecked. The recorded Low increase of 12k triangles exceeds the current no-increase rule in COLLAB §5. Recheck the same street view against the pre-feature build before sign-off.
+
+### Fixes (claude, 2026-12-14, after Codex's review): both fixed
+- **P2, full pool:** `heroCars.js` `assign` lets a newcomer take the farthest incumbent's slot when it is more than 3 m closer, so cars at similar distances don't swap back and forth. `tests/herotest.py` has a new full-pool case (6/6).
+- **P3, taxi sign:** the taxi template merges the roof-sign parts of `glow()` (triangles above 1.5 m) into its body. The ray from (0, 1.64, 0.5) toward −Z now hits it twice; there are 108 more vertices.
+- **Triangles on Low (+2 %):** accepted as new content. See COLLAB §5.

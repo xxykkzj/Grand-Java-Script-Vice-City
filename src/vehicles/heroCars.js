@@ -19,8 +19,21 @@ function flag(g) {
   return g;
 }
 // One pair per type per fleet. BatchedMesh copies the attributes, so only its ids need to live on.
+// the parts of glow() a close-up needs as solid geometry: the taxi's roof-sign insert (lamps use sprites instead)
+function signParts(id) {
+  if (id !== 'taxi') return null;
+  const g = HERO[id].glow(), p = g.attributes.position.array, n = g.attributes.position.count / 3, keep = [];
+  for (let t = 0; t < n; t++) if ((p[t * 9 + 1] + p[t * 9 + 4] + p[t * 9 + 7]) / 3 > 1.5) keep.push(t);
+  const out = new THREE.BufferGeometry();
+  for (const k of Object.keys(g.attributes)) {
+    const a = g.attributes[k], s = a.itemSize, arr = new Float32Array(keep.length * 3 * s);
+    keep.forEach((t, i) => arr.set(a.array.subarray(t * 3 * s, t * 3 * s + 3 * s), i * 3 * s));
+    out.setAttribute(k, new THREE.BufferAttribute(arr, s));
+  }
+  return out;
+}
 export function heroTemplate(id) {
-  const body = flag(HERO[id].body()), wheel = flag(HERO[id].wheel());
+  const sign = signParts(id), body = flag(sign ? merge([HERO[id].body(), sign]) : HERO[id].body()), wheel = flag(HERO[id].wheel());
   body.computeBoundingBox();
   const { min, max } = body.boundingBox;
   return { body, wheel, length: max.z - min.z };
@@ -74,11 +87,16 @@ export function createHeroLayer(batch, templates) {
       }
       if (!cand.length) return;
       cand.sort((a, b) => a[0] - b[0]);
-      let k = 0;
-      for (const s of slots) {
-        if (s.car) continue;
-        if (k >= cand.length) break;
-        const c = cand[k++][1];
+      // empty slots first, nearest first; with the pool full a newcomer takes the farthest incumbent's slot when it
+      // is clearly closer (3 m of hysteresis, so two cars at about the same distance don't swap back and forth)
+      for (const [d, c] of cand) {
+        let s = slots.find((t) => !t.car);
+        if (!s) {
+          let far = null, fd = -1;
+          for (const t of slots) { const e = (t.car.x - eye.x) ** 2 + (t.car.z - eye.z) ** 2; if (e > fd) { fd = e; far = t; } }
+          if (!(Math.sqrt(d) < Math.sqrt(fd) - 3)) break;
+          release(far); s = far;
+        }
         s.car = c; c.hero = s;
         if (s.type !== c.type) {
           s.type = c.type;

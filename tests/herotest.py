@@ -31,6 +31,12 @@ with sync_playwright() as p:
     # far away: no close-up
     J(f"{D}.leave()"); J(f"{D}.put(__neon.vehicles.cars[{ids[0]}], {px} + 200, {pz}, 0)"); time.sleep(1)
     ok('a car far away loses its close-up', not J(f"!!__neon.vehicles.cars[{ids[0]}].hero"))
+    # a full pool: a car that comes close takes the farthest close-up (PR #10 review)
+    eye = J("[__neon.vehicles.eye.x, __neon.vehicles.eye.z]")
+    ring = [J(f"{D}.asType('sedan', {eye[0]} + 28*Math.cos({k}*0.6283), {eye[1]} + 28*Math.sin({k}*0.6283), 0)") for k in range(10)]
+    w = J(f"{D}.asType('wedge', {eye[0]} + 60, {eye[1]}, 0)"); time.sleep(1)
+    J(f"{D}.put(__neon.vehicles.cars[{w}], __neon.vehicles.eye.x + 2.5, __neon.vehicles.eye.z + 2.5, 0)"); time.sleep(1)
+    ok('a close newcomer gets a close-up from a full pool', J(f"!!__neon.vehicles.cars[{w}].hero"), J("__neon.vehicles.heroStats()"))
     ok('no page errors', errs == [], errs[:3])
     b.close()
 print('%d/%d passed' % (sum(1 for _, c in res if c), len(res)))
