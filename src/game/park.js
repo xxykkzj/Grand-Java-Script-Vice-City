@@ -69,6 +69,7 @@ const SUNNY = {
 };
 
 export function createPark(game, scene, parkWorld, fauna) {
+  parkWorld.game = game;
   const { player, hud, audio, env, camera, input, save } = game;
   if (!save.park || typeof save.park !== 'object') save.park = parkDefaults();
   let PK = save.park;

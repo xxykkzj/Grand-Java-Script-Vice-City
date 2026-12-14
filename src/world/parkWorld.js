@@ -27,6 +27,7 @@ import {
 } from './park.js';
 import { PARK_SIGNS } from '../game/parkLines.js';
 import { bedAt } from './sea.js';
+import { updateLagoonGlow } from './lagoonGlow.js';
 
 const WL = -0.6;
 const local = (o, lx, lz) => { const c = Math.cos(o.yaw || 0), s = Math.sin(o.yaw || 0); return [o.x + lx * c + lz * s, o.z - lx * s + lz * c]; };
@@ -805,6 +806,7 @@ export function buildPark(scene, L, renderer, ocean) {
   // ---------------------------------------------------------------- per frame
   let lastGold = -1;
   function update(cam, dt) {
+    updateLagoonGlow(api, cam, dt);
     if (!group.visible) { if (species[0].mesh.count) plantLod(cam, true); if (ocean && ocean.uniforms.uSpr) { ocean.uniforms.uSpr.value.w = 0; if (ocean.hole) ocean.hole(false); } return; }
     const env = api.env; if (!env) return;
     plantLod(cam, false);
