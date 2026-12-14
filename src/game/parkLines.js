@@ -15,6 +15,7 @@ export const SUNNY_LOOK = {
 };
 
 export const SUNNY_LINES = {
+  lagoon: ['YOU FOUND THE LAGOON LIGHT SHOW, SKYE! TINY WATER LIGHTS, POWERED BY YOUR PADDLE.'],
   greet: [
     'Welcome to Sawgrass Key, Skye! Keep your wake low and your shutter ready.',
     'Fresh iced tea behind the counter, fresh gators out on the flats.',
