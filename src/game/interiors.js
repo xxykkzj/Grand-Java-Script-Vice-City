@@ -908,8 +908,9 @@ export const EXTRA_CAST = {
 export function buildRoom(place, scene, game) {
   const mat = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false });
   const room = { key: place.key, mat, npc: {}, extras: [], ox: place.b.cx, oz: place.b.cz, game, idle() {}, lights: null, pools: [], hiPools: [], ticks: [] };
-  if (HOME_BUILD[place.key]) HOME_BUILD[place.key](room, place); else BUILD[place.key](room, scene);
-  if (REDRESS[place.key]) REDRESS[place.key](room);
+  const type = place.roomType || place.key;
+  if (HOME_BUILD[type]) HOME_BUILD[type](room, place); else BUILD[type](room, scene);
+  if (REDRESS[type]) REDRESS[type](room);
   const group = room.group = new THREE.Group();
   inflateParts(room.geo);
   const body = merge(room.geo);

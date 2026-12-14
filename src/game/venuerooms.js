@@ -307,7 +307,7 @@ function buildArcade(room) {
   const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.8), new THREE.MeshBasicMaterial({ fog: false }));
   scr.position.set(0, 1.55, -4.05); scr.renderOrder = 1;
   const venues = room.game && room.game.venues;
-  if (venues) { const tex = new THREE.CanvasTexture(venues.canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.LinearFilter; scr.material.map = tex; venues.screen(tex); }
+  if (venues) { const tex = new THREE.CanvasTexture(venues.canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.LinearFilter; scr.material.map = tex; room.arcadeScreen = tex; }
   room.extras.push(scr);
   const marq = pulser([box(1.06, 0.3, 0.02, 0, 2.2, -4.04, '#ff2bd1')], 'pulse');
   room.extras.push(marq);
