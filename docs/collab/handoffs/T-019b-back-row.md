@@ -69,6 +69,27 @@ The accounting remains inside COLLAB §5's +10% calls/triangles budget in every 
 - The refreshed images are deterministic software projections of the actual geometry. Replace them with in-game captures during the same browser rerun if the review requires post-processing, fog and marker sprites.
 - No changes were made to `src/world/backRowModels.js`, event flags, saves, build configuration or `dist/index.html`.
 
+## Dispatcher verification (2026-12-15, Windows, Chrome + SwiftShader)
+- Fresh build of this branch (`4b44a78`, main merged): `npm run build` passes; `tests/backrowtest.py` **28/28**, `tests/smoke.py` **22/22** (placement checks included), `tests/beach.py` **35/35**, `tests/savetest.py` **25/25**.
+- Fresh viewperf, main (`bff7911`) → this branch, same machine, `--frames 60 --warmup 40 --seed 19`. Gate per COLLAB §5 (SwiftShader): calls and triangles, at most +10 %. **Passes in all 14 views.** JS ms is advisory and was noisy in both directions on a loaded machine (main itself read 118 ms at High bridge, this branch 4.9 ms), so it is left out of the table.
+
+| Tier / view | Calls main → branch | Triangles main → branch |
+| --- | ---: | ---: |
+| high/bridge | 117 → 117 (+0.0 %) | 676,608 → 662,436 (-2.1 %) |
+| high/crown | 107 → 110 (+2.8 %) | 850,942 → 828,086 (-2.7 %) |
+| high/key-east | 132 → 135 (+2.3 %) | 905,484 → 882,316 (-2.6 %) |
+| high/quiet | 80 → 81 (+1.2 %) | 605,324 → 585,584 (-3.3 %) |
+| high/rain | 82 → 84 (+2.4 %) | 607,540 → 591,672 (-2.6 %) |
+| high/street | 105 → 106 (+1.0 %) | 694,674 → 678,922 (-2.3 %) |
+| high/west-wall | 126 → 126 (+0.0 %) | 839,226 → 816,249 (-2.7 %) |
+| low/bridge | 103 → 103 (+0.0 %) | 595,191 → 586,591 (-1.4 %) |
+| low/crown | 93 → 96 (+3.2 %) | 771,553 → 755,349 (-2.1 %) |
+| low/key-east | 100 → 103 (+3.0 %) | 790,697 → 773,601 (-2.2 %) |
+| low/quiet | 74 → 75 (+1.4 %) | 588,610 → 570,478 (-3.1 %) |
+| low/rain | 77 → 80 (+3.9 %) | 592,346 → 575,122 (-2.9 %) |
+| low/street | 72 → 74 (+2.8 %) | 589,842 → 576,834 (-2.2 %) |
+| low/west-wall | 105 → 105 (+0.0 %) | 767,812 → 752,486 (-2.0 %) |
+
 ## Review (filled by the reviewer)
 
 - Reviewer pending.
