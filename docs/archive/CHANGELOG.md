@@ -2,6 +2,7 @@
 
 `date · id · what · where`. Details are in the linked handoff or review; the full history is in git.
 
+- 2026-12-14 · protocol · performance budget: each change at most +10 % per view on Low and on High (calls and triangles); fixes and optimisations still cost nothing (owner) · `AGENTS.md` rule 5, `docs/COLLAB.md` §5
 - 2026-12-14 · review · Codex reviewed T-003/T-004 (PR #10): stepping out on the deck, old flat-road saves, the airboat channel, uphill GPS arrows, the hero pool when full, the taxi sign; all fixed by claude · `handoffs/T-003-arched-span.md`, `handoffs/T-004-hero-cars.md`
 - 2026-12-14 · T-013 · vehicle and foot collisions query only nearby static boxes, in the same order (candidates 113k → 571 on the fixtures; query loop 8.5 → 1.7 ms per 10k) (codex) · PR #9, `handoffs/T-013-solid-index.md`
 - 2026-12-14 · T-010 · hero car templates built once (bodies 19 → 5); multi-draw fallback verified (codex) · PR #7, `handoffs/T-010-hero-templates.md`

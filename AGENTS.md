@@ -18,8 +18,9 @@ Read this first, whichever agent you are (Claude Code, Codex, Gemini/Antigravity
 3. **`EVENTS_ON = false`** in `src/game/events.js` stays false until the owner says otherwise.
 4. **Don't break saves:** change the save schema in `src/game/saves.js` only with a version bump and a migration; old saves must load.
 5. **Performance budget:**
-   - Low graphics must not get slower.
-   - High may cost at most +10% per view unless the owner agrees.
+   - **Each change** may cost at most **+10 %** per view on Low and on High (draw calls and triangles; see COLLAB §5), and must say so in its handoff.
+   - Fixes and optimisations should cost nothing. New content is what the budget is for.
+   - Watch the total too: if several changes together pass the R-001 savings (wave 1 and 2, 2026-12-14), the lead schedules an optimisation pass before more content.
    - Measure with the perf overlay (`P`/`F3`, `?perf`) or a benchmark run, and report before/after numbers in your handoff.
 6. **The placement checks stay clean:** `debug.footprints()`, `debug.propsOnRoad()`, `debug.doorCheck()`, `debug.beachCheck()` and `debug.parkedCheck().bad` must all return `[]`.
 7. **Don't commit `dist/index.html` from a feature branch:** only the integrator rebuilds and commits it on `main`. This avoids merge conflicts in a 2.6 MB file. See COLLAB.md.
