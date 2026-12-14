@@ -37,7 +37,7 @@ python tests/savetest.py
 ```
 
 - Build and browser test results (dispatcher, after merging main a1a35ba): build OK; waterfronttest 59/59; smoke 22/22; beach 35/35; savetest 25/25; backrowtest 28/28; parktest 35/35 on a rerun (one run 34/35 on the airboat-sound check, which also fails on main: flaky, not T-005); bridgetest passes all 16 checks, then times out at line 62 waiting for `!saves.unsafe()` with a car on the crown, **the same on main**, so not T-005. Build was deliberately not attempted under the stated sandbox restriction; no test was run against stale `dist/`.
-- Runtime placement results (covered by waterfronttest 59/59 and beach/parktest placement checks, all clean) (`footprints().bad`, `propsOnRoad()`, `doorCheck()`, `beachCheck()`, `parkedCheck().bad`): **to be filled by the dispatcher**. Node's layout-plus-waterfront footprints/props checks both returned `[]`; this does not substitute for all builders running in the browser.
+- Runtime placement results (`footprints().bad`, `propsOnRoad()`, `doorCheck()`, `beachCheck()`, `parkedCheck().bad`): dispatcher, all empty: waterfronttest 59/59, beach 35/35, parktest `parkedCheck` bad [] and `parkCheck` []. Node's layout-plus-waterfront footprints/props checks both returned `[]`; this does not substitute for all builders running in the browser.
 - Inspect a daylight shot of the Key east approach/harbour beacon and a dusk shot of the old-town west wall/causeway. Screenshots (dispatcher): `T-005-img/key-east-day.jpg` (12:00) and `T-005-img/west-wall-dusk.jpg` (19:12): riprap, railings, bollards and lamps read cleanly, no floating or clipping seen. Suggested camera arrays: `[-472,7,115,-484,2,85]` and `[-306,5,38,-300,1,23]` via `debug.shot(...)`.
 
 ## Numbers
