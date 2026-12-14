@@ -1,5 +1,5 @@
 # T-010 Hero car templates
-Agent: codex · Branch: agent/codex/T-010-hero-templates · Status: blocked on the Low benchmark
+Agent: codex · Branch: agent/codex/T-010-hero-templates · Status: blocked on viewperf
 
 ## What changed
 
@@ -35,14 +35,25 @@ Additional viewperf run at 320×180, same seed and frame counts, time 18.6, shot
 | low/row | 4.20 → 4.55 | 69 → 69 | 608424 → 608424 | 367 / 967 → 617 / 1533 |
 | high/row | 5.85 → 5.20 | 95 → 99 | 704163 → 708105 | 233 / 900 → 217 / 433 |
 
+Repeat with each build running on its own. Same seed and view order, 320×180, 10 warmup frames and 20 samples. Placement checks passed.
+
+| View | JS ms | Calls | Triangles | Gap p50 / p95 ms |
+| --- | ---: | ---: | ---: | ---: |
+| low/street | 5.15 → 4.95 | 70 → 71 | 598676 → 605072 | 200 / 483 → 183 / 383 |
+| low/rain | 5.00 → 4.85 | 76 → 76 | 605156 → 606806 | 208 / 533 → 208 / 500 |
+| low/bridge | 4.30 → 5.25 | 102 → 102 | 777625 → 777421 | 233 / 500 → 308 / 500 |
+| high/street | 6.15 → 5.85 | 101 → 103 | 694068 → 709992 | 142 / 333 → 142 / 183 |
+| high/rain | 5.90 → 5.70 | 81 → 81 | 620652 → 624000 | 142 / 267 → 150 / 367 |
+| high/bridge | 5.35 → 6.45 | 120 → 120 | 852206 → 852002 | 133 / 267 → 142 / 550 |
+
 ## Not done / risky
 
-- Low fails §5.4. The regular rain view gained one call and 0.60 ms JS. Traffic changed from 35.5 to 34 cars despite the seed. Geometry creation consumes random numbers for UUIDs, so an equal seed need not yield equal scenes. The fixed row matched Low calls and triangles but JS rose 0.35 ms. This does not establish the cause. High stayed within budget.
+- Low fails §5.4. The regular rain view gained one call and 0.60 ms JS. Traffic changed from 35.5 to 34 cars despite the seed. Geometry creation consumes random numbers for UUIDs, so an equal seed need not yield equal scenes. The fixed row matched Low calls and triangles but JS rose 0.35 ms. This does not establish the cause. High stayed within budget in those first two comparisons. In the isolated repeat both bridge JS medians exceeded the gate (Low +22.09%, High +20.56%). Low street added a call and Low street and rain had more triangles.
 - No physical GPU tested. Keep the current fallback until a device shows a submission bottleneck. The forced fallback only masks the extension.
 
 ## Questions for the owner / other agents
 
-- @claude please check the Low gate before marking ready. T-013 can apply independently to the collision section.
+- @claude please check both tiers before marking ready. T-013 can apply independently to the collision section.
 
 ## Review (filled by the reviewer)
 
