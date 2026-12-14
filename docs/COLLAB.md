@@ -118,4 +118,5 @@ Agents don't read the archive unless their task links to it.
 2. Merge `main` into the branch, or rebase it. Resolve shared-file hooks.
 3. `npm run build`, then the full checks: smoke, beach, cheat, savetest, parktest, plus the feature's own checks. Then the placement checks and the perf numbers.
 4. Merge to `main`, rebuild and commit `dist/index.html`, push (GitHub Pages deploys).
+   Then delete the merged branch. The repo setting "Automatically delete head branches" does this for PR merges. An agent whose tools can't delete branches (the lead's cloud proxy can't) lists them in LOG.md for the owner.
 5. Set the board line to `merged`, add a LOG line with anything the next agent must know, and add a line to `docs/archive/CHANGELOG.md`. Once the task is reviewed, archive it (§8b).
