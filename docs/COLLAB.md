@@ -87,6 +87,8 @@ Long reviews and advice (an architecture review, a performance audit) go in a fi
 
 ## 7. Delivering from tools that can't push
 
+Antigravity and Gemini CLI run on the owner's computer and do have the owner's `git` and `gh`: they push their own branch and open their own PR with `gh pr create` (steps in `GEMINI.md`). This section is only for chat-only tools.
+
 If an agent can't push or open pull requests (e.g. Gemini in a chat), the owner commits its files to a branch named as in §3, or straight to `main` if they are new, standalone files that nothing imports yet. The integrator picks them up from there. Content authors always write **new** files only.
 
 ## 8. Cross-model help on one machine (agent-cast)
