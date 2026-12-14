@@ -1,0 +1,133 @@
+"""Exercise the browser save slot, import, Continue and legacy migration."""
+from smoke import run
+
+
+def saves(page, check):
+    js = page.evaluate
+
+    def title():
+        page.wait_for_function("""window.__neon?.debug && !__neon.started &&
+            !document.querySelector('#go').disabled && document.querySelector('#go').offsetParent""",
+                               timeout=180000)
+        check('Continue offered', page.locator('#go').inner_text().strip(), 'CONTINUE')
+
+    def resume():
+        js("document.querySelector('#go').click()")
+        page.wait_for_function('__neon.started && __neon.saves.stats.restored')
+
+    page.wait_for_function('!__neon.debug.saveState().unsafe')
+    check('new game bankroll', js('__neon.money'), 150000)
+    check('save available', js('__neon.saves.storage'))
+    check('manual save on foot', js("""() => {
+        const g = __neon;
+        g.money = 43210;
+        g.health = 72;
+        g.debug.chapter(1);
+        g.debug.day(4);
+        g.debug.time(9.5);
+        g.env.speed = 0;
+        g.env.setWeather('rain');
+        return g.saves.manual().ok;
+    }"""))
+    slot = js("JSON.parse(localStorage.getItem('neon-coast-save-2'))")
+    check('current schema and chapter', [slot['v'], slot['story']], [6, 1])
+    check('world snapshot', [slot['world'][k] for k in ('cash', 'health', 'day', 'tod', 'weather')],
+          [43210, 72, 4, 9.5, 'rain'])
+    check('summary shows saved cash and clock', js('__neon.saves.summary().startsWith("$43,210 · 09:30")'))
+
+    # With heat, even a forced save must fail. Profile writes can still persist
+    # the new purchase without replacing the last safe world snapshot.
+    blocked, profile = js("""() => {
+        const g = __neon, d = g.debug, s = g.saves;
+        const blocked = [];
+        g.money = 999;
+        d.wanted(2);
+        blocked.push(d.saveNow(), s.stats.lastWhy, s.manual().ok);
+        d.own('villa');
+        g.persist();
+        const profile = JSON.parse(localStorage.getItem('neon-coast-save-2'));
+        d.wanted(0);
+        g.player.onGround = false;
+        blocked.push(d.saveNow(), s.stats.lastWhy);
+        g.player.onGround = true;
+        g.health = 0;
+        blocked.push(d.saveNow(), s.stats.lastWhy);
+        g.health = 72;
+        g.money = 43210;
+        return [blocked, profile];
+    }""")
+    check('heat, airborne and down block saves', blocked, [False, 'heat', False, False, 'airborne', False, 'down'])
+    check('profile written under heat', profile['homes'], ['villa'])
+    check('last safe snapshot retained', profile['world'], slot['world'])
+
+    # Export a real vehicle and replace the live slot before importing it.
+    code, file_text, color = js("""() => {
+        const g = __neon, d = g.debug;
+        const car = d.car(d.asType('sedan', -10, 67, 0));
+        d.drive(car);
+        return [g.saves.exportCode(), g.saves.exportFile(), car.color];
+    }""")
+    check('export tag', code.startswith('NEONCOAST2.'))
+    check('code and JSON agree', js("""([code, file]) => {
+        const s = __neon.saves, a = s.parseImport(code), b = s.parseImport(file);
+        return !!a.slot && !!b.slot && JSON.stringify(a.slot) === JSON.stringify(b.slot)
+            && a.slot.world.vehicle?.type === 'sedan';
+    }""", [code, file_text]))
+    damaged = code[:-1] + ('1' if code[-1] == '0' else '0')
+    check('bad checksum rejected without writing', js("""bad => {
+        const key = 'neon-coast-save-2', before = localStorage.getItem(key);
+        const r = __neon.saves.importText(bad);
+        return !!r.error?.includes('CHECKSUM') && localStorage.getItem(key) === before;
+    }""", damaged))
+    check('pagehide flushes new cash', js("""() => {
+        __neon.money = 321;
+        dispatchEvent(new Event('pagehide'));
+        return JSON.parse(localStorage.getItem('neon-coast-save-2')).world.cash;
+    }"""), 321)
+    with page.expect_navigation(timeout=180000):
+        js("""code => {
+            document.querySelector('#simport').click();
+            document.querySelector('#savecode').value = code;
+            document.querySelector('#sload').click();
+        }""", code)
+    title()
+    check('import replaced the later save', '$43,210' in page.locator('#sumry').inner_text())
+    resume()
+    check('Continue restores car and paint', js("""[__neon.saves.stats.restored, __neon.mode,
+        __neon.vehicle?.type, __neon.vehicle?.color]"""), ['vehicle', 'car', 'sedan', color])
+    check('Continue restores world and profile', js("""[__neon.money, __neon.health, __neon.env.day,
+        __neon.env.weather, __neon.save.story, __neon.save.homes]"""), [43210, 72, 4, 'rain', 1, ['villa']])
+
+    # Seed after the outgoing page's final save, before the next game's load().
+    # Only the first reload gets the legacy fixture.
+    page.add_init_script("""(() => {
+        if (sessionStorage.getItem('legacy-seeded')) return;
+        sessionStorage.setItem('legacy-seeded', '1');
+        localStorage.removeItem('neon-coast-save-2');
+        localStorage.setItem('neon-coast-save-1', JSON.stringify({
+            story: 2, arcade: 1234, motel: {cash: 250, tod: 8}
+        }));
+    })()""")
+    page.reload(timeout=180000)
+    title()
+    check('legacy motel migrated and old slot retired', js("""() => {
+        const slot = JSON.parse(localStorage.getItem('neon-coast-save-2'));
+        return [__neon.saves.stats.migrated, localStorage.getItem('neon-coast-save-1'),
+                slot.v, slot.world.cash, slot.world.tod, slot.story, slot.arcade];
+    }"""), [True, None, 6, 250, 8, 2, 1234])
+    resume()
+    check('old bankroll topped up', js('[__neon.money, __neon.save.bankroll]'), [150000, 1])
+    page.wait_for_function('!__neon.saves.unsafe()')
+    check('save after spending', js('() => { __neon.money = 12345; return __neon.debug.saveNow(); }'))
+    page.reload(timeout=180000)
+    title()
+    js("document.querySelector('#newg').click()")
+    check('new game needs confirmation', page.locator('#newconf').is_visible())
+    js("document.querySelector('#newno').click()")
+    resume()
+    check('cancel keeps progress, no second top-up', js('[__neon.money, __neon.save.story, __neon.save.arcade]'),
+          [12345, 2, 1234])
+
+
+if __name__ == '__main__':
+    run(saves)
