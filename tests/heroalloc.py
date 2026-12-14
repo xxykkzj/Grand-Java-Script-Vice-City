@@ -112,8 +112,20 @@ CHECK = """disable => {
   v.firstPerson = false;
   draw(10);
   check(parts.every(id => batch.getVisibleAt(id)), 'return from cockpit');
+  // Exercise every registered type on the GPU, including types beyond the original five-car row.
+  // A single isolated car also keeps a bus's larger footprint from moving neighbouring test cars.
+  for (const c of v.cars) { c.off = true; c.driven = false; }
+  const solo = v.cars[0];
+  Object.assign(solo, {off:false, x:0, z:0});
+  for (const id of types) {
+    v.setType(solo, id);
+    draw(1);
+    const body = range(solo.hero.body), wheel = range(solo.hero.wheels[0]);
+    check(renderer.info.render.triangles === (body.vertexCount + 4 * wheel.vertexCount) / 3, 'hero triangles ' + id);
+    if (solo.model) check(!batch.getVisibleAt(solo.ki), 'duplicate everyday ' + id);
+  }
   renderer.dispose();
-  return {ms, calls, multi, rows};
+  return {ms, calls, types, multi, rows};
 }"""
 
 
@@ -136,7 +148,8 @@ def main():
                 page.close()
                 assert not errors, errors
                 if not args.baseline:
-                    assert len(result['calls']) == 10 and set(result['calls'].values()) == {1}, result
+                    expected = {f'{kind}.{factory}' for kind in result['types'] for factory in ('body', 'wheel')}
+                    assert set(result['calls']) == expected and set(result['calls'].values()) == {1}, result
                 times.append(result['ms'])
             print('multiDraw', result['multi'], 'createVehicles ms', times, 'median', median(times))
             print('factories', result['calls'], 'used/hidden/calls/tris', result['rows'])
