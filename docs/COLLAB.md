@@ -10,7 +10,7 @@ This protocol lets several agents (Claude Code, Codex, Gemini/Antigravity, plus 
 | **Lead** | Claude (the "founder" seat) | Owns the roadmap and the board, splits work into tasks with briefs and acceptance criteria, assigns them, reviews handoffs and diffs, decides, merges. Writes code itself only for small fixes, integration glue or when a task is blocked, so its context stays free for decisions. Decides and merges PRs on its own (the owner's standing authorisation, 2026-12-14). |
 | **Integrator** | the lead, unless it hands this over | Merges feature branches, rebuilds `dist/`, runs the full checks, deploys. The only role that commits `dist/index.html`. |
 | **Builder** | any agent | Implements one claimed task on its own branch. |
-| **Content author** | e.g. Gemini | Writes self-contained files from a brief (`docs/*_BRIEF.md`; delivered briefs move to `docs/archive/briefs/`): models, scripts, lines, data. Never edits existing files. |
+| **Content author** | e.g. Gemini | Writes self-contained files from a brief (`docs/*_BRIEF.md`, task briefs in `docs/collab/briefs/`; delivered briefs move to `docs/archive/briefs/`): models, scripts, lines, data. Never edits existing files. |
 | **Reviewer / advisor** | any agent other than the builder (e.g. ChatGPT via its GitHub connector) | Reads a branch's diff and leaves findings in the handoff (see §6). Cross-model review is encouraged. |
 
 ## 2. The board: `docs/collab/BOARD.md`
