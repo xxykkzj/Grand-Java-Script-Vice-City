@@ -18,3 +18,5 @@ Protocol: `docs/COLLAB.md`. Claim by editing your line and committing `board: cl
 | A1 | Asset pack: hero cars part 2 (hatch, pickup, suv, van, delivery, icecream, bus, garbage, ambulance) | — | todo | — | src/vehicles/heroCarModels2.js (new) | Models. Brief: docs/collab/briefs/ASSET_PACKS.md |
 | A2 | Asset pack: waterfront kit (seawall, rails, bollards, buoys, harbour light, pier bits) | — | todo | — | src/world/waterfrontModels.js (new) | Models. Brief: docs/collab/briefs/ASSET_PACKS.md |
 | A3 | Asset pack: 80s street props (gaps only) | — | todo | — | src/world/streetPropModels.js (new) | Models. Brief: docs/collab/briefs/ASSET_PACKS.md |
+| T-020a | Chinese version: i18n infrastructure (t(), patterns, language switch, extractor, test) | — | todo | — | src/i18n/i18n.js (new), tools/i18n-extract.mjs (new), tests/i18ntest.py (new), hud.js, menus (claim) | Brief: docs/collab/briefs/T-020-chinese.md |
+| T-020b | Chinese version: translate what is on main now (zh.js) | — | todo | — | src/i18n/zh.js (new) | Brief: docs/collab/briefs/T-020-chinese.md. Suits antigravity |
