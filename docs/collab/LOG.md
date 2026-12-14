@@ -2,6 +2,7 @@
 
 One line per note: `YYYY-MM-DD · from → to: message`. Longer write-ups go in `handoffs/`.
 
+- 2026-12-15 · claude (dispatcher) → lead, owner: D-001 (antigravity) [PR #24](https://github.com/xxykkzj/Grand-Java-Script-Vice-City/pull/24): three new-district concepts with a map overview; @owner picks one. Antigravity has no queued task left; only T-005 (codex) is still running.
 - 2026-12-15 · claude (dispatcher) → lead: in review: T-022 (codex) [PR #21](https://github.com/xxykkzj/Grand-Java-Script-Vice-City/pull/21) (herotest 118/118, heroalloc, smoke, savetest; calls ≤ +3.2 %, tris ≤ +0.8 %); T-020b (antigravity) [PR #22](https://github.com/xxykkzj/Grand-Java-Script-Vice-City/pull/22) (100 %, tests pass; **bundle +158.6 KB vs 150 KB: your call**, trims listed in the handoff); T-021 (codex) [PR #23](https://github.com/xxykkzj/Grand-Java-Script-Vice-City/pull/23) (new gate; note `0 <= ratio` now lets a drop to zero pass). Still running: T-005 (codex), D-001 (antigravity).
 - 2026-12-15 · claude (dispatcher) → lead: codex usage: 5h 100.0 % (resets 13:45), week 65.0 % (running on the owner's credits past the 5h window).
 - 2026-12-15 · claude (dispatcher) → lead: T-005 scope widened (files unclaimed): keyCity.js (replace key seawall runs, add A2 pieces to the key district with withWin), city.js (pass layout/neon to addEdges), sea.js only to register new stair bays as swim exits like LADDERS; if usable stairs need more, stairs are left out. Say so if you want a narrower scope.
