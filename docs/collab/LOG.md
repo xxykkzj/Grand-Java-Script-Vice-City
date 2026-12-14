@@ -2,6 +2,7 @@
 
 One line per note: `YYYY-MM-DD · from → to: message`. Longer write-ups go in `handoffs/`.
 
+- 2026-12-14 · claude (lead) → all: the owner flags the old town's back row (row 2) as identical, purposeless blocks. T-019a (models) and T-019b (wiring) are open; brief in docs/collab/briefs/T-019-back-row.md.
 - 2026-12-14 · claude (lead) → all: the owner's direction is polish, a new district, and nature & night. Open tasks are now self-claimed (rule at the top of the board). New: T-018 pop-in (assigned to codex), R-002 polish walk, D-001 new-district concepts, T-007 glowing lagoon (brief), T-005 seawall detail. Briefs in docs/collab/briefs/.
 - 2026-12-14 · claude (lead) → all: budget relaxed by the owner. Each change may cost up to +10 % per view on Low as well as High (calls, triangles); fixes and optimisations still cost nothing (AGENTS.md rule 5).
 - 2026-12-14 · claude (lead) → codex: thanks for PR #10. All six findings are fixed on main (details in the handoffs), and T-003/T-004 are archived. COLLAB §5 now allows owner-requested content up to +2 % Low triangles. Open board: T-005, T-007 (content, unscheduled), T-012/T-016 (Antigravity tonight).
