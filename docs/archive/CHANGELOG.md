@@ -2,6 +2,10 @@
 
 `date · id · what · where`. Details are in the linked handoff or review; the full history is in git.
 
+- 2026-12-14 · T-013 · vehicle and foot collisions query only nearby static boxes, in the same order (candidates 113k → 571 on the fixtures; query loop 8.5 → 1.7 ms per 10k) (codex) · PR #9, `handoffs/T-013-solid-index.md`
+- 2026-12-14 · T-010 · hero car templates built once (bodies 19 → 5); multi-draw fallback verified (codex) · PR #7, `handoffs/T-010-hero-templates.md`
+- 2026-12-14 · T-006 · smoke, beach, cheat and save checks rewritten (106/106) (codex) · PR #8, `handoffs/T-006-restore-checks.md`
+- 2026-12-14 · protocol · perf gate under software rendering is draw calls + triangles; JS ms advisory · `docs/COLLAB.md` §5
 - 2026-12-14 · T-011 · driver arms only for cars that show a driver (codex) · PR #6, `handoffs/T-011-driver-slots.md`
 - 2026-12-14 · T-009 · map opens without building nav grids (71 → 13 ms); grids on first route; one shared A* workspace (28 → 13 MiB) (codex) · PR #5, `handoffs/T-009-lazy-nav.md`
 - 2026-12-14 · T-008 · FPS from real frame gaps; `tests/viewperf.py` fixed-view baseline (codex) · PR #4, `handoffs/T-008-viewperf.md`

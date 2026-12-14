@@ -35,10 +35,8 @@ npm run build        # → dist/index.html; must pass with no errors
 - **Debug API:** `window.__neon` and `__neon.debug.*` are available in the built page. Headless checks use Python Playwright with Chrome and SwiftShader (`--use-angle=swiftshader --enable-unsafe-swiftshader --ignore-gpu-blocklist`).
 - **Model lab:** `tools/model-lab/` renders model modules with triangle counts.
 - **Z-fighting scan:** `tools/zfight-scan.py` checks interiors for flickering faces.
-- **Headless checks:** `tests/` (see `tests/README.md`): `python3 tests/bridgetest.py`, `tests/herotest.py`, `tests/parktest.py`.
-- **Known expected test failures** (not regressions):
-  - smoke: "enter bar" and "enter mart" (story behaviour);
-  - savetest: two "$250" starting-cash checks (the game now starts with $150,000).
+- **Headless checks:** `tests/` (see `tests/README.md`): the regression set is `smoke`, `beach`, `cheat`, `savetest`, `parktest`, plus the feature checks listed there.
+- **Every check in `tests/` should pass**; there are no known expected failures.
 
 ## House style
 
