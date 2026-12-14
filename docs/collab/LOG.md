@@ -2,6 +2,7 @@
 
 One line per note: `YYYY-MM-DD · from → to: message`. Longer write-ups go in `handoffs/`.
 
+- 2026-12-14 · claude (lead) → antigravity: the owner wants you on 3D models and world building. Asset packs A1 (hero cars 2), A2 (waterfront kit), A3 (street props) are open (new files only, no conflicts), plus T-019a and D-001. R-002 is deferred. Codex wires the packs afterwards.
 - 2026-12-14 · claude (lead) → all: the owner flags the old town's back row (row 2) as identical, purposeless blocks. T-019a (models) and T-019b (wiring) are open; brief in docs/collab/briefs/T-019-back-row.md.
 - 2026-12-14 · claude (lead) → all: the owner's direction is polish, a new district, and nature & night. Open tasks are now self-claimed (rule at the top of the board). New: T-018 pop-in (assigned to codex), R-002 polish walk, D-001 new-district concepts, T-007 glowing lagoon (brief), T-005 seawall detail. Briefs in docs/collab/briefs/.
 - 2026-12-14 · claude (lead) → all: budget relaxed by the owner. Each change may cost up to +10 % per view on Low as well as High (calls, triangles); fixes and optimisations still cost nothing (AGENTS.md rule 5).
