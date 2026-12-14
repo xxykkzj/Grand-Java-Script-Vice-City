@@ -1,7 +1,7 @@
 // Vehicle types: what each kind of car, van, bus and two-wheeler on the coast is, how it drives, how big
 // it is, what it sounds like and how often it turns up in the traffic. The sedan (models.js carGeometry) and
 // the Comet (bikeGeometry) keep their own instanced meshes; every other type is drawn from one BatchedMesh in
-// vehicles.js (one draw call for all of them), either a Kenney Car Kit model (CC0, baked by
+// vehicles.js (one draw call with multi-draw), either a Kenney Car Kit model (CC0, baked by
 // tools/bake-models.mjs) or one of the original low-poly designs below. All designs are generic: no real
 // makes, models or liveries.
 //
@@ -20,7 +20,7 @@ export const VTYPES = {
   coupe: { label: 'convertible', kind: 'car', geo: coupeGeometry, len: 4.49, w: 1.86, mass: 0.9, acc: 32, top: 53, grip: 8.2, steer: 2.75, brake: 44, sound: 'sports', eye: [1.42, -0.3], cam: 0.95, seat: [0.4, 0.82, -0.42], hp: 85, cruise: 1.1, paint: true },
   muscle: { label: 'muscle car', kind: 'car', geo: muscleGeometry, len: 5.13, w: 1.96, mass: 1.25, acc: 35, top: 50, grip: 5.8, steer: 2.3, brake: 38, sound: 'v8', eye: [1.2, -0.3], cam: 1.05, seat: [0.42, 0.62, -0.5], hp: 115, cruise: 1.05, paint: true },
   // the 80s wedge sports car: the close-up model (vehicles/heroCarModels.js) is its everyday model too
-  wedge: { label: 'wedge sports car', kind: 'car', geo: () => heroWhole('wedge'), len: 4.67, w: 1.95, mass: 0.85, acc: 36, top: 57, grip: 8.6, steer: 2.8, brake: 46, sound: 'sports', eye: [1.15, -0.35], cam: 0.95, seat: [0.4, 0.5, -0.35], hp: 80, cruise: 1.12, paint: true },
+  wedge: { label: 'wedge sports car', kind: 'car', geo: template => heroWhole('wedge', template), len: 4.67, w: 1.95, mass: 0.85, acc: 36, top: 57, grip: 8.6, steer: 2.8, brake: 46, sound: 'sports', eye: [1.15, -0.35], cam: 0.95, seat: [0.4, 0.5, -0.35], hp: 80, cruise: 1.12, paint: true },
   pickup: { label: 'pickup truck', kind: 'car', kit: 'truck', s: 1.5, len: 4.43, w: 2.25, mass: 1.5, acc: 22, top: 39, grip: 6.6, steer: 2.2, brake: 36, sound: 'pickup', eye: [1.55, 0.5], cam: 1.1, seat: [0.45, 0.85, 0.35], hp: 125, cruise: 0.98, paint: true },
   suv: { label: 'SUV', kind: 'car', kit: 'suv', s: 1.6, len: 4.32, w: 2.4, mass: 1.5, acc: 23, top: 41, grip: 6.9, steer: 2.2, brake: 38, sound: 'suv', eye: [1.6, 0.25], cam: 1.1, seat: [0.45, 0.85, 0.1], hp: 130, cruise: 1, paint: true },
   taxi: { label: 'taxi', kind: 'car', kit: 'taxi', s: 1.5, len: 4.7, w: 2.1, mass: 1.1, acc: 24, top: 42, grip: 7.3, steer: 2.5, brake: 40, sound: 'taxi', eye: [1.4, 0.2], cam: 1.05, seat: [0.45, 0.8, 0.1], hp: 100, cruise: 1.04 },

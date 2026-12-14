@@ -6,7 +6,7 @@ import { carGeometry, carGlassGeometry, patrolKitGeometry, tankGeometry, heliGeo
 import { kitGeometry, kitPaint } from '../world/kits.js';
 import { createGlow } from '../world/glow.js';
 import { VTYPES, BATCHED, shapeOf, pickWeighted, PARKED_WEIGHTS, proxyGeometry } from './types.js';
-import { HERO, HERO_N, createHeroLayer, heroBody, heroWheel, heroLength } from './heroCars.js';
+import { HERO, HERO_N, createHeroLayer, heroTemplate } from './heroCars.js';
 import { quality } from '../core/quality.js';
 import { lampPatch } from '../world/lamplight.js';
 import { shadowTag, shadowMoving } from '../world/shadows.js';
@@ -126,16 +126,17 @@ export function createVehicles(scene, L, fx, audio) {
   for (let i = 0; i < POLICE; i++) kit.setColorAt(i, new THREE.Color(1, 1, 1));
   scene.add(kit);
   // Every type but the sedan and the Comet (vehicles/types.js: Kenney Car Kit models and the original
-  // convertible, muscle car, ice-cream truck, bus and scooter): one BatchedMesh, one draw call for all of
-  // them. The body paint takes the instance colour (aFlag bit 1); the instance alpha chars the whole
+  // convertible, muscle car, ice-cream truck, bus and scooter): one BatchedMesh, one call with multi-draw.
+  // The body paint takes the instance colour (aFlag bit 1); the instance alpha chars the whole
   // vehicle when it burns, and every body dents like the sedan (DENT_GLSL, through a per-instance texture)
-  const kitIds = BATCHED, kitGeo = {};
+  const kitIds = BATCHED, kitGeo = {}, templates = {};
+  for (const id in HERO) templates[id] = heroTemplate(id);
   let kv = 0;
   const loGeo = {};
   for (const id of kitIds) {
-    const T = VTYPES[id]; kitGeo[id] = T.geo ? T.geo() : kitGeometry(T.kit, { scale: T.s, flags: true });
+    const T = VTYPES[id]; kitGeo[id] = T.geo ? T.geo(templates[id]) : kitGeometry(T.kit, { scale: T.s, flags: true });
     // a type with a close-up model (vehicles/heroCars.js): its everyday model stretched to the close-up's length
-    if (HERO[id] && id !== 'wedge') { const g = kitGeo[id]; g.computeBoundingBox(); const b = g.boundingBox; g.scale(1, 1, heroLength(id) / (b.max.z - b.min.z)); }
+    if (HERO[id] && id !== 'wedge') { const g = kitGeo[id]; g.computeBoundingBox(); const b = g.boundingBox; g.scale(1, 1, templates[id].length / (b.max.z - b.min.z)); }
     kv += kitGeo[id].attributes.position.count;
     if (T.kind === 'car') { loGeo[id] = proxyGeometry(id, kitGeo[id]); kv += loGeo[id].attributes.position.count; }
   }
@@ -145,10 +146,10 @@ export function createVehicles(scene, L, fx, audio) {
   const DENT_W = 64, DENT_N = CAP + BIKES + HERO_N * 5, dentData = new Float32Array(DENT_W * Math.ceil(DENT_N / DENT_W) * 4);
   const dentTex = new THREE.DataTexture(dentData, DENT_W, Math.ceil(DENT_N / DENT_W), THREE.RGBAFormat, THREE.FloatType);
   dentTex.needsUpdate = true;
-  const dims = (g) => { g.computeBoundingBox(); const b = g.boundingBox; return [Math.max(-b.min.z, b.max.z), b.max.y]; };
+  const dims = (g) => { if (!g.boundingBox) g.computeBoundingBox(); const b = g.boundingBox; return [Math.max(-b.min.z, b.max.z), b.max.y]; };
   const kitDims = {}, heroDims = {};
   for (const id of kitIds) kitDims[id] = dims(kitGeo[id]);
-  for (const id in HERO) heroDims[id] = dims(heroBody(id));
+  for (const id in HERO) heroDims[id] = dims(templates[id].body);
   const setDent = (i, dent, d) => { const k = i * 4; dentData[k] = dent; dentData[k + 1] = d[0]; dentData[k + 2] = d[1]; };
   kitMat.onBeforeCompile = (sh) => {
     sh.uniforms.uDentTex = { value: dentTex };
@@ -165,7 +166,7 @@ export function createVehicles(scene, L, fx, audio) {
     envPaint(sh);
     lampPatch(sh);
   };
-  for (const id in HERO) kv += heroBody(id).attributes.position.count + heroWheel(id).attributes.position.count;
+  for (const id in HERO) kv += templates[id].body.attributes.position.count + templates[id].wheel.attributes.position.count;
   const kitMesh = new THREE.BatchedMesh(CAP + BIKES + HERO_N * 5, kv + 16, 0, kitMat);
   const kitGid = {};
   for (const id of kitIds) kitGid[id] = kitMesh.addGeometry(kitGeo[id]);
@@ -183,7 +184,7 @@ export function createVehicles(scene, L, fx, audio) {
   kitMesh.frustumCulled = false;
   kitMesh.perObjectFrustumCulled = true;
   scene.add(kitMesh);
-  const heroes = createHeroLayer(kitMesh);
+  const heroes = createHeroLayer(kitMesh, templates);
   // who may have a close-up: a car on the street (not the patrol cars, whose light-bar kit fits the everyday sedan)
   const heroOk = (c) => !c.off && !c.sink && c.kind === 'car' && !c.police;
   const v4 = new THREE.Vector4();
