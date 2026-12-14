@@ -1,5 +1,6 @@
 // DOM HUD. Top-left: a round minimap that turns with the camera, the district name and the
 // current objective. Top-right: cash, health, wanted stars and the clock. Also hints, toast, perf panel.
+import { localLabel, localText } from '../i18n/i18n.js';
 import { HX, HZ, PIER, CAUSEWAY, KEY, MPIER, APIER, zoneName } from '../world/layout.js';
 import { WEATHER } from '../world/environment.js';
 import { PARK, PARK_GRID, BRIDGE, OUTPOST, TOWER, BW, CARPARK, PLAZA, PROAD } from '../world/park.js';
@@ -25,7 +26,7 @@ export function createHud(L, groundCanvas, renderer, keyCanvas, parkCanvas) {
     bubs.forEach((b, i) => b.classList.toggle('off', i >= n));
     stamEl.style.transform = `scaleX(${(st / 20).toFixed(2)})`;
     bEl.classList.toggle('low', low);
-    bEl.setAttribute('aria-label', 'Breath ' + Math.round(sw.S.breath * 100) + ' percent');
+    localLabel(bEl, 'Breath ' + Math.round(sw.S.breath * 100) + ' percent');
   }
 
   // static minimap layer: 1 px per world unit, painted once; both islands and the causeway between them
@@ -100,8 +101,8 @@ export function createHud(L, groundCanvas, renderer, keyCanvas, parkCanvas) {
     resize() { fitMap(); lastHint = ''; },
     touch: false,
     toast(title, sub = '') {
-      el.toast.textContent = title;
-      if (sub) { const s = document.createElement('small'); s.textContent = sub; el.toast.appendChild(s); }
+      el.toast.replaceChildren(localText(title));
+      if (sub) { const s = document.createElement('small'); s.append(localText(sub)); el.toast.appendChild(s); }
       el.toast.classList.add('on');
       clearTimeout(toastT);
       toastT = setTimeout(() => el.toast.classList.remove('on'), 2800);
@@ -115,7 +116,7 @@ export function createHud(L, groundCanvas, renderer, keyCanvas, parkCanvas) {
       el.hint.textContent = '';
       for (const [k, text] of items) {
         const s = document.createElement('span'), kb = document.createElement('kbd');
-        kb.textContent = k; s.append(kb, text); el.hint.appendChild(s);
+        kb.textContent = k; s.append(kb, localText(text)); el.hint.appendChild(s);
       }
     },
     resetFps() { fpsStart = null; frames = 0; },
@@ -151,7 +152,7 @@ export function createHud(L, groundCanvas, renderer, keyCanvas, parkCanvas) {
         lastStars = sk;
         starEls.forEach((s, i) => s.classList.toggle('on', i < game.wanted));
         el.stars.classList.toggle('cool', game.cooling);
-        el.stars.setAttribute('aria-label', 'Wanted level ' + game.wanted);
+        localLabel(el.stars, 'Wanted level ' + game.wanted);
       }
       const ms = game.mission;
       const timed = ms && ms.time != null;
@@ -160,10 +161,10 @@ export function createHud(L, groundCanvas, renderer, keyCanvas, parkCanvas) {
         lastObj = obj; el.obj.hidden = !ms;
         if (ms) {
           const s = timed ? Math.max(0, Math.ceil(ms.time)) : 0;
-          el.objm.textContent = ms.title;
+          el.objm.replaceChildren(localText(ms.title));
           el.objt.hidden = !timed;
           el.objt.textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
-          el.objs.textContent = ms.text; el.obj.classList.toggle('late', timed && s <= 10);
+          el.objs.replaceChildren(localText(ms.text)); el.obj.classList.toggle('late', timed && s <= 10);
         }
       }
 

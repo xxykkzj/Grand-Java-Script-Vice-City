@@ -8,8 +8,8 @@
 <style>
 :root{
   --ink:#0a0518; --ink2:#160b33; --pink:#ff3fb4; --cyan:#27e8ff; --sun:#ffd166; --paper:#fff6ec;
-  --mono:ui-monospace,"SF Mono","Cascadia Mono","Segoe UI Mono",Menlo,Consolas,"Liberation Mono",monospace;
-  --disp:"Avenir Next Condensed","Arial Narrow","Franklin Gothic Medium","Helvetica Neue",Impact,system-ui,sans-serif;
+  --mono:ui-monospace,"SF Mono","Cascadia Mono","Segoe UI Mono",Menlo,Consolas,"Liberation Mono",monospace,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;
+  --disp:"Avenir Next Condensed","Arial Narrow","Franklin Gothic Medium","Helvetica Neue",Impact,system-ui,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;
   /* one HUD unit: 1px at a 720px-tall window, 0.84px on phones, up to 1.42px on 1440p. Pure CSS, so the
      whole HUD rescales live with the window, the phone's rotation and the browser zoom. */
   --u:clamp(.84px,calc(.375px + .0867vmin),1.42px);
@@ -273,11 +273,15 @@ body.touch #arcade canvas{height:min(48vh,calc(100vh - 260px))}
 .pbtn:active,.pbtn:focus-visible{background:rgba(255,63,180,.55);outline:none}
 
 /* ---------- pause / settings ---------- */
+:lang(zh) :is(#toast,#hint,#sub,#obj,#shop,#psay,#palbum,#bmcard,#bmstat){overflow-wrap:anywhere;letter-spacing:normal}
+:lang(zh) :is(#keys,#tkeys,#shopf){line-height:1.55}
 #settings{position:fixed;inset:0;z-index:7;display:grid;place-items:center;padding:16px;background:rgba(10,5,24,.72);overflow-y:auto}
-#settings .panel{width:min(440px,92vw);padding:20px 22px;background:rgba(10,5,24,.92);border:1px solid var(--cyan);box-shadow:0 0 26px rgba(39,232,255,.3);text-align:center;
+#settings .panel{width:min(440px,100%);min-width:0;padding:12px 18px;background:rgba(10,5,24,.92);border:1px solid var(--cyan);box-shadow:0 0 26px rgba(39,232,255,.3);text-align:center;
   clip-path:polygon(14px 0,100% 0,100% calc(100% - 14px),calc(100% - 14px) 100%,0 100%,0 14px)}
 #settings h3{margin:0 0 4px;font:italic 900 34px var(--disp);letter-spacing:.08em;color:var(--sun);text-shadow:3px 3px 0 #2a0b5a}
-#settings p{margin:14px 0 8px;font-size:11px;letter-spacing:.3em;color:var(--cyan)}
+#settings .pick button{min-height:44px;flex-basis:130px;letter-spacing:.08em}
+#settings #scine small{display:inline;margin-left:6px}
+#settings p{margin:9px 0 4px;font-size:11px;letter-spacing:.3em;color:var(--cyan)}
 .pick{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
 .pick button{flex:1 1 150px;min-height:56px;padding:6px 12px;font:800 14px var(--disp);letter-spacing:.14em;color:var(--paper);cursor:pointer;background:rgba(10,5,24,.5);border:2px solid rgba(39,232,255,.5)}
 .pick button[aria-pressed="true"]{background:rgba(39,232,255,.22);border-color:var(--cyan);color:#fff;box-shadow:0 0 14px rgba(39,232,255,.45)}
@@ -491,6 +495,8 @@ body:not(.touch) #bmute,body:not(.touch) #bmap{min-width:34px;height:34px;opacit
 <div id="settings" hidden role="dialog" aria-label="Paused">
   <div class="panel">
     <h3>PAUSED</h3>
+    <p id="langlabel">LANGUAGE</p>
+    <div class="pick" role="group" aria-labelledby="langlabel"><button type="button" data-lang="en" lang="en" aria-pressed="true">English</button><button type="button" data-lang="zh" lang="zh-CN" aria-pressed="false">简体中文</button></div>
     <p>CONTROLS</p>
     <div class="pick"><button type="button" data-mode="keys" aria-pressed="false">KEYBOARD &amp; MOUSE</button><button type="button" data-mode="touch" aria-pressed="false">TOUCH CONTROLS</button></div>
     <p>SUBTITLES</p>

@@ -1,6 +1,7 @@
 // Touch controls and the control-mode choice (keyboard & mouse / touch), plus the pause + settings panel.
 // Everything here feeds the existing input state (core/input.js): buttons press virtual keys, the stick
 // writes input.stick, the right half writes look-drags. No game logic is duplicated.
+import { setLanguage } from '../i18n/i18n.js';
 import { MOVES } from '../actors/moves.js';
 import { quality } from '../core/quality.js';
 import { BUSY } from '../game/playerState.js';
@@ -103,6 +104,8 @@ export function createTouch(game) {
   // context buttons: a small pool keyed by "code|label", rebuilt only when the situation changes
   let sig = '';
   const pool = new Map();
+  // Detached buttons miss the language repaint while the game is paused.
+  document.addEventListener('neon-language', () => { pool.clear(); sig = ''; });
   function button(code, label) {
     const id = code + '|' + label;
     let b = pool.get(id);
@@ -190,6 +193,7 @@ export function createTouch(game) {
     if (on) { audio.suspend(); const b = settings.querySelector('[aria-pressed="true"]'); if (b && !input.touchMode) b.focus(); }
     else if (game.started) audio.resume();
   }
+  for (const b of settings.querySelectorAll('[data-lang]')) b.addEventListener('click', () => setLanguage(b.dataset.lang));
   $('sresume').addEventListener('click', () => openSettings(false));
   // subtitle size: Normal / Large, remembered on this device
   const SUBK = 'neon-coast-subs';
