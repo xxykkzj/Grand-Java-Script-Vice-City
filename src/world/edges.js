@@ -1,8 +1,5 @@
-// The edge of the island, built so the collision line is always something you can see:
-// a seawall with a railing and lamps around the city, riprap rocks where the beach meets the sides,
-// a closed causeway stub where Lumina Boulevard leaves the island to the west (barriers, cones,
-// flashing amber lamps, a sign, a repair barge in the gap) and dead-end boards and bollards where
-// the other streets stop. Everything is pushed into the city's merged meshes: no extra draw calls.
+// The old town's seawall, riprap and dead ends merge into the town. The two approaches, arched span
+// and gateway have their own batches so the causeway survives either shore switching to a silhouette.
 import * as THREE from 'three';
 import { box, cyl, tint, rng, PI } from '../core/util.js';
 import { HX, HZ, SIDE_X, ROADS, CAUSEWAY, EDGE_SIGNS, footprint } from './layout.js';
@@ -11,9 +8,22 @@ import { SPAN_X0, SPAN_X1, spanGeometry } from './causewaySpan.js';
 const WALL_C = '#e9d8c4', COPING = '#27c9bf', RAIL = '#fbf7f0', INK = '#1d1630', ASPH = '#3b3548';
 const ROCK = ['#9a8f86', '#b0a497', '#857a72', '#a89a88'];
 
-export function addEdges(S, N, glows, signs) {
+// a sign board on two legs; with `hang` (the underside of a beam, y) it hangs from it on two short rods
+// instead, so nothing stands on the road under it
+function sign(S, glows, signs, name, x, y, z, yaw, w, color, hang = 0) {
+  const h = w / 4, s = Math.sin(yaw), c = Math.cos(yaw);
+  signs.push({ name, color, x: x + s * 0.13, y, z: z + c * 0.13, yaw, w, h });
+  S.push(box(w + 0.4, h + 0.3, 0.2, x, y, z, INK, 0, yaw));
+  for (const o of [-w * 0.38, w * 0.38]) {
+    const lx = x + c * o - s * 0.15, lz = z - s * o - c * 0.15;
+    if (hang) { const top = y + h / 2 + 0.15; S.push(box(0.12, hang - top, 0.12, lx, (hang + top) / 2, lz, '#3b3350')); }
+    else { S.push(box(0.2, y, 0.2, lx, y / 2, lz, '#3b3350')); footprint('sign leg: ' + name, lx, lz, 0.1); }
+  }
+  glows.push([x + s * 0.8, y, z + c * 0.8, color, w * 1.1, 0.1]);
+}
+
+export function addEdges(S, glows, signs) {
   const r = rng(1312);
-  const blink = [];                                         // flashing amber lamps (animated by the horizon lights)
   const C = CAUSEWAY, BZ = ROADS.blvd.z;
 
   // ---- seawall: a run of wall along x (alongX) or along z, centred on the island edge line
@@ -76,22 +86,13 @@ export function addEdges(S, N, glows, signs) {
   for (const s of SIDE_X) { bollards(s - 5, ROADS.sideZ0 - 0.6, s + 5, ROADS.sideZ0 - 0.6, 6); chevrons(s, -HZ + 1.6, 0, 4.2); }
   // east end of the boulevard: a turnaround at the wall, with a sign
   chevrons(HX - 1.4, BZ - 4.5, -PI / 2, 4.2); chevrons(HX - 1.4, BZ + 4.5, -PI / 2, 4.2);
-  // a sign board on two legs; with `hang` (the underside of a beam, y) it hangs from it on two short rods
-  // instead, so nothing stands on the road under it
-  const sign = (name, x, y, z, yaw, w, color, hang = 0) => {
-    const h = w / 4, s = Math.sin(yaw), c = Math.cos(yaw);
-    signs.push({ name, color, x: x + s * 0.13, y, z: z + c * 0.13, yaw, w, h });
-    S.push(box(w + 0.4, h + 0.3, 0.2, x, y, z, INK, 0, yaw));
-    for (const o of [-w * 0.38, w * 0.38]) {
-      const lx = x + c * o - s * 0.15, lz = z - s * o - c * 0.15;
-      if (hang) { const top = y + h / 2 + 0.15; S.push(box(0.12, hang - top, 0.12, lx, (hang + top) / 2, lz, '#3b3350')); }
-      else { S.push(box(0.2, y, 0.2, lx, y / 2, lz, '#3b3350')); footprint('sign leg: ' + name, lx, lz, 0.1); }
-    }
-    glows.push([x + s * 0.8, y, z + c * 0.8, color, w * 1.1, 0.1]);
-  };
-  sign(EDGE_SIGNS[1], HX - 0.9, 3.4, BZ, -PI / 2, 9, '#18f0ff');
+  sign(S, glows, signs, EDGE_SIGNS[1], HX - 0.9, 3.4, BZ, -PI / 2, 9, '#18f0ff');
   for (const s of SIDE_X) for (let k = 0; k < 6; k++) footprint('bollard', s - 5 + k * 2, ROADS.sideZ0 - 0.6, 0.18);
+}
 
+export function addCauseway(S, N, glows, signs) {
+  const C = CAUSEWAY, BZ = ROADS.blvd.z;
+  const blink = []; // animated by the horizon lights
   // ---- the Halcyon Causeway to Solano Key: reopened after the storm repairs. Its middle 120 m is the new
   // arched span over a boat channel (world/causewaySpan.js); here are the two flat stubs either side of it
   // and the gateway pylons at the old-town end
@@ -115,6 +116,15 @@ export function addEdges(S, N, glows, signs) {
     for (const x of [a0 + 8, a1 - 8]) S.push(box(3, 9, wz - 4, x, -5.6, BZ, '#cbbfb0'));
   }
   spanGeometry(S, N, glows);
+  // Keep the pastel gate on the key end with the span, even when the key becomes a silhouette.
+  const kx = C.x0 + 1.5;
+  for (const z of [C.z0 - 1.6, C.z1 + 1.6]) {
+    footprint('causeway gate pylon', kx, z, 1.5);
+    S.push(box(3, 12, 3, kx, 6, z, '#a5e6cf'), box(3.6, 1, 3.6, kx, 12.4, z, '#ff4fa3'));
+    N.push(box(3.7, 0.14, 3.7, kx, 11.8, z, '#18f0ff'));
+    glows.push([kx, 13.5, z, '#ff2bd1', 8, 0.1]);
+  }
+  S.push(box(2.4, 2.2, wz + 6, kx, 10.6, BZ, '#f6f1e7'));
   // the gateway at the old-town end: a pair of pylons with neon tops and a welcome sign hung from their beam,
   // facing traffic heading out to the key
   const mx = -HX - 12;
@@ -127,7 +137,7 @@ export function addEdges(S, N, glows, signs) {
   S.push(box(1, 0.8, wz + 2.4, mx, 13.6, BZ, '#e9d8c4'));
   N.push(box(0.14, 0.14, wz + 2.4, mx - 0.55, 13.2, BZ, '#18f0ff'));
   S.push(box(1.1, 0.16, 0.16, mx + 0.4, 13.3, BZ - 4.56, '#3b3350'), box(1.1, 0.16, 0.16, mx + 0.4, 13.3, BZ + 4.56, '#3b3350'));
-  sign(EDGE_SIGNS[0], mx + 0.8, 10.4, BZ, PI / 2, 12, '#ffb000', 13.3);
+  sign(S, glows, signs, EDGE_SIGNS[0], mx + 0.8, 10.4, BZ, PI / 2, 12, '#ffb000', 13.3);
   // a couple of amber lamps where the barrier used to be, left as a memento (they blink slowly)
   for (const z of [C.z0 + 0.25, C.z1 - 0.25]) { N.push(box(0.22, 0.22, 0.22, -HX - 26, 1.1, z, '#ffb000')); blink.push([-HX - 26, 1.16, z]); }
   return blink;

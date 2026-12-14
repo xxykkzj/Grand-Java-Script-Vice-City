@@ -9,7 +9,7 @@ import { envMaterial, envU } from './envlight.js';
 import { box, cyl, tint, merge, timeU, fogU, FOG_PARS, PI, rng, wetU, rainU, reflU, nightU, glareU } from '../core/util.js';
 import { HX, HZ, PIER, SIGN_NAMES, ADS, EDGE_SIGNS } from './layout.js';
 import { LADDERS, LADDER_GAP, shelfGeometry } from './sea.js';
-import { addEdges } from './edges.js';
+import { addEdges, addCauseway } from './edges.js';
 import { paintGround, paintSigns, SIGN_ROWS } from './textures.js';
 import { addDetails, buildLife } from './details.js';
 import { planFacades, decorateBuilding, addStreetscape, streetAtlasMesh } from './streetscape.js';
@@ -318,7 +318,11 @@ export function buildCity(scene0, L) {
   const street = streetAtlasMesh(streetQuads);
   if (street) scene.add(street);
   for (const rp of L.ramps) if (rp.x > -HX) rampParts(rp, solid, neon);
-  const blinkers = addEdges(solid, neon, glows, signs);
+  addEdges(solid, glows, signs);
+  const causeway = new THREE.Group(), spanSolid = [], spanNeon = [], spanGlows = [], spanSigns = [];
+  causeway.name = 'Halcyon Causeway';
+  scene0.add(causeway);
+  const blinkers = addCauseway(spanSolid, spanNeon, spanGlows, spanSigns);
 
   // --- pier
   const px = (PIER.x0 + PIER.x1) / 2, plen = PIER.z1 - PIER.z0, pzc = PIER.z0 + plen / 2;
@@ -375,6 +379,7 @@ export function buildCity(scene0, L) {
   scene.add(body);
   const neonMat = new THREE.MeshBasicMaterial({ vertexColors: true });
   scene.add(new THREE.Mesh(merge(neon), neonMat));
+  causeway.add(shadowStatic(new THREE.Mesh(merge(spanSolid), bodyMat)), new THREE.Mesh(merge(spanNeon), neonMat));
 
   // --- windows: one instanced quad, lit/unlit decided in the shader from a per-instance seed
   const winU = { uLit: { value: 0 }, uGlass: { value: new THREE.Color('#2c5f7a') }, ...fogU };
@@ -415,25 +420,28 @@ export function buildCity(scene0, L) {
   wins.frustumCulled = false;
   scene.add(wins);
 
-  // --- neon signs: one atlas texture, one merged mesh
+  // --- neon signs: shared atlas and material, one batch per group
   const ALL = [...SIGN_NAMES, ...ADS, ...EDGE_SIGNS];
-  const atlasOrder = ALL.map((n) => signs.find((s) => s.name === n) || { name: n, color: '#ff2bd1' });
+  const allSigns = signs.concat(spanSigns);
+  const atlasOrder = ALL.map((n) => allSigns.find((s) => s.name === n) || { name: n, color: '#ff2bd1' });
   const signTex = new THREE.CanvasTexture(paintSigns(atlasOrder));
   signTex.colorSpace = THREE.SRGBColorSpace;
   signTex.anisotropy = 4;
-  const sgeo = [];
-  for (const s of signs) {
-    const i = ALL.indexOf(s.name);
-    const g = new THREE.PlaneGeometry(s.w, s.h).toNonIndexed();
-    const uv = g.attributes.uv, u0 = (i % 2) * 0.5, v1 = 1 - Math.floor(i / 2) / SIGN_ROWS;
-    for (let k = 0; k < uv.count; k++) uv.setXY(k, u0 + uv.getX(k) * 0.5, v1 - (1 - uv.getY(k)) / SIGN_ROWS);
-    g.rotateY(s.yaw); g.translate(s.x, s.y, s.z);
-    sgeo.push(g);
-  }
   const signMat = new THREE.MeshBasicMaterial({ map: signTex, transparent: true, depthWrite: false });
-  const signMesh = new THREE.Mesh(merge(sgeo), signMat);
-  signMesh.renderOrder = 2;
-  scene.add(signMesh);
+  for (const [group, batch] of [[scene, signs], [causeway, spanSigns]]) {
+    const sgeo = [];
+    for (const s of batch) {
+      const i = ALL.indexOf(s.name);
+      const g = new THREE.PlaneGeometry(s.w, s.h).toNonIndexed();
+      const uv = g.attributes.uv, u0 = (i % 2) * 0.5, v1 = 1 - Math.floor(i / 2) / SIGN_ROWS;
+      for (let k = 0; k < uv.count; k++) uv.setXY(k, u0 + uv.getX(k) * 0.5, v1 - (1 - uv.getY(k)) / SIGN_ROWS);
+      g.rotateY(s.yaw); g.translate(s.x, s.y, s.z);
+      sgeo.push(g);
+    }
+    const signMesh = new THREE.Mesh(merge(sgeo), signMat);
+    signMesh.renderOrder = 2;
+    group.add(signMesh);
+  }
 
   // --- street lamps
   const lampGeo = merge([
@@ -485,7 +493,12 @@ export function buildCity(scene0, L) {
   const glow = createGlow(scene, glows.length);
   for (const g of glows) glow.add(g[0], g[1], g[2], g[3], g[4], g[5]);
   glow.commit();
-  L.neonPools = neonPools(glows);
+  const spanGlow = createGlow(causeway, spanGlows.length);
+  for (const g of spanGlows) spanGlow.add(...g);
+  spanGlow.commit();
+  // Both ground maps still need the light spill from their respective gates.
+  L.causewayPools = neonPools(spanGlows);
+  L.neonPools = neonPools(glows).concat(L.causewayPools);
   L.lampMap.repaint();
 
   const life = buildLife(scene, bodyMat);

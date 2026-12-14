@@ -7,7 +7,7 @@
 // world/districts.js swaps for a silhouette when the camera is far away.
 import * as THREE from 'three';
 import { BERTHS, RENTAL_SITES } from '../vehicles/boatmodels.js';
-import { box, cyl, tint, merge, rng, PI, nightU, reflU, VIEW } from '../core/util.js';
+import { box, cyl, tint, merge, rng, PI, nightU, reflU } from '../core/util.js';
 import { KEY, KH, KV, KV_W, KEY_JUNCTIONS, MPIER, KEY_ADS, CHERRY_TREE } from './key.js';
 import { VENUE_DEFS, DOORS } from './layout.js';
 import { kitGeometry } from './kits.js';
@@ -17,7 +17,7 @@ import { shadowTag, shadowStatic } from './shadows.js';
 import { addSpire, addSpireBody } from './spire.js';
 import { addKeyscape, KEY_SHOPS } from './keyscape.js';
 import { streetAtlasMesh } from './streetscape.js';
-import { createStreetTrees } from './streettrees.js';
+import { createStreetTrees, instanceRange } from './streettrees.js';
 import { addCherryTree } from './cherrytree.js';
 import { createGlow } from './glow.js';
 import { rampParts } from './rampGeo.js';
@@ -537,9 +537,6 @@ export function buildKey(scene, L, renderer, adSigns) {
     wall(false, Wx, KEY.z0, KEY.z1);
     wall(true, N0, KEY.x0, KEY.x1);
     wall(true, S0, KEY.x0, MPIER.x0 - 0.2, [BRIDGE.x - BRIDGE.w / 2 - 0.3, BRIDGE.x + BRIDGE.w / 2 + 0.3]); wall(true, S0, MPIER.x1 + 0.2, KEY.x1);
-    // the causeway lands in a pair of pastel gate towers with the key's name
-    for (const z of [C.z0 - 1.6, C.z1 + 1.6]) { footprint('causeway gate pylon', KEY.x1 + 1.5, z, 1.5); S.push(bx(3, 12, 3, KEY.x1 + 1.5, 6, z, '#a5e6cf'), bx(3.6, 1, 3.6, KEY.x1 + 1.5, 12.4, z, '#ff4fa3')); N.push(bx(3.7, 0.14, 3.7, KEY.x1 + 1.5, 11.8, z, '#18f0ff')); glows.push([KEY.x1 + 1.5, 13.5, z, '#ff2bd1', 8, 0.1]); }
-    S.push(bx(2.4, 2.2, C.z1 - C.z0 + 6, KEY.x1 + 1.5, 10.6, (C.z0 + C.z1) / 2, '#f6f1e7'));
     S.push(bx(0.2, 4.4, 0.2, -1013.5, 2.2, 38.6, '#3b3350'), bx(0.2, 4.4, 0.2, -1007.5, 2.2, 38.6, '#3b3350'));
     footprint('sign leg: Mango Grove', -1013.5, 38.6, 0.1); footprint('sign leg: Mango Grove', -1007.5, 38.6, 0.1);
     sign('Mango Grove', -1010.5, 4.6, 38.6, 0, 6.6);
@@ -621,28 +618,29 @@ export function buildKey(scene, L, renderer, adSigns) {
   const LS = 6;
   const lampBody = kitGeometry('lamp1', { scale: LS, only: (f) => !(f & 2) });
   const lampGlass = kitGeometry('lamp1', { scale: LS, only: (f) => !!(f & 2), recolor: () => '#cfe8ff' });
+  const range = instanceRange(210, 230);
   const lampMat = new THREE.MeshLambertMaterial({ vertexColors: true });
   lampMat.customProgramCacheKey = () => 'key-lamp';
   lampMat.onBeforeCompile = (sh) => {
+    range.fade(sh);
     // the bulb (lamp-coloured faces) glows at night
     sh.uniforms.uNight = nightU;
     sh.fragmentShader = 'uniform float uNight;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += vColor.rgb * step(0.5, vColor.r - vColor.b) * uNight * 1.6;');
   };
   const lamps = new THREE.InstancedMesh(lampBody, lampMat, K.lamps.length);
   const glass = new THREE.InstancedMesh(lampGlass, new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.35, depthWrite: false }), K.lamps.length);
+  glass.material.onBeforeCompile = range.fade;
   glass.instanceMatrix = lamps.instanceMatrix; glass.renderOrder = 2;
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), v3 = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
   const top = lampBody.boundingBox || (lampBody.computeBoundingBox(), lampBody.boundingBox);
   K.lamps.forEach((l) => glows.push([l.x, top.max.y - 0.5, l.z, '#ffcf8a', 7, 0]));
-  // the street lights are detailed models: only the ones near the camera are drawn (their glow sprites,
-  // which carry them at night from far away, are always there); the list is refreshed twice a second
-  let lodT = 0;
+  // The detailed post and glass fade together. Their glow sprites carry the light beyond that.
   const lampLod = (cam) => {
-    if ((lodT -= 1) > 0) return;
-    lodT = 20;
+    const r2 = range.refresh(cam);
+    if (!r2) return;
     let n = 0;
     for (const l of K.lamps) {
-      if (Math.hypot(l.x - cam.position.x, l.z - cam.position.z) > 190 * VIEW.far) continue;
+      if ((l.x - cam.position.x) ** 2 + (l.z - cam.position.z) ** 2 > r2) continue;
       lamps.setMatrixAt(n++, m4.compose(v3.set(l.x, 0, l.z), q.setFromAxisAngle(UP, l.yaw), one));
     }
     lamps.count = glass.count = n;
@@ -657,7 +655,7 @@ export function buildKey(scene, L, renderer, adSigns) {
   group.add(palms);
   const glow = createGlow(group, glows.length);
   for (const gw of glows) glow.add(gw[0], gw[1], gw[2], gw[3], gw[4], gw[5]);
-  K.lampMap.setNeon(neonPools(glows));
+  K.lampMap.setNeon(neonPools(glows).concat(L.causewayPools));
   glow.commit();
 
   return {
