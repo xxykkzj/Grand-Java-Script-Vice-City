@@ -1,6 +1,7 @@
 // Pure data: where everything on the island goes. No rendering in here, so the
 // ground painter, the city builder, collision and the minimap all read one source.
 import { rng, clamp } from '../core/util.js';
+import { planBackRow } from './backRow.js';
 import { createProps } from './props.js';
 import { createSurfaces, registerRamps } from './surfaces.js';
 import { registerSpan } from './causewaySpan.js';
@@ -131,9 +132,13 @@ export function makeLayout() {
         }
       }
     }); }
+  // Split off row 2 after the last palette draw. Its models supply their own walls, roofs and doors,
+  // so only the first two rows get generic facades, stairs and fire escapes.
+  const backRow = buildings.splice(buildings.findIndex(b => b.row === 2));
+  planBackRow(backRow, blocks);
   // the 4 m gaps between neighbouring buildings in a block: the alleys (world/streetscape.js dresses them)
   const alleys = [];
-  for (const ri of [0, 1, 2]) {
+  for (const ri of [0, 1]) {
     const row = buildings.filter((q) => q.row === ri).sort((p, q) => p.x0 - q.x0);
     for (let i = 1; i < row.length; i++) {
       const a = row[i - 1], b = row[i];
@@ -316,7 +321,7 @@ export function makeLayout() {
     const fx = nx ? (nx > 0 ? b.x1 : b.x0) : b.cx + along, fz = nz ? (nz > 0 ? b.z1 : b.z0) : b.cz + along;
     venues[k] = { key: k, ...d, along, b, x: fx + nx * d.out, z: fz + nz * d.out, nx, nz, venue: true };
   }
-  return { alleys, streetTrees, buildings, lamps, palms, parking, umbrellas, huts, beach, solids, bar, station, clinic, places, venues, bikes, booths, props, cafe, loose: [], planters: [], key, ramps, surf };
+  return { alleys, streetTrees, buildings, backRow, lamps, palms, parking, umbrellas, huts, beach, solids, bar, station, clinic, places, venues, bikes, booths, props, cafe, loose: [], planters: [], key, ramps, surf };
 }
 
 // The two stunt ramps in the old town (the key's are in world/key.js): off the promenade across the

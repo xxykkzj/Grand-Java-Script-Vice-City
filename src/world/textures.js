@@ -32,7 +32,7 @@ export function paintGround(L) {
   // city slab + green back lots
   rect(-294, -136, 294, 44, '#d2bfcb');
   rect(-294, -150, 294, -136, '#6cc294');
-  for (const b of L.buildings) if (b.row === 2) rect(b.x0 - 2, b.z0 - 5, b.x1 + 2, b.z0, '#6cc294');
+  for (const b of L.backRow) rect(b.x0 - 2, b.z0 - 5, b.x1 + 2, b.z0, '#6cc294');
   speckle(-294, -150, 294, -136, 1500, ['#4fa77a', '#8fdcae'], 0.6);
   speckle(-294, -136, 294, 44, 5000, ['#bfaab8', '#e2d2dc'], 0.5);
 

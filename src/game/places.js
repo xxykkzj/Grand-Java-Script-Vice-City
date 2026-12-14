@@ -37,7 +37,7 @@ export function createPlaces(game, scene, camera) {
   const onLevel = (u) => Math.abs((u.fy || 0) - (player.pos.y - OY)) < 1.2;
   const nearUse = (r) => { let best = null, bd = 1e9; for (const u of usesOf(r)) { if (!onLevel(u)) continue; const d = Math.hypot(player.pos.x - r.ox - u.x, player.pos.z - r.oz - u.z); if (d < u.r && d < bd) { bd = d; best = u; } } return best; };
   let shopUse = null;
-  for (const p of list) { p.mark = makeMarker(scene, p.color); p.mark.position.set(p.x, 0, p.z); p.armed = true; }
+  for (const p of list) { p.mark = makeMarker(p.b.service ? game.city.group : scene, p.color); p.mark.position.set(p.x, 0, p.z); p.armed = true; }
   const exitMark = makeMarker(scene, '#fff6ec', 0.8, 2.6), useMark = makeMarker(scene, '#ffe14a', 0.7, 1.8);
   exitMark.layers.enable(1); useMark.layers.enable(1);
   const local = { x: 0, z: 0 };
@@ -241,7 +241,7 @@ export function createPlaces(game, scene, camera) {
   function render() {
     const wear = isWear(shop), arms = shop === 'arms', list = items(), inv = game.arms, v = prov();
     if (sel >= list.length) sel = 0;
-    el.t.textContent = v ? v.title : shop === 'boutique' ? 'VELVET ROPE COUTURE' : wear ? 'ZIGZAG THREADS' : shop === 'vend' ? (BRANDS[vend.brand] || BRANDS.coolwave).name : SHOP_NAME[shop] || 'PELICAN PANTRY 24';
+    el.t.textContent = game.inside?.roomType === shop ? game.inside.title : v ? v.title : shop === 'boutique' ? 'VELVET ROPE COUTURE' : wear ? 'ZIGZAG THREADS' : shop === 'vend' ? (BRANDS[vend.brand] || BRANDS.coolwave).name : SHOP_NAME[shop] || 'PELICAN PANTRY 24';
     el.l.textContent = '';
     list.forEach((o, i) => {
       const li = document.createElement('li'), b = document.createElement('b'), s = document.createElement('span'), pr = document.createElement('i');
@@ -381,7 +381,7 @@ export function createPlaces(game, scene, camera) {
       if (p.key === 'bar') game.story.askDee();
       else if (game.homes && game.homes.use(p, u)) shopUse = u;
       else if (game.venues && game.venues.use(p, u)) shopUse = u;
-      else openShop(p.key);
+      else openShop(p.roomType || p.key);
     },
     hint() {
       if (shop) return [['W S', 'choose'], ['Enter', isWear(shop) ? 'wear / buy' : 'buy'], ['Esc', 'done']];
@@ -391,7 +391,7 @@ export function createPlaces(game, scene, camera) {
       const ah = game.act.hint();
       if (ah) return ah;
       const u = nearUse(r), f = game.act.fHint();
-      return [...(u ? [['E', typeof u.hint === 'function' ? u.hint() : u.hint || USE_HINT[p.key]]] : []), ...(f ? [f] : []), ['WASD', 'move'], ['Shift', 'hurry'], ['Door', 'walk into the white ring to leave']];
+      return [...(u ? [['E', typeof u.hint === 'function' ? u.hint() : u.hint || USE_HINT[p.roomType || p.key]]] : []), ...(f ? [f] : []), ['WASD', 'move'], ['Shift', 'hurry'], ['Door', 'walk into the white ring to leave']];
     },
     update(dt, ctl) {
       const p = game.inside;

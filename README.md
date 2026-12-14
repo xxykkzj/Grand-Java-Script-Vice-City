@@ -67,7 +67,9 @@ Characters indoors are lit with a soft rim light so they read against light and 
 
 ### More places to walk into
 
-Eight venues, each with a resident, a few lines of their own and something to do. They hang off existing buildings: only their door ring is new on the street.
+Walk into the coloured rings to visit a venue. Use the white ring inside to return to the same street.
+
+On **Back Avenue 2**, the west shop sells snacks, the central diner serves meals and the east roller rink has a **Skate Surge** cabinet ($1 a go). Press `E` or tap **USE** at the counter or cabinet. These doors reuse the existing interiors and have their own exits.
 
 | Place | Where | Ring | Inside, and what you can do |
 | --- | --- | --- | --- |
@@ -380,7 +382,9 @@ Walk off the beach and the sand shelves away: ankle-deep wading (slower, no skat
 
 ### The old town's streets
 
-The old town's lots are varied from a seed per lot (`src/world/streetscape.js`), so neighbours rarely look alike:
+Back Avenue 2 has 18 lots across six blocks. One lot in each block stays open. Its motels, shops, hall, apartments, rink, diner, wash and bodega share the avenue with a basketball court, community garden, pocket park, surface parking and a vacant billboard lot. Buildings and props use their own footprints, leaving paths through the open spaces.
+
+The first two rows are varied from a seed per lot (`src/world/streetscape.js`), so neighbours rarely look alike:
 
 - **Colour.** Each block has its own pastel palette (corals, mints, lemons, lilacs, skies, peaches) and neighbouring buildings never share a colour. Eyebrow ledges come in cream, white, blush or the building's accent.
 - **Silhouettes.** Rounded corner turrets (from the first floor to above the roof, with eyebrow rings, wrap-round windows and a dome or a stepped cap with a mast), stepped crowns over the front with fluting and a neon edge, vertical fins with a neon strip and a spire, roof terraces with a pergola, planters and loungers, rooftop neon pictograms on a frame (a palm, a cocktail, a star, waves). The hotels' towers end in one of four tops (the stepped spire, a drum with a mast, a triple step with a neon ball, twin pylons with a crossbar) and carry two to four neon fins.
@@ -816,7 +820,7 @@ src/
                     quality (Low / High), adaptive (resolution scaling)
   world/            layout, roads + traffic lights, canvas textures, sky + ocean, city builder, details (rooftops, props,
                     billboards, boats, gulls), edges (seawall, causeway), horizon (distant scenery + silhouettes),
-                    streetscape (the old town's lot variety, inner streets and alleys), key + keyCity (Solano Key), park + parkWorld (Sawgrass Key National Park: its terrain, trestle, outpost, tower, boardwalk, plants and mist; the mangrove tunnels, Crystal Springs, Pelican Sandbar) + sawgrassModels / sawgrassModels2 (the park's models, phase 1 and 2), keyscape (the key's downtown street level), spire (the Solstice Spire's crown, lobby front and roof terrace), streettrees (the street-tree species), lamplight (lamp pools on characters and cars), districts (culling), ads (billboard atlas), surfaces (roofs, ramps),
+                    streetscape (the old town's lot variety, inner streets and alleys), backRow (Back Avenue 2 lots, collision and doors), key + keyCity (Solano Key), park + parkWorld (Sawgrass Key National Park: its terrain, trestle, outpost, tower, boardwalk, plants and mist; the mangrove tunnels, Crystal Springs, Pelican Sandbar) + sawgrassModels / sawgrassModels2 (the park's models, phase 1 and 2), keyscape (the key's downtown street level), spire (the Solstice Spire's crown, lobby front and roof terrace), streettrees (the street-tree species), lamplight (lamp pools on characters and cars), districts (culling), ads (billboard atlas), surfaces (roofs, ramps),
                     rampGeo, kits (the embedded models),
                     glow sprites, day/night + weather, props (solid street furniture + seats, spatial grid),
                     loose (knock-over physics, lamps / hydrants / palms, vending machines), beach (Coral Beach props + exclusion zones),

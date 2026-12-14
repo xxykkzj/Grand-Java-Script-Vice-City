@@ -219,10 +219,12 @@ export function createVenues(game) {
       g.fillStyle = '#ffe14a'; g.fillText(A.skin === 'tide' ? 'AGAIN: START' : 'AGAIN: $1', W / 2, 130);
     }
   }
-  let screenTex = null, screenT = 0;
+  let screenT = 0;
   function blit() {
     if (vctx && !box.hidden) { vctx.imageSmoothingEnabled = false; vctx.drawImage(cv, 0, 0, view.width, view.height); }
-    if (screenTex) screenTex.needsUpdate = true;
+    // Each cached arcade owns its texture. A second cabinet must not steal the first one's updates.
+    const tex = game.inside?.room?.arcadeScreen;
+    if (tex) tex.needsUpdate = true;
   }
   function openConsole() {
     A.skin = 'tide'; start();
@@ -261,10 +263,8 @@ export function createVenues(game) {
     get vest() { return !!save.vest; },
     menu: (kind) => MENUS[kind] || (game.boats && game.boats.menu(kind)) || (game.homes ? game.homes.menu(kind) : null),
     closeMenu: () => game.places.closeShop(),
-    // the arcade cabinet's screen in the room shows the same canvas
-    screen(tex) { screenTex = tex; },
     entered(p) {
-      sitSeen = null; if (p.key === 'arcade') { A.mode = 'attract'; }
+      sitSeen = null; if (p.room.arcadeScreen) { A.mode = 'attract'; screenT = 0; }
       if (p.key === 'lounge' && music) music.load().then(() => { if (game.inside === p) nowPlaying(9); });
     },
     nowPlaying,
@@ -349,8 +349,8 @@ export function createVenues(game) {
       const p = game.inside;
       if (np && !np.hidden) { npT -= dt; if (npT <= 0 || !p || p.key !== 'lounge') np.hidden = true; }
       if (!p || !p.venue) return;
-      if (p.key === 'arcade' && game.busy !== BUSY.ARCADE) { A.t += dt; screenT -= dt; if (screenT <= 0) { screenT = 0.12; draw(); blit(); } }
-      if (p.key === 'diner' && game.act.mode === 'sit' && game.act.seat && sitSeen !== game.act.seat.ref) { sitSeen = game.act.seat.ref; hud.toast(game.act.seat.kind === 'stool' ? 'AT THE COUNTER' : 'IN A BOOTH', pickOf(DINER_SIT, stats.meals + (game.act.seat.kind === 'stool' ? 0 : 1)) + (game.input.touchMode ? '' : ' · E AT THE COUNTER TO ORDER')); }
+      if (p.room.arcadeScreen && game.busy !== BUSY.ARCADE) { A.t += dt; screenT -= dt; if (screenT <= 0) { screenT = 0.12; draw(); blit(); } }
+      if ((p.roomType || p.key) === 'diner' && game.act.mode === 'sit' && game.act.seat && sitSeen !== game.act.seat.ref) { sitSeen = game.act.seat.ref; hud.toast(game.act.seat.kind === 'stool' ? 'AT THE COUNTER' : 'IN A BOOTH', pickOf(DINER_SIT, stats.meals + (game.act.seat.kind === 'stool' ? 0 : 1)) + (game.input.touchMode ? '' : ' · E AT THE COUNTER TO ORDER')); }
       if (game.act.mode !== 'sit') sitSeen = null;
     },
     sleep,

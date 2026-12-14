@@ -5,7 +5,8 @@
 import * as THREE from 'three';
 import { box, cyl, tint, merge, rng, PI, timeU } from '../core/util.js';
 import { pierDetails } from './pier.js';
-import { PIER, ADS, SIDE_X, offRoad, inJunction, footprint, footBox } from './layout.js';
+import { addBackRow } from './backRow.js';
+import { DOORS, PIER, ADS, SIDE_X, offRoad, inJunction, footprint, footBox } from './layout.js';
 import { KEY_ADS } from './key.js';
 import { beachGeometry } from './beach.js';
 
@@ -13,6 +14,7 @@ const INK = '#1d1630', CREAM = '#fbf7f0', STEEL = '#b9bcc8';
 const NEON = ['#ff2bd1', '#18f0ff', '#ffe14a', '#8dff5a', '#ff6a3d', '#b388ff'];
 
 export function addDetails(L, S, N, glows, addWin, signs) {
+  addBackRow(L, S, N, glows, footBox, DOORS);
   const r = rng(808), P = L.props;
   // a neon tube between two points on a façade
   const seg = (x0, y0, x1, y1, z, hex, t = 0.11) => {
@@ -266,7 +268,7 @@ export function addDetails(L, S, N, glows, addWin, signs) {
   // (Volt & Spark stays in this list so the machines, pots and beds keep the spots they had before it opened)
   const front = L.buildings.filter((b) => b.row === 0 && (!b.place || b.place === 'arms') && b.name !== 'Sunset Strip Diner').sort((a, b) => Math.abs(a.cx) - Math.abs(b.cx));
   const mid = L.buildings.filter((b) => b.row === 1 && !b.place).sort((a, b) => Math.abs(a.cx) - Math.abs(b.cx));
-  const back = L.buildings.filter((b) => b.row === 2).sort((a, b) => Math.abs(a.cx) - Math.abs(b.cx));
+  const back = L.backRow.filter((b) => !b.open && !b.service).sort((a, b) => Math.abs(a.cx) - Math.abs(b.cx));
   let vn = 0;
   const vend = (x, z, yaw) => { if (loose('vend', x, z, yaw, 0.62, { brand: vn % 2 ? 'snaxx' : 'coolwave' })) vn++; };
   for (const b of [front[0], front[3], front[6]]) if (b) vend(b.x0 + 1.4, b.z1 + 0.5, 0);

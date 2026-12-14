@@ -103,6 +103,8 @@ async function boot() {
   const groundCanvas = buildGround(scene, L, renderer);
   await progress(0.38, 'RAISING DECO HOTELS…');
   const city = buildCity(scene, L);
+  // Include the custom buildings in the silhouette and maps once the generic facade pass is over.
+  L.buildings.push(...L.backRow.filter(b => !b.open));
   // Fade & Fringe's spinning barber pole on its bracket by the door (world/details.js builds the bracket)
   { const v = L.venues.barber, pole = barberPole(); pole.position.set(v.b.cx + v.along + 2.15, 2.105, v.b.z1 + 0.36); city.group.add(pole); }
   await progress(0.5, 'OPENING THE HALCYON CAUSEWAY…');
@@ -127,7 +129,7 @@ async function boot() {
   // rain details: the lamps the streaks light up round, the awning edges and shelter roofs that drip
   env.lampList = [...L.lamps, ...(L.key.lamps || [])];
   env.dripSpots = [];
-  for (const b of L.buildings) if (b.row > 0) env.dripSpots.push([b.cx, 2.85, b.z1 + 1.5, b.w * 0.6, 0.2]);
+  for (const b of L.buildings) if (b.row === 1) env.dripSpots.push([b.cx, 2.85, b.z1 + 1.5, b.w * 0.6, 0.2]);
   for (const [x, z, yaw] of L.busStops || []) env.dripSpots.push([x + Math.sin(yaw) * 0.6, 2.5, z + Math.cos(yaw) * 0.6, 3.0, 0.2]);
   const input = createInput(canvas);
   const hud = createHud(L, groundCanvas, renderer, keyCity.groundCanvas, parkWorld.groundCanvas);
@@ -135,7 +137,7 @@ async function boot() {
   // the old town's street doors: the five places' entrances (city.js builds them on the building's centre line) and
   // the shopfront doors the venues there use (layout.js VENUE_DEFS along)
   for (const k in L.places) { const p = L.places[k]; p.nx = 0; p.nz = 1; DOORS.push({ what: p.name + ' entrance', x: p.b.cx, z: p.b.z1 }); }
-  for (const k in L.venues) { const p = L.venues[k]; if (p.isle !== 'key' && !p.hidden) DOORS.push({ what: p.name + ' shopfront door', x: p.b.cx + p.along, z: p.b.z1 }); }
+  for (const k in L.venues) { const p = L.venues[k]; if (p.isle !== 'key' && !p.hidden && !p.b.service) DOORS.push({ what: p.name + ' shopfront door', x: p.b.cx + p.along, z: p.b.z1 }); }
   const motes = createMotes(scene, L, camera, env);
   // graphics quality and High's shadows / environment light (app/renderer.js)
   gpu.lighting(scene, env, ocean, L);
@@ -227,7 +229,7 @@ async function boot() {
   // under an awning or a shelter (the rain sound drums on the canopy): the shopfronts of the back streets, the hotel
   // canopies, the bus shelters
   const covers = [];
-  for (const b of L.buildings) covers.push([b.x0 + 1, b.x1 - 1, b.z1, b.z1 + (b.row > 0 ? 2.6 : 3.4)]);
+  for (const b of L.buildings) if (b.row !== 2) covers.push([b.x0 + 1, b.x1 - 1, b.z1, b.z1 + (b.row > 0 ? 2.6 : 3.4)]);
   for (const [x, z] of L.busStops || []) covers.push([x - 1.7, x + 1.7, z - 0.9, z + 0.9]);
   const underCover = (p) => p.y < 2.2 && covers.some((c) => p.x > c[0] && p.x < c[1] && p.z > c[2] && p.z < c[3]);
   game.underCover = underCover;
