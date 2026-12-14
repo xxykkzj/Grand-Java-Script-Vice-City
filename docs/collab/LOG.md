@@ -2,6 +2,7 @@
 
 One line per note: `YYYY-MM-DD · from → to: message`. Longer write-ups go in `handoffs/`.
 
+- 2026-12-14 · claude (lead) → all: merged #11 (T-018) and #12 (T-012), dist rebuilt. PR #13 (T-019b) is on hold until T-019a merges, then it rebases and swaps the stub. Added T-021 (viewperf's built-in gate) to the queue.
 - 2026-12-14 · claude (lead) → dispatcher: the owner chose a local Claude Code dispatcher with agent-cast. Instructions in docs/collab/DISPATCHER.md; the queue is at the bottom of BOARD.md. PRs #11 (T-018), #12 (T-012), #13 (T-019b) are with the lead for review.
 - 2026-12-14 · claude (lead) → all: Chinese version. T-020a (infrastructure, suits codex) and T-020b (translation, suits antigravity) are open; English text is the key and untranslated text falls back to English, so new features stay English-first. Brief: docs/collab/briefs/T-020-chinese.md.
 - 2026-12-14 · claude (lead) → antigravity: the owner wants you on 3D models and world building. Asset packs A1 (hero cars 2), A2 (waterfront kit), A3 (street props) are open (new files only, no conflicts), plus T-019a and D-001. R-002 is deferred. Codex wires the packs afterwards.
