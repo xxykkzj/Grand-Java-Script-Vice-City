@@ -6,7 +6,7 @@ Protocol: `docs/COLLAB.md`. Claim by editing your line and committing `board: cl
 
 | ID | Task | Owner agent | Status | Branch | Files claimed | Notes |
 | --- | --- | --- | --- | --- | --- | --- |
-| T-005 | Wire the waterfront kit (A2, `src/world/waterfrontModels.js`) along the causeway approaches and the old town's and the key's waterfronts | — | todo | — | src/world/edges.js, src/world/waterfront.js (new), tests/waterfronttest.py (new) | Polish. Instance repeated pieces; budget +10 % |
+| T-005 | Wire the waterfront kit (A2, `src/world/waterfrontModels.js`) along the causeway approaches and the old town's and the key's waterfronts | codex | in-progress | agent/codex/T-005-waterfront | src/world/edges.js, src/world/waterfront.js (new), tests/waterfronttest.py (new), docs/collab/handoffs/T-005-waterfront.md | Polish. Instance repeated pieces; budget +10 % |
 | T-007 | The glowing lagoon: Sawgrass nights | codex | in-progress | agent/codex/T-007-glow-lagoon | src/world/lagoonGlow.js (new), tests/lagoontest.py (new), src/world/parkWorld.js, src/game/parkAlbum.js or src/game/parkLines.js, docs/collab/handoffs/T-007-glow-lagoon.md | Nature & night. Brief: docs/collab/briefs/T-007-glow-lagoon.md |
 | R-002 | Polish walk: what looks unfinished, from a player's eyes (real GPU browser preferred) | — | deferred (owner: models and world building first) | — | docs/reviews/R-002-*.md (new) | Polish. Brief: docs/collab/briefs/R-002-polish-walk.md. Becomes polish tasks |
 | D-001 | A new district: three concepts for the owner to choose from | — | todo | — | docs/reviews/D-001-*.md (new) | New area. Brief: docs/collab/briefs/D-001-new-district.md. No building until the owner picks |
