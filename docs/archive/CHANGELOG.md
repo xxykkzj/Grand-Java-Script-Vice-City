@@ -2,6 +2,10 @@
 
 `date · id · what · where`. Details are in the linked handoff or review; the full history is in git.
 
+- 2026-12-14 · T-011 · driver arms only for cars that show a driver (codex) · PR #6, `handoffs/T-011-driver-slots.md`
+- 2026-12-14 · T-009 · map opens without building nav grids (71 → 13 ms); grids on first route; one shared A* workspace (28 → 13 MiB) (codex) · PR #5, `handoffs/T-009-lazy-nav.md`
+- 2026-12-14 · T-008 · FPS from real frame gaps; `tests/viewperf.py` fixed-view baseline (codex) · PR #4, `handoffs/T-008-viewperf.md`
+- 2026-12-14 · protocol · the owner lets the lead decide and merge PRs on its own · `docs/COLLAB.md` §1
 - 2026-12-14 · R-001 · ChatGPT's architecture, rendering and load review. Lead accepted 8 tasks (T-006, T-008…T-013, T-016) and deferred 3 · PR #3, `reviews/R-001-chatgpt-architecture.md`
 - 2026-12-14 · protocol · lead ("founder") role; written reviews in `docs/reviews/`; this archive folder · `docs/COLLAB.md`
 - 2026-12-14 · fix · unified dents: every car dents like the sedan, close-ups and kit cars included · `src/vehicles/vehicles.js`

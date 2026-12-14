@@ -7,7 +7,7 @@ This protocol lets several agents (Claude Code, Codex, Gemini/Antigravity, plus 
 | Role | Who (default) | Does |
 | --- | --- | --- |
 | **Owner** | the human | Sets the direction, has the final say on look and feel and on the rules, relays work to agents that can't read the repo by themselves. |
-| **Lead** | Claude (the "founder" seat) | Owns the roadmap and the board, splits work into tasks with briefs and acceptance criteria, assigns them, reviews handoffs and diffs, decides, merges. Writes code itself only for small fixes, integration glue or when a task is blocked, so its context stays free for decisions. |
+| **Lead** | Claude (the "founder" seat) | Owns the roadmap and the board, splits work into tasks with briefs and acceptance criteria, assigns them, reviews handoffs and diffs, decides, merges. Writes code itself only for small fixes, integration glue or when a task is blocked, so its context stays free for decisions. Decides and merges PRs on its own (the owner's standing authorisation, 2026-12-14). |
 | **Integrator** | the lead, unless it hands this over | Merges feature branches, rebuilds `dist/`, runs the full checks, deploys. The only role that commits `dist/index.html`. |
 | **Builder** | any agent | Implements one claimed task on its own branch. |
 | **Content author** | e.g. Gemini | Writes self-contained files from a brief (`docs/*_BRIEF.md`; delivered briefs move to `docs/archive/briefs/`): models, scripts, lines, data. Never edits existing files. |
