@@ -2,6 +2,12 @@
 
 `date · id · what · where`. Details are in the linked handoff or review; the full history is in git.
 
+- 2026-12-16 · fix · the arched span's median is a 0.34 m curb cars ride over (a raised surface strip); only its planters block (owner's report: cars got stuck) · `src/world/causewaySpan.js`
+- 2026-12-16 · I-002 · inspection of the waterfronts and causeway: geometry clean; no climb-out along most shores, riprap passable and floating, dark key shore and nav lights; → T-029, T-030 · PR #31
+- 2026-12-16 · P6 · Palisade story: DJ Roxy (Wave 86 FM), Milo the projectionist, four capers, perks, outfits, barks, counter lines, a Drive-In menu (antigravity) · PR #30
+- 2026-12-15 · I-001 · first inspection pass on a real GPU (RTX 3060): placement clean; coverage gaps in the east third and on Back Ave 2, dark open lots, dangling pole wires; 8 findings → T-028 · PR #28, `reviews/I-001-backrow-props.md`
+- 2026-12-15 · P2 · Palisade wildlife models: osprey (+ nest), falcon, iguana, tortoise (+ tucked), monarch, swallow, 216–636 tris, rigged like the Sawgrass animals (antigravity) · PR #29
+- 2026-12-15 · P1 · Palisade landmark and terrace models: viaduct, Drive-In, observatory, radio mast with the osprey nest anchor, 3 villas, walls, stairs, palms, cliff faces, all within budget (antigravity) · PR #27
 - 2026-12-15 · T-023 · 102 street props placed (51 old town, 51 key: meters, payphones, food carts, mailboxes, arcade cabinets, utility poles, skate rails…), merged into existing meshes; the key's old mailboxes and carts upgraded to the A3 models (antigravity) · PR #26
 - 2026-12-15 · T-005 · the waterfront kit is in: 47 pieces on the old town's west wall, the causeway approaches and the key's quays (riprap bays, rails, bollards, rescue rings, benches you can sit on, buoys, a harbour beacon), merged into existing meshes, no new draw calls (codex) · PR #25
 - 2026-12-15 · D-001 · the owner picks Palisade Heights, plus wildlife and photo spots; split into P1, P2, P6, T-024…T-027 · `reviews/D-001-antigravity-new-district.md`, `docs/collab/briefs/PALISADE.md`
