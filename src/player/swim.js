@@ -2,7 +2,7 @@
 // no skates), then swim once the water is deeper than ~1.14 m. At the surface WASD swims a front crawl
 // (Shift = faster stroke, spends stamina); C dives, Space rises; underwater you swim in 3D along the
 // camera's pitch. A breath meter drains while the head is under; empty and you lose health (and at 0 the
-// usual KNOCKED OUT). Breath refills at the surface. Climb out on the beach (wading), or up a pier ladder (E).
+// usual KNOCKED OUT). Breath refills at the surface. Climb out on the beach (wading), at a ledge (Space), or a ladder (E).
 // The pier's edge is a leap: jump at the rail. A strong current pushes swimmers back past SAFE_D.
 //
 // POSES: every pose is data ("pivot name -> [rx, ry, rz]") returned by the functions in POSES and applied by
@@ -11,12 +11,84 @@
 // mapping these names, nothing more.
 import { clamp, damp, angleDelta, PI, reducedMotion, timeU } from '../core/util.js';
 import { waveAt } from '../world/waves.js';
-import { HZ, HX, PIER } from '../world/layout.js';
+import { HZ, HX, PIER, KEY, MPIER, CAUSEWAY, APIER, onLand, onRoad } from '../world/layout.js';
 import { WL, FLOAT_Y, WADE_MAX, SAFE_D, LIMIT_D, bedAt, depthAt, islandDist, onDeck, pushFromSolids, nearLadder, nearestLand } from '../world/sea.js';
-import { inParkGrid, parkBed } from '../world/park.js';
+import { inParkGrid, parkBed, BW_BOXES, BRIDGE } from '../world/park.js';
+import { SPAN_X0, SPAN_X1 } from '../world/causewaySpan.js';
+import { BUSY } from '../game/playerState.js';
+import { createQuery, createTraversal, looseObstacles } from './vault.js';
 
 const BREATH_S = 24;               // seconds of air
 const HIP = 0.96;                  // hip height above the feet in the model
+
+// The legacy seawalls have no prop colliders: skating uses clampToWorld instead.
+// Describe their two coping strips and central rail here, keeping world placement
+// read-only. Kit bays use the actual placed bounds from waterfrontBuilder.
+function traversalWorld(game) {
+  const { L, player: P } = game, edges = [];
+  function wall(alongX, fixed, a0, a1, top = 0.99, half = 0.725, railHalf = 0.045, railTop = 1.85) {
+    if (a1 <= a0) return;
+    const part = (lo, hi, h, rail = false) => edges.push(alongX
+      ? { x0: a0, x1: a1, z0: fixed + lo, z1: fixed + hi, h, y0: rail ? top : -3, shore: true, rail }
+      : { x0: fixed + lo, x1: fixed + hi, z0: a0, z1: a1, h, y0: rail ? top : -3, shore: true, rail });
+    part(-half, -railHalf, top); part(railHalf, half, top); part(-railHalf, railHalf, railTop, true);
+  }
+  const runs = [
+    [false, HX - 0.2, -HZ - 0.4, 78, 'old'],
+    [false, -HX + 0.2, -HZ - 0.4, CAUSEWAY.z0 - 0.3, 'old'],
+    [false, -HX + 0.2, CAUSEWAY.z1 + 0.3, 78, 'old'],
+    [true, -HZ + 0.2, -HX - 0.4, HX + 0.4, 'old'],
+    [false, KEY.x1 + 0.2, KEY.z0, CAUSEWAY.z0 - 0.3, 'key'],
+    [false, KEY.x1 + 0.2, CAUSEWAY.z1 + 0.3, KEY.z1, 'key'],
+    [false, KEY.x0 - 0.2, KEY.z0, KEY.z1, 'key'],
+    [true, KEY.z0 - 0.2, KEY.x0, KEY.x1, 'key'],
+    [true, KEY.z1 + 0.2, KEY.x0, BRIDGE.x - BRIDGE.w / 2 - 0.3, 'key'],
+    [true, KEY.z1 + 0.2, BRIDGE.x + BRIDGE.w / 2 + 0.3, MPIER.x0 - 0.2, 'key'],
+    [true, KEY.z1 + 0.2, MPIER.x1 + 0.2, KEY.x1, 'key'],
+  ];
+  for (const [along, fixed, lo, hi, district] of runs) {
+    const bays = (L.waterfront?.[district]?.pieces || []).filter(p => p.model === 'seawallStraight' &&
+      Math.abs((along ? p.z : p.x) - fixed) < 0.02 && (along ? p.x : p.z) > lo && (along ? p.x : p.z) < hi)
+      .sort((a, b) => (along ? a.x - b.x : a.z - b.z));
+    let at = lo;
+    for (const bay of bays) {
+      const b = bay.bounds, a0 = Math.max(lo, along ? b[0] : b[4]), a1 = Math.min(hi, along ? b[1] : b[5]);
+      wall(along, fixed, at, a0);
+      wall(along, fixed, a0, a1, b[3], 0.86, 0.12, b[3] + 1.12);
+      at = a1;
+    }
+    wall(along, fixed, at, hi);
+  }
+  // The dry pier decks are not registered in surf (their height is zero).
+  for (const d of [PIER, MPIER]) edges.push({ ...d, h: 0, y0: -3 });
+  // Boardwalk tops are already surfaces; BW_BOXES supplies their water-side walls.
+  for (const b of BW_BOXES) {
+    const x = (b[0] + b[1]) / 2, z = (b[2] + b[3]) / 2;
+    const top = L.surf.list.find(o => o.rect && x >= o.x0 && x <= o.x1 && z >= o.z0 && z <= o.z1 && o.y < 2);
+    if (top) edges.push({ x0: b[0], x1: b[1], z0: b[2], z1: b[3], h: top.y, y0: -3 });
+  }
+  const counts = [L.props.cols.length, L.solids.length, L.surf.list.length];
+  const query = createQuery([...L.props.cols, ...L.solids, ...L.surf.list, ...edges, ...looseObstacles(game.loose?.bodies || [])]);
+  // Story unlocks can append colliders after createSwim. Include those references
+  // without rebuilding a grid or mutating anything inside the pure probe.
+  const near = (x, z, r) => [...query(x, z, r), ...L.props.cols.slice(counts[0]), ...L.solids.slice(counts[1]), ...L.surf.list.slice(counts[2]),
+    ...looseObstacles((game.loose?.bodies || []).filter(b => Math.abs(b.x - x) < 6 && Math.abs(b.z - z) < 6 && (b.moved || b.awake)), true)];
+  return {
+    edges, near, onLand, onDeck, depthAt, onRoad, floatY: FLOAT_Y, swimReachOffset: WL - FLOAT_Y,
+    groundAt: (x, z) => P.groundAt(x, z),
+    inBounds: (x, z) => islandDist(x, z) < LIMIT_D - 1,
+    sealed: (x, z) => (x > APIER.x0 - 1 && x < APIER.x1 + 1 && z > APIER.z0 - 1 && z < APIER.z1 + 1) ||
+      (x > SPAN_X0 - 1 && x < SPAN_X1 + 1 && z > CAUSEWAY.z0 - 3 && z < CAUSEWAY.z1 + 3) ||
+      (Math.abs(x - BRIDGE.x) < BRIDGE.w / 2 + 1 && z > BRIDGE.z0 && z < BRIDGE.z1),
+    disabled: () => !!(game.busy || game.inside || game.vehicle || game.act?.mode || game.spire?.on || game.cine?.active || P.stagger > 0),
+    cars: () => game.vehicles.all(), people: () => game.peds?.peds || [],
+    vehicleBlocked: p => game.vehicles.all().some(v => !v.off && Math.abs(v.y - p.y) < 1.6 &&
+      Math.abs(v.x - p.x) < 6 && Math.abs(v.z - p.z) < 6 &&
+      game.vehicles.circlesOf(v, []).some(c => Math.hypot(c[0] - p.x, c[1] - p.z) < c[2] + 0.46)),
+    boats: () => (game.boats?.boats || []).filter(b => b.role === 'own' || b === game.boats.S.rent || b === game.boats.S.test),
+    boatPoint: (b, p) => game.boats.toWorld(b, p.x, p.y, p.z, {}),
+  };
+}
 
 // ---------------------------------------------------------------- poses (data, in one place)
 // pose: { y: body offset, rx/ry/rz: body rotation about the hips, head: [x,y,z], armL/armR: [x,y,z], legL/legR: [x,z] (thigh swing, spread), kneeL, kneeR }
@@ -85,6 +157,8 @@ export function createSwim(game) {
   // the sand shelf under the courier's feet (see world/sea.js): lets the dry skating follow the slope
   // (and Sawgrass Key's mud banks and grassy hummocks, between the firm ground and the water: world/park.js)
   P.groundAt = (x, z) => (z > HZ - 0.5 && Math.abs(x) < HX + 12 && !onDeck(x, z) ? Math.min(0, bedAt(x, z)) : inParkGrid(x, z) && !onDeck(x, z) ? Math.min(0, parkBed(x, z)) : 0);
+  L.vault = traversalWorld(game);
+  P.vault = createTraversal(game);
 
   function splash(x, z, k = 1) {
     S.splashes++;
@@ -163,19 +237,25 @@ export function createSwim(game) {
     },
     touchButtons() {
       if (!S.wet || S.climb) return [];
-      return [...(S.ladder ? [['KeyE', 'CLIMB']] : []), ['KeyC', 'DIVE'], ['Space', 'UP']];
+      return [...(S.ladder ? [['KeyE', 'CLIMB']] : []), ['KeyC', 'DIVE'], ['Space', P.vault.label || 'UP']];
     },
     hint() {
       if (S.climb) return [];
       const out = [];
       if (S.ladder) out.push(['E', 'climb the ladder']);
-      if (S.mode === 'swim') out.push(['WASD', 'swim'], ['Shift', 'faster stroke'], ['C', 'dive'], ['Space', 'rise']);
+      if (S.mode === 'swim') out.push(['WASD', 'swim'], ['Shift', 'faster stroke'], ['C', 'dive'], ['Space', P.vault.label || 'rise']);
       else out.push(['WASD', 'wade'], ['Shift', 'push on']);
       out.push(['V', 'camera view']);
       return out;
     },
     // not in play (indoors, in a scene, in a vehicle): drop the swimming state
-    sleep(cam) { if (S.wet || S.climb) { leave(); setCam(cam, false); } S.breath = Math.min(1, S.breath + 0.02); },
+    sleep(cam) {
+      if (P.vault.active) {
+        P.vault.step(game.dt || 0);
+        if (game.busy === BUSY.CLIMB) return;
+      }
+      if (S.wet || S.climb) { leave(); setCam(cam, false); } S.breath = Math.min(1, S.breath + 0.02);
+    },
     splash,
     // put the courier into the water at (x, z) on the surface (vehicles that sink, the helicopter, tests)
     drop(x, z, vx = 0, vz = 0, y = WL + 0.2) {
@@ -183,11 +263,12 @@ export function createSwim(game) {
     },
     // advance one frame. Returns true when it moved the courier (so player.update is skipped).
     update(dt, ctl, cam) {
+      P.vault.release(ctl.up || ctl.jump);
       if (S.climb) { S.wet = true; stepClimb(dt, cam); return true; }
       const x = pos.x, z = pos.z, depth = depthAt(x, z);
       const onPierDeck = onDeck(x, z) && pos.y > -0.3;
       // (a deck or stairs over the marsh: the boardwalk, the outpost's porch ... world/surfaces.js: she stands on it, dry)
-      const sh = depth > 0.04 && !onPierDeck ? L.surf.at(x, z, pos.y + 0.6) : 0, onSurf = sh > 0.3 && pos.y > sh - 0.35;
+      const sh = Math.max(P.vault.floorAt(x, z), depth > 0.04 && !onPierDeck ? L.surf.at(x, z, pos.y + 0.6) : 0), onSurf = sh > 0.3 && pos.y > sh - 0.35;
       const wet = depth > 0.04 && !onPierDeck && !onSurf;
       if (!wet) {
         if (S.wet) { leave(); setCam(cam, false); }
@@ -207,6 +288,10 @@ export function createSwim(game) {
       const bed = bedAt(x, z);
       S.mode = S.mode === 'swim' ? (depth > WADE_MAX - 0.1 ? 'swim' : 'wade') : (depth > WADE_MAX + 0.06 ? 'swim' : 'wade');
       if (S.mode === 'swim' && S.lastPose === 'wade') S.pose = {};
+      if ((ctl.jump || ctl.up) && !(S.ko > 0)) {
+        const plan = P.vault.probe();
+        if (plan && P.vault.start(plan)) { leave(); setCam(cam, false); P.onGround = false; P.vy = 0; return true; }
+      }
 
       // ---- movement intent, camera-relative
       const fx_ = Math.sin(cam.yaw), fz = Math.cos(cam.yaw);
