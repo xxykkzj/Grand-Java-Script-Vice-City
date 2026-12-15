@@ -376,13 +376,14 @@ export function addDetails(L, S, N, glows, addWin, signs) {
       const px = x + c * o, pz = z - s * o;
       if (!canPlaceProp(id, px, pz, yaw)) continue;
       const rec = placeStreetProp({ id, x: px, z: pz, yaw, seed: nextSeed(id), district: 'oldTown', L, S, N, glows });
-      if (rec) { mark(px, pz, propFootprint(id, yaw).cr); return rec; }
+      if (rec) { mark(rec.x, rec.z, propFootprint(id, yaw).cr); return rec; }
+      propSeeds[id]--;
     }
     return null;
   };
   // Parking meters along Lumina Boulevard kerbs (north parking lane z = 46.8, south z = 59.2)
   let northMeters = 0;
-  for (const x of [-242, -162, -62, 38, 138, 238]) {
+  for (const x of [-242, -158, -67, 41, 138, 238]) {
     if (northMeters < 5 && tryProp('parkingMeter', x, 43.35, 0, [0, 3, -3, 6, -6])) northMeters++;
   }
   for (const x of [-172, -32, 168]) tryProp('parkingMeter', x, 62.65, PI, [0, 3, -3, 6, -6]);
@@ -412,6 +413,25 @@ export function addDetails(L, S, N, glows, addWin, signs) {
   for (const x of [-80, 56, 200]) if (promCarts < 2 && tryProp('streetFoodCart', x, 66.8, 0, [0, 3, -3, 6, -6])) promCarts++;
   let promRails = 0;
   for (const x of [-108, 22, 188]) if (promRails < 2 && tryProp('skateboardRail', x, 66.8, 0, [0, 3, -3, 6, -6])) promRails++;
+
+  // I-001/1: append east-end dressing after the original pass; its seeds never consume the old streams.
+  const eastRandom = rng(28001);
+  const eastProp = (id, x, z, yaw = 0) => {
+    const seed = Math.floor(eastRandom() * 65536);
+    for (const dx of [0, 3, -3, 6, -6, 9, -9]) {
+      if (!canPlaceProp(id, x + dx, z, yaw)) continue;
+      const rec = placeStreetProp({ id, x: x + dx, z, yaw, seed, district: 'oldTown', L, S, N, glows });
+      if (rec) { mark(rec.x, rec.z, propFootprint(id, yaw).cr); return rec; }
+    }
+    return null;
+  };
+  for (const x of [222, 274]) eastProp('parkingMeter', x, 43.35);
+  for (const x of [234, 280]) eastProp('parkingMeter', x, 62.65, PI);
+  eastProp('coastalMailbox', 272, 38.2);
+  eastProp('hydrantVariant', 264, 62.85, PI);
+  eastProp('pedestalPayphone', 222, 38.2);
+  eastProp('vhsDropBox', 254, 38.2);
+  eastProp('streetFoodCart', 230, 66.8);
 }
 
 // Boats moored off the pier (one merged mesh that bobs) and a flock of gulls (one instanced mesh
