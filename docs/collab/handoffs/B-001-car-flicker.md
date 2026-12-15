@@ -1,5 +1,7 @@
-# B-001 Car flicker: round-1 handoff
+# B-001 Car flicker: rounds 1-3 handoff
 Agent: codex · Branch: agent/codex/B-001-car-flicker · Status: review
+
+Current status: round 3 implementation awaits dispatcher validation; see the round-3 section at the end. The round-1 and round-2 sections below are historical.
 
 Round 1 implementation is ready for dispatcher measurements. No build or browser was run, no dependencies installed, no network used, no commits made, and `dist/` was not changed. Round 2 is required before declaring the visual bug fixed. Evidence images: `docs/collab/briefs/B-001-img/near.png` and `far.png`.
 
@@ -227,3 +229,77 @@ Budget: **at most +10% calls and triangles per view on both tiers**, with fixes 
 ## Review (filled by the reviewer)
 
 - Reviewer: pending · findings: dispatcher measurements are above; review of the code itself is still pending.
+
+
+## Round 3: A6 integration and deterministic coverage
+
+Agent: codex ? Status: review. No commit, build, browser, network or dependency installation in this round. Round-2 results above remain unchanged: 71 recycle transitions (70 actual type changes) became zero; 52 LOD transitions became two; hero transitions were never exercised. This round does not claim new runtime passes.
+
+### Changes
+
+- `src/vehicles/vehicles.js`: `everydayGeometry` now selects `mid(id)` for all 14 hero types and adds `aFlag` from exactly-white vertices. Sedan joins the existing batch (including its new far proxy), so paint masks, instance colour, charring, dent texture and cockpit hiding use the same path as other cars. Base sedan/glass instances are zero-scaled for these batched cars. No additional batch or hero slots. A6 height is retained; A1 template width/length are normalized to retain the existing footprint contract (the SUV nose is 6 mm shorter). Head/tail glow coordinates use the hero light table at all distances. All 14 far proxies are rebuilt with `proxyGeometry(id, midGeometry)` as required by A6's Afterwards section. Hero allocation/acquisition/release thresholds are unchanged from round 2 (nominal HERO_R 34, acquire below 30, release above 38).
+- `tests/carflicker.py`: `--scenario swaps` exercises all 14 types on fresh Low/High pages; `--scenario fleet` measures fixed game-time redistribution and supports `--fleet-baseline` comparisons. Default live recordings remain available. Scenario `--report` prints outcomes without gating scenario assertions; page/harness errors still fail.
+- This handoff: round-3 commands, limits and pending measurements. No changes to A6 assets, traffic placement logic, saves or events.
+
+### Deterministic swap scenario
+
+A disposable page isolates one stationary, undriven parked car, with all other cars off. One synchronous evaluation moves the real shot camera by one metre at a time from beyond the LOD band to 5 m and back. It steps the existing vehicle renderer with zero simulation dt, eliminating timing, traffic and pool contention. Each inward/outward leg must have exactly one hero transition and exactly one LOD transition, with no type change. That means two model changes over the entire long leg, one per distinct boundary, not a repeated switch at either boundary. Eighty alternating half-metre offsets around nominal HERO_R and nominal LOD distance test both prior states; no model/LOD/hero changes are allowed during each hover.
+
+The scenario compares actual rendered mid and hero body-plus-wheels bounding-box dimensions within A6's 2% allowance, checks mixed paint/fixed-colour flags and actual instance paint across the swap, and verifies the 0.3 dent value in both instance texture slots. It returns distance/state rows and source notifications, including nonzero hero transitions. Bounding boxes establish proportions, not visual silhouette identity; inspect the owner's near/far view and A6 renders too. Lights now share the same coordinates by construction; visual glow alignment still needs the dispatcher. Existing full herotest remains required.
+
+### Solano Key redistribution scenario
+
+The normal traffic and vehicle systems run at 1/30 s for 240 game seconds with rebuilt neighbour grids and the same seeded random stream. First minute: old town; next 90 s: Key east-facing view; last 90 s: same Key position looking west. Every five game seconds the report records active fleet, nearby fleet within 300 m, moving nearby cars (speed >0.5 m/s) and successful place notifications. This is a deterministic subsystem soak, not a full rendered four-minute play session.
+
+After sampling, controlled probes require an on-screen source at 100 m to reject relocation and an unseen source 500 m behind the camera to find a hidden destination (up to 100 placement attempts). Probes cannot inflate the recorded population. The internal gate requires at least two moving cars in the settled Key windows and a late average at least half the earlier Key average. The baseline gate is stricter: late moving population must remain at least 75% of the prior build. This tolerance handles seeded paths diverging after different placement decisions; inspect the full time series rather than treating a ratio alone as proof. No speculative relaxation of visibility protection was made before these measurements.
+
+### Exact dispatcher commands (round 3 only; not run here)
+
+Run from the project root with existing dependencies/browser. First preserve the currently built round-2 page **only if it is confirmed to correspond to round 2**, otherwise build committed HEAD `d44daad58e00656be055177cdbf20004cdf55d21` in a separate project-local snapshot. Do not label a stale page as a baseline. The current test script can run the fleet scenario against that earlier page; it already exposes the needed APIs. The pre-fix instrumentation-only build from rounds 1-2 may additionally be measured with `--report` to compare original population.
+
+```powershell
+# Copy only a confirmed round-2 build, before rebuilding these working changes.
+Copy-Item -LiteralPath dist/index.html -Destination .b001-r2.html
+python tests/carflicker.py --scenario fleet --html .b001-r2.html --report --out .b001-r3-fleet-before.json
+python tests/viewperf.py --html .b001-r2.html --frames 60 --warmup 40 --seed 19 --out .b001-r3-perf-before.json
+# Round 3 build: dispatcher only; do not commit dist or generated files.
+npm run build
+python tests/carflicker.py --scenario swaps --out .b001-r3-swaps.json
+python tests/carflicker.py --scenario fleet --fleet-baseline .b001-r3-fleet-before.json --out .b001-r3-fleet-after.json
+python tests/carflicker.py --seconds 60 --frames --out .b001-r3-live.json
+python tests/smoke.py
+python tests/herotest.py
+python tests/heroalloc.py
+python tests/savetest.py
+python tests/navtest.py
+python tests/bridgetest.py
+python tests/viewperf.py --frames 60 --warmup 40 --seed 19 --baseline .b001-r3-perf-before.json --out .b001-r3-perf-after.json
+python -c "from pathlib import Path; a=Path('.b001-r2.html').stat().st_size; b=Path('dist/index.html').stat().st_size; print(dict(before=a,after=b,growth=b-a))"
+```
+
+If the confirmed round-2 HTML is unavailable, prepare the source snapshot without modifying this working tree:
+
+```powershell
+git -c safe.directory=C:/Users/biand/Documents/gjsvc-B-001 archive --format=tar --output=.b001-r2-source.tar d44daad58e00656be055177cdbf20004cdf55d21
+# Use a new, absent directory; do not overwrite any prior snapshot.
+New-Item -ItemType Directory -Path .b001-r2-source -ErrorAction Stop
+tar -xf .b001-r2-source.tar -C .b001-r2-source
+Push-Location .b001-r2-source
+npm run build
+Pop-Location
+Copy-Item -LiteralPath .b001-r2-source/dist/index.html -Destination .b001-r2.html
+```
+
+### Round-3 validation and risks
+
+- Initial geometry/paint/batch check: 14/14 passed (max original dimension difference 1.316%, garbage). A stricter legacy footprint check then found the SUV nose 6 mm short; the integration now normalizes both footprint axes. Triangle budgets: bus 860 and garbage 896 within their documented 1,000 exception; others <=700.
+- Final local checks: five vehicle/traffic/util/debug JS files passed `node --check`; Python compilation passed; both embedded scenario JS functions passed Node syntax checks. After the footprint correction, all 14 geometry/paint/proxy/batch/legacy-footprint cases passed (0 failures). `git diff --check` passed. Browser scenarios are authored, not claimed passing.
+- Round-3 measurements (dispatcher, 2026-12-16). Baselines: round-2 build = committed HEAD d44daad built in a separate worktree (recorder present, no instrumentation needed); viewperf baseline = current origin/main 4275e51 (uninstrumented). Both worktrees removed afterwards. Software rendering (SwiftShader), same seeds as round 2.
+  - Deterministic swaps (`--scenario swaps`, Low and High, 14 types each): 14/14 passed on both tiers (one hero and one LOD transition per leg, no type change, 80 hover steps at both boundaries with 0 changes, paint/dent preserved). Max mid-vs-hero bounding-box difference 1.32% (limit 2%).
+  - Fleet redistribution (`--scenario fleet`, 240 game seconds): internal gates passed on both tiers (visible source rejected, hidden destination found). Late moving population (Key, last 90 s): Low 27.62 before (round 2) / 27.62 after; High 28.85 before / 26.69 after (92.5%, gate 75%). Recycles in 240 s: Low 54 -> 61, High 60 -> 58. Caveat: in the first Key window (80-150 s) the nearby fleet is thin both before and after (3-10 cars within 300 m, e.g. Low 7 before / 3-5 after, High 6-7 before / 9-10 after) and refills only in the last window; this thinness exists in the round-2 build too.
+  - Live recordings, 12 (3 views x Low/High x follow/shot), 48/48 checks: on-screen type changes 0 (round 2: 0, original: 70), recycle/retype 0 (0, 71), LOD 2 (2, 52), hero pool 0 (0, 0), setType elsewhere 0, untagged 0, rapid swaps 0. Game seconds per recording 4-11, so hero swaps are still not exercised there; the deterministic scenario covers them.
+  - Regressions on the round-3 build: smoke 22/22 pass, herotest pass, savetest pass, navtest pass, propstest pass, parktest pass. FAIL: `heroalloc` exits 1, deterministically on a retry, with "length coupe" (tests/heroalloc.py:86 requires the everyday geometry length to equal the hero body length within 1 mm; the A6 mid coupe, after Codex's width/length normalisation, differs by more). It stops at the first failure so other types were not reported. bridgetest: the same timeout at line 62 after 16 passes on the first run and the retry (no "car climbs over the span" line seen here, only the page timeout), unchanged from main.
+  - viewperf (60 frames, warmup 40, seed 19, branch vs current origin/main): 28 PASS, 0 FAIL. Worst calls +2.86% (high/street); other calls: high/bridge +1.71%, low/bridge +0.97%, high/key-east -2.17%, high/west-wall -3.08%. Worst tris +0.59% (high/quiet); street -0.20% Low / -0.90% High, bridge +0.02% / +0.06%, key-east +0.19% / +0.10%. Timing lines are INFO only and noisy. dist/index.html: branch 3,009,889 bytes vs origin/main 2,983,140 (+26,749, +0.9%).
+  - Owner-style proof: parked white hatch (everyday type `hatch`, '#f4f4f4') ahead of a parked SUV, dusk 18:30, high tier, old-town street, camera 41 m away ("far", just outside the close-up distance, hero=false) and 26 m ("near", hero=true), crops of the full frame at 3x device scale. Images in `docs/collab/handoffs/B-001-img/`: `origin-main-far.jpg`, `origin-main-near.jpg`, `b001-far.jpg`, `b001-near.jpg`. On origin/main the far car is a low rounded sedan and the near car a boxy wagon (the owner's bug). On the B-001 build the far car is the same boxy wagon with the same roof line, tail lamps and proportions as near. The scene is staged (stationary cars, shot camera), not the owner's driving camera, and only the `hatch` type was photographed.
+- Budget remains <=+10% calls and triangles per view, both tiers; round-2 +1.61% does not establish the A6 integration budget. Mid geometry differs from the prior everyday models; sedan now has a far proxy. Compare uninstrumented viewperf runs with the recorder stopped.
+- If population or visual checks fail, return the JSON and per-type/per-phase failures for adjustment. No directory-outside changes are required; missing local dependencies/browser would leave runtime validation outstanding.

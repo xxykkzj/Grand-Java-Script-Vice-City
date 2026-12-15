@@ -1,4 +1,4 @@
-// Cars (one InstancedMesh for the whole fleet), the tank, the helicopter and tank shells.
+// Cars (one batch for everyday/hero bodies), bikes, the tank, helicopter and tank shells.
 import * as THREE from 'three';
 import { clamp, damp, angleDelta, pushOut, nextSolidIndex, PI, reducedMotion, nightU, wetU, rng } from '../core/util.js';
 import { clampToWorld, seaPull } from '../world/layout.js';
@@ -7,6 +7,7 @@ import { kitGeometry, kitPaint } from '../world/kits.js';
 import { createGlow } from '../world/glow.js';
 import { VTYPES, BATCHED, shapeOf, pickWeighted, PARKED_WEIGHTS, proxyGeometry } from './types.js';
 import { HERO, HERO_N, createHeroLayer, heroTemplate } from './heroCars.js';
+import { mid } from './heroCarMid.js';
 import { spanY } from '../world/causewaySpan.js';
 import { quality } from '../core/quality.js';
 import { lampPatch } from '../world/lamplight.js';
@@ -46,10 +47,23 @@ export const onRails = (c) => !!c.ai && !(c.ai.stun > 0) && !c.ai.pursuit;
 const PAINT = ['#ffb3d1', '#9fe8dc', '#fff0a8', '#b9d4ff', '#ffc39a', '#d6bcff', '#f6f1e7', '#ff8fb0', '#7fe0ff'];
 const HOT_PINK = '#ff1f9c';
 
-// A6 integration seam for all 14 hero types, including the instanced sedan.
-// Later return mid(id) here for HERO[id], with its paint attributes intact; no mid models are wired yet.
+// All hero types share the batch paint/dent path, including the sedan.
+// A6 white panels take instance paint; glass, tyres, lamps and livery retain their own colours.
 function everydayGeometry(id, template) {
-  if (id === 'sedan') return carGeometry();
+  if (HERO[id]) {
+    const g = mid(id), color = g.attributes.color, flags = new Float32Array(color.count);
+    // A6's SUV nose is 6 mm shorter; preserve the established A1 collision/render footprint.
+    if (template?.width) {
+      g.computeBoundingBox();
+      const b = g.boundingBox, target = template.body.boundingBox;
+      const sx = template.width / (b.max.x - b.min.x), sz = template.length / (b.max.z - b.min.z);
+      const ox = target.min.x - b.min.x * sx, oz = target.min.z - b.min.z * sz;
+      g.scale(sx, 1, sz); g.translate(ox, 0, oz);
+    }
+    for (let i = 0; i < color.count; i++) flags[i] = +(color.getX(i) === 1 && color.getY(i) === 1 && color.getZ(i) === 1);
+    g.setAttribute('aFlag', new THREE.BufferAttribute(flags, 1));
+    return g;
+  }
   const T = VTYPES[id];
   return T.geo ? T.geo(template) : kitGeometry(T.kit, { scale: T.s, flags: true });
 }
@@ -114,7 +128,7 @@ export function createVehicles(scene, L, fx, audio) {
     envPaint(sh);
     lampPatch(sh);
   };
-  const carGeo = everydayGeometry('sedan'), dentCar = new THREE.InstancedBufferAttribute(new Float32Array(CAP), 1);
+  const carGeo = carGeometry(), dentCar = new THREE.InstancedBufferAttribute(new Float32Array(CAP), 1);
   carGeo.setAttribute('aDmg', dentCar);
   const carMesh = shadowMoving(new THREE.InstancedMesh(carGeo, carMat, CAP));   // casts through a copy holding the cars near you (world/shadows.js)
   carMesh.frustumCulled = false;
@@ -134,26 +148,17 @@ export function createVehicles(scene, L, fx, audio) {
   kit.frustumCulled = false;
   for (let i = 0; i < POLICE; i++) kit.setColorAt(i, new THREE.Color(1, 1, 1));
   scene.add(kit);
-  // Every type but the sedan and the Comet (vehicles/types.js: Kenney Car Kit models and the original
-  // convertible, muscle car, ice-cream truck, bus and scooter): one BatchedMesh, one call with multi-draw.
+  // Everyday cars (including the sedan) and the scooter share one BatchedMesh.
+  // The base car/glass instances remain hidden for batched cars; no duplicate windows.
   // The body paint takes the instance colour (aFlag bit 1); the instance alpha chars the whole
   // vehicle when it burns, and every body dents like the sedan (DENT_GLSL, through a per-instance texture)
-  const kitIds = BATCHED, kitGeo = {}, templates = {};
+  const kitIds = [...new Set([...BATCHED, ...Object.keys(HERO)])], kitGeo = {}, templates = {};
   for (const id in HERO) templates[id] = heroTemplate(id);
   let kv = 0;
   const loGeo = {};
   for (const id of kitIds) {
     const T = VTYPES[id]; kitGeo[id] = everydayGeometry(id, templates[id]);
-    // Fit before making the proxy or reading dent dimensions, so all distance levels agree on size.
-    if (HERO[id] && id !== 'wedge') {
-      const g = kitGeo[id], { length, width } = templates[id];
-      g.computeBoundingBox(); const b = g.boundingBox;
-      g.scale(width ? width / (b.max.x - b.min.x) : 1, 1, length / (b.max.z - b.min.z));
-      if (width) {
-        const target = templates[id].body.boundingBox;
-        g.translate(target.min.x - b.min.x, 0, target.min.z - b.min.z);
-      }
-    }
+    // Build the far roof profile from the same matched everyday model, including its roof signs.
     kv += kitGeo[id].attributes.position.count;
     if (T.kind === 'car') { loGeo[id] = proxyGeometry(id, kitGeo[id]); kv += loGeo[id].attributes.position.count; }
   }
@@ -310,11 +315,11 @@ export function createVehicles(scene, L, fx, audio) {
   }
   // give a vehicle a type (vehicles/types.js): its body, handling, size, sound and condition. Cars only
   // become other cars and two-wheelers other two-wheelers. A batched type takes (or reuses) an instance in
-  // the BatchedMesh; the sedan and the Comet hide it and draw from their own instanced meshes.
+  // the BatchedMesh; the Comet hides it and draws from its own instanced mesh.
   function setType(c, id, color, cause = 'setType elsewhere') {
     let T = VTYPES[id];
     if (!T || T.kind !== c.kind) { id = c.kind === 'bike' ? 'comet' : 'sedan'; T = VTYPES[id]; }
-    const batched = BATCHED.includes(id);
+    const batched = kitIds.includes(id);
     Object.assign(c, { type: id, spec: T, label: c.police ? 'patrol car' : T.label, shape: id, mass: T.mass, len: T.len,
       radius: c.kind === 'bike' ? 0.95 : id === 'sedan' ? 1.5 : Math.max(1.5, T.w / 2 + 0.55), model: batched ? id : null });
     if (batched) { if (c.ki === null) c.ki = kitMesh.addInstance(kitGid[id]); else kitMesh.setGeometryIdAt(c.ki, kitGid[id]); c.lod = false; }
@@ -851,7 +856,7 @@ export function createVehicles(scene, L, fx, audio) {
         const reversing = c.driven && inp.throttle < 0 && vf < 0.3;
         const braking = c.driven ? inp.throttle < 0 && vf > 0.3 : !!c.ai && c.ai.braking;
         const ts = braking ? 2.6 : on ? 1.7 : 1.1, tb = braking ? 1 : on ? Math.max(0.3, lk * 0.6) : 0;
-        const lamps = c.hero ? HERO[c.type].lights : null;
+        const lamps = HERO[c.type]?.lights || null;
         for (let k = 0; k < 2; k++) {
           const lp = lamps && lamps.tail[k], x = lp ? lp[0] : (k ? -hw : hw), z = lp ? lp[2] : -hl;
           glow.set(g + k, c.x + fz * x + fx_ * z, c.y + (lp ? lp[1] : 0.9), c.z - fx_ * x + fz * z, RED, ts, tb);
