@@ -52,12 +52,13 @@ const HOT_PINK = '#ff1f9c';
 function everydayGeometry(id, template) {
   if (HERO[id]) {
     const g = mid(id), color = g.attributes.color, flags = new Float32Array(color.count);
-    // A6's SUV nose is 6 mm shorter; preserve the established A1 collision/render footprint.
-    if (template?.width) {
+    // Every type must match hero body length; width metadata exists only for the later A1 types.
+    // Keep tyres at road level rather than fitting the tyre-less body's vertical bounds.
+    if (template) {
       g.computeBoundingBox();
       const b = g.boundingBox, target = template.body.boundingBox;
-      const sx = template.width / (b.max.x - b.min.x), sz = template.length / (b.max.z - b.min.z);
-      const ox = target.min.x - b.min.x * sx, oz = target.min.z - b.min.z * sz;
+      const sx = template.width ? template.width / (b.max.x - b.min.x) : 1, sz = template.length / (b.max.z - b.min.z);
+      const ox = template.width ? target.min.x - b.min.x * sx : 0, oz = target.min.z - b.min.z * sz;
       g.scale(sx, 1, sz); g.translate(ox, 0, oz);
     }
     for (let i = 0; i < color.count; i++) flags[i] = +(color.getX(i) === 1 && color.getY(i) === 1 && color.getZ(i) === 1);

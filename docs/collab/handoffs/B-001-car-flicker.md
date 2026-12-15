@@ -1,7 +1,7 @@
-# B-001 Car flicker: rounds 1-3 handoff
+# B-001 Car flicker: rounds 1-4 handoff
 Agent: codex · Branch: agent/codex/B-001-car-flicker · Status: review
 
-Current status: round 3 implementation awaits dispatcher validation; see the round-3 section at the end. The round-1 and round-2 sections below are historical.
+Current status: round 4 repairs length normalization; dispatcher validation and the legacy wedge wheel-layout test conflict remain outstanding. See the round-4 section at the end. Earlier measurements are retained below.
 
 Round 1 implementation is ready for dispatcher measurements. No build or browser was run, no dependencies installed, no network used, no commits made, and `dist/` was not changed. Round 2 is required before declaring the visual bug fixed. Evidence images: `docs/collab/briefs/B-001-img/near.png` and `far.png`.
 
@@ -303,3 +303,81 @@ Copy-Item -LiteralPath .b001-r2-source/dist/index.html -Destination .b001-r2.htm
   - Owner-style proof: parked white hatch (everyday type `hatch`, '#f4f4f4') ahead of a parked SUV, dusk 18:30, high tier, old-town street, camera 41 m away ("far", just outside the close-up distance, hero=false) and 26 m ("near", hero=true), crops of the full frame at 3x device scale. Images in `docs/collab/handoffs/B-001-img/`: `origin-main-far.jpg`, `origin-main-near.jpg`, `b001-far.jpg`, `b001-near.jpg`. On origin/main the far car is a low rounded sedan and the near car a boxy wagon (the owner's bug). On the B-001 build the far car is the same boxy wagon with the same roof line, tail lamps and proportions as near. The scene is staged (stationary cars, shot camera), not the owner's driving camera, and only the `hatch` type was photographed.
 - Budget remains <=+10% calls and triangles per view, both tiers; round-2 +1.61% does not establish the A6 integration budget. Mid geometry differs from the prior everyday models; sedan now has a far proxy. Compare uninstrumented viewperf runs with the recorder stopped.
 - If population or visual checks fail, return the JSON and per-type/per-phase failures for adjustment. No directory-outside changes are required; missing local dependencies/browser would leave runtime validation outstanding.
+
+
+## Round 4: normalize every mid model's length
+
+Agent: codex ? Branch: agent/codex/B-001-car-flicker ? Status: review
+
+The round-3 dispatcher results and images above are preserved. This round fixes the reported length failure in production code; it does **not** claim a passing full heroalloc run. No build/browser, installation, network, commit or dist change was performed.
+
+### Cause and fix
+
+`src/vehicles/vehicles.js`, `everydayGeometry`: round 3 guarded the entire normalization block with `template.width`. `heroTemplate` deliberately supplies width only for the nine A1 types; the original sedan/coupe/muscle/taxi/wedge templates have a length but null width. Consequently the coupe bypassed length normalization, although `tests/heroalloc.py:86` compares the batched everyday geometry length to the hero body with a strict 1 mm tolerance.
+
+The block now runs for every supplied template. All 14 types scale Z to `template.length` and align their Z origin to the hero body. X retains the previous policy: normalize when width metadata exists, otherwise keep A6's already-matched width and origin. Y is untouched: the everyday mesh includes tyres at road level, whereas the hero body alone starts above the road. Fitting mid height to that tyre-less body would distort the model and break the whole-car shape match. Paint attributes, triangle/instance counts, near/far thresholds, hero geometry and wheel hubs are unchanged. Far proxies still derive from the normalized everyday model.
+
+### Local verification
+
+Using the existing local Node/Three dependencies, evaluated the actual `everydayGeometry` function from the source, built all 14 models/templates and inserted their geometries into a real `THREE.BatchedMesh`. Repeated heroalloc's batched bounding-box length comparison, checked the optional A1 width, the whole-car 2% shape bound, tyre ground contact, per-vertex white-paint flags, triangle budgets and switching the batch instance to the regenerated proxy: **14 passed, 0 failed**.
+
+| Type | Mid length = hero body length (metres, rounded) |
+| --- | ---: |
+| sedan | 4.585000038 |
+| coupe | 4.494999886 |
+| muscle | 5.129999876 |
+| taxi | 4.699999809 |
+| wedge | 4.669999838 |
+| hatch | 4.233999968 |
+| pickup | 4.592999935 |
+| suv | 4.475000143 |
+| van | 4.394000053 |
+| delivery | 4.764000177 |
+| icecream | 5.513999939 |
+| bus | 11.073999882 |
+| garbage | 5.163999796 |
+| ambulance | 4.834000111 |
+
+Maximum absolute dimension errors over all 14, using Float32 geometry bounds:
+
+| Reference | X width | Y height | Z length |
+| --- | ---: | ---: | ---: |
+| Hero body alone | 0 m | 0.300000031 m | 0 m |
+| Hero body plus four wheels | 0 m | 0.039999962 m | 0 m |
+| Body plus wheels, relative | 0% | 1.315788240% | 0% |
+
+The height maximum is garbage; the body-only number includes its missing tyre-to-road span and is not a heroalloc height requirement. The whole-car comparison is the deterministic swap scenario's shape check and remains below 2%.
+
+`node --check src/vehicles/vehicles.js`: **1 passed, 0 failed**. `python -m py_compile tests/carflicker.py`: **1 passed, 0 failed**. `git diff --check`: passed. No test file was modified.
+
+### Additional failure found by reading the entire lead-owned test
+
+After the length loop, `tests/heroalloc.py` has a separate wedge `fixed wheel` assertion. It assumes the everyday geometry is the old full hero body followed by four exact copies of the full rolling-wheel vertex array. A6 intentionally replaces that geometry with simplified merged wheels and a simplified body. Measured sizes: mid wedge **2,076 vertices**, hero body **4,032**, each hero wheel **840**; the assumed old layout requires **7,392** vertices. Its first fixed-wheel index already lies beyond the mid geometry range. Bounding-box scaling cannot make this vertex-layout assertion valid.
+
+That assertion was left untouched as instructed, and the wedge was not reverted to a full-detail model or given artificial padding to satisfy it. Thus the reported `length coupe` defect is fixed, but a full heroalloc pass remains blocked by this separate test/A6 contract conflict. The lead needs to resolve which wheel representation that check is intended to require. The unchanged near wheel templates, hubs, factory count and GPU draw checks still require dispatcher execution; no GPU result is inferred from the Node geometry checks.
+
+### Dispatcher commands and pending results
+
+Use the same local dependencies/browser and the round-3 comparison settings. Save a **confirmed** round-3 HTML before rebuilding if a direct performance/size comparison is wanted. Commands below are for the dispatcher only:
+
+```powershell
+Copy-Item -LiteralPath dist/index.html -Destination .b001-r3-confirmed.html
+python tests/viewperf.py --html .b001-r3-confirmed.html --frames 60 --warmup 40 --seed 19 --out .b001-r4-perf-before.json
+npm run build
+python tests/heroalloc.py
+python tests/carflicker.py --scenario swaps --out .b001-r4-swaps.json
+python tests/herotest.py
+python tests/smoke.py
+python tests/viewperf.py --frames 60 --warmup 40 --seed 19 --baseline .b001-r4-perf-before.json --out .b001-r4-perf-after.json
+python -c "from pathlib import Path; a=Path('.b001-r3-confirmed.html').stat().st_size; b=Path('dist/index.html').stat().st_size; print(dict(before=a,after=b,growth=b-a))"
+```
+
+Capture each command's result separately: the expected later heroalloc contract failure must not prevent the swap checks running. Do not use an unconfirmed/stale HTML as the baseline, or commit generated output.
+
+Build, heroalloc GPU checks, deterministic swaps on Low/High, herotest/smoke, per-view calls/triangles and dist growth: see "Dispatcher verification, round 4" below. Geometry and instance counts are unchanged, so this normalization is intended to cost nothing; the <=+10% per-view budget remains and has not been newly measured. Runtime hover/swap behavior is not claimed revalidated here. No changes outside the project are required. The outstanding lead decision is the incompatible legacy fixed-wheel assertion, not the repaired length tolerance.
+
+## Dispatcher verification, round 4 (claude, 2026-12-16)
+
+- `carflicker.py --scenario swaps`: 4 passed, 0 failed (Low and High, all 14 types: one hero and one LOD change per leg, none while hovering). smoke 22/22, savetest 25/25, herotest 118/118.
+- `heroalloc.py` still fails: "fixed wheel" (line 105) requires the everyday (`car.ki`) geometry to be the hero body plus the hero wheels vertex for vertex. B-001 replaces it with A6's `mid(id)` on purpose (that is the owner's near/far fix), so no geometry change can pass this check. **Lead's decision:** update heroalloc to check the everyday model's size and shape against the hero (e.g. bbox within A6's 2 %), or keep the old contract and drop the near/far fix.
+- Round 4 only rescales the mid models (length/width exact, height ≤ 0.04 m), so round 3's viewperf (28/28, calls ≤ +2.9 %, tris ≤ +0.6 %) stands.
