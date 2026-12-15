@@ -2,6 +2,7 @@
 
 `date · id · what · where`. Details are in the linked handoff or review; the full history is in git.
 
+- 2026-12-16 · fix · the arched span's median is a 0.34 m curb cars ride over (a raised surface strip); only its planters block (owner's report: cars got stuck) · `src/world/causewaySpan.js`
 - 2026-12-16 · I-002 · inspection of the waterfronts and causeway: geometry clean; no climb-out along most shores, riprap passable and floating, dark key shore and nav lights; → T-029, T-030 · PR #31
 - 2026-12-16 · P6 · Palisade story: DJ Roxy (Wave 86 FM), Milo the projectionist, four capers, perks, outfits, barks, counter lines, a Drive-In menu (antigravity) · PR #30
 - 2026-12-15 · I-001 · first inspection pass on a real GPU (RTX 3060): placement clean; coverage gaps in the east third and on Back Ave 2, dark open lots, dangling pole wires; 8 findings → T-028 · PR #28, `reviews/I-001-backrow-props.md`
