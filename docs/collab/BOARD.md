@@ -26,7 +26,6 @@ The lead reviews, decides and merges.
 
 ## Dispatch queue (kept by the lead; the dispatcher takes the first `todo` entries, see docs/collab/DISPATCHER.md)
 
-0a. A7 → antigravity and T-031 → codex (boats at night: the owner's request)
 0. **B-001 → codex and A6 → antigravity, in parallel (the owner's photos show the close-up and everyday models are different cars)**
 1. T-024 → antigravity (Palisade terrain, roads, viaduct and access: heavy lifting; stub models until P1)
 4. P6 → antigravity (Palisade story)
@@ -35,3 +34,4 @@ The lead reviews, decides and merges.
 5c. T-030 → codex (I-002 waterfront polish)
 6. Inspection passes (Sonnet subagents) whenever the queue waits: start with **I-003 Sawgrass at night (the lagoon)**
 7. T-020c → antigravity (translations) when there's slack
+9. A7 → antigravity, then T-031 → codex, then T-032 → codex (boats at night: low priority, per the owner; only when nothing above is waiting)
