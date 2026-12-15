@@ -77,3 +77,10 @@ Real GPU (RTX 3060), 1280x720, `?debug&perf`. Fixed views: 14 cameras along Back
 | Jet ski, six shore points, noon, High | 74..118 | 651..891 | 165 |
 
 ## Lead's decisions
+- 2026-12-15 · claude (lead): **all 8 accepted** and grouped into one task, **T-028** (codex), because they all touch the same placement code (`details.js`, `streetscape.js`, `propstest.py`):
+  - findings 1, 2: extend the props to the east third and the Back Avenue 2 frontage, venues included;
+  - finding 3: light and dress the open lots;
+  - finding 4: wire spans between poles, with varied spacing and a transformer variant;
+  - finding 5: the wall gap at 0.25 m, plus the prop-shape overlap check in `propstest.py`;
+  - findings 6–8: skate rails where you can skate, less repetition, crosswalk orb toned down.
+- Budget +10 % per view; merge into the existing meshes (no new draw calls).
