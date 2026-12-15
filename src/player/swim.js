@@ -16,7 +16,7 @@ import { WL, FLOAT_Y, WADE_MAX, SAFE_D, LIMIT_D, bedAt, depthAt, islandDist, onD
 import { inParkGrid, parkBed, BW_BOXES, BRIDGE } from '../world/park.js';
 import { SPAN_X0, SPAN_X1 } from '../world/causewaySpan.js';
 import { BUSY } from '../game/playerState.js';
-import { createQuery, createTraversal, looseObstacles } from './vault.js';
+import { createWorldQuery, createTraversal } from './vault.js';
 
 const BREATH_S = 24;               // seconds of air
 const HIP = 0.96;                  // hip height above the feet in the model
@@ -67,14 +67,10 @@ function traversalWorld(game) {
     const top = L.surf.list.find(o => o.rect && x >= o.x0 && x <= o.x1 && z >= o.z0 && z <= o.z1 && o.y < 2);
     if (top) edges.push({ x0: b[0], x1: b[1], z0: b[2], z1: b[3], h: top.y, y0: -3 });
   }
-  const counts = [L.props.cols.length, L.solids.length, L.surf.list.length];
-  const query = createQuery([...L.props.cols, ...L.solids, ...L.surf.list, ...edges, ...looseObstacles(game.loose?.bodies || [])]);
-  // Story unlocks can append colliders after createSwim. Include those references
-  // without rebuilding a grid or mutating anything inside the pure probe.
-  const near = (x, z, r) => [...query(x, z, r), ...L.props.cols.slice(counts[0]), ...L.solids.slice(counts[1]), ...L.surf.list.slice(counts[2]),
-    ...looseObstacles((game.loose?.bodies || []).filter(b => Math.abs(b.x - x) < 6 && Math.abs(b.z - z) < 6 && (b.moved || b.awake)), true)];
+  const spatial = createWorldQuery(L, edges, game.loose?.bodies || []), near = spatial.near;
+  const refresh = () => spatial.refresh(game.loose?.awake);
   return {
-    edges, near, onLand, onDeck, depthAt, onRoad, floatY: FLOAT_Y, swimReachOffset: WL - FLOAT_Y,
+    edges, near, refresh, onLand, onDeck, depthAt, onRoad, floatY: FLOAT_Y, swimReachOffset: WL - FLOAT_Y,
     groundAt: (x, z) => P.groundAt(x, z),
     inBounds: (x, z) => islandDist(x, z) < LIMIT_D - 1,
     sealed: (x, z) => (x > APIER.x0 - 1 && x < APIER.x1 + 1 && z > APIER.z0 - 1 && z < APIER.z1 + 1) ||
@@ -250,6 +246,7 @@ export function createSwim(game) {
     },
     // not in play (indoors, in a scene, in a vehicle): drop the swimming state
     sleep(cam) {
+      L.vault.refresh?.();
       if (P.vault.active) {
         P.vault.step(game.dt || 0);
         if (game.busy === BUSY.CLIMB) return;
@@ -263,6 +260,7 @@ export function createSwim(game) {
     },
     // advance one frame. Returns true when it moved the courier (so player.update is skipped).
     update(dt, ctl, cam) {
+      L.vault.refresh?.();
       P.vault.release(ctl.up || ctl.jump);
       if (S.climb) { S.wet = true; stepClimb(dt, cam); return true; }
       const x = pos.x, z = pos.z, depth = depthAt(x, z);

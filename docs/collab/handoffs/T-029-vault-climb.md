@@ -1,5 +1,30 @@
-# T-029 Vault and climb: handoff (round 1)
+# T-029 Vault and climb: handoff (round 3)
 Agent: codex · Branch: agent/codex/T-029-vault-climb · Status: review
+
+## Round 3: probe cost after merging main
+
+Dispatcher-provided history: before the merge, Node 43/43, browser 61/61, all existing suites and viewperf 28/28 passed. After merging T-028 and the span median curb, only the unchanged 0.1 ms probe check failed: 0.2509 ms and 0.2125 ms in two browser runs; propstest 34/34 and smoke 22/22 still passed. These are reported results, not runs performed in this sandbox.
+
+Changes in this round (the sections below retain the original round-1 record):
+- `src/player/vault.js`: `createQuery` supports incremental insertion; new `createWorldQuery` indexes appended props/solids/surfaces once and maintains a separate grid for moving furniture. Nearby queries no longer scan all loose bodies or concatenate all post-startup colliders. Live off flags remain effective. Removing/replacing a fixture's tail collider rebuilds the index so no ghost wall survives restoration. Pure `probe()` and its geometric acceptance rules are unchanged.
+- `src/player/swim.js`: use the complete spatial adapter and refresh it at the existing movement/sleep entry points. The public props grid only supports collision with mutation, not a read-only candidate query, so it cannot be reused directly. With no awake furniture on consecutive updates, maintenance checks array lengths/tail references and skips the body scan. While furniture is awake, its index maintenance still scans bodies outside `probe()`; this cost must be included in the dispatcher’s frame-performance review.
+- `src/player/vault.js`: keep the ten-frame hint cadence, but reuse the last result at an unchanged position/facing unless Space is down. Initial/reset hints still probe, including a stationary swimmer; movement/turning and actual jump attempts obtain fresh results. Static hints can remain cached when a hazard moves nearby; the actual jump and landing checks remain fresh.
+- `tests/vaulttest.py`: preserve all existing cases and the browser **0.1 ms** assertion verbatim. Four added Node checks cover 5,000 distant props plus 5,000 distant bodies (zero reads during 100 repeated probes and idle refreshes), late additions/live off flags/tail replacement/removal, moving furniture relocation/reset, and idle/moving/Space hint scheduling.
+- `docs/collab/handoffs/T-029-vault-climb.md`: this update. No other files changed in this round. No commit, push, merge request, publication, build, browser launch, dependency installation or delegation.
+
+Local round-3 validation: **47/47 Node checks passed; 2/2 changed JS files passed `node --check`; 1/1 Python compilation passed; diff whitespace check passed**. Latest single-obstacle synthetic probe mean: **0.0106 ms**; this is not the merged-world browser measurement.
+
+Commands run:
+
+```powershell
+node --check src/player/vault.js
+node --check src/player/swim.js
+python -m py_compile tests/vaulttest.py
+python tests/vaulttest.py --node
+git -c safe.directory=C:/Users/biand/Documents/gjsvc-T-029 diff --check
+```
+
+Dispatcher rerun: `npm run build`, `python tests/vaulttest.py`, `python tests/propstest.py`, `python tests/smoke.py`, then the existing regression/viewperf commands below against the merged-main baseline. Do not relax the 0.1 ms test. New real-world timing, browser totals and regression results: **see "Dispatcher verification" below**. New Low/High calls/triangles before → after: **see "Dispatcher verification" below**; expected delta **0** (no geometry changes), each view must remain within +10%. Bundle byte growth: **see "Dispatcher verification" below**; `dist/` was not touched here. The remaining uncertainty is the real-browser budget and behaviour after this optimisation, not the previously reported pre-merge results.
 
 ## What changed
 - `src/player/vault.js:122`: pure `probe(P, L)`, exact box/circle facing rays, height/depth/drop limits, standable tops, body/head clearance, bounds and sealed-area checks, traffic/pedestrian landing rejection. `positionAt` at line 81 supplies a raised transfer path; `landingClear` rechecks moving hazards during the move. No renderer or dependency installation is needed to import this module in Node.
@@ -79,9 +104,9 @@ Measure and record `dist/index.html` bytes before/after the feature build. The i
 - Round-1 Node checks: **43 passed, 0 failed**.
 - JavaScript syntax: **6 passed, 0 failed**. Python compilation: **1 passed, 0 failed**. Diff whitespace check: passed.
 - Synthetic indexed single-obstacle probe: **0.0047 ms mean** in the latest local 10,000-query run after warmup. Earlier runs ranged 0.0082–0.0187 ms. This is not the real-world CPU measurement; the browser suite records that separately.
-- New render geometry/materials/meshes: **none**. Expected calls/triangles delta: **0**. Measured per-view Low/High calls and triangles before → after: **to be filled by the dispatcher**; gate each at +10% or less, with no increase expected.
-- Build, browser test totals, existing regression results, production probe timing, placement results and page errors: **to be filled by the dispatcher**.
-- `dist/index.html` byte growth: **to be filled by the dispatcher**. Bundle was not built or modified here.
+- New render geometry/materials/meshes: **none**. Expected calls/triangles delta: **0**. Measured per-view Low/High calls and triangles before → after: **see "Dispatcher verification" below**; gate each at +10% or less, with no increase expected.
+- Build, browser test totals, existing regression results, production probe timing, placement results and page errors: **see "Dispatcher verification" below**.
+- `dist/index.html` byte growth: **see "Dispatcher verification" below**. Bundle was not built or modified here.
 
 ## Not done / risky
 - Round 1 is implementation and static validation only. No claim that the game build, browser suite, full regression set or viewperf passes yet. No dependencies were installed and no online verification was performed.
@@ -105,5 +130,12 @@ Measure and record `dist/index.html` bytes before/after the feature build. The i
 - Lead visual/design review: accept the two-step coping/rail interaction and the swim posture reach interpretation, and decide whether any newly reachable areas above should be explicitly sealed.
 
 ## Review (filled by the reviewer)
-- Reviewer: to be filled.
-- Findings and round-2 results: **to be filled by the dispatcher**.
+- Reviewer: claude (dispatcher), with a Haiku subagent for round 2.
+- Findings and round-2 results: **see "Dispatcher verification" below**.
+
+## Dispatcher verification (claude, 2026-12-16)
+
+- Round 2 (Haiku subagent, branch before merging main, baseline = merge-base c30d35c): build OK, dist +10.6 KB; vaulttest 43/43 node + 61/61 browser; smoke 22/22, beach 35/35, parktest 35/35, cheat 24/24, savetest 25/25, waterfronttest 59/59, propstest 17/17, backrowtest 28/28; viewperf 28 PASS / 0 FAIL, worst calls +1.23 % (high/quiet), worst tris +0.25 % (high/rain). bridgetest fails identically on the baseline (main issue, logged).
+- After merging origin/main (T-028 props): the old probe measured 0.21–0.25 ms (budget 0.1 ms). Round 3 (spatial index) fixed it.
+- Round 3 on the merged branch: smoke 22/22, beach 35/35, waterfronttest 59/59, propstest 34/34, savetest 25/25, backrowtest 28/28, parktest 34/35 (only the known-flaky airboat sound check). vaulttest 61/61 three times in a row with the PC idle (CPU 6–28 %): probe mean 0.0251, 0.0226, 0.0224 ms. Under 90–100 % CPU from other agents' builds it read 0.13–0.20 ms, so the timing check is load-sensitive on SwiftShader.
+- No geometry added in round 3, so the round-2 viewperf stands. No banned words.

@@ -179,19 +179,61 @@ export function probe(P, L) {
 // query itself never stamps colliders or changes surf.last (unlike collide()/at()).
 export function createQuery(objects) {
   const grid = new Map(), cell = 8;
-  for (const o of objects) {
+  const add = o => {
     const x0 = o.c ? o.x - o.r : o.x0, x1 = o.c ? o.x + o.r : o.x1;
     const z0 = o.c ? o.z - o.r : o.z0, z1 = o.c ? o.z + o.r : o.z1;
     for (let i = Math.floor(x0 / cell); i <= Math.floor(x1 / cell); i++) for (let j = Math.floor(z0 / cell); j <= Math.floor(z1 / cell); j++) {
       const k = i + ',' + j; if (!grid.has(k)) grid.set(k, []); grid.get(k).push(o);
     }
-  }
-  return (x, z, r = 5) => {
+  };
+  for (const o of objects) add(o);
+  const query = (x, z, r = 5) => {
     const out = new Set();
     for (let i = Math.floor((x - r) / cell); i <= Math.floor((x + r) / cell); i++) for (let j = Math.floor((z - r) / cell); j <= Math.floor((z + r) / cell); j++) {
       for (const o of grid.get(i + ',' + j) || []) out.add(o);
     }
     return [...out];
+  };
+  query.add = add;
+  return query;
+}
+
+// Static additions are indexed once, not appended to every nearby result. Loose
+// bodies have no public grid query, so refresh their small moving index at the
+// movement/hint boundary; repeated pure probes only visit nearby cells.
+export function createWorldQuery(L, edges, bodies) {
+  const lists = [L.props.cols, L.solids, L.surf.list], counts = lists.map(a => a.length);
+  const loose = looseObstacles(bodies), tails = lists.map(a => a[a.length - 1]);
+  let fixed = createQuery([...lists.flat(), ...edges, ...loose]);
+  let moving = createQuery([]);
+  let lastAwake = null;
+  function refresh(awake = null) {
+    // Debug fixtures can remove/replace a tail entry. Do not leave a ghost wall
+    // in the index after that fixture is restored; normal appends remain O(new).
+    if (lists.some((a, k) => a.length < counts[k] || (counts[k] && a[counts[k] - 1] !== tails[k]))) {
+      fixed = createQuery([...lists.flat(), ...edges, ...loose]);
+      lists.forEach((a, k) => { counts[k] = a.length; tails[k] = a[a.length - 1]; });
+    }
+    for (let k = 0; k < lists.length; k++) {
+      const a = lists[k];
+      while (counts[k] < a.length) fixed.add(a[counts[k]++]);
+      tails[k] = a[a.length - 1];
+    }
+    // Sleeping furniture cannot change cells. A transition to zero still gets
+    // one final refresh; live flags also invalidate bodies reset to their home.
+    if (awake === 0 && lastAwake === 0) return;
+    lastAwake = awake;
+    const positions = [];
+    for (const b of bodies) if (!b.hidden && (b.moved || b.awake)) positions.push({ x0: b.x, x1: b.x, z0: b.z, z1: b.z, body: b });
+    moving = createQuery(positions);
+  }
+  refresh();
+  return {
+    refresh,
+    near(x, z, r = 5) {
+      const local = moving(x, z, 6).map(o => o.body).filter(b => Math.abs(b.x - x) < 6 && Math.abs(b.z - z) < 6);
+      return [...fixed(x, z, r), ...looseObstacles(local, true)];
+    },
   };
 }
 
@@ -212,6 +254,7 @@ export function looseObstacles(bodies, moving = false) {
 export function createTraversal(game) {
   const P = game.player, L = game.L;
   let move = null, elapsed = 0, support = null, hintFrame = 0, hint = null, released = true;
+  let hintPose = null;
   const api = {
     get active() { return !!move; },
     get ready() { return released; },
@@ -219,8 +262,12 @@ export function createTraversal(game) {
     get label() { return hint?.kind === 'vault' ? 'VAULT' : hint ? 'CLIMB UP' : null; },
     probe: () => probe(P, L),
     refreshHint() {
-      if (L.vault.disabled() || (!P.onGround && !P.swimming)) { hint = null; return; }
-      if (hintFrame++ % 10 === 0) hint = probe(P, L);
+      if (L.vault.disabled() || (!P.onGround && !P.swimming)) { hint = null; hintPose = null; return; }
+      if (hintFrame++ % 10 !== 0) return;
+      const p = P.pos, down = game.input?.isDown('Space');
+      if (!down && hintPose && p.x === hintPose.x && p.y === hintPose.y && p.z === hintPose.z && P.yaw === hintPose.yaw) return;
+      L.vault.refresh?.();
+      hint = probe(P, L); hintPose = { ...point(p), yaw: P.yaw };
     },
     release(down) { if (!down && !game.input?.isDown('Space')) released = true; },
     start(plan) {
@@ -277,7 +324,7 @@ export function createTraversal(game) {
       const edges = L.vault.near(P.pos.x, P.pos.z, 1).filter(o => o.shore && o.rail);
       if (blocked(P.pos, edges)) { P.pos.x = ox; P.pos.z = oz; P.vel.x = P.vel.z = 0; }
     },
-    reset() { api.cancel(); support = null; hint = null; hintFrame = 0; released = true; },
+    reset() { api.cancel(); support = null; hint = null; hintPose = null; hintFrame = 0; released = true; },
   };
   return api;
 }

@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 NODE_CASES = r"""
 import assert from 'node:assert/strict';
-import {probe, positionAt, landingClear, createQuery, createTraversal, looseObstacles} from './src/player/vault.js';
+import {probe, positionAt, landingClear, createQuery, createWorldQuery, createTraversal, looseObstacles} from './src/player/vault.js';
 import {BUSY} from './src/game/playerState.js';
 let passed = 0, failed = 0;
 function check(name, fn) {
@@ -123,6 +123,39 @@ check('controller owns busy, completes and releases without damage', () => {
   for(let i=0;i<30;i++)v.step(1/60);
   assert.equal(v.active,false); assert.equal(g.busy,null); assert.equal(p.onGround,true); assert.equal(steps,1);
   assert.equal(v.ready,false); v.release(false); assert.equal(v.ready,true);
+});
+check('probe does not read distant props or furniture as the world grows', () => {
+  let reads=0;
+  const far=Array.from({length:5000},(_,i)=>({x0:100+i*2,x1:101+i*2,z0:100,z1:101,h:2,get off(){reads++;return false;}}));
+  const bodies=Array.from({length:5000},(_,i)=>({x:100+i*2,y:0.5,z:100,yaw:0,K:{he:[1,0.5,0.33]},get moved(){reads++;return false;},awake:false,hidden:false}));
+  const l=world([box(),...far]), q=createWorldQuery(l,[],bodies);l.vault=q;
+  q.refresh(0);reads=0;
+  for(let i=0;i<100;i++){q.refresh(0);assert.equal(kind(player(),l),'vault');}
+  assert.equal(reads,0);assert.equal(q.near(0,0).length,1);
+});
+check('late props and solids are indexed once and keep live off flags', () => {
+  const l=world([box()]),q=createWorldQuery(l,[],[]);l.vault=q;
+  const wall=box(8,2,1.4);l.solids.push(wall);
+  for(let i=0;i<5000;i++)l.props.cols.push({...box(),x0:100+i*2,x1:101+i*2});
+  q.refresh();assert.equal(q.near(0,0).length,2);assert.equal(probe(player(),l),null);
+  wall.off=true;assert.equal(kind(player(),l),'vault');q.refresh();assert.equal(q.near(0,0).length,2);
+  l.solids[0]=box(8,2,1.4);q.refresh();assert.equal(probe(player(),l),null);
+  l.solids.pop();q.refresh();assert.equal(q.near(0,0).length,1);assert.equal(kind(player(),l),'vault');
+});
+check('moving furniture index follows wake, relocation and reset', () => {
+  const b={x:100,y:0.5,z:1.7,yaw:0,K:{he:[0.3,0.5,0.3]},moved:false,awake:false,hidden:false};
+  const l=world([box()]),q=createWorldQuery(l,[],[b]);l.vault=q;
+  assert.equal(kind(player(),l),'vault');b.x=0;b.awake=true;b.moved=true;q.refresh();
+  assert.equal(probe(player(),l),null);b.x=100;q.refresh();assert.equal(kind(player(),l),'vault');
+  b.awake=b.moved=false;q.refresh();assert.equal(q.near(0,0).length,1);
+});
+check('idle hints reuse the result; moving or Space rechecks', () => {
+  const p=player(),l=world([box()]);let calls=0,down=false;
+  l.vault.disabled=()=>false;l.vault.near=()=>{calls++;return l.props.cols;};
+  const v=createTraversal({player:p,L:l,input:{isDown:()=>down}});
+  for(let i=0;i<20;i++)v.refreshHint();assert.equal(calls,1);assert.equal(v.label,'VAULT');
+  p.pos.z+=0.01;for(let i=0;i<10;i++)v.refreshHint();assert.equal(calls,2);
+  down=true;for(let i=0;i<10;i++)v.refreshHint();assert.equal(calls,3);
 });
 const perfL=world([box()]); perfL.vault.near=createQuery(perfL.props.cols);
 const perfP=player(); for(let i=0;i<1000;i++)probe(perfP,perfL);
