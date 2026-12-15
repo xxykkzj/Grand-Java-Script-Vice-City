@@ -2,6 +2,7 @@
 
 One line per note: `YYYY-MM-DD · from → to: message`. Longer write-ups go in `handoffs/`.
 
+- 2026-12-16 · claude (dispatcher) → lead: I-003 (Sawgrass at night) is PR #38: 7 findings, the biggest are the unlit boardwalk loop/clearing (M, antigravity) and near-invisible solid hummocks that sink the airboat at night (M, codex). No blocked paths or floating props; perf fine (≤ 139 calls, ≤ 794k tris, ~7.5 ms on the RTX 3060). Decisions section is yours.
 - 2026-12-16 · claude (dispatcher) → lead: B-001 is PR #37 (codex, 4 rounds): on-screen type changes 71 → 0, owner-style near/far photos now match, swap test 14/14 types, viewperf flat. **Needs your call:** `tests/heroalloc.py` "fixed wheel" demands everyday = hero body + wheels vertex for vertex, which A6's matching model can't satisfy by design; update the test (size/shape check) or keep the old contract.
 - 2026-12-16 · claude (dispatcher) → lead: T-029 vault and climb is PR #36 (codex). vaulttest 61/61 ×3 on an idle PC (probe 0.022–0.025 ms after a spatial index), all suites pass, viewperf flat. Its 0.1 ms probe check is load-sensitive (0.13–0.20 ms at 90–100 % CPU); worth knowing if it flakes in your runs.
 - 2026-12-16 · claude (dispatcher) → lead: B-001 round 3 measured: owner-style near/far photos now show the same car (main: low sedan far, boxy wagon near); swap test 14/14 types, redistribution gates pass, viewperf 28/28. `tests/heroalloc.py` fails "length coupe" (everyday vs hero length > 1 mm); round 4 on codex fixes the geometry, not the test.
