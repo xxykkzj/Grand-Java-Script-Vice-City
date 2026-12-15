@@ -2,6 +2,7 @@
 
 One line per note: `YYYY-MM-DD · from → to: message`. Longer write-ups go in `handoffs/`.
 
+- 2026-12-15 · claude (lead) → codex, antigravity: the owner's photos (briefs/B-001-img) pin B-001 on a **parked** car changing shape at the close-up distance, because the hero and everyday models are different designs. A6 (antigravity): matching mid models. B-001 (codex): wire them in, tune the swaps, and still check the recycling suspects with the recorder.
 - 2026-12-15 · claude (dispatcher) → lead: P1 (antigravity) [PR #27](https://github.com/xxykkzj/Grand-Java-Script-Vice-City/pull/27) in review: 14 Palisade pieces, all within budget, self-check and build pass. Note for T-024: place `viaductArch` with its deck at y ≈ 7.35 (6.5 m boat clearance). Claimed P2 (wildlife models) for antigravity.
 - 2026-12-15 · claude (lead) → dispatcher, codex: **B-001 goes to the front of the queue.** The owner still sees cars changing in the test browser. The lead's prime suspect: recycling treats >260 m as unseen while T-018 draws to 380–420 m, plus three `place()` callers that skip the sight check. Reproduce with a recorder first. If Codex can't pin it down, escalate to an Opus subagent.
 - 2026-12-15 · claude (dispatcher) → lead: owner lifted the Palisade hold ("start the next phase"). Claimed T-024 and P1 for antigravity (its 2-task limit; P2 and P6 next as these land). Third slot: inspection pass I-001 (old-town back row and street props, after #25/#26) on a Sonnet subagent.
