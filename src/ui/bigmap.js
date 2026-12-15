@@ -11,6 +11,7 @@
 import { localText, t } from '../i18n/i18n.js';
 import { ROAD_RECTS, PIER, CAUSEWAY, KEY, MPIER, APIER, HX, HZ } from '../world/layout.js';
 import { PARK, BRIDGE, PROAD, PLAZA, CARPARK, OUTPOST, TOWER, SPRING, SANDBAR, ENTRANCE, BW, PARK_DOCK } from '../world/park.js';
+import { VIADUCT, JETTY, HELIPAD, LANDMARKS as P_LANDMARKS } from '../world/palisade.js';
 import { CHERRY_TREE, KH, KV } from '../world/key.js';
 import { WHEEL, CANDY } from '../world/pier.js';
 import { HOMES } from '../game/homes.js';
@@ -50,7 +51,8 @@ const DESC = {
   bait: ["Cap'n Rudy: the snorkel vest, Tackle Trivia, saltwater taffy."],
 };
 const AREAS = [
-  ['OLD TOWN', 0, -100, 0], ['SOLANO KEY', -780, -40, 0], ['SAWGRASS KEY', -910, 430, 0], ['HALCYON CAUSEWAY', -390, 30, 1],
+  ['OLD TOWN', 0, -100, 0], ['SOLANO KEY', -780, -40, 0], ['SAWGRASS KEY', -910, 430, 0], ['PALISADE HEIGHTS', 640, -12, 0], ['HALCYON CAUSEWAY', -390, 30, 1], ['LUMINA EAST VIADUCT', 380, 30, 1],
+  ['STARLITE DRIVE-IN', 585, 40, 1], ['WAVE 86 SUMMIT', 715, -48, 1], ['CASCADA VILLAS', 645, 118, 2], ['SOUTH COVE', 540, 162, 1],
   ['CORAL BEACH', -60, 118, 1], ['THE PROMENADE', -150, 70, 2], ['DECO ROW', -150, 22, 2], ['MIDTOWN', -150, -36, 2], ['BACK BAY', -150, -104, 2],
   ['FERNWOOD PARK', -800, 10, 1], ['SUNBOWL', -790, -100, 1], ['MANGO GROVE', -1000, -20, 1], ['GLASSWATER', -600, -80, 1], ['GALLERIA', -650, 90, 2],
   ['HOTEL ROW', -520, 100, 2], ['STARBOARD MARINA', -760, 125, 1], ['TRADEWIND DOCKS', -985, 128, 1], ['MOONLITE', -1042, -96, 2],
@@ -116,6 +118,10 @@ export function createBigMap(game) {
     out.push(P('sight', SANDBAR.x, SANDBAR.z, 'PELICAN SANDBAR', 'Tide pools, crabs and a bonfire at night. By boat.', { shape: 'diamond', color: '#ffe7b0' }));
     out.push(P('sight', ENTRANCE.x, ENTRANCE.z, 'PARK ENTRANCE', 'Sawgrass Key National Park.', { shape: 'diamond' }));
     out.push(P('sight', (BW.xW + BW.xE) / 2, (BW.zN + BW.zS) / 2, 'CYPRESS BOARDWALK', 'A boardwalk loop over the cypress swamp.', { shape: 'diamond' }));
+    out.push(P('sight', P_LANDMARKS.driveIn.x, P_LANDMARKS.driveIn.z, 'STARLITE DRIVE-IN', 'Terraced 80s outdoor cinema on the mid terrace.', { shape: 'diamond', color: '#ff7ac8' }));
+    out.push(P('sight', P_LANDMARKS.observatory.x, P_LANDMARKS.observatory.z, 'WAVE 86 FM OBSERVATORY', 'Art-Deco broadcast rotunda and radio mast on the summit.', { shape: 'diamond', color: '#27e8ff' }));
+    out.push(P('sight', 540, 170, 'SOUTH COVE JETTY', 'Boat landing and swim ladders below the limestone bluffs.', { shape: 'anchor', color: '#27d8cf' }));
+    out.push(P('stunt', HELIPAD.x, HELIPAD.z, 'SUMMIT HELIPAD', '30 m cliffside helipad beside Wave 86 FM Observatory.', { shape: 'roof', color: '#ffd447' }));
     void PARK_DOCK;
     for (const r of L.ramps || []) out.push(P('stunt', r.x, r.z, r.name, (game.save.stunts || []).includes(r.id) ? 'Stunt jump · FOUND' : 'Stunt jump · hit it fast and land in the zone', { shape: 'tri' }));
     for (const u of (game.roofs && game.roofs.ups) || []) if (!u.when || u.when()) out.push(P('stunt', u.x, u.z, (u.label || 'ROOF ACCESS').toUpperCase(), 'A street door that goes up (F).', { shape: 'roof' }));
@@ -146,8 +152,8 @@ export function createBigMap(game) {
     dirty = true;
   }
   const clampView = () => {
-    view.k = Math.min(7, Math.max(Math.min(W / 1900, H / 1200, 0.5), view.k));
-    view.x = Math.min(650, Math.max(-1450, view.x)); view.z = Math.min(800, Math.max(-600, view.z));
+    view.k = Math.min(7, Math.max(Math.min(W / 2300, H / 1200, 0.45), view.k));
+    view.x = Math.min(950, Math.max(-1450, view.x)); view.z = Math.min(800, Math.max(-600, view.z));
   };
   function icon(g, p, x, y, r) {
     g.fillStyle = p.color; g.strokeStyle = '#0a0518'; g.lineWidth = 2.5; g.globalAlpha = p.dim ? 0.55 : 1;
@@ -207,13 +213,14 @@ export function createBigMap(game) {
     g.fillRect(CAUSEWAY.x0, CAUSEWAY.z0, -HX - CAUSEWAY.x0, CAUSEWAY.z1 - CAUSEWAY.z0);
     g.fillRect(PROAD.x0, PROAD.z0, PROAD.x1 - PROAD.x0, PROAD.z1 - PROAD.z0); g.fillRect(PLAZA.x0, PLAZA.z0, PLAZA.x1 - PLAZA.x0, PLAZA.z1 - PLAZA.z0); g.fillRect(CARPARK.x0, CARPARK.z0, CARPARK.x1 - CARPARK.x0, CARPARK.z1 - CARPARK.z0);
     g.fillStyle = '#b98a5e';
-    for (const q of [PIER, MPIER]) g.fillRect(q.x0, q.z0, q.x1 - q.x0, q.z1 - q.z0);
+    for (const q of [PIER, MPIER, JETTY]) g.fillRect(q.x0, q.z0, q.x1 - q.x0, q.z1 - q.z0);
     g.fillRect(APIER.x0, HZ, APIER.x1 - APIER.x0, APIER.z1 - HZ);
     g.fillStyle = '#8a6a48'; g.fillRect(BRIDGE.x - BRIDGE.w / 2, BRIDGE.z0, BRIDGE.w, BRIDGE.z1 - BRIDGE.z0);
     g.strokeStyle = '#d9b382'; g.lineWidth = 2.5; g.strokeRect(BW.xW, BW.zN, BW.xE - BW.xW, BW.zS - BW.zN);
-    // the causeway and trestle edges in neon
+    // the causeway, viaduct and trestle edges in neon
     g.strokeStyle = 'rgba(255,63,180,.8)'; g.lineWidth = Math.max(0.8, 1.4 / k);
     g.strokeRect(CAUSEWAY.x0, CAUSEWAY.z0, -HX - CAUSEWAY.x0, CAUSEWAY.z1 - CAUSEWAY.z0);
+    g.strokeRect(VIADUCT.x0, VIADUCT.z0, VIADUCT.x1 - VIADUCT.x0, VIADUCT.z1 - VIADUCT.z0);
     g.strokeRect(BRIDGE.x - BRIDGE.w / 2, BRIDGE.z0, BRIDGE.w, BRIDGE.z1 - BRIDGE.z0);
     if (k > 1.6) {
       g.strokeStyle = 'rgba(255,225,74,.55)'; g.lineWidth = 0.5; g.setLineDash([3, 3]); g.beginPath();
@@ -268,7 +275,8 @@ export function createBigMap(game) {
     if (k > 1.05) {
       const roads = [{ name: 'LUMINA BOULEVARD', x: -150, z: 53, v: false }, { name: 'LUMINA BOULEVARD', x: 160, z: 53, v: false }, { name: 'BACK AVENUE 1', x: -50, z: -4, v: false }, { name: 'BACK AVENUE 1', x: 150, z: -4, v: false }, { name: 'BACK AVENUE 2', x: -50, z: -68, v: false }, { name: 'BACK AVENUE 2', x: 150, z: -68, v: false },
         ...KH.map((h) => ({ name: h.name.toUpperCase(), x: (h.x0 + h.x1) / 2 - 60, z: h.z, v: false })), ...KV.map((v) => ({ name: v.name.toUpperCase(), x: v.x, z: (v.z0 + v.z1) / 2 + 20, v: true })),
-        { name: 'SAWGRASS TRESTLE', x: BRIDGE.x, z: (BRIDGE.z0 + BRIDGE.z1) / 2, v: true }, { name: 'PARK ROAD', x: -880, z: 330, v: true }];
+        { name: 'SAWGRASS TRESTLE', x: BRIDGE.x, z: (BRIDGE.z0 + BRIDGE.z1) / 2, v: true }, { name: 'PARK ROAD', x: -880, z: 330, v: true },
+        { name: 'LUMINA EAST VIADUCT', x: 380, z: 53, v: false }, { name: 'PALISADE SWITCHBACKS', x: 505, z: -20, v: true }, { name: 'SUMMIT LOOP', x: 766, z: -15, v: true }];
       for (const r of roads) {
         const x = sx(r.x), y = sz(r.z);
         if (x < -100 || x > W + 100 || y < -100 || y > H + 100) continue;

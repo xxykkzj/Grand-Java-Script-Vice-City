@@ -1,0 +1,393 @@
+"""Palisade Heights (T-024) checks: driving over viaduct & switchbacks, walking all tiers,
+boat under arch & stopped by bluffs, jetty swim exit, summit helipad, GPS routing, district
+culling, placement checks, plus optional --viewperf (Palisade Low/High stats) and --shots."""
+import argparse
+import json
+import os
+import sys
+from pathlib import Path
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from common import boot, sync_playwright, ROOT, ARGS, CHROME
+
+# Palisade internal views for --viewperf (as tests/lagoontest.py does; does not edit viewperf.py)
+PALISADE_VIEWS = {
+    'palisade-viaduct': [12, 'clear', [340, 4.0, 53], [322, 11, 68, 430, 8, 50]],
+    'palisade-switchbacks': [16, 'clear', [540, 14, 10], [492, 26, 70, 610, 14, -40]],
+    'palisade-summit': [19.2, 'clear', [715, 30, -25], [748, 38, -28, 560, 14, 30]],
+}
+
+# Deterministic driving autopilot using real vehicles.update() at 1/30 s steps.
+# Drives any vehicle along a list of [x, z] waypoints and checks for sinking, flying, or sticking.
+DRIVE_ROUTE = """([type, start, yaw0, waypoints]) => {
+    const g = __neon, d = g.debug;
+    d.leave();
+    const idx = d.asType(type, start[0], start[1], yaw0);
+    const v = g.vehicles.cars[idx];
+    v.y = g.L.surf.at(start[0], start[1], 99);
+    v.gy = v.y;
+    d.drive(v);
+    const ctl = { move: 0, strafe: 0, sprint: false, jump: false, throttle: 0, steer: 0, hand: false, up: false, down: false };
+    const dt = 1 / 30;
+    let yMax = v.y, yMin = v.y, airFrames = 0, sunk = false, maxStepY = 0, prevY = v.y;
+    const reached = [];
+    for (const [wx, wz, tag] of waypoints) {
+        let t = 0, ok = false, best = 1e9, still = 0;
+        while (t < 45) {
+            const dx = wx - v.x, dz = wz - v.z, dist = Math.hypot(dx, dz);
+            if (dist < 4.5) { ok = true; break; }
+            const want = Math.atan2(dx, dz);
+            let da = (want - v.yaw) % (Math.PI * 2);
+            if (da > Math.PI) da -= Math.PI * 2;
+            if (da < -Math.PI) da += Math.PI * 2;
+            const sp = Math.hypot(v.vx, v.vz);
+            const sharp = Math.abs(da) > 0.45;
+            ctl.steer = Math.max(-1, Math.min(1, da * 2.2));
+            const targetSp = sharp ? 7.5 : dist < 14 ? 9.5 : 14.5;
+            ctl.throttle = sp < targetSp ? 0.9 : sp > targetSp + 2.5 ? -0.4 : 0.1;
+            ctl.hand = false;
+            g.vehicles.update(dt, ctl, g.cam, g.player);
+            g.sinking.update(dt);
+            if (v.air) airFrames++;
+            if (v.sink) sunk = true;
+            yMax = Math.max(yMax, v.y);
+            yMin = Math.min(yMin, v.y);
+            maxStepY = Math.max(maxStepY, Math.abs(v.y - prevY));
+            prevY = v.y;
+            if (dist < best - 0.05) { best = dist; still = 0; }
+            else if ((still += dt) > 4.0) break;
+            t += dt;
+        }
+        reached.push({ tag, ok, at: [+v.x.toFixed(1), +v.y.toFixed(2), +v.z.toFixed(1)], t: +t.toFixed(1) });
+        if (!ok || sunk) break;
+    }
+    return {
+        ok: reached.every(r => r.ok) && !sunk,
+        sunk,
+        airFrames,
+        yMin: +yMin.toFixed(2),
+        yMax: +yMax.toFixed(2),
+        maxStepY: +maxStepY.toFixed(2),
+        reached,
+    };
+}"""
+
+UP_WAYPOINTS = [
+    [340, 55, 'viaduct-west'],
+    [380, 55, 'viaduct-crown'],
+    [455, 55, 'viaduct-east'],
+    [505, 53, 'tier1-j1'],
+    [505, -20, 'ramp1-mid'],
+    [505, -88, 'hairpin1-w'],
+    [540, -88, 'hairpin1-e'],
+    [540, 0, 'tier2-blvd'],
+    [540, 88, 'tier2-sw'],
+    [656, 88, 'hairpin2'],
+    [656, 0, 'ramp2-mid'],
+    [656, -95, 'hairpin3'],
+    [766, -95, 'summit-ne'],
+    [766, 22, 'summit-e'],
+]
+
+DOWN_WAYPOINTS = [
+    [766, 78, 'summit-se'],
+    [704, 78, 'summit-sw'],
+    [704, 22, 'summit-w'],
+    [766, 22, 'summit-loop-e'],
+    [766, -95, 'summit-ne-down'],
+    [656, -95, 'hairpin3-down'],
+    [656, 0, 'ramp2-down'],
+    [656, 88, 'hairpin2-down'],
+    [540, 88, 'tier2-sw-down'],
+    [540, -88, 'hairpin1-e-down'],
+    [505, -88, 'hairpin1-w-down'],
+    [505, 53, 'tier1-j1-down'],
+    [380, 51, 'viaduct-crown-down'],
+    [280, 51, 'old-town-return'],
+]
+
+
+def run_checks(shots_dir=None):
+    results = []
+
+    def ok(name, cond, detail=''):
+        results.append((name, bool(cond)))
+        msg = detail if isinstance(detail, str) else json.dumps(detail, ensure_ascii=False)[:320]
+        print(('PASS ' if cond else 'FAIL ') + name + (f' {msg}' if msg else ''), flush=True)
+
+    with sync_playwright() as p:
+        b, pg, errs = boot(p)
+        try:
+            J = pg.evaluate
+            D = '__neon.debug'
+            J(f'{D}.time(12)')
+
+            # 1. Placement & static checks
+            for probe in ('footprints().bad', 'propsOnRoad()', 'doorCheck()', 'beachCheck()', 'parkedCheck().bad'):
+                v = J(f'{D}.{probe}')
+                ok(f'placement {probe}', v == [], v)
+            pcheck = J('__neon.palisadeWorld.check()')
+            ok('placement palisadeWorld.check()', pcheck == [], pcheck)
+
+            # 2. Height, sea, and bluff queries
+            heights = J("""() => ({
+                viaductCrown: +__neon.L.surf.at(380, 53, 99).toFixed(2),
+                viaductEast: +__neon.L.surf.at(458, 53, 99).toFixed(2),
+                tier1: +__neon.L.surf.at(485, 53, 99).toFixed(2),
+                tier2DriveIn: +__neon.L.surf.at(585, 40, 99).toFixed(2),
+                tier3Observatory: +__neon.L.surf.at(735, -15, 99).toFixed(2),
+                tier3South: +__neon.L.surf.at(735, 78, 99).toFixed(2),
+                archSeaDepth: +__neon.debug.seaFn(380, 53).depth,
+                headlandDepthT1: +__neon.debug.seaFn(490, 53).depth,
+                headlandDepthT2: +__neon.debug.seaFn(585, 40).depth,
+                headlandDepthT3: +__neon.debug.seaFn(735, -15).depth,
+                jettyWaterDepth: +__neon.debug.seaFn(532, 168).depth,
+            })""")
+            ok('viaduct crown >= 7.3 m and clear boat channel',
+               heights['viaductCrown'] >= 7.3 and heights['archSeaDepth'] > 2.0, heights)
+            ok('three tiers at y 0, 14, 28-30 m and dry (depth 0)',
+               heights['tier1'] == 0 and abs(heights['tier2DriveIn'] - 14) < 0.1
+               and 29.9 <= heights['tier3Observatory'] <= 30.2 and 27.9 <= heights['tier3South'] <= 28.2
+               and heights['headlandDepthT1'] == 0 and heights['headlandDepthT2'] == 0
+               and heights['headlandDepthT3'] == 0 and heights['jettyWaterDepth'] > 1.2, heights)
+
+            # 3. District culling by distance (300/330 m + 1-call silhouette)
+            cull = J("""() => {
+                const g = __neon, c = g.camera;
+                const probe = (x, y, z) => {
+                    c.position.set(x, y, z);
+                    g.districts.update(c);
+                    return { showD: g.districts.showD, group: g.palisadeWorld.group.visible, sil: g.districts.silD.visible };
+                };
+                return {
+                    street: probe(-10, 2.5, 67),
+                    viaduct: probe(380, 10, 53),
+                    summit: probe(710, 34, -40),
+                    backFar: probe(-10, 2.5, 67),
+                };
+            }""")
+            ok('district hidden + silhouette shown from Old Town street',
+               not cull['street']['showD'] and not cull['street']['group'] and cull['street']['sil'], cull['street'])
+            ok('district shown + silhouette hidden on viaduct and summit',
+               cull['viaduct']['showD'] and cull['viaduct']['group'] and not cull['viaduct']['sil']
+               and cull['summit']['showD'] and cull['summit']['group'] and not cull['summit']['sil'], cull)
+            ok('district hides cleanly again when moving back far',
+               not cull['backFar']['showD'] and cull['backFar']['sil'], cull['backFar'])
+
+            # 4. Car drives from Old Town over viaduct & up switchbacks to summit and back down
+            drive_up = J(DRIVE_ROUTE, ['sedan', [275, 55], 1.5708, UP_WAYPOINTS])
+            ok('sedan drives Old Town -> viaduct -> switchbacks -> summit without sinking/flying/sticking',
+               drive_up['ok'] and drive_up['yMax'] >= 29.5 and drive_up['airFrames'] == 0 and not drive_up['sunk'],
+               {k: drive_up[k] for k in ('ok', 'sunk', 'airFrames', 'yMin', 'yMax', 'maxStepY')})
+
+            drive_down = J(DRIVE_ROUTE, ['sedan', [766, 22], 0.0, DOWN_WAYPOINTS])
+            ok('sedan drives summit loop -> switchbacks -> viaduct -> Old Town without sinking/flying/sticking',
+               drive_down['ok'] and drive_down['yMin'] <= 0.1 and drive_down['airFrames'] == 0 and not drive_down['sunk'],
+               {k: drive_down[k] for k in ('ok', 'sunk', 'airFrames', 'yMin', 'yMax', 'maxStepY')})
+
+            # Verify a heavy/long bus also climbs the viaduct and Ramp 1A cleanly
+            bus_climb = J(DRIVE_ROUTE, ['bus', [280, 55], 1.5708, UP_WAYPOINTS[:7]])
+            ok('bus climbs viaduct and lower switchback hairpin',
+               bus_climb['ok'] and bus_climb['yMax'] >= 13.8 and not bus_climb['sunk'],
+               {k: bus_climb[k] for k in ('ok', 'sunk', 'airFrames', 'yMax')})
+
+            # 5. Player walks on all three tiers + Grand Stair
+            J(f'{D}.leave()')
+            walk_res = J("""() => {
+                const g = __neon, d = g.debug;
+                // Tier 1 + lower Grand Stair climb (y 0 -> 14)
+                d.foot(542, 0.05, 137);
+                const t1 = d.walkOut([[546, 137, 'stair-bot'], [586, 137, 'stair-top']], { maxT: 20 });
+                // Tier 2 Drive-In walk (y 14)
+                d.foot(560, 14.05, 40);
+                const t2 = d.walkOut([[605, 40, 'drivein-mid']], { maxT: 15 });
+                // Tier 3 Summit walk to helipad (y 30)
+                d.foot(720, 30.05, -25);
+                const t3 = d.walkOut([[735, -15, 'helipad']], { maxT: 15 });
+                return {
+                    t1ok: t1.out.every(o => o.ok), t1yMax: t1.yMax, t1wet: t1.wetFrames,
+                    t2ok: t2.out.every(o => o.ok), t2yMin: t2.yMin, t2yMax: t2.yMax, t2wet: t2.wetFrames,
+                    t3ok: t3.out.every(o => o.ok), t3yMin: t3.yMin, t3yMax: t3.yMax, t3wet: t3.wetFrames,
+                };
+            }""")
+            ok('player walks Tier 1 & climbs Grand Stair to Tier 2 dry',
+               walk_res['t1ok'] and walk_res['t1yMax'] >= 13.5 and walk_res['t1wet'] == 0, walk_res)
+            ok('player walks Tier 2 (y 14) and Tier 3 (y 30) dry',
+               walk_res['t2ok'] and abs(walk_res['t2yMin'] - 14) < 0.2 and walk_res['t2wet'] == 0
+               and walk_res['t3ok'] and abs(walk_res['t3yMin'] - 30) < 0.2 and walk_res['t3wet'] == 0, walk_res)
+
+            # 6. Boat under viaduct arch and stopped by approaches + limestone bluffs
+            boat_res = J("""() => {
+                const B = __neon.boats.debug;
+                __neon.debug.leave();
+                B.rent(0);
+                // Pass north through the 40 m viaduct boat channel (x = 380)
+                B.put(380, 82, Math.PI);
+                const archNorth = B.sim(4, 1, 0).b;
+                // Pass south back under the arch
+                B.put(380, 24, 0);
+                const archSouth = B.sim(4, 1, 0).b;
+                // Stopped by low viaduct approach (x = 330)
+                B.put(330, 82, Math.PI);
+                const lowStop = B.sim(3, 1, 0).b;
+                // Stopped by Palisade west limestone bluff (driving east toward x = 465, z = 0)
+                B.put(440, 0, Math.PI / 2);
+                const bluffWest = B.sim(3.5, 1, 0).b;
+                // Stopped by Palisade south cliff bluff (driving north toward x = 660, z = 148)
+                B.put(660, 178, Math.PI);
+                const bluffSouth = B.sim(3.5, 1, 0).b;
+                return { archNorth, archSouth, lowStop, bluffWest, bluffSouth };
+            }""")
+            ok('boat passes under Lumina East Viaduct arch (both directions)',
+               boat_res['archNorth']['z'] < 38 and boat_res['archSouth']['z'] > 68, boat_res)
+            ok('boat stopped by viaduct approaches and Palisade bluffs',
+               boat_res['lowStop']['z'] > 60 and boat_res['bluffWest']['x'] < 468 and boat_res['bluffWest']['speed'] < 2.0
+               and boat_res['bluffSouth']['z'] > 146 and boat_res['bluffSouth']['speed'] < 2.0,
+               boat_res)
+
+            # 7. Swim exit at South Cove Jetty (+540, +170)
+            J('__neon.boats.debug.leave ? __neon.boats.debug.leave() : 0; __neon.debug.leave()')
+            J('__neon.debug.foot(533.0, -1.74, 168)')
+            pg.wait_for_function('__neon.swim.wet && __neon.swim.state().ladder', timeout=30000)
+            touch_climb = J("__neon.swim.touchButtons().some(b => b[0] === 'KeyE')")
+            pg.keyboard.press('KeyE')
+            pg.wait_for_function("__neon.swim.mode === 'climb'", timeout=30000)
+            J("""() => {
+                const g = __neon;
+                for (let i = 0; i < 120 && g.swim.mode === 'climb'; i++) g.swim.update(1 / 30, {}, g.cam);
+            }""")
+            jpos = J('[+__neon.player.pos.x.toFixed(2), +__neon.player.pos.y.toFixed(2), +__neon.player.pos.z.toFixed(2), __neon.swim.wet]')
+            ok('swim exit at South Cove Jetty climbs onto dry jetty deck',
+               touch_climb and not jpos[3] and 534 <= jpos[0] <= 546 and abs(jpos[1]) < 0.35 and abs(jpos[2] - 168) < 1.2,
+               jpos)
+
+            # 8. Summit Helipad landing (+735, -15, y = 30)
+            heli_res = J("""() => {
+                const g = __neon, h = g.vehicles.helis[0];
+                h.x = 735; h.z = -15; h.y = 33; h.vx = h.vy = h.vz = 0; h.driven = false;
+                for (let i = 0; i < 90; i++) g.vehicles.update(1 / 30, {}, g.cam, g.player);
+                return { y: +h.y.toFixed(2), floor: +(h.floor || 0).toFixed(2), sink: !!h.sink };
+            }""")
+            ok('helicopter lands cleanly on summit helipad (y = 30)',
+               abs(heli_res['y'] - 30.04) < 0.25 and not heli_res['sink'], heli_res)
+
+            # 9. GPS route from Old Town to Summit follows roads + HUD zone names + bigmap POIs
+            nav_res = J("""() => {
+                const g = __neon;
+                const driveR = g.gps.test('drive', 0, 53, 745, -95);
+                const walkR = g.gps.test('walk', 290, 45, 735, -15);
+                const boatR = g.gps.test('boat', 380, 90, 540, 175);
+                g.bigmap.open_();
+                const pois = g.bigmap.debug().names;
+                g.bigmap.close();
+                const crossesViaduct = (pts) => {
+                    for (let i = 1; i < pts.length; i++) {
+                        const [x0, z0] = pts[i - 1], [x1, z1] = pts[i];
+                        if ((x0 <= 380 && x1 >= 380) || (x1 <= 380 && x0 >= 380)) {
+                            const t = (380 - x0) / ((x1 - x0) || 1);
+                            const z = z0 + (z1 - z0) * t;
+                            if (Math.abs(z - 53) < 10) return true;
+                        }
+                    }
+                    return false;
+                };
+                return {
+                    driveOk: driveR.ok, driveRoad: driveR.road, driveLen: driveR.len,
+                    driveCrossesViaduct: crossesViaduct(driveR.line),
+                    walkOk: walkR.ok, boatOk: boatR.ok, boatWet: boatR.wet,
+                    zoneViaduct: (g.debug.foot(380, 7.4, 53), g.debug.zone()),
+                    zoneSummit: (g.debug.foot(710, 30, -40), g.debug.zone()),
+                    zoneDriveIn: (g.debug.foot(585, 14, 40), g.debug.zone()),
+                    hasDriveInPoi: pois.includes('STARLITE DRIVE-IN'),
+                    hasObsPoi: pois.includes('WAVE 86 FM OBSERVATORY'),
+                    hasJettyPoi: pois.includes('SOUTH COVE JETTY'),
+                    hasHeliPoi: pois.includes('SUMMIT HELIPAD'),
+                };
+            }""")
+            ok('GPS drive route Old Town -> Summit follows roads over viaduct',
+               nav_res['driveOk'] and nav_res['driveRoad'] >= 0.95 and nav_res['driveCrossesViaduct'], nav_res)
+            ok('GPS walk route to summit and boat route to South Cove Jetty succeed',
+               nav_res['walkOk'] and nav_res['boatOk'] and nav_res['boatWet'] >= 0.95, nav_res)
+            ok('HUD zone names and bigmap POIs include Palisade Heights',
+               nav_res['zoneViaduct'] == 'LUMINA EAST VIADUCT'
+               and 'PALISADE HEIGHTS' in nav_res['zoneSummit']
+               and 'PALISADE HEIGHTS' in nav_res['zoneDriveIn']
+               and nav_res['hasDriveInPoi'] and nav_res['hasObsPoi']
+               and nav_res['hasJettyPoi'] and nav_res['hasHeliPoi'], nav_res)
+
+            # 10. AI traffic on Palisade/viaduct tracks road elevation
+            traf_res = J("""() => {
+                const g = __neon;
+                const edge = g.R.edges.find(e => e.from.x > 490 || e.to.x > 490);
+                if (!edge) return { hasEdge: false };
+                const c = g.vehicles.cars.find(k => k.traffic && k.ai && !k.off);
+                g.traffic.railNear(c, 505, -20, Math.PI);
+                for (let i = 0; i < 60; i++) g.traffic.update(1 / 30, i / 30);
+                const h = g.L.surf.at(c.x, c.z, 99);
+                return { hasEdge: true, x: +c.x.toFixed(1), z: +c.z.toFixed(1), y: +c.y.toFixed(2), h: +h.toFixed(2), diff: +Math.abs(c.y - h).toFixed(2) };
+            }""")
+            ok('AI traffic routes on Palisade switchbacks at true road elevation',
+               traf_res.get('hasEdge') and traf_res['y'] > 2.0 and traf_res['diff'] < 0.35, traf_res)
+
+            # Optional: capture 4 handoff screenshots
+            if shots_dir:
+                out_dir = Path(shots_dir)
+                out_dir.mkdir(parents=True, exist_ok=True)
+                shots = [
+                    ('viaduct-day.png', 12.0, [360, 7.4, 53], [295, 16, 86, 445, 7, 48]),
+                    ('switchbacks.png', 15.5, [545, 14, 15], [478, 34, 88, 635, 15, -35]),
+                    ('summit-sunset.png', 19.3, [715, 30, -35], [742, 41, -36, 480, 12, 35]),
+                    ('headland-night.png', 22.5, [280, 0, 53], [272, 16, 78, 620, 16, 15]),
+                ]
+                for fname, hr, ppos, cam in shots:
+                    J("""async ([hr, ppos, cam]) => {
+                        const g = __neon, frame = () => new Promise(requestAnimationFrame);
+                        g.debug.gfx('high'); g.adaptive.enabled = false; g.adaptive.set(1);
+                        g.env.speed = 0; g.debug.time(hr);
+                        g.env.setWeather('clear'); Object.assign(g.env.w, { cloud: 0.15, rain: 0, fog: 0 });
+                        g.debug.foot(...ppos); g.debug.shot(cam);
+                        for (let i = 0; i < 6; i++) await frame();
+                    }""", [hr, ppos, cam])
+                    pg.screenshot(path=str(out_dir / fname))
+                    print('SHOT', out_dir / fname, flush=True)
+
+            ok('no page errors', errs == [], errs[:2])
+        finally:
+            b.close()
+
+    passed = sum(1 for _, c in results if c)
+    print(f'{passed}/{len(results)} passed; {len(results) - passed} failed', flush=True)
+    return all(c for _, c in results)
+
+
+def run_viewperf(frames=30, warmup=15, seed=1986):
+    import viewperf as vp
+    orig_views = vp.VIEWS
+    vp.VIEWS = PALISADE_VIEWS
+    args = argparse.Namespace(
+        html=Path(ROOT) / 'dist/index.html', frames=frames, warmup=warmup,
+        width=960, height=540, views=list(PALISADE_VIEWS), seed=seed,
+        hardware=False, check_fps=False, out=None, baseline=None,
+    )
+    try:
+        with sync_playwright() as p:
+            browser = p.chromium.launch(args=ARGS, executable_path=CHROME if Path(CHROME).exists() else None)
+            report = vp.measure(browser, args)
+            browser.close()
+        return report
+    finally:
+        vp.VIEWS = orig_views
+
+
+if __name__ == '__main__':
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument('--viewperf', action='store_true', help='measure calls/tris inside Palisade (Low & High)')
+    ap.add_argument('--frames', type=int, default=30)
+    ap.add_argument('--warmup', type=int, default=15)
+    ap.add_argument('--seed', type=int, default=1986)
+    ap.add_argument('--shots', type=str, help='optional directory to save 4 handoff screenshots')
+    args = ap.parse_args()
+    if args.viewperf:
+        run_viewperf(args.frames, args.warmup, args.seed)
+    else:
+        raise SystemExit(0 if run_checks(args.shots) else 1)

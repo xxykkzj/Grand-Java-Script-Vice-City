@@ -201,8 +201,8 @@ export function createHorizon(scene, blinkers) {
   // A whole district as a cheap far-away silhouette (a few boxes, the same haze and night windows):
   // shown instead of its detailed meshes when the camera is far from it (see world/districts.js).
   const silhouette = (boxes) => {
-    const ps = boxes.map(([x0, x1, z0, z1, h, hex, win = 1]) => {
-      const g = box(x1 - x0, h, z1 - z0, (x0 + x1) / 2, h / 2, (z0 + z1) / 2, hex);
+    const ps = boxes.map(([x0, x1, z0, z1, h, hex, win = 1, y0 = 0]) => {
+      const g = box(x1 - x0, h, z1 - z0, (x0 + x1) / 2, y0 + h / 2, (z0 + z1) / 2, hex);
       const n = g.attributes.position.count;
       g.setAttribute('aWin', new THREE.BufferAttribute(new Float32Array(n).fill(win), 1));
       g.setAttribute('aMove', new THREE.BufferAttribute(new Float32Array(n), 1));

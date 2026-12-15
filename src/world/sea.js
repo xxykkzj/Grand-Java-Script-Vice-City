@@ -11,6 +11,7 @@ import { HX, HZ, PIER, CAUSEWAY, KEY, MPIER } from './layout.js';
 import { CHANNEL_X0, CHANNEL_X1, inChannelX } from './causewaySpan.js';
 import { APIER } from './pier.js';
 import { BW_BOXES, BW_EXTENT, parkBed, parkRectDist, inParkGrid, onBridge, BRIDGE, PARK, SPRING_ROCKS, PARK_DOCK, inSpring } from './park.js';
+import { PALISADE, VIADUCT, VIADUCT_CH, JETTY, JETTY_LADDERS, inViaductChannel, onJetty, headlandSD, palisadeBed, inPalisadeGrid, palisadeRectDist } from './palisade.js';
 
 export const WL = -0.6;
 export const FLOAT_Y = WL - 1.14;        // feet-level of a swimmer treading at the surface (hips ~0.18 under)
@@ -26,12 +27,14 @@ const KCX = (KEY.x0 + KEY.x1) / 2, KHX = (KEY.x1 - KEY.x0) / 2, KHZ = (KEY.z1 - 
 const rectDist = (x, z, hx, hz) => { const qx = Math.abs(x) - hx, qz = Math.abs(z) - hz; return Math.hypot(Math.max(qx, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qz), 0); };
 // (Sawgrass Key counts with its whole rectangle: the shelf, the current and the sea life treat the park as an island)
 export function islandDist(x, z) {
-  return Math.min(rectDist(x, z, HX, HZ), rectDist(x - KCX, z, KHX, KHZ), parkRectDist(x, z));
+  return Math.min(rectDist(x, z, HX, HZ), rectDist(x - KCX, z, KHX, KHZ), parkRectDist(x, z), palisadeRectDist(x, z));
 }
-// the nearest point on dry land (either island), for currents that push swimmers home
+// the nearest point on dry land (any island), for currents that push swimmers home
 export function nearestLand(x, z) {
-  const a = rectDist(x, z, HX, HZ), b = rectDist(x - KCX, z, KHX, KHZ), c = parkRectDist(x, z);
-  if (c < a && c < b) return [clamp(x, PARK.x0, PARK.x1), clamp(z, PARK.z0, PARK.z1)];
+  const a = rectDist(x, z, HX, HZ), b = rectDist(x - KCX, z, KHX, KHZ), c = parkRectDist(x, z), d = palisadeRectDist(x, z);
+  const m = Math.min(a, b, c, d);
+  if (m === d) return [clamp(x, PALISADE.x0, PALISADE.x1), clamp(z, PALISADE.z0, PALISADE.z1)];
+  if (m === c) return [clamp(x, PARK.x0, PARK.x1), clamp(z, PARK.z0, PARK.z1)];
   return a <= b ? [clamp(x, -HX, HX), clamp(z, -HZ, HZ)] : [clamp(x, KEY.x0, KEY.x1), clamp(z, KEY.z0, KEY.z1)];
 }
 function profile(d, beach) {
@@ -61,16 +64,19 @@ export function bedAt(x, z) {
   // Sawgrass Key (world/park.js): its own terrain grid, which runs off its edges into the deep, so the higher wins
   // (Crystal Springs is the one place deeper than the sea's own shelf there: its bowl wins)
   if (inParkGrid(x, z)) { const p = parkBed(x, z); if (p > b || inSpring(x, z, 0.8)) b = p; }
+  // Palisade Heights headland (world/palisade.js): rises above sea level so the sea never pokes through the bluffs
+  if (inPalisadeGrid(x, z)) { const p = palisadeBed(x, z); if (p > b) b = p; }
   return b;
 }
 const PD = PARK_DOCK.deck;
-export const onDeck = (x, z) => onBridge(x, z, 0.2) || (x > PD.x0 && x < PD.x1 && z > PD.z0 && z < PD.z1) || (x > PIER.x0 && x < PIER.x1 && z > PIER.z0 && z < PIER.z1) || (x > MPIER.x0 && x < MPIER.x1 && z > MPIER.z0 && z < MPIER.z1) || (x > APIER.x0 && x < APIER.x1 && z > HZ - 1 && z < APIER.z1);
+export const onDeck = (x, z) => onBridge(x, z, 0.2) || onJetty(x, z) || (x > PD.x0 && x < PD.x1 && z > PD.z0 && z < PD.z1) || (x > PIER.x0 && x < PIER.x1 && z > PIER.z0 && z < PIER.z1) || (x > MPIER.x0 && x < MPIER.x1 && z > MPIER.z0 && z < MPIER.z1) || (x > APIER.x0 && x < APIER.x1 && z > HZ - 1 && z < APIER.z1);
 // water depth at a point (0 on land: the island, the pier deck, the causeway deck)
 export function depthAt(x, z) {
   if (Math.abs(x) <= HX && Math.abs(z) <= HZ) return 0;
   if (x >= KEY.x0 && x <= KEY.x1 && z >= KEY.z0 && z <= KEY.z1) return 0;
   const C = CAUSEWAY;
   if (x < -HX && x > C.x0 - 2 && z > C.z0 - 1 && z < C.z1 + 1 && !inChannelX(x)) return 0;   // (the sea runs under the arched span)
+  if (x > HX && x < VIADUCT.x1 + 2 && z > VIADUCT.z0 - 1 && z < VIADUCT.z1 + 1 && !inViaductChannel(x)) return 0; // (boat arch under Lumina East Viaduct)
   return Math.max(0, WL - bedAt(x, z));
 }
 // the water's surface height with a hint of the swell (used by splashes, floating things)
@@ -84,6 +90,7 @@ export const LADDERS = [
 export const LADDER_GAP = 1.0;           // the rail opens this far each side of a ladder
 export function nearLadder(x, z, reach = 2.2) {
   for (const l of LADDERS) if (Math.abs(z - l.z) < reach && Math.abs(x - (l.x + l.s * 0.95)) < reach) return l;
+  for (const l of JETTY_LADDERS) if (Math.abs(z - l.z) < reach && Math.abs(x - (l.x + l.s * 0.95)) < reach) return l;
   return null;
 }
 
@@ -106,6 +113,21 @@ export function pushFromSolids(p, r, feetY = -2) {
   const C = CAUSEWAY;
   // the causeway, except under the arched span's crown: the channel between its piers' fenders is open water
   out(C.x0, CHANNEL_X0, C.z0 - 0.5, C.z1 + 0.5); out(CHANNEL_X1, -HX, C.z0 - 0.5, C.z1 + 0.5);
+  // Lumina East Viaduct approaches (40 m boat channel under the arch stays open water)
+  out(HX, VIADUCT_CH.x0, VIADUCT.z0 - 0.5, VIADUCT.z1 + 0.5); out(VIADUCT_CH.x1, PALISADE.x0, VIADUCT.z0 - 0.5, VIADUCT.z1 + 0.5);
+  // South Cove Jetty pilings (below deck)
+  if (feetY < -0.25) out(JETTY.x0 - 0.15, JETTY.x1 + 0.15, JETTY.z0 - 1, JETTY.z1 + 0.2);
+  // Palisade Heights bluffs: stop boats and swimmers at the limestone cliff base
+  if (p.x > PALISADE.x0 - 16 && p.x < PALISADE.x1 + 16 && p.z > PALISADE.z0 - 16 && p.z < PALISADE.z1 + 16) {
+    const sd = headlandSD(p.x, p.z);
+    if (sd < r + 0.6) {
+      const gx = headlandSD(p.x + 0.6, p.z) - headlandSD(p.x - 0.6, p.z);
+      const gz = headlandSD(p.x, p.z + 0.6) - headlandSD(p.x, p.z - 0.6);
+      const gl = Math.hypot(gx, gz) || 1;
+      const push = r + 0.6 - sd;
+      p.x += (gx / gl) * push; p.z += (gz / gl) * push; hit = true;
+    }
+  }
   // the Sawgrass trestle: solid down to the water (its bents every five metres)
   if (feetY < -0.25) out(BRIDGE.x - BRIDGE.w / 2 - 0.2, BRIDGE.x + BRIDGE.w / 2 + 0.2, BRIDGE.z0, BRIDGE.z1);
   // Crystal Springs' rock pillars (the bridge arch over the run, the grotto on the bottom): solid in their height
