@@ -236,18 +236,28 @@ export function dailyCurve(keys, h) {
 
 // Is the ground point (x, z) out of the player's sight? Far away, or well outside the view cone.
 // Used to park / bring back cars and people without popping them in view.
-const _fwd = new THREE.Vector3();
-export function unseen(camera, x, z, near = 60, far = 330) {
+const _fwd = new THREE.Vector3(), _sightFrustum = new THREE.Frustum(), _sightMatrix = new THREE.Matrix4();
+const _sightSphere = new THREE.Sphere();
+export function unseen(camera, x, z, near = 60, far = 330, y = null, radius = 12) {
   const p = camera.position, dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz);
   if (d < near) return false;
-  if (d > far) return true;
-  camera.getWorldDirection(_fwd);
-  const f = Math.hypot(_fwd.x, _fwd.z) || 1;
-  return (dx * _fwd.x + dz * _fwd.z) / (d * f) < 0.4;
+  if (d > far + (y === null ? 0 : radius)) return true;
+  // Existing point callers (including terrace guests) keep their own range/height policy.
+  // Traffic supplies a world height to opt into the full body/frustum test.
+  if (y === null) {
+    camera.getWorldDirection(_fwd);
+    const f = Math.hypot(_fwd.x, _fwd.z) || 1;
+    return (dx * _fwd.x + dz * _fwd.z) / (d * f) < 0.4;
+  }
+  // A cone in XZ misses wide/asymmetric views and elevated roads. Keep the whole body out of the real frustum.
+  camera.updateMatrixWorld();
+  _sightFrustum.setFromProjectionMatrix(_sightMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+  _sightSphere.center.set(x, y + 4, z); _sightSphere.radius = radius;
+  return !_sightFrustum.intersectsSphere(_sightSphere);
 }
 // unseen(), or tucked behind a building as seen from a street-level camera
 export function outOfSight(camera, x, z, solids, near = 60) {
-  if (unseen(camera, x, z, near, 260)) return true;
+  if (unseen(camera, x, z, near, Math.max(camera.far, 420 * VIEW.far))) return true;
   const p = camera.position;
   return p.y < 9 && Math.hypot(x - p.x, z - p.z) > near * 0.6 && segBlocked(p.x, p.z, x, z, solids);
 }

@@ -46,6 +46,14 @@ export const onRails = (c) => !!c.ai && !(c.ai.stun > 0) && !c.ai.pursuit;
 const PAINT = ['#ffb3d1', '#9fe8dc', '#fff0a8', '#b9d4ff', '#ffc39a', '#d6bcff', '#f6f1e7', '#ff8fb0', '#7fe0ff'];
 const HOT_PINK = '#ff1f9c';
 
+// A6 integration seam for all 14 hero types, including the instanced sedan.
+// Later return mid(id) here for HERO[id], with its paint attributes intact; no mid models are wired yet.
+function everydayGeometry(id, template) {
+  if (id === 'sedan') return carGeometry();
+  const T = VTYPES[id];
+  return T.geo ? T.geo(template) : kitGeometry(T.kit, { scale: T.s, flags: true });
+}
+
 // Collision shapes: a row of circles along the body, [offset along the heading, radius]. The car's
 // front circle reaches the bumper, so the bonnet no longer slides into lamp posts and walls.
 const SHAPES = {
@@ -106,7 +114,7 @@ export function createVehicles(scene, L, fx, audio) {
     envPaint(sh);
     lampPatch(sh);
   };
-  const carGeo = carGeometry(), dentCar = new THREE.InstancedBufferAttribute(new Float32Array(CAP), 1);
+  const carGeo = everydayGeometry('sedan'), dentCar = new THREE.InstancedBufferAttribute(new Float32Array(CAP), 1);
   carGeo.setAttribute('aDmg', dentCar);
   const carMesh = shadowMoving(new THREE.InstancedMesh(carGeo, carMat, CAP));   // casts through a copy holding the cars near you (world/shadows.js)
   carMesh.frustumCulled = false;
@@ -135,7 +143,7 @@ export function createVehicles(scene, L, fx, audio) {
   let kv = 0;
   const loGeo = {};
   for (const id of kitIds) {
-    const T = VTYPES[id]; kitGeo[id] = T.geo ? T.geo(templates[id]) : kitGeometry(T.kit, { scale: T.s, flags: true });
+    const T = VTYPES[id]; kitGeo[id] = everydayGeometry(id, templates[id]);
     // Fit before making the proxy or reading dent dimensions, so all distance levels agree on size.
     if (HERO[id] && id !== 'wedge') {
       const g = kitGeo[id], { length, width } = templates[id];
@@ -303,7 +311,7 @@ export function createVehicles(scene, L, fx, audio) {
   // give a vehicle a type (vehicles/types.js): its body, handling, size, sound and condition. Cars only
   // become other cars and two-wheelers other two-wheelers. A batched type takes (or reuses) an instance in
   // the BatchedMesh; the sedan and the Comet hide it and draw from their own instanced meshes.
-  function setType(c, id, color) {
+  function setType(c, id, color, cause = 'setType elsewhere') {
     let T = VTYPES[id];
     if (!T || T.kind !== c.kind) { id = c.kind === 'bike' ? 'comet' : 'sedan'; T = VTYPES[id]; }
     const batched = BATCHED.includes(id);
@@ -315,6 +323,7 @@ export function createVehicles(scene, L, fx, audio) {
     else if (color) c.color = color;
     resetDamage(c);
     tintOf(c);
+    c._carTrace?.(cause, ['type', 'model', 'lod'], 'setType');
     return c;
   }
   // paint, darkened with damage (a wreck is charred almost black); the glass smokes over too
@@ -649,6 +658,13 @@ export function createVehicles(scene, L, fx, audio) {
     paint(c, color) { c.color = color; tintOf(c); },
     setType, VTYPES, eye: null,            // eye: the camera position (main.js), for the far-away stand-ins
     heroStats: () => heroes.stats(),      // the close-up cars in use (vehicles/heroCars.js)
+    // Recorder reads the actual rendered geometry and visibility, not just c.model (which excludes heroes).
+    carVisual(c) {
+      const mesh = c.hero || c.model ? kitMesh : c.kind === 'bike' ? bikeMesh : carMesh;
+      const index = c.hero ? c.hero.body : c.model ? c.ki : c.kind === 'bike' ? c.bi : c.idx;
+      const model = mesh === kitMesh ? `batch:${kitMesh.getGeometryIdAt(index)}` : c.kind === 'bike' ? 'base:comet' : 'base:sedan';
+      return { mesh, index, model, parts: c.hero ? [c.hero.body, ...c.hero.wheels] : [index] };
+    },
     retint(c) { if (c.kind === 'car' || c.kind === 'bike') tintOf(c); else if (c.mat) c.mat.color.setScalar(1 - Math.min(1, c.char || 0) * 0.8); },
     removeTank() { if (tank) { tank.group.visible = false; scene.remove(tank.group); tank = null; } },
     get tank() { return tank; }, get heli() { return heliNow(); }, helis,
@@ -804,9 +820,9 @@ export function createVehicles(scene, L, fx, audio) {
           // driving it in first person: the cockpit overlay stands in for the body, whose glass is opaque from inside
           kitMesh.setMatrixAt(c.ki, m4); kitMesh.setVisibleAt(c.ki, !(c.driven && api.firstPerson)); m4.makeScale(0, 0, 0);
           if (kitLo[c.model] !== undefined && api.eye) {
-            // (with a few metres of hysteresis, so a car right at the threshold does not flick between the two)
-            const R = (quality.high ? LOD_HIGH : LOD_LOW) + (c.lod ? -4 : 4), lod = (c.x - api.eye.x) ** 2 + (c.z - api.eye.z) ** 2 > R * R && !c.driven;
-            if (lod !== c.lod) { c.lod = lod; kitMesh.setGeometryIdAt(c.ki, lod ? kitLo[c.model] : kitGid[c.model]); }
+            // Widen on the promotion side, keeping the previous maximum detailed draw distance.
+            const R = (quality.high ? LOD_HIGH : LOD_LOW) + (c.lod ? -12 : 4), lod = (c.x - api.eye.x) ** 2 + (c.z - api.eye.z) ** 2 > R * R && !c.driven;
+            if (lod !== c.lod) { c.lod = lod; kitMesh.setGeometryIdAt(c.ki, lod ? kitLo[c.model] : kitGid[c.model]); c._carTrace?.('LOD', ['lod', 'model'], 'distance'); }
           }
         }
         carMesh.setMatrixAt(c.idx, m4);

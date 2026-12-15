@@ -3,7 +3,7 @@
 // to physics for a moment, then steer home. Patrol cars can leave the rails to chase, either you
 // (from 2 stars) or a target a street event hands them (ai.chase: a getaway car, a suspect on foot).
 // A badly damaged car (game/damage.js) pulls over and stops: a disabled patrol car stops chasing.
-import { clamp, angleDelta, segBlocked, dailyCurve, outOfSight } from '../core/util.js';
+import { clamp, angleDelta, segBlocked, dailyCurve, unseen } from '../core/util.js';
 import { connector, signal } from '../world/roads.js';
 import { onRails, PATROL_TEAL, resetDamage } from '../vehicles/vehicles.js';
 import { disabled } from '../game/damage.js';
@@ -46,18 +46,23 @@ export function createTraffic(R, vehicles, grid, game) {
   const blvdEdges = R.edges.filter((e) => e.h && Math.abs(e.z0 - 53) < 6);
   // (and within NEAR of the player: two districts' worth of roads share one fleet, so it follows you)
   const NEAR = 300;
-  function place(c, far, hide = false, blvd = 0) {
-    const f = game.focus();
+  const trafficFocus = () => game.shotCam ? game.camera.position : game.focus();
+  // No 2D building-ray shortcut: a roof, bus or elevated road can still be visible above an occluder.
+  const hiddenAt = (x, z, y = spanY(x, z)) => unseen(game.camera, x, z, 60, Infinity, y);
+  function place(c, far, hide = true, blvd = 0) {
+    if (hide && !c.off && !hiddenAt(c.x, c.z, c.y)) return false;
+    const f = trafficFocus();
     for (let i = 0; i < 90; i++) {
       const pool = Math.random() < blvd ? blvdEdges : R.edges;
       const e = pool[Math.floor(Math.random() * pool.length)], s = 3 + Math.random() * (e.len - 12);
       const x = e.x0 + e.dx * s, z = e.z0 + e.dz * s, d = Math.hypot(x - f.x, z - f.z);
       if (d < far || (d > NEAR && i < 75)) continue;
-      if (hide && !outOfSight(game.camera, x, z, solids)) continue;
+      if (hide && !hiddenAt(x, z)) continue;
       if (cars.some((o) => o !== c && !o.off && Math.hypot(o.x - x, o.z - z) < 11)) continue;
       if (c.traffic && !c.police) retype(c, x);
       rail(c, e, s);
       resetDamage(c); vehicles.retint(c); c.evtCar = false; c.ai.chase = null; c.ai.getaway = false;
+      c._carTrace?.('recycle/retype', [], 'place');
       return true;
     }
     return false;
@@ -79,20 +84,20 @@ export function createTraffic(R, vehicles, grid, game) {
   // is (vehicles/types.js trafficWeights): taxis downtown at night, delivery vans by day, the garbage truck in
   // the early morning, the ice-cream truck on old-town afternoons, a bus or two. The big ones are capped.
   function retype(c, x) {
-    if (c.kind === 'bike') { vehicles.setType(c, Math.random() < (x < -470 ? 0.3 : 0.5) ? 'scooter' : 'comet', vehicles.BIKE_PAINT[Math.floor(Math.random() * vehicles.BIKE_PAINT.length)]); return; }
+    if (c.kind === 'bike') { vehicles.setType(c, Math.random() < (x < -470 ? 0.3 : 0.5) ? 'scooter' : 'comet', vehicles.BIKE_PAINT[Math.floor(Math.random() * vehicles.BIKE_PAINT.length)], 'recycle/retype'); return; }
     const w = trafficWeights(x < -470, game.env ? game.env.tod : 12);
     for (const k in CAPS) if (cars.filter((o) => o !== c && !o.off && o.ai && o.type === k).length >= CAPS[k]) w[k] = 0;
     const id = pickWeighted(w);
-    vehicles.setType(c, id, vehicles.PAINTS[Math.floor(Math.random() * vehicles.PAINTS.length)]);
+    vehicles.setType(c, id, vehicles.PAINTS[Math.floor(Math.random() * vehicles.PAINTS.length)], 'recycle/retype');
   }
   for (let i = 0; i < TRAFFIC; i++) {
-    const c = vehicles.addCar(0, 0, 0, vehicles.PAINTS[(i * 4 + 1) % vehicles.PAINTS.length], { traffic: true });
-    if (c) place(c, 30);
+    const c = vehicles.addCar(0, 0, 0, vehicles.PAINTS[(i * 4 + 1) % vehicles.PAINTS.length], { traffic: true, off: true });
+    if (c) place(c, 30, true);
   }
   // a few two-wheelers ride with the traffic: Comets and scooters
   for (let i = 0; i < TBIKES; i++) {
-    const c = vehicles.addCar(0, 0, 0, vehicles.BIKE_PAINT[(i * 2 + 4) % vehicles.BIKE_PAINT.length], { traffic: true, kind: 'bike' });
-    if (c) place(c, 30);
+    const c = vehicles.addCar(0, 0, 0, vehicles.BIKE_PAINT[(i * 2 + 4) % vehicles.BIKE_PAINT.length], { traffic: true, kind: 'bike', off: true });
+    if (c) place(c, 30, true);
   }
   const police = [];
   for (let i = 0; i < POLICE; i++) {
@@ -231,15 +236,15 @@ export function createTraffic(R, vehicles, grid, game) {
     for (const c of fleet) if (!c.off && c.ai) on++;
     // a car left far behind (the other district) is brought round to where you are, out of sight
     if (on >= target) {
-      const f = game.focus();
-      const far = fleet.find((c) => parkable(c) && Math.hypot(c.x - f.x, c.z - f.z) > NEAR + 60);
+      const f = trafficFocus();
+      const far = fleet.find((c) => parkable(c) && Math.hypot(c.x - f.x, c.z - f.z) > NEAR + 60 && hiddenAt(c.x, c.z, c.y));
       if (far && place(far, 80, true)) return;
     }
     if (on > target) {
       // the first suitable car out of sight goes home; at night boulevard cars stay out longest
       let best = null, bs = -1;
       for (const c of fleet) {
-        if (!parkable(c) || !outOfSight(game.camera, c.x, c.z, solids)) continue;
+        if (!parkable(c) || !hiddenAt(c.x, c.z, c.y)) continue;
         const sc = Math.random() + (night && Math.abs(c.z - 53) < 10 ? 0 : 0.6);
         if (sc > bs) { bs = sc; best = c; }
       }
@@ -275,16 +280,16 @@ export function createTraffic(R, vehicles, grid, game) {
       // patrol roster: two cars always on the beat, more as the stars climb (six at five stars)
       const want = game.wanted >= 5 ? 6 : game.wanted >= 4 ? 5 : game.wanted >= 3 ? 3 : 2;
       police.forEach((c, i) => {
-        if (c.off && i < want) { if (place(c, i < 2 && frame < 5 ? 60 : 85)) vehicles.paint(c, PATROL_TEAL); }
-        else if (!c.off && i >= want && !c.driven && !c.wreck && !(c.ai && c.ai.chase) && Math.hypot(c.x - f.x, c.z - f.z) > 110) { c.off = true; c.ai = null; }
-        else if (!c.off && !c.ai && !c.driven && !c.wreck && !(c.burn > 0) && Math.hypot(c.x - f.x, c.z - f.z) > 110) place(c, 85);
+        if (c.off && i < want) { if (place(c, i < 2 && frame < 5 ? 60 : 85, true)) vehicles.paint(c, PATROL_TEAL); }
+        else if (!c.off && i >= want && !c.driven && !c.wreck && !(c.ai && c.ai.chase) && Math.hypot(c.x - f.x, c.z - f.z) > 110 && hiddenAt(c.x, c.z, c.y)) { c.off = true; c.ai = null; }
+        else if (!c.off && !c.ai && !c.driven && !c.wreck && !(c.burn > 0) && Math.hypot(c.x - f.x, c.z - f.z) > 110) place(c, 85, true);
       });
       for (const c of cars) {
         if (c.off) continue;
         if (!c.ai) {
           // a car the player borrowed and abandoned goes back into circulation once out of sight
           // (wrecks and burning cars are cleared by game/damage.js)
-          if (c.traffic && !c.driven && !c.wreck && !(c.burn > 0) && !c.evtCar && (frame + c.idx) % 90 === 0 && Math.hypot(c.x - f.x, c.z - f.z) > 130) place(c, 110);
+          if (c.traffic && !c.driven && !c.wreck && !(c.burn > 0) && !c.evtCar && (frame + c.idx) % 90 === 0 && Math.hypot(c.x - f.x, c.z - f.z) > 130) place(c, 110, true);
           continue;
         }
         // far-away cars tick at a third of the rate
