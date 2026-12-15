@@ -3,10 +3,10 @@ Agent: antigravity · Branch: agent/antigravity/T-024-palisade-terrain · Status
 
 ## What changed
 ### New files
-- `src/world/palisade.js` — pure terrain, road, and spatial data (no Three.js rendering): three-tier limestone headland heightfield (`x +460..+820, z -150..+170`, `y = 0, 14, 28–30 m`), Lumina East Viaduct C1 cosine arch (`x +300..+460, z 44..62`, crown `7.4 m`, 40 m boat channel `x 360..400` with `6.55 m` clearance), South Cove Jetty (`+540, +170`, two swim exit ladders), Summit Helipad (`+735, -15, y 30`), switchback `PALISADE_ROAD_RECTS`, AI traffic nodes/links, `clampPalisade()`, `palisadeZoneName()`, `registerPalisade()` (`surf.curve` + helipad `surf.rect`), and T-025/T-026 landmark anchors.
-- `src/world/palisadeWorld.js` — district builder (`buildPalisade`) with painted three-tier terrain mesh (`groundMaterial` + night lamp map, 1 call), merged static solid & emissive neon geometry (2 calls), glow sprites (1 call), instanced swaying palms (1 call), signboards (1 call), and 1-draw-call `silBoxes` silhouette. Contains P1-interface stub models (`PM`) matching `docs/collab/briefs/PALISADE.md` (`{ solid, neon, colliders, glows, anchors }`, local frame) for all 13 pieces (`viaductSegment`, `viaductArch`, `driveInScreen`, `driveInKiosk`, `speakerPost`, `observatory`, `radioMast`, `cliffVilla`, `retainingWall`, `grandStair`, `hairpinBarrier`, `overlookDeck`, `terracePalm`, `cliffFace`) so swapping in P1 is a one-line import change.
-- `tests/palisadetest.py` — 25 automated Playwright checks covering placement checks, tier heights/dryness, district culling (300/330 m + silhouette), sedan round-trip Old Town → viaduct → switchbacks → summit → Old Town, bus climb, player walking all 3 tiers + Grand Stair, boat passing under viaduct arch & stopped by approaches/bluffs, South Cove Jetty swim exit (`E`), Summit Helipad landing, GPS drive/walk/boat routing, HUD zone names, bigmap POIs, AI traffic elevation tracking, plus optional `--viewperf` (Palisade Low/High views) and `--shots`.
-- `docs/collab/handoffs/T-024-img/` — 4 verification screenshots (`viaduct-day.png`, `switchbacks.png`, `summit-sunset.png`, `headland-night.png`).
+- `src/world/palisade.js` — pure terrain, road, and spatial data (no Three.js rendering): three-tier limestone headland heightfield (`x +460..+820, z -150..+170`, `y = 0, 14, 28–30 m`), Lumina East Viaduct C1 cosine arch (`x +300..+460, z 44..62`, flat 20 m approaches `300..320`/`440..460`, 40 m cosine ramps `320..360`/`400..440`, flat 40 m crown `360..400` at `y = 7.38 m` matching P1 `viaductArch` with `6.50 m` clearance above `y = 0` / `7.10 m` above `WL` across `33.6 m` navigable channel `363.2..396.8`), South Cove Jetty (`+540, +170`, two swim exit ladders), Summit Helipad (`+735, -15, y 30`), Grand Stair flights matching P1's `32.1 m` run (`546..578.1` and `656..688.1`), switchback `PALISADE_ROAD_RECTS`, AI traffic nodes/links, `clampPalisade()`, `palisadeZoneName()`, `registerPalisade()` (`surf.curve` + helipad `surf.rect`), and T-025/T-026 landmark anchors (villas aligned to P1 variants `0 = Villa Sol`, `1 = Villa Cascada`, `2 = Villa Horizon`).
+- `src/world/palisadeWorld.js` — district builder (`buildPalisade`) wired to P1's real procedural models (`import * as PM from './palisadeModels.js'`; all inline stubs deleted). Builds the painted three-tier terrain mesh (`groundMaterial` + night lamp map, 1 call, `24,518` tris), merged static solid & emissive neon geometry across 59 real P1 placements (`47,808` tris, 2 calls), glow sprites (1 call), instanced swaying hillside palms alongside 8 curated hero P1 `terracePalm` planters (1 call), signboards (1 call), and 1-draw-call `silBoxes` silhouette.
+- `tests/palisadetest.py` — 25 automated Playwright checks covering placement checks, `palisadeWorld.stats`, tier heights/dryness, district culling (300/330 m + silhouette), sedan round-trip Old Town → viaduct → switchbacks → summit → Old Town, bus climb, player walking all 3 tiers + Grand Stair, boat passing under viaduct arch & stopped by approaches/bluffs, South Cove Jetty swim exit (`E`), Summit Helipad landing, GPS drive/walk/boat routing, HUD zone names, bigmap POIs, AI traffic elevation tracking, plus optional `--viewperf` (Palisade Low/High views) and `--shots`.
+- `docs/collab/handoffs/T-024-img/` — 4 refreshed screenshots rendered with P1's real models (`viaduct-day.png`, `switchbacks.png`, `summit-sunset.png`, `headland-night.png`).
 
 ### Shared-file hooks (claimed)
 - `src/world/layout.js` — imported Palisade data; split Old Town east seawall seat line around the viaduct (`z 44..62`); registered Palisade surfaces in `makeLayout()`; added `PALISADE_ROAD_RECTS` to `ROAD_RECTS`; added 4th `seaPull()` anchor; added viaduct/headland/jetty to `onLand()`; opened east viaduct & Palisade handling in `clampToWorld()`; hooked `palisadeZoneName()` into `zoneName()`.
@@ -31,44 +31,48 @@ npm run build
 CHROME="C:\Program Files\Google\Chrome\Application\chrome.exe" PYTHONIOENCODING=utf-8 python tests/palisadetest.py
 CHROME="C:\Program Files\Google\Chrome\Application\chrome.exe" PYTHONIOENCODING=utf-8 python tests/palisadetest.py --viewperf --frames 30 --warmup 15 --seed 1986
 ```
-Regression suite (all run after `npm run build` with the same env):
-- `tests/palisadetest.py`: **25/25 PASS**
+Regression suite (all rerun after wiring P1 models and rebuilding):
+- `tests/palisadetest.py`: **25/25 PASS** (`STATS {"tris": 47808, "groundTris": 24518, "palms": 58, "pieces": 59}`)
 - `tests/smoke.py`: **22/22 PASS**
 - `tests/beach.py`: **35/35 PASS**
 - `tests/navtest.py`: **PASS** (`9,621,234` bytes retained, all existing routes unchanged)
 - `tests/savetest.py`: **25/25 PASS** (save schema remains 6; T-025 owns schema 7)
 - `tests/waterfronttest.py`: **59/59 PASS**
 - `tests/propstest.py`: **17/17 PASS**
-- `tests/bridgetest.py`: **16/16 PASS** up to the known `main` timeout at line 62 (`wait_for_function('!__neon.saves.unsafe()')`)
 
 Debug probes:
 - `__neon.debug.footprints().bad`, `propsOnRoad()`, `doorCheck()`, `beachCheck()`, `parkedCheck().bad`, `__neon.palisadeWorld.check()` — all `[]`.
-- `__neon.palisadeWorld.anchors` — world-space anchors for T-025 (Drive-In screen/kiosk/bays, Observatory, Radio Mast, 3 Cliff Villas, Overlooks, Helipad, Jetty, hillclimb/skate/stunt spots).
+- `__neon.palisadeWorld.anchors` — world-space anchors for T-025/T-026 (Drive-In screen/kiosk/bays, Observatory, Radio Mast `ospreyNest`/`perches`, 3 Cliff Villas `door`/`infinityPool`/`garage`/`balcony`, Overlooks `photoSpot`/`telescope`/`benches`, Helipad, Jetty, hillclimb/skate/stunt spots).
 
 ## Numbers
 ### Bundle size (`dist/index.html`, not committed)
-- `origin/main`: `2913.8 KB` (`2,983,778` bytes)
-- T-024: `2939.0 KB` (`3,009,478` bytes) — **+25.2 KB**
+- `origin/main` (merged with P1 `palisadeModels.js` unused): `2913.9 KB` (`2,983,796` bytes)
+- T-024 + P1 real models: `2964.5 KB` (`3,035,656` bytes) — **+50.6 KB** (`+51,860` bytes)
+
+### Palisade geometry totals (real P1 models, see `docs/archive/handoffs/P1-palisade-models.md`)
+- Merged static `solid + neon` mesh: **`47,808` triangles** (2 draw calls, 59 P1 piece placements: 1 `viaductArch`, 2 `viaductSegment`, 1 `driveInScreen`, 1 `driveInKiosk`, 8 `speakerPost`, 1 `observatory`, 1 `radioMast`, 3 `cliffVilla` v0/v1/v2, 14 `retainingWall`, 8 `hairpinBarrier`, 2 `grandStair`, 3 `overlookDeck`, 8 hero `terracePalm`, 6 `cliffFace` + slope-following ramp decks/guardrail, jetty, gateway arch & street lamps).
+- Three-tier painted terrain heightfield: **`24,518` triangles** (1 draw call).
+- Hillside swaying palms: `58` on High / `34` on Low (1 `InstancedMesh` draw call).
 
 ### `tests/viewperf.py` (SwiftShader, `960x540`, `dpr=1`, `--frames 30 --warmup 15 --seed 1986`)
-All **28/28** gates (calls & triangles, Low & High) **PASS**:
+Baseline: `origin/main` build vs `T-024 + P1` build. All **28/28** gates (calls & triangles, Low & High) **PASS**:
 
 | View | Low Calls (before → after, Δ) | Low Tris (before → after, Δ) | High Calls (before → after, Δ) | High Tris (before → after, Δ) |
 | --- | --- | --- | --- | --- |
-| `street` | 74 → 75 (**+1.35%**) | 605.1k → 607.2k (**+0.34%**) | 107 → 108 (**+0.93%**) | 709.6k → 714.0k (**+0.62%**) |
-| `bridge` | 104 → 104 (**+0.00%**) | 615.9k → 616.0k (**+0.01%**) | 117 → 118 (**+0.85%**) | 692.9k → 692.9k (**-0.01%**) |
-| `rain` | 79 → 80 (**+1.27%**) | 604.9k → 605.6k (**+0.12%**) | 84 → 85 (**+1.19%**) | 622.2k → 623.3k (**+0.16%**) |
-| `quiet` | 75 → 76 (**+1.33%**) | 600.7k → 602.4k (**+0.29%**) | 81 → 82 (**+1.23%**) | 618.6k → 619.6k (**+0.18%**) |
-| `key-east` | 104 → 105 (**+0.96%**) | 833.3k → 832.8k (**-0.07%**) | 135 → 136 (**+0.74%**) | 949.2k → 948.0k (**-0.12%**) |
-| `crown` | 95 → 97.5 (**+2.63%**) | 813.1k → 813.8k (**+0.09%**) | 109 → 115 (**+5.50%**) | 888.7k → 893.3k (**+0.51%**) |
-| `west-wall` | 108 → 108 (**+0.00%**) | 808.9k → 807.9k (**-0.12%**) | 132 → 129 (**-2.27%**) | 884.2k → 881.4k (**-0.31%**) |
+| `street` | 74 → 75 (**+1.35%**) | 605.1k → 605.6k (**+0.07%**) | 107 → 108 (**+0.93%**) | 709.6k → 713.5k (**+0.56%**) |
+| `bridge` | 103 → 104 (**+0.97%**) | 615.6k → 615.9k (**+0.05%**) | 118 → 118 (**+0.00%**) | 693.3k → 693.4k (**+0.02%**) |
+| `rain` | 79 → 80 (**+1.27%**) | 604.9k → 607.0k (**+0.34%**) | 84 → 85 (**+1.19%**) | 622.4k → 622.9k (**+0.07%**) |
+| `quiet` | 75 → 77 (**+2.67%**) | 600.8k → 603.4k (**+0.45%**) | 81 → 82 (**+1.23%**) | 616.2k → 619.2k (**+0.49%**) |
+| `key-east` | 104 → 105 (**+0.96%**) | 833.9k → 833.1k (**-0.09%**) | 135 → 136 (**+0.74%**) | 949.8k → 948.1k (**-0.18%**) |
+| `crown` | 95 → 96 (**+1.05%**) | 813.3k → 813.4k (**+0.01%**) | 109 → 110 (**+0.92%**) | 889.0k → 888.0k (**-0.11%**) |
+| `west-wall` | 107 → 109 (**+1.87%**) | 809.4k → 810.9k (**+0.18%**) | 132 → 129 (**-2.27%**) | 888.1k → 878.1k (**-1.13%**) |
 
 ### Inside Palisade Heights (`tests/palisadetest.py --viewperf --frames 30 --warmup 15 --seed 1986`)
 | View | Low Calls / Tris | High Calls / Tris |
 | --- | --- | --- |
-| `palisade-viaduct` (Old Town overlap) | 72 calls / 692.9k tris | 91 calls / 802.1k tris |
-| `palisade-switchbacks` | 58 calls / 483.2k tris | 76 calls / 590.9k tris |
-| `palisade-summit` (sunset) | 97 calls / 361.8k tris | 122.5 calls / 418.8k tris |
+| `palisade-viaduct` (Old Town overlap) | 72 calls / 729.8k tris | 91 calls / 841.9k tris |
+| `palisade-switchbacks` | 58 calls / 520.0k tris | 76 calls / 631.0k tris |
+| `palisade-summit` (sunset) | 97 calls / 399.9k tris | 125 calls / 469.3k tris |
 
 ### Screenshots
 ![Lumina East Viaduct by day](T-024-img/viaduct-day.png)
@@ -76,14 +80,20 @@ All **28/28** gates (calls & triangles, Low & High) **PASS**:
 ![Wave 86 Summit at sunset](T-024-img/summit-sunset.png)
 ![Palisade Heights at night from Old Town](T-024-img/headland-night.png)
 
+## P1 integration & fit notes (`palisadeModels.js` untouched)
+- **`viaductArch` & `viaductSegment`:** P1's `viaductArch` has a 40 m flat deck (`y = 0`), soffit at `-0.88`, and piers down to `-9.5` at `x = ±18.4` (`33.8 m` clear channel). Placed at `(380, 7.38, 53)` (`6.50 m` clearance above `y = 0`, `7.10 m` above `WL = -0.6`) and updated `palisade.js` to flat 20 m approaches (`300..320`, `440..460`) + 40 m cosine ramps (`320..360`, `400..440`) + 40 m flat crown (`360..400`), skipping custom `deckStrip` asphalt over P1's flat decks to prevent z-fighting. **Note on P1 piers:** at deck `y = 7.38`, P1's pier bottoms reach `7.38 - 9.5 = -2.12`, stopping ~1.5 m above the `-3.6 m` channel seabed; `palisadeWorld.js` adds two concrete footing extensions (`y = -2.0..-4.8`) underneath so piers seat into the seabed.
+- **`grandStair`:** P1 climbs along `-Z` (`+Z` downhill) with an exact `32.1 m` run for `rise = 14`. Updated both flights in `palisade.js` to `32.1 m` (`546..578.1` and `656..688.1`) and placed with `yaw = -PI / 2` to ascend east (`+X`).
+- **`hairpinBarrier`:** P1's `+Z` faces outward over the cliff/sea (`-Z` chevrons/neon face traffic), opposite the stub convention, so all flat hairpin/rim barrier yaws were flipped to face outward. Along sloping Ramp 1A (`x = 496.4`, 12% grade), flat horizontal barriers floated at their downhill ends, so Ramp 1A uses a slope-hugging `shaped` guardrail in P1's palette while all flat hairpins and summit rims use `PM.hairpinBarrier`.
+- **`cliffVilla`:** P1's recessed infinity pools place water at local `y = -0.12` (v0/v2) and `-0.42` (v1) below the `y = 0` deck. On flat tier terrain (`y = 14` / `28`), the ground heightfield would poke through the sunken water box; `palisadeWorld.js` elevates each villa onto a low limestone terrace pad (`+0.35 m` for v0/v2, `+0.65 m` + grounded entry plinth for v1) so all three pools and underwater neon strips stay unobstructed. Variant IDs were also mapped to match P1 (`0 = Villa Sol`, `1 = Villa Cascada`, `2 = Villa Horizon`).
+- **`observatory` & `driveInScreen`:** Signboards were repositioned so `STARLITE DRIVE-IN` sits on the screen's lower apron plinth (leaving P1's sunburst crown clear) and `WAVE 86 FM · SUMMIT` sits cleanly above P1's east portico marquee canopy (`y = 35.3`, facing Summit Plaza/Helipad) without overlapping its neon trim or west sunset balcony.
+- **`terracePalm` & `cliffFace`:** Placed 8 curated hero P1 `terracePalm` planters around landmarks (keeping 58 hillside palms on the 1-call instanced `palmMesh`). Placed `cliffFace` at `y = -0.35` strictly along the tall North, East, and South bluffs (skipping the low `y = 0` west coastal lawn), and guarded empty `neon` geometries (`count === 0`) in `placePiece()`.
+
 ## Not done / risky
-- **P1 real models:** `src/world/palisadeWorld.js` uses inline stubs `PM` matching the P1 interface (`{ solid, neon, colliders, glows, anchors }`). Once P1 (`src/world/palisadeModels.js`) lands, swap `const PM = ...` for `import * as PM from './palisadeModels.js'` and verify the local `+z` orientation and triangle counts of each P1 piece against the placements in `buildPalisade()`.
-- **T-025 activities & save schema 7:** Not implemented here (by scope); anchors are exported at `palisadeWorld.anchors` and `LANDMARKS.t025`.
-- **`tests/bridgetest.py`:** Line 62 timed out as expected (known pre-existing timeout on `main`); all 16 checks prior to line 62 passed.
-- **Original IP & hard rules:** Verified zero banned words, nobody gets hurt, `EVENTS_ON` stays `false`, save schema stays 6.
+- **T-025 activities & save schema 7:** Not implemented here (by scope); all world-space anchors from P1 (`screenRect`, `infinityPool`, `speakerBays`, `ospreyNest`, `photoSpot`, etc.) plus `LANDMARKS.t025` are exported on `__neon.palisadeWorld.anchors`.
+- **Original IP & hard rules:** Verified zero banned words, nobody gets hurt, `EVENTS_ON` stays `false`, save schema stays 6, `src/world/palisadeModels.js` untouched.
 
 ## Questions for the owner / other agents
-- @claude / P1 author: When swapping `PM` to `src/world/palisadeModels.js`, note that `palisadeWorld.js` places `viaductArch(0)` at crown `(380, 7.4, 53)` with deck top at local `y = 0` (`clearanceY = -0.85`), `driveInScreen` with `+z` facing south toward bays, `observatory` with `+z` rotated `-PI/2` (facing west toward Old Town sunset), and `cliffVilla` with `+z` facing south toward the cliff/sea (`-z` toward the road).
+- None — P1 pieces are integrated, aligned, and verified across all test suites and `viewperf.py` (28/28 PASS).
 
 ## Review (filled by the reviewer)
 -

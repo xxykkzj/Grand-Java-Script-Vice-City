@@ -6,11 +6,9 @@
 //   - night glow sprites (1 draw call), swaying terrace palms (1 draw call), signboards (1 draw call)
 //   - a 1-draw-call horizon silhouette swapped in by world/districts.js when far away.
 //
-// P1 models (src/world/palisadeModels.js) are being built in parallel to the interface fixed in
-// docs/collab/briefs/PALISADE.md: each function returns { solid, neon, colliders, glows, anchors } in local frame.
-// Stub pieces with the exact same names and interface live in `PM` below; swapping in P1 is a one-line import change.
+// Uses P1's procedural models from src/world/palisadeModels.js ({ solid, neon, colliders, glows, anchors }).
 import * as THREE from 'three';
-import { box, cyl, tint, merge, rng, PI, clamp } from '../core/util.js';
+import { box, cyl, merge, rng, PI, clamp } from '../core/util.js';
 import { quality, texScale, hdr } from '../core/quality.js';
 import { shaped } from '../vehicles/models.js';
 import { groundMaterial, palmMesh } from './city.js';
@@ -19,310 +17,11 @@ import { createGlow } from './glow.js';
 import { onRoad, footprint } from './layout.js';
 import { boards, P as PAINT } from '../game/dress.js';
 import { lampPatch } from './lamplight.js';
+import * as PM from './palisadeModels.js';
 import {
-  PALISADE, PALISADE_GRID, VIADUCT, VIADUCT_CH, JETTY, JETTY_LADDERS, HELIPAD, LANDMARKS,
-  PALISADE_ROAD_RECTS, viaductY, viaductSlope, headlandSD, palisadeTierY, palisadeY, palisadeBed, palisadeFbm,
+  PALISADE, PALISADE_GRID, VIADUCT, JETTY, JETTY_LADDERS, HELIPAD, LANDMARKS,
+  PALISADE_ROAD_RECTS, viaductY, headlandSD, palisadeTierY, palisadeY, palisadeBed, palisadeFbm,
 } from './palisade.js';
-
-// ============================================================================
-// P1 model stubs — exact interface from docs/collab/briefs/PALISADE.md.
-// To swap in P1 once landed, replace this `PM` block with:
-//   import * as PM from './palisadeModels.js';
-// ============================================================================
-const pack = (S, N, colliders = [], glows = [], anchors = {}) => ({
-  solid: S.length ? merge(S) : null,
-  neon: N.length ? merge(N) : null,
-  colliders,
-  glows,
-  anchors,
-});
-
-const PM = {
-  // Local frame: +x along viaduct (20 m long, -10..+10), z across deck (18 m wide, -9..+9, +z south toward sea), deck top y = 0.
-  viaductSegment(seed = 0) {
-    void seed;
-    const S = [], N = [], glows = [];
-    // Twin concrete box girders & pier pair below deck
-    S.push(box(20, 0.9, 18, 0, -0.48, 0, '#e8dfd1'));
-    for (const sz of [-5.8, 5.8]) {
-      S.push(box(2.2, 10, 2.4, -5, -5.8, sz, '#d4c8b8'));
-      S.push(box(2.2, 10, 2.4, 5, -5.8, sz, '#d4c8b8'));
-      S.push(box(10, 1.4, 1.8, 0, -1.6, sz, '#dfd4c4'));
-    }
-    // Stepped Art-Deco parapets & lamp brackets
-    for (const sz of [-8.75, 8.75]) {
-      S.push(box(20, 0.95, 0.5, 0, 0.48, sz, '#f2e8da'));
-      S.push(box(20, 0.14, 0.65, 0, 1.0, sz, '#27c9bf'));
-      N.push(box(20, 0.1, 0.08, 0, 0.72, sz + Math.sign(sz) * 0.28, sz < 0 ? '#18f0ff' : '#ff2bd1'));
-      S.push(cyl(0.08, 0.11, 5.4, 6, 0, 3.6, sz, '#3b3350'));
-      S.push(box(0.12, 0.12, 1.4, 0, 6.2, sz - Math.sign(sz) * 0.6, '#3b3350'));
-      glows.push([0, 6.0, sz - Math.sign(sz) * 1.15, '#ffcf8a', 6.0]);
-    }
-    return pack(S, N, [], glows, { deckY: 0 });
-  },
-
-  // Local frame: +x along channel span (40 m clear, -20..+20), z across deck (-9..+9, +z south), deck top at crown y = 0.
-  // Lowest soffit under crown is y = -0.85 -> 6.55 m clearance above y = 0 when crown placed at y = 7.4 m.
-  viaductArch(seed = 0) {
-    void seed;
-    const S = [], N = [], glows = [];
-    // Thin crown box girder (0.85 m thick)
-    S.push(box(40, 0.85, 18, 0, -0.425, 0, '#e8dfd1'));
-    // Twin sweeping arch ribs flanking the deck (above & below at piers x = +-20, clear > 6.5 m across the boat channel)
-    for (const sz of [-9.4, 9.4]) {
-      for (let i = 0; i < 8; i++) {
-        const a0 = -20 + i * 5, a1 = a0 + 5, xm = (a0 + a1) / 2;
-        const y0 = 6.2 * (1 - (a0 / 20) ** 2), y1 = 6.2 * (1 - (a1 / 20) ** 2);
-        const ang = Math.atan2(y1 - y0, 5), len = Math.hypot(5, y1 - y0);
-        S.push(box(len + 0.15, 0.9, 0.8, xm, (y0 + y1) / 2 + 0.6, sz, '#f6efe4', 0, 0, ang));
-        N.push(box(len, 0.16, 0.14, xm, (y0 + y1) / 2 + 1.1, sz + Math.sign(sz) * 0.42, '#ff2bd1', 0, 0, ang));
-      }
-      // Vertical hangers from arch rib to deck
-      for (const hx of [-12, -6, 0, 6, 12]) {
-        const yh = 6.2 * (1 - (hx / 20) ** 2) + 0.4;
-        S.push(box(0.24, yh, 0.24, hx, yh / 2 + 0.2, sz, '#27c9bf'));
-      }
-    }
-    // Channel piers & fenders at x = +-21 (outside the 40 m clear channel)
-    for (const sx of [-21.2, 21.2]) {
-      S.push(box(2.8, 12.5, 20.4, sx, -6.6, 0, '#d8cab8'));
-      S.push(box(3.4, 1.4, 21.2, sx, -7.8, 0, '#27c9bf')); // waterline fender
-      for (const sz of [-9.8, 9.8]) {
-        S.push(box(2.2, 11, 2.2, sx, 4.5, sz, '#f2e8da'));
-        S.push(box(2.6, 0.6, 2.6, sx, 10.2, sz, '#ff4fa3'));
-        N.push(box(2.7, 0.2, 2.7, sx, 9.6, sz, '#18f0ff'));
-        glows.push([sx, 10.8, sz, '#18f0ff', 7.5]);
-      }
-      // Marine navigation lights on the channel pier faces
-      glows.push([sx - Math.sign(sx) * 1.5, -5.8, 9.6, sx < 0 ? '#3aff7a' : '#ff3a4a', 4.5]);
-      glows.push([sx - Math.sign(sx) * 1.5, -5.8, -9.6, sx < 0 ? '#3aff7a' : '#ff3a4a', 4.5]);
-    }
-    // Parapets on crown
-    for (const sz of [-8.75, 8.75]) {
-      S.push(box(40, 0.95, 0.5, 0, 0.48, sz, '#f2e8da'));
-      S.push(box(40, 0.14, 0.65, 0, 1.0, sz, '#27c9bf'));
-    }
-    return pack(S, N, [], glows, { clearanceY: -0.85 });
-  },
-
-  // Local frame: +z faces the parking amphitheatre (south). 26 m wide x 14 m tall screen on plinth.
-  driveInScreen(seed = 0) {
-    void seed;
-    const S = [], N = [], glows = [];
-    S.push(box(28, 3.2, 3.4, 0, 1.6, 0, '#e8dfd1'));
-    S.push(box(26, 13.5, 1.2, 0, 9.8, 0, '#f8f6f2'));            // cinema screen face (+z)
-    S.push(box(27.2, 0.6, 1.8, 0, 16.8, 0, '#ff4fa3'));           // top cornice
-    // Art-Deco sunburst fins framing the screen
-    for (const sx of [-13.6, 13.6]) {
-      S.push(box(1.4, 15.5, 2.4, sx, 9.5, 0.2, '#27c9bf'));
-      N.push(box(0.24, 15.0, 0.24, sx, 9.5, 1.45, '#18f0ff'));
-    }
-    N.push(box(26.6, 0.25, 0.2, 0, 16.6, 0.95, '#ff2bd1'));
-    N.push(box(26.6, 0.25, 0.2, 0, 3.1, 0.95, '#18f0ff'));
-    // Rear steel bracing
-    for (const bx of [-9, 0, 9]) S.push(box(0.7, 13, 3.2, bx, 7.5, -2.2, '#5a526a'));
-    glows.push([0, 10, 2.5, '#7fe0ff', 16], [-13.6, 16.8, 1.6, '#ff2bd1', 8], [13.6, 16.8, 1.6, '#ff2bd1', 8]);
-    return pack(S, N, [{ x0: -14.4, x1: 14.4, z0: -3.8, z1: 1.8, h: 17 }], glows, {
-      screenCentre: [0, 9.8, 0.65],
-      screenRect: { w: 25.2, h: 12.8, y: 9.8, z: 0.65 },
-    });
-  },
-
-  // Local frame: +z faces the parking bays.
-  driveInKiosk(seed = 0) {
-    void seed;
-    const S = [], N = [], glows = [];
-    S.push(box(13, 4.2, 6.2, 0, 2.1, 0, '#f7d6e0'));
-    S.push(box(14.4, 0.6, 7.8, 0, 4.4, 0.4, '#27c9bf'));
-    S.push(box(4.6, 1.8, 0.3, 0, 2.1, 3.15, '#1d1630'));          // serving counter window
-    S.push(box(3.4, 2.4, 3.6, 0, 5.8, -0.5, '#f2e8da'));          // projection booth
-    N.push(box(14.6, 0.2, 0.2, 0, 4.35, 4.35, '#ff2bd1'));
-    N.push(box(3.6, 0.16, 0.16, 0, 6.9, 1.35, '#ffe14a'));
-    glows.push([0, 3.8, 4.4, '#ff8fc4', 9], [0, 6.2, 1.6, '#ffe14a', 7]);
-    return pack(S, N, [{ x0: -6.8, x1: 6.8, z0: -3.3, z1: 3.3, h: 7.2 }], glows, {
-      door: [0, 0, 4.2],
-      counter: [0, 0, 3.6],
-    });
-  },
-
-  // Local frame: +z toward bay parking spot.
-  speakerPost(seed = 0) {
-    void seed;
-    const S = [], N = [], glows = [];
-    S.push(cyl(0.08, 0.1, 1.25, 6, 0, 0.625, 0, '#d8d0e0'));
-    S.push(box(0.55, 0.28, 0.22, 0, 1.22, 0, '#27c9bf'));
-    N.push(box(0.14, 0.14, 0.14, 0, 1.42, 0, '#18f0ff'));
-    glows.push([0, 1.45, 0, '#18f0ff', 2.4]);
-    return pack(S, N, [{ x0: -0.3, x1: 0.3, z0: -0.3, z1: 0.3, h: 1.5 }], glows, { bay: [0, 0, 2.4] });
-  },
-
-  // Wave 86 FM Observatory: +z faces the lookout balcony (rotated -PI/2 to face west toward Old Town sunset).
-  observatory(seed = 0) {
-    void seed;
-    const S = [], N = [], glows = [];
-    S.push(cyl(9.2, 9.8, 5.4, 16, 0, 2.7, 0, '#f6efe4'));         // white Art-Deco rotunda base
-    S.push(cyl(9.6, 9.6, 0.55, 16, 0, 5.5, 0, '#ff8a6b'));        // coral belt cornice
-    S.push(cyl(7.8, 8.8, 3.0, 16, 0, 7.1, 0, '#4a90a8'));         // wraparound broadcast glass drum
-    // Ribbed chrome dome
-    const dome = tint(new THREE.SphereGeometry(7.8, 16, 8, 0, PI * 2, 0, PI / 2).scale(1, 0.72, 1).translate(0, 8.4, 0), '#d8e4ec');
-    S.push(dome);
-    // Cantilevered sunset lookout balcony (+z)
-    S.push(box(12, 0.45, 5.2, 0, 4.6, 9.4, '#f2e8da'));
-    S.push(box(12, 1.0, 0.2, 0, 5.3, 11.9, '#27c9bf'));
-    // Entrance vestibule (-z / +z)
-    S.push(box(4.8, 3.4, 2.4, 0, 1.7, 9.6, '#ff8a6b'));
-    N.push(cyl(9.75, 9.75, 0.22, 16, 0, 5.75, 0, '#18f0ff'));
-    N.push(cyl(8.0, 8.0, 0.2, 16, 0, 8.65, 0, '#ff2bd1'));
-    N.push(box(12.2, 0.16, 0.16, 0, 5.7, 12.0, '#ff2bd1'));
-    glows.push([0, 14.5, 0, '#18f0ff', 10], [0, 6.2, 11.8, '#ffcf8a', 9], [0, 3.4, 10.9, '#ff8fc4', 7]);
-    return pack(S, N, [{ x0: -9.8, x1: 9.8, z0: -9.8, z1: 9.8, h: 14.2 }], glows, {
-      door: [0, 0, 11.6],
-      balcony: [0, 4.85, 10.2],
-      booth: [0, 0.2, 0],
-    });
-  },
-
-  // 26 m Wave 86 FM Radio Mast with glowing neon rings and red aviation lights at top.
-  radioMast(seed = 0) {
-    void seed;
-    const S = [], N = [], glows = [];
-    S.push(box(4.2, 2.2, 4.2, 0, 1.1, 0, '#e8dfd1'));
-    S.push(cyl(0.35, 1.35, 24.5, 8, 0, 14.2, 0, '#f6f1e7'));
-    for (const [ry, rad, hex] of [[8, 2.1, '#18f0ff'], [15, 1.6, '#ff2bd1'], [22, 1.1, '#18f0ff']]) {
-      S.push(cyl(rad, rad, 0.25, 12, 0, ry, 0, '#3b3350'));
-      N.push(cyl(rad + 0.08, rad + 0.08, 0.18, 12, 0, ry, 0, hex));
-      glows.push([0, ry, 0, hex, 7]);
-    }
-    // Top aviation beacon (26 m above base -> 56 m above sea)
-    N.push(box(0.45, 0.45, 0.45, 0, 26.2, 0, '#ff2a3a'));
-    glows.push([0, 26.4, 0, '#ff2a3a', 11], [0.9, 25.4, 0, '#ff2a3a', 6], [-0.9, 25.4, 0, '#ff2a3a', 6]);
-    return pack(S, N, [{ x0: -2.2, x1: 2.2, z0: -2.2, z1: 2.2, h: 26.5 }], glows, { nest: [0, 25.8, 0] });
-  },
-
-  // Cantilevered pastel cliffside villa (3 variants). +z faces south toward the cliff & sea; -z faces the road.
-  cliffVilla(seed = 0, variant = 0) {
-    void seed;
-    const PAL = [
-      { body: '#f7c5d0', trim: '#27c9bf', neon: '#ff2bd1' },
-      { body: '#b8eedc', trim: '#ff8a5c', neon: '#18f0ff' }, // Villa Sol
-      { body: '#dfd0f7', trim: '#ffd166', neon: '#ff2bd1' },
-    ][variant % 3];
-    const S = [], N = [], glows = [];
-    // Main two-storey villa volume
-    S.push(box(18, 6.2, 11, 0, 3.1, -1.5, PAL.body));
-    S.push(box(19.2, 0.55, 12.2, 0, 6.4, -1.5, '#fbf7f0'));
-    S.push(box(12, 3.2, 7.5, -2, 8.2, -2, '#f6f1e7'));
-    S.push(box(13, 0.4, 8.4, -2, 10.0, -2, PAL.trim));
-    // Cantilevered deck & turquoise infinity pool overhanging +z cliff
-    S.push(box(16, 1.2, 7.5, 0, -0.4, 7.2, '#e8dfd1'));
-    S.push(box(11.4, 0.2, 5.2, 0, 0.22, 7.4, '#24e0d8'));         // turquoise pool water
-    N.push(box(11.6, 0.14, 0.14, 0, 0.34, 10.0, '#18f0ff'));      // glowing infinity edge
-    N.push(box(19.3, 0.16, 0.16, 0, 6.3, -7.6, PAL.neon));
-    // Side garage bay
-    S.push(box(5.8, 3.4, 7.0, 11.4, 1.7, -2.5, '#f2e8da'));
-    S.push(box(4.2, 2.4, 0.25, 11.4, 1.2, -6.05, '#3b3350'));
-    glows.push([0, 0.8, 8.2, '#18f0ff', 10], [0, 3.4, -7.5, '#ffcf8a', 7], [11.4, 3.6, -6.4, '#ffcf8a', 6]);
-    return pack(S, N, [
-      { x0: -9.2, x1: 9.2, z0: -7.2, z1: 4.1, h: 10.2 },
-      { x0: 8.5, x1: 14.4, z0: -6.1, z1: 1.1, h: 3.6 },
-    ], glows, {
-      door: [0, 0, -7.8],
-      pool: { x0: -5.5, x1: 5.5, z0: 4.8, z1: 9.8, y: 0.25 },
-      garage: [11.4, 0, -7.6],
-    });
-  },
-
-  // Local frame: along +x (length), height rising from y = 0..height, +z front face.
-  retainingWall(seed = 0, length = 20, height = 6) {
-    void seed;
-    const S = [], N = [];
-    S.push(box(length, height, 1.6, 0, height / 2, 0, '#dfd4c4'));
-    S.push(box(length + 0.2, 0.25, 1.9, 0, height + 0.12, 0, '#f6f1e7'));
-    // Vertical buttress ribs
-    for (let x = -length / 2 + 2; x <= length / 2 - 2; x += 6) {
-      S.push(box(0.7, height, 0.45, x, height / 2, 0.9, '#cfc1ae'));
-    }
-    N.push(box(length, 0.14, 0.14, 0, height - 0.35, 0.88, '#ff2bd1'));
-    return pack(S, N, [{ x0: -length / 2, x1: length / 2, z0: -0.9, z1: 0.9, h: height + 0.4 }], [], {});
-  },
-
-  // Local frame: rises from y = 0 at x = -20 to y = rise at x = +20 (40 m coastal flight, 6 m wide).
-  grandStair(seed = 0, rise = 14) {
-    void seed;
-    const S = [], N = [], glows = [];
-    const run = 40, steps = 20, dx = run / steps, dy = rise / steps;
-    for (let i = 0; i < steps; i++) {
-      const x = -run / 2 + (i + 0.5) * dx, y = (i + 0.5) * dy;
-      S.push(box(dx + 0.15, dy + 0.8, 5.8, x, y - 0.4, 0, i % 2 ? '#efe5d6' : '#e5d9c6'));
-    }
-    // Side balustrades following the climb
-    const ang = Math.atan2(rise, run), len = Math.hypot(run, rise);
-    for (const sz of [-3.05, 3.05]) {
-      S.push(box(len, 1.0, 0.32, 0, rise / 2 + 0.45, sz, '#f6f1e7', 0, 0, ang));
-      N.push(box(len, 0.1, 0.1, 0, rise / 2 + 0.95, sz, '#18f0ff', 0, 0, ang));
-    }
-    glows.push([-14, rise * 0.15 + 1.4, 0, '#ffcf8a', 5], [0, rise * 0.5 + 1.4, 0, '#ffcf8a', 5], [14, rise * 0.85 + 1.4, 0, '#ffcf8a', 5]);
-    return pack(S, N, [
-      { x0: -run / 2, x1: run / 2, z0: -3.25, z1: -2.85, h: rise + 1.2 },
-      { x0: -run / 2, x1: run / 2, z0: 2.85, z1: 3.25, h: rise + 1.2 },
-    ], glows, { bottom: [-run / 2, 0, 0], top: [run / 2, rise, 0] });
-  },
-
-  // Local frame: along +x (length), +z toward road.
-  hairpinBarrier(seed = 0, length = 16) {
-    void seed;
-    const S = [], N = [], glows = [];
-    S.push(box(length, 1.05, 0.65, 0, 0.525, 0, '#f2e8da'));
-    S.push(box(length, 0.16, 0.78, 0, 1.08, 0, '#27c9bf'));
-    N.push(box(length, 0.14, 0.12, 0, 0.85, 0.36, '#18f0ff'));
-    for (let x = -length / 2 + 2; x <= length / 2 - 2; x += 6) {
-      S.push(box(0.45, 0.45, 0.12, x, 0.55, 0.35, '#ffd447'));
-    }
-    glows.push([-length / 2 + 1, 1.2, 0, '#ff2bd1', 3.5], [length / 2 - 1, 1.2, 0, '#ff2bd1', 3.5]);
-    return pack(S, N, [{ x0: -length / 2, x1: length / 2, z0: -0.4, z1: 0.4, h: 1.2 }], glows, {});
-  },
-
-  // Local frame: cantilevered 14 m x 8 m scenic deck, +z outward over cliff.
-  overlookDeck(seed = 0) {
-    void seed;
-    const S = [], N = [], glows = [];
-    S.push(box(14, 0.5, 8, 0, -0.25, 0, '#c99b6d'));             // timber deck
-    S.push(box(14, 0.15, 0.25, 0, 1.05, 3.9, '#fbf7f0'));         // front rail
-    for (const sx of [-6.9, 6.9]) S.push(box(0.25, 0.15, 8, sx, 1.05, 0, '#fbf7f0'));
-    for (let x = -6.5; x <= 6.5; x += 2.6) S.push(box(0.14, 1.05, 0.14, x, 0.52, 3.9, '#fbf7f0'));
-    // Support struts below
-    for (const sx of [-5, 5]) S.push(box(0.6, 5.5, 0.6, sx, -3.0, 2.2, '#dfd4c4'));
-    // Coin binoculars post
-    S.push(cyl(0.08, 0.1, 1.35, 6, 0, 0.68, 3.2, '#3b3350'), box(0.32, 0.2, 0.42, 0, 1.4, 3.25, '#ffd447'));
-    N.push(box(14, 0.1, 0.1, 0, 0.95, 4.05, '#ff2bd1'));
-    glows.push([-6.8, 1.3, 3.9, '#ffcf8a', 4.5], [6.8, 1.3, 3.9, '#ffcf8a', 4.5]);
-    return pack(S, N, [
-      { x0: -7.1, x1: 7.1, z0: 3.7, z1: 4.1, h: 1.2 },
-      { x0: -7.1, x1: -6.7, z0: -4, z1: 4, h: 1.2 },
-      { x0: 6.7, x1: 7.1, z0: -4, z1: 4, h: 1.2 },
-    ], glows, { vista: [0, 0.1, 2.4] });
-  },
-
-  // Local frame: single palm planter stub (palisadeWorld instances swaying palms via palmMesh for 1-call perf).
-  terracePalm(seed = 0) {
-    void seed;
-    const S = [cyl(0.85, 0.65, 0.7, 8, 0, 0.35, 0, '#e8dfd1')];
-    return pack(S, [], [{ x0: -0.8, x1: 0.8, z0: -0.8, z1: 0.8, h: 0.8 }], [], {});
-  },
-
-  // Local frame: limestone strata bluff face (length along x, height y = 0..height, +z toward sea).
-  cliffFace(seed = 0, length = 20, height = 14) {
-    const r = rng(400 + (seed | 0) * 17);
-    const S = [];
-    const strata = ['#efe6d8', '#e2d4be', '#d2c0a6', '#e7dcc9'];
-    const bands = 4, bh = height / bands;
-    for (let i = 0; i < bands; i++) {
-      const zOff = (bands - 1 - i) * 0.45 + (r() - 0.5) * 0.35;
-      S.push(box(length + 0.6, bh + 0.2, 2.6 + (bands - 1 - i) * 0.6, 0, (i + 0.5) * bh, zOff, strata[(i + seed) % strata.length]));
-    }
-    return pack(S, [], [], [], {});
-  },
-};
 
 // ============================================================================
 // Painted terrain texture & lamp light map
@@ -509,13 +208,13 @@ export function buildPalisade(scene, L, renderer) {
     const cs = Math.cos(yaw), sn = Math.sin(yaw);
     const toW = (lx, ly, lz) => [x + lx * cs + lz * sn, y + ly, z - lx * sn + lz * cs];
 
-    if (piece.solid) {
+    if (piece.solid && piece.solid.attributes.position && piece.solid.attributes.position.count > 0) {
       const g = piece.solid;
       if (yaw) g.rotateY(yaw);
       g.translate(x, y, z);
       S.push(g);
     }
-    if (piece.neon) {
+    if (piece.neon && piece.neon.attributes.position && piece.neon.attributes.position.count > 0) {
       const g = piece.neon;
       if (yaw) g.rotateY(yaw);
       g.translate(x, y, z);
@@ -539,15 +238,24 @@ export function buildPalisade(scene, L, renderer) {
         }
       }
     }
-    // Transform named anchors to world space for T-025
+    // Transform named anchors to world space for T-025 / T-026
     const outA = {};
     for (const [k, v] of Object.entries(piece.anchors || {})) {
       if (Array.isArray(v) && v.length === 3 && typeof v[0] === 'number') {
         const [wx, wy, wz] = toW(v[0], v[1], v[2]);
         outA[k] = { x: +wx.toFixed(2), y: +wy.toFixed(2), z: +wz.toFixed(2), yaw };
+      } else if (Array.isArray(v) && v.length > 0 && Array.isArray(v[0]) && v[0].length === 3) {
+        outA[k] = v.map((pt) => {
+          const [wx, wy, wz] = toW(pt[0], pt[1], pt[2]);
+          return { x: +wx.toFixed(2), y: +wy.toFixed(2), z: +wz.toFixed(2), yaw };
+        });
       } else if (v && typeof v === 'object' && 'x0' in v && 'z0' in v) {
-        const p0 = toW(v.x0, v.y || 0, v.z0), p1 = toW(v.x1, v.y || 0, v.z1);
-        outA[k] = { x0: Math.min(p0[0], p1[0]), x1: Math.max(p0[0], p1[0]), z0: Math.min(p0[2], p1[2]), z1: Math.max(p0[2], p1[2]), y: y + (v.y || 0) };
+        const p0 = toW(v.x0, v.y0 ?? v.y ?? 0, v.z0), p1 = toW(v.x1, v.y1 ?? v.y ?? 0, v.z1);
+        outA[k] = {
+          x0: +Math.min(p0[0], p1[0]).toFixed(2), x1: +Math.max(p0[0], p1[0]).toFixed(2),
+          z0: +Math.min(p0[2], p1[2]).toFixed(2), z1: +Math.max(p0[2], p1[2]).toFixed(2),
+          y: +(y + (v.waterY ?? v.y ?? 0)).toFixed(2),
+        };
       } else {
         outA[k] = v;
       }
@@ -558,15 +266,19 @@ export function buildPalisade(scene, L, renderer) {
   // ---- 1. Lumina East Viaduct (x 300..460, z 44..62)
   {
     const V = VIADUCT;
-    // Place the 40 m boat-clearance centre arch at crown (x = 380, y = 7.4, z = 53)
+    // Place P1's 40 m boat-clearance centre arch at crown (x = 380, y = 7.38, z = 53; soffit 6.50 m above y = 0)
     placePiece(PM.viaductArch(0), 380, V.rise, V.z, 0, { noCollide: true });
+    // Ground viaductArch piers (which reach y = 7.38 - 9.5 = -2.12) cleanly into the -3.6 m seabed
+    for (const sx of [-18.4, 18.4]) {
+      S.push(box(3.4, 2.8, 20.2, 380 + sx, -3.4, V.z, '#9e9588'));
+    }
 
-    // Place approach twin-arch viaduct segments on the two flat abutments
+    // Place P1's 20 m twin-arch segments on the two flat abutments (x = 300..320 and 440..460)
     placePiece(PM.viaductSegment(0), 310, 0, V.z, 0, { noCollide: true });
     placePiece(PM.viaductSegment(1), 450, 0, V.z, 0, { noCollide: true });
 
-    // Smooth slope-following asphalt deck, yellow lines, white dashes, and parapets along the entire 160 m span
-    // so the visual road surface matches viaductY(x) to 0.00 m with zero steps.
+    // Smooth slope-following ramp deck matching P1's viaductSegment/viaductArch profile strictly on the
+    // two 40 m ramps (320..360 and 400..440) so there is zero z-fighting over the P1 deck slabs.
     const deckStrip = (x0, x1, yOff, h, z, w, hex) => {
       const dx = x1 - x0, mx = (x0 + x1) / 2, y0 = viaductY(x0) + yOff, y1 = viaductY(x1) + yOff;
       return shaped(dx, h, w, mx, 0, z, hex, (lx, ly, lz) => [lx, ly + (lx < 0 ? y0 : y1), lz]);
@@ -574,34 +286,35 @@ export function buildPalisade(scene, L, renderer) {
     const ST = 10;
     for (let x = V.x0; x < V.x1; x += ST) {
       const x1 = x + ST;
-      // Roadway asphalt surface
-      S.push(deckStrip(x, x1, -0.06, 0.14, V.z, 17.2, '#3b3548'));
-      // Double yellow centre line
-      S.push(deckStrip(x, x1, 0.02, 0.02, V.z - 0.35, 0.22, '#ffd35c'));
-      S.push(deckStrip(x, x1, 0.02, 0.02, V.z + 0.35, 0.22, '#ffd35c'));
-      // Neon curb edge lines
-      S.push(deckStrip(x, x1, 0.02, 0.02, V.z - 8.3, 0.28, '#ff8fc4'));
-      S.push(deckStrip(x, x1, 0.02, 0.02, V.z + 8.3, 0.28, '#ff8fc4'));
-      // Ramp structure & parapets on sloped bays (320..360 and 400..440)
       if ((x >= 320 && x < 360) || (x >= 400 && x < 440)) {
-        S.push(deckStrip(x, x1, -0.52, 0.85, V.z, 18, '#e8dfd1'));
-        for (const sz of [V.z0 + 0.25, V.z1 - 0.25]) {
-          S.push(deckStrip(x, x1, 0.48, 0.95, sz, 0.5, '#f2e8da'));
-          S.push(deckStrip(x, x1, 1.0, 0.14, sz, 0.65, '#27c9bf'));
-          N.push(deckStrip(x, x1, 0.72, 0.1, sz + (sz < V.z ? -0.28 : 0.28), 0.08, sz < V.z ? '#18f0ff' : '#ff2bd1'));
+        // Asphalt carriageway & concrete box-girder belly matching P1
+        S.push(deckStrip(x, x1, -0.19, 0.38, V.z, 18.0, '#41404a'));
+        S.push(deckStrip(x, x1, -0.70, 0.68, V.z, 16.6, '#b8aea0'));
+        // Double yellow centre line & outer white lane edges matching P1 offsets (±0.22, ±6.55)
+        S.push(deckStrip(x, x1, 0.015, 0.03, V.z - 0.22, 0.14, '#ffd452'));
+        S.push(deckStrip(x, x1, 0.015, 0.03, V.z + 0.22, 0.14, '#ffd452'));
+        S.push(deckStrip(x, x1, 0.015, 0.03, V.z - 6.55, 0.14, '#f2ede6'));
+        S.push(deckStrip(x, x1, 0.015, 0.03, V.z + 6.55, 0.14, '#f2ede6'));
+        // Raised sidewalks, parapets & outer neon fascia matching P1
+        for (const s of [-1, 1]) {
+          S.push(deckStrip(x, x1, 0.10, 0.24, V.z + s * 7.9, 2.2, '#f7f1e7'));
+          S.push(deckStrip(x, x1, 0.63, 0.82, V.z + s * 8.68, 0.46, '#f3ebdf'));
+          S.push(deckStrip(x, x1, 1.08, 0.12, V.z + s * 8.72, 0.44, '#f7f1e7'));
+          S.push(deckStrip(x, x1, -0.42, 0.22, V.z + s * 8.98, 0.14, '#27c7b8'));
+          N.push(deckStrip(x, x1, -0.18, 0.12, V.z + s * 9.06, 0.12, s < 0 ? '#1ef0ff' : '#ff46b8'));
         }
-        // Piers down to sea bed (skipping boat channel x 360..400)
+        // Piers down to sea bed & lamp posts along the ramps
         if (x % 20 === 0) {
           const ym = viaductY(x + 5);
-          for (const sz of [V.z - 5.8, V.z + 5.8]) {
-            S.push(box(2.2, ym + 6.5, 2.4, x + 5, (ym - 6.5) / 2 - 0.4, sz, '#d4c8b8'));
+          for (const sz of [V.z - 6.8, V.z, V.z + 6.8]) {
+            S.push(box(1.5, ym + 6.5, 1.8, x + 5, (ym - 6.5) / 2 - 0.4, sz, '#b8aea0'));
           }
-          // Viaduct lamp posts along ramp
           for (const s of [-1, 1]) {
-            const lz = V.z + s * 8.75;
-            S.push(cyl(0.08, 0.11, 5.4, 6, x + 5, ym + 3.6, lz, '#3b3350'));
-            S.push(box(0.12, 0.12, 1.4, x + 5, ym + 6.2, lz - s * 0.6, '#3b3350'));
-            glows.push([x + 5, ym + 6.0, lz - s * 1.15, '#ffcf8a', 6.0, 0]);
+            const lz = V.z + s * 8.65;
+            S.push(cyl(0.08, 0.11, 4.9, 6, x + 5, ym + 2.7, lz, '#1a7a78'));
+            S.push(box(0.12, 0.12, 1.0, x + 5, ym + 5.1, lz - s * 0.45, '#1a7a78'));
+            N.push(box(0.28, 0.22, 0.28, x + 5, ym + 4.95, lz - s * 0.85, '#ffbe66'));
+            glows.push([x + 5, ym + 4.9, lz - s * 0.85, '#ffbe66', 5.5, 0]);
             footprint('viaduct lamp', x + 5, lz, 0.08);
           }
         }
@@ -624,37 +337,47 @@ export function buildPalisade(scene, L, renderer) {
   }
 
   // ---- 2. Retaining walls along the terraced cliffs (between Tier 1/2 and Tier 2/3)
+  // P1 retainingWall: +Z faces outward/downhill -> yaw = -PI/2 faces west (-X) toward the lower terrace.
   for (let z = -66; z <= 38; z += 20) {
-    const wy = palisadeTierY(522, z);
-    placePiece(PM.retainingWall(z, 20, 14 - wy + 1), 522, wy, z, -PI / 2, { tag: 'retaining' });
+    const wy = palisadeTierY(518, z);
+    placePiece(PM.retainingWall(z, 20, Math.max(2.5, 14 - wy)), 522, wy, z, -PI / 2, { tag: 'retaining' });
   }
   for (let z = -74; z <= 70; z += 20) {
-    const wy = palisadeTierY(673, z);
-    placePiece(PM.retainingWall(z + 50, 20, 30 - wy + 1), 673, wy, z, -PI / 2, { tag: 'retaining' });
+    const wy = palisadeTierY(667, z);
+    placePiece(PM.retainingWall(z + 50, 20, Math.max(2.5, 30 - wy)), 673, wy, z, -PI / 2, { tag: 'retaining' });
   }
 
   // ---- 3. Hairpin safety barriers (outer edges of curves and switchback drop-offs, strictly outside road rects)
+  // P1 hairpinBarrier: +Z faces OUTWARD over cliff/sea; -Z chevrons & neon face oncoming road traffic.
   const barriers = [
-    // Hairpin 1 north rim (z = -97.6, road rect z0 = -96)
-    [522, -97.6, 48, 0],
-    // Ramp 1A west drop-off (x = 496.4, road rect x0 = 498)
-    [496.4, -40, 24, PI / 2], [496.4, -10, 24, PI / 2], [496.4, 20, 24, PI / 2],
-    // Hairpin 2 south-east rim (x = 664.8, z = 88) & south edge (z = 96.6)
-    [664.8, 86, 18, -PI / 2],
-    // Hairpin 3 north rim (z = -103.6, road rect z0 = -102)
-    [682, -103.6, 36, 0], [744, -103.6, 36, 0],
-    // Summit East outer cliff rim (x = 774.8, road rect x1 = 773)
-    [774.8, -55, 36, -PI / 2], [774.8, -10, 36, -PI / 2], [774.8, 55, 36, -PI / 2],
-    // Summit South cliff rim (z = 86.6, road rect z1 = 85)
-    [735, 86.6, 36, PI],
+    // Hairpin 1 north rim (z = -97.6, flat y = 14, outward = north -Z -> yaw = PI)
+    [522, -97.6, 48, PI],
+    // Hairpin 2 south-east rim (x = 664.8, flat y = 14, outward = east +X -> yaw = PI/2)
+    [664.8, 86, 18, PI / 2],
+    // Hairpin 3 north rim (z = -103.6, flat y = 30, outward = north -Z -> yaw = PI)
+    [682, -103.6, 36, PI], [744, -103.6, 36, PI],
+    // Summit East outer cliff rim (x = 774.8, outward = east +X -> yaw = PI/2)
+    [774.8, -55, 36, PI / 2], [774.8, -10, 36, PI / 2], [774.8, 55, 36, PI / 2],
+    // Summit South cliff rim (z = 86.6, flat y = 28, outward = south +Z -> yaw = 0)
+    [735, 86.6, 36, 0],
   ];
   for (let i = 0; i < barriers.length; i++) {
     const [bx, bz, blen, byaw] = barriers[i];
     const by = palisadeY(bx, bz);
     placePiece(PM.hairpinBarrier(i, blen), bx, by, bz, byaw, { tag: 'barrier' });
   }
+  // Slope-hugging Deco safety guardrail along climbing Ramp 1A (x = 496.4, z = -72..36) so nothing floats on the grade
+  for (let z = -72; z < 36; z += 12) {
+    const z1 = z + 12, zm = z + 6, y0 = palisadeY(496.4, z), y1 = palisadeY(496.4, z1);
+    const rampRail = (h, w, yOff, xOff, hex) =>
+      shaped(w, h, 12, 496.4 + xOff, 0, zm, hex, (lx, ly, lz) => [lx, ly + yOff + (lz < 0 ? y0 : y1), lz]);
+    S.push(rampRail(0.95, 0.56, 0.48, 0, '#f3ebdf'));
+    S.push(rampRail(0.14, 0.64, 1.0, 0, '#27c7b8'));
+    N.push(rampRail(0.12, 0.1, 0.78, 0.34, '#1ef0ff'));
+    P.box(496.4, zm, 0.6, 12, Math.max(y0, y1) + 1.15, 0, Math.min(y0, y1) - 0.25).tag = 'barrier';
+  }
 
-  // ---- 4. Landmarks (using P1 stubs)
+  // ---- 4. Landmarks (real P1 models from src/world/palisadeModels.js)
   // Starlite Drive-In (Tier 2, y = 14)
   {
     const D = LANDMARKS.driveIn;
@@ -671,36 +394,55 @@ export function buildPalisade(scene, L, renderer) {
   {
     const O = LANDMARKS.observatory, M = LANDMARKS.mast;
     anchors.observatory = placePiece(PM.observatory(3), O.x, O.y, O.z, O.yaw, { solid: true });
-    anchors.mast = placePiece(PM.radioMast(4), M.x, M.y, M.z, 0, { solid: true });
+    anchors.mast = placePiece(PM.radioMast(4), M.x, M.y, M.z, -PI / 2, { solid: true });
     poolLamps.push([O.x - 10, O.z, 18, 0.8, '120,230,255']);
     poolLamps.push([HELIPAD.x, HELIPAD.z, 15, 0.65, '255,215,110']);
   }
-  // Cascada Cliffside Villas (3 variants)
+  // Cascada Cliffside Villas (3 P1 variants: 0 = Villa Sol, 1 = Villa Cascada, 2 = Villa Horizon)
+  // Elevated slightly on limestone terrace pads so recessed infinity pools (waterY -0.12 / -0.42) sit cleanly above turf.
   for (const v of LANDMARKS.villas) {
-    anchors.villas[v.id] = placePiece(PM.cliffVilla(10 + v.variant, v.variant), v.x, v.y, v.z, v.yaw, { solid: true });
+    const padH = v.variant === 1 ? 0.65 : 0.35;
+    if (v.variant === 1) {
+      // Ground Villa Cascada's upper deck & north entry steps cleanly onto Tier 2
+      S.push(box(17.2, 0.4, 10.4, v.x, v.y + 0.05, v.z - 1.6, '#d9cbb4'));
+      S.push(box(3.8, 0.55, 2.2, v.x - 0.2, v.y + 0.275, v.z - 6.0, '#efe5d6'));
+    }
+    anchors.villas[v.id] = placePiece(PM.cliffVilla(10 + v.variant, v.variant), v.x, v.y + padH, v.z, v.yaw, { solid: true });
     poolLamps.push([v.x, v.z + 7, 14, 0.85, '40,240,235']);
     poolLamps.push([v.x, v.z - 8, 12, 0.65, '255,205,140']);
   }
   // Grand Stair (two coastal flights connecting Cove -> Tier 2 -> Tier 3)
+  // P1 grandStair ascends toward -Z (+Z downhill); yaw = -PI/2 climbs east (+X) from st.x0 to st.x1 (32.1 m).
   for (let i = 0; i < LANDMARKS.stairs.length; i++) {
     const st = LANDMARKS.stairs[i];
-    placePiece(PM.grandStair(i, st.y1 - st.y0), (st.x0 + st.x1) / 2, st.y0, st.z, 0, { tag: 'stair' });
+    placePiece(PM.grandStair(i, st.y1 - st.y0), (st.x0 + st.x1) / 2, st.y0, st.z, -PI / 2, { tag: 'stair' });
   }
-  // Overlook Decks
+  // Overlook Decks (P1 +Z faces sea / vista)
   for (let i = 0; i < LANDMARKS.overlooks.length; i++) {
     const ov = LANDMARKS.overlooks[i];
     anchors.overlooks[ov.id] = placePiece(PM.overlookDeck(i), ov.x, ov.y, ov.z, ov.yaw, { tag: 'overlook' });
     poolLamps.push([ov.x, ov.z, 12, 0.7, '255,195,130']);
   }
-  // Limestone cliffFace accents around outer bluffs (facing the sea)
+  // Curated hero P1 terracePalm planters framing landmarks (remaining hillside palms stay 1-call instanced)
+  const heroPalms = [
+    [564, 65, PI], [606, 65, PI],
+    [724, -46, PI / 2], [724, -34, PI / 2],
+    [619, 102, 0], [645, 102, 0],
+    [514, -102, PI], [780, 36, PI / 2],
+  ];
+  heroPalms.forEach(([px, pz, pyaw], i) => {
+    if (!onRoad(px, pz, 1.2)) {
+      placePiece(PM.terracePalm(i + 1), px, palisadeY(px, pz), pz, pyaw, { tag: 'terracePalm' });
+    }
+  });
+  // Limestone cliffFace accents around outer tall bluffs (P1 y = 0 at waterline with wet skirt to -2.2, +Z seaward)
   const cliffs = [
-    [474, -40, -PI / 2, 24, 10], [474, 100, -PI / 2, 24, 8],
-    [590, -142, PI, 28, 16], [720, -142, PI, 28, 28],
+    [590, -142, PI, 28, 15], [720, -142, PI, 28, 28],
     [810, -40, PI / 2, 28, 28], [810, 60, PI / 2, 28, 26],
     [620, 148, 0, 28, 14], [735, 148, 0, 28, 26],
   ];
   cliffs.forEach(([cx, cz, cyaw, clen, ch], i) => {
-    placePiece(PM.cliffFace(i, clen, ch), cx, -1.2, cz, cyaw, { noCollide: true });
+    placePiece(PM.cliffFace(i, clen, ch), cx, -0.35, cz, cyaw, { noCollide: true });
   });
 
   // ---- 5. South Cove Jetty (x 534..546, z 140..176, y = 0, with two swim exit ladders at z = 168)
@@ -780,6 +522,7 @@ export function buildPalisade(scene, L, renderer) {
     for (const [x, z] of spots) {
       if (palms.length >= maxP) break;
       if (headlandSD(x, z) > -4 || onRoad(x, z, 1.4)) continue;
+      if (heroPalms.some(([hx, hz]) => Math.hypot(hx - x, hz - z) < 5)) continue;
       const y = palisadeY(x, z);
       palms.push({ x, y, z, s: 0.8 + pr() * 0.35, yaw: pr() * PI * 2 });
     }
@@ -787,6 +530,7 @@ export function buildPalisade(scene, L, renderer) {
     for (let i = 0; i < 160 && palms.length < maxP; i++) {
       const x = 472 + pr() * 324, z = -126 + pr() * 256;
       if (headlandSD(x, z) > -6 || onRoad(x, z, 2.2)) continue;
+      if (heroPalms.some(([hx, hz]) => Math.hypot(hx - x, hz - z) < 6)) continue;
       if (x > 550 && x < 632 && z > 6 && z < 74) continue;         // Drive-In sightline
       if (Math.hypot(x - HELIPAD.x, z - HELIPAD.z) < 16) continue; // Helipad rotor clear
       if (Math.hypot(x - LANDMARKS.observatory.x, z - LANDMARKS.observatory.z) < 16) continue;
@@ -813,11 +557,11 @@ export function buildPalisade(scene, L, renderer) {
       PAINT.text(c, 'PALISADE HEIGHTS', W / 2, H * 0.42, H * 0.44, '#ff7ac8', { max: W * 0.92 });
       PAINT.text(c, 'LUMINA EAST VIADUCT · SWITCHBACKS AHEAD', W / 2, H * 0.78, H * 0.22, '#ffe14a', { max: W * 0.92 });
     });
-    Bd.add(8.0, 1.4, LANDMARKS.driveIn.kiosk.x, 14 + 5.6, LANDMARKS.driveIn.kiosk.z + 3.4, 0, (c, W, H) => {
+    Bd.add(8.4, 1.4, LANDMARKS.driveIn.screen.x, 14 + 2.6, LANDMARKS.driveIn.screen.z + 1.25, 0, (c, W, H) => {
       PAINT.fill(c, W, H, '#1d1630'); PAINT.frame(c, W, H, '#ff2bd1', 4);
       PAINT.text(c, 'STARLITE DRIVE-IN', W / 2, H * 0.52, H * 0.48, '#18f0ff', { max: W * 0.92 });
     });
-    Bd.add(7.0, 1.2, LANDMARKS.observatory.x - 10.6, 30 + 6.3, LANDMARKS.observatory.z, -PI / 2, (c, W, H) => {
+    Bd.add(5.2, 1.0, LANDMARKS.observatory.x + 9.45, 30 + 5.3, LANDMARKS.observatory.z, PI / 2, (c, W, H) => {
       PAINT.fill(c, W, H, '#1d1630'); PAINT.frame(c, W, H, '#ffe14a', 4);
       PAINT.text(c, 'WAVE 86 FM · SUMMIT', W / 2, H * 0.52, H * 0.46, '#ff8a6b', { max: W * 0.92 });
     });

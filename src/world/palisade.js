@@ -12,9 +12,10 @@ export const PALISADE = { x0: 460, x1: 820, z0: -150, z1: 170 };
 export const PALISADE_C = { x: (PALISADE.x0 + PALISADE.x1) / 2, z: (PALISADE.z0 + PALISADE.z1) / 2 };
 
 // Lumina East Viaduct: continues Lumina Boulevard (z = 53, width 18 m) across the east channel.
-// Centre arch rises to y = 7.4 m (0.85 m deck thickness -> 6.55 m clearance above y = 0, 7.15 m above sea level).
-export const VIADUCT = { x0: 300, x1: 460, z0: 44, z1: 62, z: 53, w: 18, rise: 7.4, flat: 20, ramp0: 310, ramp1: 450 };
-export const VIADUCT_CH = { x0: 360, x1: 400, clearance: 6.55 };
+// Flat 20 m approaches (300..320, 440..460) match P1 viaductSegment; 40 m cosine ramps climb to the 40 m flat
+// crown (360..400, y = 7.38 m) matching P1 viaductArch (soffit -0.88 -> 6.50 m above y = 0, 7.10 m above WL).
+export const VIADUCT = { x0: 300, x1: 460, z0: 44, z1: 62, z: 53, w: 18, rise: 7.38, flat: 40, ramp0: 320, ramp1: 440 };
+export const VIADUCT_CH = { x0: 363.2, x1: 396.8, clearance: 6.5 };
 
 // South Cove Jetty: reachable by boat and swim exit ladders at (+540, +170)
 export const JETTY = { x0: 534, x1: 546, z0: 140, z1: 176, ladderZ: 168 };
@@ -40,9 +41,9 @@ export const LANDMARKS = {
   observatory: { x: 710, z: -40, y: 30, yaw: -PI / 2 },
   mast: { x: 722, z: -56, y: 30, h: 26 },
   villas: [
-    { id: 'villa0', name: 'Cascada Villa West', x: 580, z: 112, y: 14, yaw: 0, variant: 0 },
-    { id: 'villaSol', name: 'Villa Sol', x: 632, z: 112, y: 14, yaw: 0, variant: 1 },
-    { id: 'villa2', name: 'Cascada Villa Summit', x: 735, z: 110, y: 28, yaw: 0, variant: 2 },
+    { id: 'villa0', name: 'Villa Cascada', x: 580, z: 112, y: 14, yaw: 0, variant: 1 },
+    { id: 'villaSol', name: 'Villa Sol', x: 632, z: 112, y: 14, yaw: 0, variant: 0 },
+    { id: 'villa2', name: 'Villa Horizon', x: 735, z: 110, y: 28, yaw: 0, variant: 2 },
   ],
   overlooks: [
     { id: 'north', name: 'North Hairpin Overlook', x: 522, z: -108, y: 14, yaw: PI },
@@ -50,8 +51,8 @@ export const LANDMARKS = {
     { id: 'summit', name: 'South Summit Overlook', x: 786, z: 45, y: 29, yaw: PI / 2 },
   ],
   stairs: [
-    { id: 'lower', x0: 546, x1: 586, z: 137, w: 6, y0: 0, y1: 14 },
-    { id: 'upper', x0: 656, x1: 696, z: 130, w: 6, y0: 14, y1: 28 },
+    { id: 'lower', x0: 546, x1: 578.1, z: 137, w: 5.6, y0: 0, y1: 14 },
+    { id: 'upper', x0: 656, x1: 688.1, z: 130, w: 5.6, y0: 14, y1: 28 },
   ],
   // Anchors reserved for T-025 (time trials, stunts, home bay)
   t025: {
@@ -106,10 +107,10 @@ export const inViaductChannel = (x, m = 0) =>
 export const onJetty = (x, z, m = 0) =>
   x > JETTY.x0 - m && x < JETTY.x1 + m && z > JETTY.z0 - m && z < JETTY.z1 + m;
 
-// Smooth C1 cosine arch deck height along x (0 on approaches x <= 310 and x >= 450, 7.4 m across x 370..390)
+// Smooth C1 cosine arch deck height along x (0 on approaches x <= 320 and x >= 440, 7.38 m across x 360..400)
 export function viaductY(x) {
   if (x <= VIADUCT.ramp0 || x >= VIADUCT.ramp1) return 0;
-  const crown0 = 370, crown1 = 390;
+  const crown0 = 360, crown1 = 400;
   if (x >= crown0 && x <= crown1) return VIADUCT.rise;
   if (x < crown0) {
     const t = (x - VIADUCT.ramp0) / (crown0 - VIADUCT.ramp0);
@@ -121,7 +122,7 @@ export function viaductY(x) {
 
 export function viaductSlope(x) {
   if (x <= VIADUCT.ramp0 || x >= VIADUCT.ramp1) return 0;
-  const crown0 = 370, crown1 = 390;
+  const crown0 = 360, crown1 = 400;
   if (x >= crown0 && x <= crown1) return 0;
   if (x < crown0) {
     const len = crown0 - VIADUCT.ramp0, t = (x - VIADUCT.ramp0) / len;
@@ -208,24 +209,24 @@ export function palisadeTierY(x, z) {
     y = y * (1 - kc);
   }
 
-  // Grand Stair flights (walkable coastal ramps connecting Cove y=0 -> Tier 2 y=14 -> Tier 3 y=28)
-  // Flight 1: x = 546..586, z = 134..140 (0 -> 14 m)
-  if (x > 542 && x < 592 && z > 130 && z < 144) {
+  // Grand Stair flights (walkable coastal ramps matching P1 grandStair 32.1 m run for 14 m rise)
+  // Flight 1: x = 546..578.1, z = 134..140 (0 -> 14 m)
+  if (x > 542 && x < 584 && z > 130 && z < 144) {
     const wz = z < 134 ? ss(130, 134, z) : z > 140 ? 1 - ss(140, 144, z) : 1;
-    const wx = x < 546 ? ss(542, 546, x) : x > 586 ? 1 - ss(586, 592, x) : 1;
+    const wx = x < 546 ? ss(542, 546, x) : x > 578.1 ? 1 - ss(578.1, 584, x) : 1;
     const w = wx * wz;
     if (w > 0) {
-      const sy = 14 * clamp((x - 546) / 40, 0, 1);
+      const sy = 14 * clamp((x - 546) / 32.1, 0, 1);
       y = y + (sy - y) * w;
     }
   }
-  // Flight 2: x = 656..696, z = 126..134 (14 -> 28 m)
-  if (x > 652 && x < 702 && z > 122 && z < 138) {
+  // Flight 2: x = 656..688.1, z = 126..134 (14 -> 28 m)
+  if (x > 652 && x < 694 && z > 122 && z < 138) {
     const wz = z < 126 ? ss(122, 126, z) : z > 134 ? 1 - ss(134, 138, z) : 1;
-    const wx = x < 656 ? ss(652, 656, x) : x > 696 ? 1 - ss(696, 702, x) : 1;
+    const wx = x < 656 ? ss(652, 656, x) : x > 688.1 ? 1 - ss(688.1, 694, x) : 1;
     const w = wx * wz;
     if (w > 0) {
-      const sy = 14 + 14 * clamp((x - 656) / 40, 0, 1);
+      const sy = 14 + 14 * clamp((x - 656) / 32.1, 0, 1);
       y = y + (sy - y) * w;
     }
   }

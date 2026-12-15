@@ -128,6 +128,7 @@ def run_checks(shots_dir=None):
                 ok(f'placement {probe}', v == [], v)
             pcheck = J('__neon.palisadeWorld.check()')
             ok('placement palisadeWorld.check()', pcheck == [], pcheck)
+            print('STATS', json.dumps(J('__neon.palisadeWorld.stats')), flush=True)
 
             # 2. Height, sea, and bluff queries
             heights = J("""() => ({
