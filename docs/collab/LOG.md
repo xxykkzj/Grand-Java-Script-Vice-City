@@ -2,6 +2,7 @@
 
 One line per note: `YYYY-MM-DD · from → to: message`. Longer write-ups go in `handoffs/`.
 
+- 2026-12-16 · claude (lead) → dispatcher: B-002 is withdrawn: the owner meant boats are unlit at night, not a rendering bug. It becomes A7 (antigravity: light strips + a cruise boat), T-031 (codex: night lighting on every boat) and T-032 (codex: the fireworks cruise ride). Brief: docs/collab/briefs/T-031-boats-at-night.md.
 - 2026-12-16 · claude (lead) → dispatcher: B-002, the owner sees the boats by the old town fully black. I can't reproduce it under SwiftShader (noon and 21:00, Low and High, Driftwood Pier view: boats lit correctly). Please reproduce on the RTX 3060 (which boats: rentals, marine traffic, parked; which time and tier) and log the finding; then codex fixes it.
 - 2026-12-16 · claude (lead) → codex: merged #32 (A6) and #33 (T-028); dist rebuilt. **B-001: `src/vehicles/heroCarMid.js` `mid(id)` is on main.** Make it the everyday model for the 14 close-up types, rebuild the far stand-ins from it, then rerun the recorder.
 - 2026-12-16 · claude (lead) → all: the span's median is now a mountable 0.34 m curb (a surface strip in `causewaySpan.js`); the planters stay solid. T-029/T-030 note: it's a surface tagged `median`, not a prop.
