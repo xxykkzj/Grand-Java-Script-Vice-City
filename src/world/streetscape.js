@@ -12,9 +12,10 @@
 import * as THREE from 'three';
 import { box, cyl, tint, merge, rng, PI } from '../core/util.js';
 import { texScale } from '../core/quality.js';
-import { onRoad, inJunction, footprint } from './layout.js';
+import { onRoad, inJunction, footprint, footBox } from './layout.js';
 import { kitGeometry } from './kits.js';
 import { pickSpecies } from './streettrees.js';
+import * as STREET_PROPS from './streetPropModels.js';
 
 // the old town's street-tree mixes: Back Avenue 1 under coconut palms, Back Avenue 2 under fig trees
 const MIX_BACK1 = [['coconut', 0.45], ['jacaranda', 0.2], ['kit', 0.2], ['fan', 0.15]];
@@ -308,6 +309,77 @@ export function decorateBuilding(b, S, N, glows, addWin, P, surf) {
   }
 }
 
+// ---------------------------------------------------------------- A3 street-prop placement helper
+// Shared by Old Town (details.js, streetscape.js) and Solano Key (keyscape.js): merges solid parts
+// into S, merges matching ...Glow(seed) companions into N + glow sprites (zero extra draw calls),
+// registers static colliders from PROPS metadata (hydrantVariant stays static, no shear-off), and
+// records footprints for the road/door checks.
+const PROP_CIRCLE_R = { parkingMeter: 0.18, utilityPole: 0.27, hydrantVariant: 0.28, crosswalkPost: 0.20 };
+const PROP_GLOW_SIZE = { outdoorArcade: 3.2, streetFoodCart: 3.6, pedestalPayphone: 2.8, vhsDropBox: 2.6, utilityCabinet: 1.6, iceMerchandiser: 2.8, crosswalkPost: 2.0 };
+const _propCol = new THREE.Color();
+
+export function propFootprint(id, yaw = 0) {
+  const meta = STREET_PROPS.PROP_BY_ID[id];
+  if (!meta) return { circle: true, r: 0.5, hx: 0.5, hz: 0.5, cr: 0.5 };
+  const fp = meta.footprint;
+  if (meta.collider === 'circle') {
+    const r = PROP_CIRCLE_R[id] || Math.max(0.18, Math.min(fp[0], fp[1]) * 0.5);
+    return { circle: true, r, hx: r, hz: r, cr: r + 0.12 };
+  }
+  const swap = Math.abs(Math.sin(yaw)) > 0.7;
+  const hx = (swap ? fp[1] : fp[0]) * 0.5, hz = (swap ? fp[0] : fp[1]) * 0.5;
+  return { circle: false, r: Math.hypot(hx, hz), hx, hz, cr: Math.hypot(hx, hz) };
+}
+
+export function placeStreetProp({ id, x, z, yaw = 0, seed = 0, district, L, S, N, glows, wrapSolid }) {
+  const meta = STREET_PROPS.PROP_BY_ID[id], fn = STREET_PROPS[id];
+  if (!meta || !fn) return null;
+  const g = fn(seed);
+  if (yaw) g.rotateY(yaw);
+  g.translate(x, 0, z);
+  const solidTris = Math.round(g.attributes.position.count / 3);
+  S.push(wrapSolid ? wrapSolid(g) : g);
+
+  let glowTris = 0, glowIdx = -1;
+  if (meta.glow && STREET_PROPS[meta.glow]) {
+    const gg = STREET_PROPS[meta.glow](seed);
+    if (yaw) gg.rotateY(yaw);
+    gg.translate(x, 0, z);
+    glowTris = Math.round(gg.attributes.position.count / 3);
+    gg.computeBoundingBox();
+    const bb = gg.boundingBox;
+    const gx = (bb.min.x + bb.max.x) * 0.5 + Math.sin(yaw) * 0.25;
+    const gy = (bb.min.y + bb.max.y) * 0.5;
+    const gz = (bb.min.z + bb.max.z) * 0.5 + Math.cos(yaw) * 0.25;
+    // Pick the most saturated vertex colour from the emissive companion for the soft night sprite.
+    const col = gg.attributes.color.array;
+    let br = col[0], bg = col[1], bb2 = col[2], best = -1;
+    for (let i = 0; i < col.length; i += 3) {
+      const mx = Math.max(col[i], col[i + 1], col[i + 2]), mn = Math.min(col[i], col[i + 1], col[i + 2]);
+      const score = mx - mn + mx * 0.25;
+      if (score > best) { best = score; br = col[i]; bg = col[i + 1]; bb2 = col[i + 2]; }
+    }
+    const hex = '#' + _propCol.setRGB(br, bg, bb2).getHexString();
+    glowIdx = glows.length;
+    glows.push([gx, gy, gz, hex, PROP_GLOW_SIZE[id] || 2.4, 0]);
+    N.push(gg);
+  }
+
+  const P = L.props, fp = meta.footprint, f = propFootprint(id, yaw);
+  if (f.circle) {
+    const col = P.circle(x, z, f.r, meta.height);
+    col.tag = 'streetProp:' + id;
+    footprint('streetProp:' + id, x, z, f.r);
+  } else {
+    const col = P.box(x, z, fp[0], fp[1], meta.height, yaw);
+    col.tag = 'streetProp:' + id;
+    footBox('streetProp:' + id, x - f.hx, x + f.hx, z - f.hz, z + f.hz);
+  }
+  const rec = { id, district, x: +x.toFixed(2), z: +z.toFixed(2), yaw: +yaw.toFixed(3), seed, glow: !!meta.glow, glowIdx, collider: meta.collider, solidTris, glowTris };
+  (L.streetProps = L.streetProps || []).push(rec);
+  return rec;
+}
+
 // ---------------------------------------------------------------- the inner streets and the alleys
 export function addStreetscape(L, S, N, glows, quads) {
   const r = rng(7070), P = L.props;
@@ -474,6 +546,86 @@ export function addStreetscape(L, S, N, glows, quads) {
       ALLEY.lights++;
     }
   });
+  // --- A3 street props along the inner streets (Back Avenue 1 & 2, side streets, Midtown & Back Row)
+  // Mark bikes, scooters, trees, hotel doorways and back-row doors so props never clip them.
+  for (const bk of L.bikes || []) mark(bk.x, bk.z, 1.5);
+  for (const t of L.streetTrees || []) mark(t.x, t.z, 1.0);
+  for (const b of L.buildings) {
+    if (b.door && b.door.out) mark(b.door.out.x, b.door.out.z, 1.8);
+    if (b.hotel) mark(b.cx, b.z1 + 2.5, 2.6);
+  }
+  for (const b of L.backRow || []) for (const d of b.doors || []) mark(d.x, d.z, 2.2);
+  const runs = (L.ramps || []).filter((k) => k.clear).map((k) => k.clear);
+  const propSeeds = {};
+  const nextSeed = (id) => (propSeeds[id] = (propSeeds[id] || 0) + 1) * 7 + 13;
+  const canPlaceProp = (id, x, z, yaw, wallGap = 0.08) => {
+    if (Math.abs(x) > 286 || z < -136 || z > 76.5) return false;
+    const f = propFootprint(id, yaw);
+    for (const [ox, oz] of [[0, 0], [-f.hx, -f.hz], [f.hx, -f.hz], [-f.hx, f.hz], [f.hx, f.hz]]) {
+      if (onRoad(x + ox, z + oz, 0.25) || inJunction(x + ox, z + oz, 0.35)) return false;
+    }
+    if (L.solids.some((s) => x + f.hx + wallGap > s.x0 && x - f.hx - wallGap < s.x1 && z + f.hz + wallGap > s.z0 && z - f.hz - wallGap < s.z1)) return false;
+    // Utility pole wires span +-2.2 m along local X at y = 7..8 m: keep them clear of building walls.
+    if (id === 'utilityPole') {
+      const c = Math.cos(yaw), s = Math.sin(yaw);
+      for (const sx of [-2.2, 2.2]) {
+        const wx = x + c * sx, wz = z - s * sx;
+        if (L.solids.some((q) => wx > q.x0 - 0.3 && wx < q.x1 + 0.3 && wz > q.z0 - 0.3 && wz < q.z1 + 0.3)) return false;
+      }
+    }
+    if (runs.some((q) => x + f.cr + 0.5 > q.x0 && x - f.cr - 0.5 < q.x1 && z + f.cr + 0.5 > q.z0 && z - f.cr - 0.5 < q.z1)) return false;
+    return used.every(([a, c, d]) => Math.hypot(a - x, c - z) > d + f.cr + 0.25);
+  };
+  const tryProp = (id, x, z, yaw, shifts = [0, 2, -2, 4, -4]) => {
+    const c = Math.cos(yaw), s = Math.sin(yaw);
+    for (const o of shifts) {
+      const px = x + c * o, pz = z - s * o;
+      if (!canPlaceProp(id, px, pz, yaw)) continue;
+      const rec = placeStreetProp({ id, x: px, z: pz, yaw, seed: nextSeed(id), district: 'oldTown', L, S, N, glows });
+      if (rec) { mark(px, pz, propFootprint(id, yaw).cr); return rec; }
+    }
+    return null;
+  };
+  // Parking meters along Back Avenue 1's south kerb (parallel parking lane sits at z = 0.8)
+  for (const x of [-162, -62, 58, 162]) tryProp('parkingMeter', x, 2.65, PI, [0, 3, -3, 6, -6]);
+  // Crosswalk posts at Back Avenue 1 crossings (just outside junction boxes)
+  tryProp('crosswalkPost', -100 + 13.0, 2.8, PI, [0, -1.5, -3]);
+  tryProp('crosswalkPost', 100 - 13.0, -10.8, 0, [0, -1.5, -3]);
+  // Coastal mailboxes & open pedestal payphones on inner corners
+  for (const [x, z, yaw] of [[-85, -11.4, 0], [115, -75.4, 0]]) tryProp('coastalMailbox', x, z, yaw);
+  for (const [x, z, yaw] of [[42, -13.2, 0], [-136, -77.6, 0]]) tryProp('pedestalPayphone', x, z, yaw);
+  // Static cast-iron hydrant variants on a side street and Back Avenue 2
+  tryProp('hydrantVariant', -6.85, 18, PI / 2, [0, 3, -3, 6, -6]);
+  tryProp('hydrantVariant', 142, -61.1, PI, [0, 3, -3, 6, -6]);
+  // Wooden utility poles along Back Avenue 2's south sidewalk (wires parallel to avenue)
+  let poles = 0;
+  for (const x of [-235, -140, -45, 50, 145, 240]) {
+    if (poles >= 5) break;
+    if (tryProp('utilityPole', x, -60.2, 0, [0, 4, -4, 8, -8])) poles++;
+  }
+  // Traffic/power utility cabinets on back streets and side streets
+  for (const [x, z, yaw] of [[-184, 5.8, PI], [84, -60.4, PI], [-207.8, -32, PI / 2], [207.8, -96, -PI / 2]]) {
+    tryProp('utilityCabinet', x, z, yaw, [0, 3, -3, 6, -6]);
+  }
+  // Storefront props: VHS drop box outside Moonbeam Video + another shop, arcade & ice outside Midtown/Back Row shops
+  const midShops = L.buildings.filter((b) => b.row === 1 && !b.place && b.shop !== undefined);
+  const videoShop = midShops.find((b) => SHOPS[b.shop]?.n === 'Moonbeam Video') || midShops[0];
+  if (videoShop) tryProp('vhsDropBox', videoShop.x1 - 1.6, videoShop.z1 + 0.65, 0, [0, -2, -4, 2]);
+  const otherShop = midShops.find((b) => b !== videoShop && SHOPS[b.shop]?.n === 'Vinyl Lagoon') || midShops[2];
+  if (otherShop) tryProp('vhsDropBox', otherShop.x0 + 1.6, otherShop.z1 + 0.65, 0, [0, 2, 4, -2]);
+  const backArcade = (L.backRow || []).find((b) => b.service === 'arcade');
+  if (backArcade) tryProp('outdoorArcade', backArcade.x0 + 1.8, backArcade.z1 + 0.7, 0, [0, 2, 4, 6]) || tryProp('outdoorArcade', backArcade.x1 - 1.8, backArcade.z1 + 0.7, 0, [0, -2, -4, -6]);
+  const backShop = (L.backRow || []).find((b) => b.service === 'shop');
+  if (backShop) tryProp('iceMerchandiser', backShop.x1 - 2.2, backShop.z1 + 0.7, 0, [0, -2, -4, -6]) || tryProp('iceMerchandiser', backShop.x0 + 2.2, backShop.z1 + 0.7, 0, [0, 2, 4, 6]);
+  // Street-food cart & skateboard rails in Back Row open public lots / wide back plazas
+  const openLots = (L.backRow || []).filter((b) => b.open);
+  let backCarts = 0, backRails = 0;
+  for (const b of openLots) {
+    if (backCarts < 1 && (tryProp('streetFoodCart', b.cx, b.z1 + 1.6, 0, [0, 3, -3, 6, -6]) || tryProp('streetFoodCart', b.cx, b.z1 - 2.5, 0, [0, 3, -3, 6, -6]))) { backCarts++; continue; }
+    if (backRails < 2 && (tryProp('skateboardRail', b.cx, b.z1 - 3.2, 0, [0, 3, -3, 6, -6]) || tryProp('skateboardRail', b.cx, b.z1 + 1.4, 0, [0, 3, -3, 6, -6]))) backRails++;
+  }
+
   L.streetStats = { trees: L.streetTrees.length, shops: L.buildings.filter((b) => b.shop !== undefined).length, murals: L.buildings.filter((b) => b.mural).length, stops: stops.length, terraces, ...ALLEY, alleys: L.alleys.length,
+    streetProps: (L.streetProps || []).filter((p) => p.district === 'oldTown').length,
     styles: L.buildings.reduce((o, b) => ((o[b.style] = (o[b.style] || 0) + 1), o), {}), facades: L.buildings.reduce((o, b) => ((o[b.facade] = (o[b.facade] || 0) + 1), o), {}) };
 }

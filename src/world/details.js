@@ -6,9 +6,10 @@ import * as THREE from 'three';
 import { box, cyl, tint, merge, rng, PI, timeU } from '../core/util.js';
 import { pierDetails } from './pier.js';
 import { addBackRow } from './backRow.js';
-import { DOORS, PIER, ADS, SIDE_X, offRoad, inJunction, footprint, footBox } from './layout.js';
+import { DOORS, PIER, ADS, SIDE_X, onRoad, offRoad, inJunction, footprint, footBox } from './layout.js';
 import { KEY_ADS } from './key.js';
 import { beachGeometry } from './beach.js';
+import { placeStreetProp, propFootprint } from './streetscape.js';
 
 const INK = '#1d1630', CREAM = '#fbf7f0', STEEL = '#b9bcc8';
 const NEON = ['#ff2bd1', '#18f0ff', '#ffe14a', '#8dff5a', '#ff6a3d', '#b388ff'];
@@ -346,6 +347,71 @@ export function addDetails(L, S, N, glows, addWin, signs) {
   for (let z = 160; z < 250; z += 30) S.push(tint(new THREE.TorusGeometry(0.34, 0.1, 5, 10).rotateY(PI / 2).translate(PIER.x1 - 0.25, 0.85, z), '#ff6a3d'));
   S.push(box(0.1, 3, 0.1, px + 4.5, 1.5, 248, CREAM), box(1.3, 0.8, 0.05, px + 5.2, 2.6, 248, '#ff4fa3'));
   P.circle(px + 4.5, 248, 0.12, 3);
+
+  // --- A3 street props along Lumina Boulevard, Deco Row storefronts and the Promenade
+  // Placed after all existing furniture so nothing shifts its RNG draw or overlaps an existing prop.
+  for (const k in L.venues || {}) { const v = L.venues[k]; if (!v.isle) mark(v.x, v.z, 3.2); }
+  if (L.station) mark(L.station.x, L.station.z, 3.2);
+  if (L.clinic) mark(L.clinic.x, L.clinic.z, 3.2);
+  for (const bk of L.bikes || []) mark(bk.x, bk.z, 1.5);
+  for (const b of L.buildings) {
+    if (b.door && b.door.out) mark(b.door.out.x, b.door.out.z, 1.8);
+    if (b.hotel) mark(b.cx, b.z1 + 2.5, 2.6);
+  }
+  const propSeeds = {};
+  const nextSeed = (id) => (propSeeds[id] = (propSeeds[id] || 0) + 1) * 5 + 3;
+  const canPlaceProp = (id, x, z, yaw, wallGap = 0.08) => {
+    if (Math.abs(x) > 286 || z < -136 || z > 76.5) return false;
+    const f = propFootprint(id, yaw);
+    for (const [ox, oz] of [[0, 0], [-f.hx, -f.hz], [f.hx, -f.hz], [-f.hx, f.hz], [f.hx, f.hz]]) {
+      if (onRoad(x + ox, z + oz, 0.25) || inJunction(x + ox, z + oz, 0.35)) return false;
+    }
+    if (L.solids.some((s) => x + f.hx + wallGap > s.x0 && x - f.hx - wallGap < s.x1 && z + f.hz + wallGap > s.z0 && z - f.hz - wallGap < s.z1)) return false;
+    if (runs.some((q) => x + f.cr + 0.5 > q.x0 && x - f.cr - 0.5 < q.x1 && z + f.cr + 0.5 > q.z0 && z - f.cr - 0.5 < q.z1)) return false;
+    return used.every(([a, c, d]) => Math.hypot(a - x, c - z) > d + f.cr + 0.25);
+  };
+  const tryProp = (id, x, z, yaw, shifts = [0, 2, -2, 4, -4]) => {
+    const c = Math.cos(yaw), s = Math.sin(yaw);
+    for (const o of shifts) {
+      const px = x + c * o, pz = z - s * o;
+      if (!canPlaceProp(id, px, pz, yaw)) continue;
+      const rec = placeStreetProp({ id, x: px, z: pz, yaw, seed: nextSeed(id), district: 'oldTown', L, S, N, glows });
+      if (rec) { mark(px, pz, propFootprint(id, yaw).cr); return rec; }
+    }
+    return null;
+  };
+  // Parking meters along Lumina Boulevard kerbs (north parking lane z = 46.8, south z = 59.2)
+  let northMeters = 0;
+  for (const x of [-242, -162, -62, 38, 138, 238]) {
+    if (northMeters < 5 && tryProp('parkingMeter', x, 43.35, 0, [0, 3, -3, 6, -6])) northMeters++;
+  }
+  for (const x of [-172, -32, 168]) tryProp('parkingMeter', x, 62.65, PI, [0, 3, -3, 6, -6]);
+  // Crosswalk signal posts at Lumina Boulevard intersections (clear of junction boxes)
+  for (const [x, z, yaw] of [[-100 - 13.0, 43.2, 0], [13.0, 43.2, 0], [100 - 13.0, 62.8, PI], [-200 + 13.0, 62.8, PI]]) {
+    tryProp('crosswalkPost', x, z, yaw, [0, 1.5, -1.5, 3, -3]);
+  }
+  // Coastal mailboxes & open pedestal payphones on Deco Row and Promenade corners
+  for (const [x, z, yaw] of [[-114, 37.8, 0], [14, 37.8, 0], [186, 63.4, PI]]) tryProp('coastalMailbox', x, z, yaw);
+  for (const [x, z, yaw] of [[-142, 37.4, 0], [164, 75.6, PI]]) tryProp('pedestalPayphone', x, z, yaw);
+  // Static cast-iron hydrant variants (bolted static colliders, no shear-off)
+  for (const [x, z, yaw] of [[-184, 62.85, PI], [156, 43.2, 0]]) tryProp('hydrantVariant', x, z, yaw, [0, 3, -3, 6, -6]);
+  // Storefront props: bagged-ice chests outside Pelican Pantry 24 & a hotel, arcades outside Seahorse Arcade & Diner, VHS drop box
+  if (L.places.mart) {
+    const b = L.places.mart.b;
+    tryProp('iceMerchandiser', b.x1 - 2.6, b.z1 + 0.65, 0, [0, -2, 2, -4]) || tryProp('iceMerchandiser', b.x0 + 2.6, b.z1 + 0.65, 0, [0, 2, 4]);
+  }
+  if (front[4]) tryProp('iceMerchandiser', front[4].x0 + 2.6, front[4].z1 + 0.65, 0, [0, 2, 4, -2]);
+  if (L.venues.arcade) {
+    const b = L.venues.arcade.b;
+    tryProp('outdoorArcade', b.x0 + 2.2, b.z1 + 0.65, 0, [0, 2, 4, -1]) || tryProp('outdoorArcade', b.x1 - 2.2, b.z1 + 0.65, 0, [0, -2, -4]);
+  }
+  if (diner) tryProp('outdoorArcade', diner.x1 - 2.2, diner.z1 + 0.65, 0, [0, -2, -4]) || tryProp('outdoorArcade', diner.x0 + 2.2, diner.z1 + 0.65, 0, [0, 2, 4]);
+  if (front[2]) tryProp('vhsDropBox', front[2].x0 + 2.2, front[2].z1 + 0.65, 0, [0, 2, 4, -2]);
+  // Promenade plaza food carts & skateboard rails (clear of ramps, palms, benches and sand)
+  let promCarts = 0;
+  for (const x of [-80, 56, 200]) if (promCarts < 2 && tryProp('streetFoodCart', x, 66.8, 0, [0, 3, -3, 6, -6])) promCarts++;
+  let promRails = 0;
+  for (const x of [-108, 22, 188]) if (promRails < 2 && tryProp('skateboardRail', x, 66.8, 0, [0, 3, -3, 6, -6])) promRails++;
 }
 
 // Boats moored off the pier (one merged mesh that bobs) and a flock of gulls (one instanced mesh
