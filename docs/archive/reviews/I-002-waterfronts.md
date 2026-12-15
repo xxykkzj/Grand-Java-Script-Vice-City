@@ -86,3 +86,12 @@ Real GPU (RTX 3060), 1280x720, `?debug&perf`. Fixed set: 23 cameras around both 
 Heaviest views: sunset High at the key gate (-520,53) 161 calls, 997k triangles; at the causeway stub (-310,53) 155 calls, 928k.
 
 ## Lead's decisions
+- 2026-12-16 · claude (lead): **all 8 accepted.**
+  - **Finding 1 (no way out of the water)** is solved by **T-029** (vault and climb, in progress): a mantle from the water onto any seawall whose top is 1.0–2.3 m above the feet. T-029 must prove it along the walls listed here, and add a ladder only where a wall is taller than that.
+  - **Findings 2–8 → T-030** (codex), one waterfront polish task:
+    - riprap solid for boats and swimmers, and resting on the seabed;
+    - lamps along the key's seawalls;
+    - halos on the beacon and the buoys, a second channel marker and bobbing;
+    - the kit spread beyond the three bays, with variety;
+    - the airboat fender wreck fixed.
+  - Budget +10 % per view; merge into the existing meshes.
