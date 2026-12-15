@@ -26,6 +26,7 @@ import { quality, texScale, hdr } from '../core/quality.js';
 import { LADDERS, LADDER_GAP } from './sea.js';
 import { footprint, footBox } from './layout.js';
 import { BRIDGE } from './park.js';
+import { waterfrontBuilder, waterfrontCuts, outsideBays, addWaterfrontFurniture, tagWaterfront } from './waterfront.js';
 
 const W = KEY.x1 - KEY.x0, H = KEY.z1 - KEY.z0;
 const INK = '#1d1630', CREAM = '#fbf7f0', STEEL = '#b9bcc8', ASPH = '#3b3548', WALL_C = '#e9d8c4', COPING = '#27c9bf';
@@ -513,17 +514,20 @@ export function buildKey(scene, L, renderer, adSigns) {
   // ---------------------------------------------------------------- the seawall round the key (gaps for the causeway and the marina pier)
   {
     const T = 1.2, TOP = 0.85, C = L.key && { z0: 44, z1: 62 };
+    const waterfront = waterfrontBuilder(L, 'key', S, N, g => withWin(g, 0));
     // gap: [a0, a1] left open (the Sawgrass trestle leaves the south wall at the end of Dockside Road); the rocks'
     // random draws are still taken there, so everything placed after the wall keeps its spot
     const wall = (alongX, fixed, a0, a1, gap = null) => {
-      const pieces = gap ? [[a0, gap[0]], [gap[1], a1]] : [[a0, a1]];
+      const cuts = waterfrontCuts('key', alongX, fixed, a0, a1);
+      const pieces = outsideBays(a0, a1, gap ? [...cuts, { a0: gap[0], a1: gap[1] }] : cuts);
       for (const [p0, p1] of pieces) {
         const len = p1 - p0, mid = (p0 + p1) / 2;
         const at = (h, d, y, hex) => (alongX ? bx(len, h, d, mid, y, fixed, hex) : bx(d, h, len, fixed, y, mid, hex));
         S.push(at(TOP + 3, T, (TOP - 3) / 2, WALL_C), at(0.14, T + 0.25, TOP + 0.07, COPING), at(0.06, 0.07, TOP + 0.55, CREAM), at(0.07, 0.09, TOP + 0.95, CREAM));
       }
       const open = (a) => gap && a > gap[0] - 0.6 && a < gap[1] + 0.6;
-      for (let a = a0 + 1; a < a1; a += 2.5) if (!open(a)) S.push(alongX ? bx(0.09, 1, 0.09, a, TOP + 0.5, fixed, CREAM) : bx(0.09, 1, 0.09, fixed, TOP + 0.5, a, CREAM));
+      for (let a = a0 + 1; a < a1; a += 2.5) if (!open(a) && !cuts.some(r => a > r.a0 - 0.1 && a < r.a1 + 0.1)) S.push(alongX ? bx(0.09, 1, 0.09, a, TOP + 0.5, fixed, CREAM) : bx(0.09, 1, 0.09, fixed, TOP + 0.5, a, CREAM));
+      cuts.forEach(waterfront.wall);
       for (let a = a0; a < a1; a += 3) {
         const g = new THREE.IcosahedronGeometry(0.9 + r() * 0.8, 0), o = 1.6 + r() * 2;
         g.scale(1 + r() * 0.5, 0.55, 1 + r() * 0.5); g.translate(alongX ? a + r() : fixed + Math.sign(fixed - KEY.x0 - W / 2 || 1) * o, -0.4, alongX ? fixed + Math.sign(fixed) * o : a + r());
@@ -537,6 +541,7 @@ export function buildKey(scene, L, renderer, adSigns) {
     wall(false, Wx, KEY.z0, KEY.z1);
     wall(true, N0, KEY.x0, KEY.x1);
     wall(true, S0, KEY.x0, MPIER.x0 - 0.2, [BRIDGE.x - BRIDGE.w / 2 - 0.3, BRIDGE.x + BRIDGE.w / 2 + 0.3]); wall(true, S0, MPIER.x1 + 0.2, KEY.x1);
+    addWaterfrontFurniture(waterfront, 'key');
     S.push(bx(0.2, 4.4, 0.2, -1013.5, 2.2, 38.6, '#3b3350'), bx(0.2, 4.4, 0.2, -1007.5, 2.2, 38.6, '#3b3350'));
     footprint('sign leg: Mango Grove', -1013.5, 38.6, 0.1); footprint('sign leg: Mango Grove', -1007.5, 38.6, 0.1);
     sign('Mango Grove', -1010.5, 4.6, 38.6, 0, 6.6);
@@ -592,10 +597,12 @@ export function buildKey(scene, L, renderer, adSigns) {
       }`);
   };
   const body = shadowStatic(new THREE.Mesh(merge(S), bodyMat));   // casts through tiles (world/shadows.js)
+  tagWaterfront(body, 'key', 'solid');
   body.frustumCulled = false;
   group.add(body);
   const neonMat = new THREE.MeshBasicMaterial({ vertexColors: true });
   const neon = new THREE.Mesh(merge(N.map((g) => { g.deleteAttribute('aWin'); return g; })), neonMat);
+  tagWaterfront(neon, 'key', 'glow');
   neon.frustumCulled = false;
   group.add(neon);
 

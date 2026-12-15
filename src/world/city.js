@@ -10,6 +10,7 @@ import { box, cyl, tint, merge, timeU, fogU, FOG_PARS, PI, rng, wetU, rainU, ref
 import { HX, HZ, PIER, SIGN_NAMES, ADS, EDGE_SIGNS } from './layout.js';
 import { LADDERS, LADDER_GAP, shelfGeometry } from './sea.js';
 import { addEdges, addCauseway } from './edges.js';
+import { tagWaterfront } from './waterfront.js';
 import { paintGround, paintSigns, SIGN_ROWS } from './textures.js';
 import { addDetails, buildLife } from './details.js';
 import { planFacades, decorateBuilding, addStreetscape, streetAtlasMesh } from './streetscape.js';
@@ -318,11 +319,11 @@ export function buildCity(scene0, L) {
   const street = streetAtlasMesh(streetQuads);
   if (street) scene.add(street);
   for (const rp of L.ramps) if (rp.x > -HX) rampParts(rp, solid, neon);
-  addEdges(solid, glows, signs);
+  addEdges(solid, glows, signs, L, neon);
   const causeway = new THREE.Group(), spanSolid = [], spanNeon = [], spanGlows = [], spanSigns = [];
   causeway.name = 'Halcyon Causeway';
   scene0.add(causeway);
-  const blinkers = addCauseway(spanSolid, spanNeon, spanGlows, spanSigns);
+  const blinkers = addCauseway(spanSolid, spanNeon, spanGlows, spanSigns, L);
 
   // --- pier
   const px = (PIER.x0 + PIER.x1) / 2, plen = PIER.z1 - PIER.z0, pzc = PIER.z0 + plen / 2;
@@ -376,10 +377,12 @@ export function buildCity(scene0, L) {
   // --- merged meshes
   const bodyMat = shadowTag(new THREE.MeshLambertMaterial({ vertexColors: true }), true, true);
   const body = shadowStatic(new THREE.Mesh(merge(solid), bodyMat));   // casts through tiles (world/shadows.js)
+  tagWaterfront(body, 'old', 'solid');
   scene.add(body);
   const neonMat = new THREE.MeshBasicMaterial({ vertexColors: true });
-  scene.add(new THREE.Mesh(merge(neon), neonMat));
-  causeway.add(shadowStatic(new THREE.Mesh(merge(spanSolid), bodyMat)), new THREE.Mesh(merge(spanNeon), neonMat));
+  scene.add(tagWaterfront(new THREE.Mesh(merge(neon), neonMat), 'old', 'glow'));
+  causeway.add(tagWaterfront(shadowStatic(new THREE.Mesh(merge(spanSolid), bodyMat)), 'causeway', 'solid'),
+    tagWaterfront(new THREE.Mesh(merge(spanNeon), neonMat), 'causeway', 'glow'));
 
   // --- windows: one instanced quad, lit/unlit decided in the shader from a per-instance seed
   const winU = { uLit: { value: 0 }, uGlass: { value: new THREE.Color('#2c5f7a') }, ...fogU };
