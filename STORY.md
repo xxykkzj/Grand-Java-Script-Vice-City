@@ -943,3 +943,251 @@ Act II adds new kinds of steps (game/jobs2.js): **boat runs** (water rings at th
 | SNAXX CHEESE CURLS | $3 | Crunchy, glowing slightly. +12 health |
 | STARDUST GUMMIES | $2 | Shaped like little comets. +6 health |
 | SNAXX TRAIL MIX | $5 | Nuts, raisins and a single heroic chocolate drop. +20 health |
+
+## Palisade Heights
+
+East of Old Town across the newly opened **Lumina East Viaduct** (`x +300…+460, z 44…62`) rises **Palisade Heights** (`x +460…+820, z -150…+170`), a chalk-white limestone headland stepped into three sunlit tiers (`y = 0, 14, 28–32 m`). The lines and job data live in [`src/game/palisadeStory.js`](src/game/palisadeStory.js) (following `story2.js`'s shapes; T-027 wires them in).
+
+**Hook from Act II:** Opens after **Live at the Sunbowl** (`sunbowl_encore`). With the Sunbowl remix spinning across the bay and the viaduct cones finally cleared, DJ Kilowatt sends Skye up the switchbacks to Wave 86 FM's cliffside observatory. Coordinates for the viaduct, South Cove Jetty (`+540, +170`) and the summit helipad (`+735, -15`) are fixed by the district brief; Drive-In, Observatory, switchback and Cascada Villa points in `PALISADE_LANDMARKS` are marked `provisional: true` until T-024's layout lands.
+
+### Cast
+
+| Who | Where | What they are like |
+| --- | --- | --- |
+| **DJ Roxy** (`ROXY`) | Wave 86 FM Observatory, summit | Late-afternoon and midnight voice of Wave 86 FM. Silver-rimmed neon visor, oversized studio headphones around her neck, coral bomber jacket, brass hoops. Velvety on-air warmth, fierce defender of clean FM frequencies, friendly rival of DJ Kilowatt. |
+| **Milo** (`MILO`) | Starlite Drive-In Kiosk, mid-terrace | Projectionist and cinema romantic. Striped bowling shirt, round horn-rim glasses, film splicer clipped to his belt, perpetually smelling of buttered popcorn. Encyclopaedic about 80s B-movies (*Neon Drifter*, *Laser Reef*, *Synth Squad 86*); treats every 35mm reel like crown jewels. |
+| **Carmen Crest** (`CARMEN`) | Cascada Cliffside Villas | Retired 1970s stunt driver living on the south bluff. Silver aviator shades, white driving gloves, coral silk scarf. Dry wit; clocks every car and scooter climbing the switchbacks from her terrace wall. |
+
+### P1. Dead Air On The Cliff
+
+*Run Kilowatt's Sunbowl remix across the viaduct and unmask a cliffside signal hijacker.* Giver: `club`. Reward: $1,000 + Unlocked: Wave 86 FM Sunset Preset. Opens after `sunbowl_encore`.
+
+> **DJ KILOWATT:** Skye! Lumina East Viaduct just dropped its cones—Palisade Heights is open!  
+> **SKYE:** Thirty meters of cliffside neon? My skates are already itchy.  
+> **DJ KILOWATT:** DJ Roxy at Wave 86 FM wants my live Sunbowl remix before golden hour.  
+> **DJ KILOWATT:** Tell her my fades beat hers by half a bar. Take the viaduct and climb!  
+> **SKYE:** One hot tape, one tall cliff. Tell the booth I will be right back.  
+
+**Step 1.** Cross the Lumina East Viaduct and climb the switchbacks to Wave 86 Observatory (*ROUTE* · LUMINA VIADUCT WEST → LUMINA VIADUCT ARCH → PALISADE LOWER HAIRPIN → PALISADE UPPER HAIRPIN → WAVE 86 OBSERVATORY · 95 s (+12 a ring) · checkpoint)
+
+> **DJ ROXY:** Skye on eight wheels! Welcome to thirty meters above the surf, superstar.  
+> **SKYE:** Special delivery from Kilowatt. He says his fades are sharper than yours.  
+> **DJ ROXY:** Ha! Tell Kilo—wait. Hear that static? Someone is stepping on my frequency!  
+> **DJ ROXY:** A pirate repeater down by Cascada Villas is looping "Glitz FM" over my show!  
+> **SKYE:** Purple blazer, terrible taste in call signs? I will snap proof right now.  
+
+**Step 2.** Photograph the pirate repeater dish parked by Cascada Cliffside Villas (*PHOTO* · CASCADA VILLA OVERLOOK · PIRATE REPEATER DISH · checkpoint)
+
+> **CARMEN CREST:** Nice shutter speed, kid. Carmen Crest—I live two pools down.  
+> **SKYE:** Did you see who bolted a silver soup dish onto that purple van?  
+> **CARMEN CREST:** Flashy fellow in mirrored shades. Your flash spooked his driver right off!  
+> **CARMEN CREST:** Van is rolling down the cliff road now. Keep back and see where he docks.  
+
+**Step 3.** Tail Marty's pirate broadcast van down the headland to South Cove Jetty (*FOLLOW* · GLITZ'S SIGNAL VAN · checkpoint)
+
+> **SKYE:** Roxy, he parked at South Cove Jetty and waved a signal lamp at a buoy!  
+> **DJ ROXY:** A floating relay in the cove? Classic Marty. Hurry back to the rotunda!  
+> **DJ ROXY:** I am airing your photo scoop live before he can re-tune his wok!  
+
+**Step 4.** Report back to DJ Roxy at the Wave 86 FM Observatory (*DROP* · WAVE 86 OBSERVATORY)
+
+> **DJ ROXY:** Breaking coast news: "Glitz FM" just folded—broadcasting from a kitchen pan!  
+> **SKYE:** Clean signal, zero purple static. How does Kilo sound at thirty meters?  
+> **DJ ROXY:** Like sunset gold. I tuned a cruiser preset in your name on my deck.  
+> **DJ ROXY:** Oh—swing by the Starlite Drive-In. Milo says his feature reel ran away!  
+
+**Pass card:** FREQUENCY CLEAR AT 30 METERS
+
+### P2. Reel Runaway
+
+*Chase Milo's runaway 35mm movie reel through the cove and save opening night.* Giver: `drivein`. Reward: $1,100 + Free Popcorn & Slush at the Starlite Drive-In. Opens after `palisade_signal`.
+
+> **MILO:** Skye! Crisis at twenty-four frames a second! Reel Two of Neon Drifter is gone!  
+> **SKYE:** Gone like borrowed, or gone like rolling downhill at forty miles an hour?  
+> **MILO:** The second one! It slipped off the villa wall, hopped the stairs, and hit the sea!  
+> **MILO:** Carmen has my waterproof case at Villa Sol, and there is a jet ski by the jetty.  
+> **SKYE:** Dry box, jet ski, runaway car-chase reel. Say less, Milo—I am on it.  
+
+**Step 1.** Pick up Milo's waterproof film case from Carmen at Cascada Villa Sol (*DROP* · CASCADA VILLA SOL · checkpoint)
+
+> **CARMEN CREST:** Here is Milo's dry-box. That tin took the lower hairpin like a pro!  
+> **SKYE:** Where did the runaway climax end up?  
+> **CARMEN CREST:** Bobbing on a driftwood raft out toward the Lumina Viaduct boat arch.  
+> **CARMEN CREST:** Marisol left a spare jet ski down at South Cove Jetty. Go fish it out!  
+
+**Step 2.** Ride the jet ski under the viaduct boat arch and snag the drifting film reel (*BOAT ROUTE* · PALISADE COVE BUOY → STARLIGHT CHANNEL MARKER → VIADUCT BOAT ARCH → CHANNEL RETURN BUOY → SOUTH COVE JETTY WATER · 85 s (+12 a ring) · checkpoint)
+
+> **SKYE:** Scooped it dry right under the viaduct arch! Even the cove dolphins cheered!  
+> **MILO:** You are a cinema saint—wait! My projector lamp just popped with a sad squeak!  
+> **SKYE:** Who carries a bulb bright enough for a twenty-six-meter screen?  
+> **MILO:** Only Zizi at Volt and Spark! Grab a quartz cinema bulb and fly back up!  
+
+**Step 3.** Buy a Quartz Cinema Bulb from Zizi at Volt & Spark Supply (*BUY* · arms · QUARTZ CINEMA BULB · $40 · checkpoint)
+
+> **ZIZI SPARKS:** One quartz arc bulb! Bright enough to tan a billboard, certified theater-safe!  
+> **SKYE:** Zero scorched popcorn guaranteed?  
+> **ZIZI SPARKS:** Cross my goggles! Now get it back to Milo before the intermission jingle ends!  
+
+**Step 4.** Rush the film reel and quartz bulb back to Milo at the Starlite Drive-In (*DROP* · STARLITE DRIVE-IN KIOSK · 80 s)
+
+> **MILO:** Lens clear, bulb glowing, Reel Two threaded! Look at that neon chrome shine!  
+> **SKYE:** Not a drop of salt water on the chase scene. How is the buttered popcorn?  
+> **MILO:** Free for you forever—slushes too! The Starlite owes you its whole season.  
+> **MILO:** Also, DJ Roxy buzzed from the observatory: Vex Navarro just booked the helipad!  
+
+**Pass card:** SAVED BEFORE THE SECOND REEL
+
+### P3. Hairpin Express
+
+*Fly an aerial pass for Vex and carve the switchbacks on Carmen's stunt scooter.* Giver: `observatory`. Reward: $1,300 + Discount: 15% off Cliffside Villa Sol. Opens after `reel_runaway`.
+
+> **DJ ROXY:** Skye, Vex Navarro and BEEP-86 just touched down on our summit helipad!  
+> **SKYE:** Let me guess: sunset lighting, slow zooms, and zero regard for schedules?  
+> **DJ ROXY:** All three. They are shooting a promo reel for Wave 86 and the Drive-In.  
+> **DJ ROXY:** Marty told everyone he is the stunt coach, so Carmen offered her tuned scooter.  
+> **SKYE:** Chopper shot up top, hairpins down below. Watch me steal his thunder.  
+
+**Step 1.** Meet Vex Navarro and BEEP-86 on the Observatory Summit Helipad (*DROP* · OBSERVATORY HELIPAD · checkpoint)
+
+> **VEX NAVARRO:** Skye! Thirty meters of white limestone and turquoise sea—it sings to my lens!  
+> **BEEP-86:** *happy whir* I mounted my wide-angle glass! Zero lens tears today, promise!  
+> **SKYE:** Where do you want the opening sweep, Vex?  
+> **VEX NAVARRO:** Over the mast, past the cliff pools, across the viaduct—give me pure 1986!  
+
+**Step 2.** Fly a chopper from the Summit Helipad through Vex's 4 aerial camera marks (*ROUTE* · SUMMIT SKY MARK → VILLA CLIFF AIR → VIADUCT SKY ARCH → OBSERVATORY HELIPAD (AIR) · 85 s (+12 a ring) · checkpoint)
+
+> **BEEP-86:** Got every frame in focus! An osprey even posed right beside the radio mast!  
+> **VEX NAVARRO:** Magnificent! Now drop to the tarmac—Carmen has your two-wheel mark ready!  
+> **CARMEN CREST:** My stunt scooter is idling by the observatory gate, Skye. Show 'em clean lines!  
+
+**Step 3.** Hop on Carmen's tuned stunt scooter outside the Observatory (E) (*MOUNT* · checkpoint)
+
+**Step 4.** Carve the Palisade switchbacks through all 5 stunt marks to Villa Sol (*ROUTE* · PALISADE UPPER HAIRPIN → STARLITE DRIVE-IN APRON → PALISADE LOWER HAIRPIN → PALISADE TERRACE OVERLOOK → CASCADA VILLA SOL · 75 s (+10 a ring) · checkpoint)
+
+> **CARMEN CREST:** Textbook apexes! Marty tried to wave a flag and dropped his clipboard in the pool!  
+> **VAUGHN CASTELLANE:** Extraordinary free marketing for Villa Sol. Fifteen percent off the listing, Skye.  
+> **SKYE:** Keep the view polished, Vaughn. When does Vex cut the promo together?  
+> **CARMEN CREST:** Tonight! Milo and Roxy are premiering it live at the Starlite Drive-In!  
+
+**Pass card:** OWNED EVERY HAIRPIN
+
+### P4. Starlite Premiere
+
+*Deliver Starlite Fizz for opening night and snap the premiere from the summit.* Giver: `drivein`. Reward: $1,600 + Outfit: Starlite Premiere Jacket. Opens after `cliffside_rush`.
+
+> **MILO:** Every speaker bay is booked from Old Town to Solano Key! Tonight is the night!  
+> **DJ ROXY:** Wave 86 FM is wired straight into the Drive-In for a coast-wide simulcast.  
+> **SKYE:** Sounds flawless. So what still needs eight wheels before showtime?  
+> **MILO:** Dee brewed a special Starlite Fizz cooler at the Flamingo—wait for night and run it up!  
+> **DJ ROXY:** Then climb to my balcony and snap our official opening-night poster shot!  
+
+**Step 1.** Wait until nightfall for the Starlite Drive-In premiere (*WAIT UNTIL* · NIGHT · checkpoint)
+
+**Step 2.** Pick up Dee's premiere cooler of Starlite Fizz at the Velvet Flamingo (*VISIT* · bar · checkpoint)
+
+> **DEE:** One glowing cooler of Starlite Fizz—extra cherry, zero spills on the viaduct!  
+> **DJ KILOWATT:** I am bringing two crates of wax up to Roxy's booth for the after-party.  
+> **SKYE:** Wait—did DJ Kilowatt just admit DJ Roxy runs a great station?  
+> **DJ KILOWATT:** Strictly off the record, Skye. Now roll—that ice is ticking!  
+
+**Step 3.** Rush the Starlite Fizz across the viaduct and up to the Drive-In apron (*ROUTE* · LUMINA VIADUCT WEST → LUMINA VIADUCT ARCH → PALISADE LOWER HAIRPIN → STARLITE DRIVE-IN APRON · 75 s (+10 a ring) · checkpoint)
+
+> **MILO:** Cold fizz on the counter and every headlamp aimed at the screen! We are rolling!  
+> **DJ ROXY:** Simulcast is live on 86 FM! Head up to the Observatory Balcony for the poster shot!  
+> **SKYE:** See you at thirty meters—save me a front-row cup of Starlite Fizz!  
+
+**Step 4.** Photograph the lit Starlite Drive-In screen from the Observatory Balcony (*PHOTO* · OBSERVATORY BALCONY · STARLITE DRIVE-IN SCREEN · checkpoint)
+
+> **VEX NAVARRO:** Look at that frame! Neon switchbacks, glowing pools, and twenty-six meters of magic!  
+> **BEEP-86:** *happy chime* My credits are taller than a palm tree! Best summer ever!  
+> **DJ ROXY:** Neon Coast, this sunset simulcast goes out to Skye—fastest wheels on the headland!  
+> **DJ KILOWATT:** And Mimi Zig tucked a Starlite Premiere Jacket behind her counter with your name on it.  
+> **SKYE:** Old Town, Solano Key, Palisade Heights. Best skyline in 1986.  
+
+**Pass card:** LIGHTS, CLICKS, PALISADE
+
+### Palisade counter lines & kiosk menu
+
+**MILO** (Starlite Drive-In Kiosk, `drivein`)
+
+- Welcome to the Starlite! Clip a speaker to your window and leave the high beams off.
+- Tonight is a double feature: Neon Drifter followed by Laser Reef. Buttered popcorn is hot.
+- Keep one eye on the screen and one on the ospreys—they love a free kernel.
+- Thirty-five millimeter magic under a real sky. No cable box can touch this.
+
+**DJ ROXY** (Wave 86 FM Observatory, `observatory`)
+
+- You are tuned to Wave 86 FM—thirty meters up, broadcasting clean from Sawgrass to the surf.
+- Mind the console faders, Skye. One bump and we accidentally play Marty's jingle.
+- Best sunset desk on the coast. Grab the balcony rail when the skyline lights up.
+- Requests are open! Anything with gated snare, chorus keys and salt air.
+
+*Post-job one-liners (join the speaker's pool once the job in brackets is done):*
+
+**DJ ROXY** (after `palisade_signal`)
+
+- Signal is crystal clear from Coral Beach to the outer buoys—zero frying-pan interference!
+- Kilowatt keeps sending mixtapes up the viaduct. Don't tell him, I spin two a night.
+- Sunset Cruiser preset is live on the console whenever you want to change the coast's mood.
+
+**MILO** (after `reel_runaway`)
+
+- Quartz bulb is humming like a dream! Even the folks on the viaduct can read the credits!
+- Your popcorn and Starlite Slush are always on the house, Skye. Reel Two is bolted down.
+- BEEP-86 visits the projection booth every Thursday to talk lenses. Sweetest robot in cinema.
+
+**CARMEN CREST** (after `cliffside_rush`)
+
+- Still admiring your line through the upper hairpin, kid. Hardly brushed a curb.
+- Villa Sol looks sharper every sunset. If Vaughn raises the price, tell him Carmen said no.
+
+**DJ KILOWATT** (after `starlite_premiere`)
+
+- Okay, fine—Roxy's sunset segue up on the cliff is almost as smooth as mine.
+- Co-hosting the Starlite after-party? Best gig since the Sunbowl fireworks!
+
+**BEEP-86** (after `starlite_premiere`)
+
+- *happy whir* Milo let me thread the trailer reel! My lens was practically sparkling!
+- The osprey on the Wave 86 mast is my new favorite co-star. Very punctual!
+
+**VEX NAVARRO** (after `starlite_premiere`)
+
+- Palisade Heights at dusk! Limestone, neon, rotor wash—cinema has peaked in 1986!
+
+**MARTY GLITZ** (after `cliffside_rush`)
+
+- For the record, "Glitz FM" was a limited-edition conceptual art broadcast!
+- And I did NOT drop my clipboard in Carmen's pool—I was testing its buoyancy!
+
+*Wave 86 FM on-air liners (`WAVE86_RADIO_LINES`):*
+
+- WAVE 86 FM: You're riding high with DJ Roxy—thirty meters above the Neon Coast surf.
+- WAVE 86 FM: Viaduct traffic is breezy, cove dolphins are active, and sunset is right on cue.
+- WAVE 86 FM: Double feature starts at dusk at the Starlite Drive-In—save a speaker bay for Skye.
+- WAVE 86 FM: Turning up the sunset cruiser mix from Cascada Villas to Solano Key.
+
+| Starlite Drive-In Kiosk | Price | Notes |
+| --- | --- | --- |
+| BUTTERED POPCORN | $4 | Striped tub, real salt, warm from Milo's popper. +18 health |
+| STARLITE SLUSH | $4 | Electric cyan and sunset pink, brain-freeze guaranteed. +14 health |
+| CLIFFSIDE NACHOS | $7 | Crisp chips under a neon-orange cheese cascade. +28 health |
+| STARLITE FIZZ | $5 | Dee's premiere cherry-lime blend over crushed ice. +20 health |
+
+### Wave 86 FM: radio theme brief
+
+*Text brief only (no audio files). Designed to fit Neon Coast's procedural Web Audio synth kit (`src/audio/themes.js`) or original CC0 sunset-synth recordings.*
+
+- **Station identity & mood:** Breezy, panoramic 1986 cliffside FM—sun-warmed, optimistic and effortlessly cool. Wider and airier than Club Prism's floor-thumper, livelier and more driving than Solstice Terrace's downtempo lounge. Sounds like rolling down the switchbacks with the convertible top open as the skyline turns coral and indigo.
+- **Tempo:** **108–114 BPM** for daytime/golden-hour highway cruising (straight sixteenths with a light ~0.12 groove pocket), easing down to **92–96 BPM** for the late-night simulcast mood with slightly deeper echo send (`wet: 0.28–0.32`).
+- **Instruments:**
+  - **Rhythm:** Punchy 80s drum-machine kick, crisp gated snare on beats 2 & 4 with occasional wood-rim accents, shimmering 16th-note shaker/hi-hat, and sparse tom fills leading into chord turns.
+  - **Low end:** Driving octave analog sawtooth bass (`bass`) locking cleanly to the kick, gliding smoothly across major-7th and add9 turnarounds (`Fmaj7 | G | Em7 | Am9`).
+  - **Harmony & shimmer:** Chorus-washed electric piano (`ep`) holding warm open voicings, paired with a sparkling dotted-eighth FM bell arpeggio (`bell` / `pluck`) through subtle stereo tape delay.
+  - **Lead:** Expressive soft-brass / synth-sax horn hook (`horn`) trading short call-and-response motifs with a detuned triangle lead—singable, upbeat, never cluttered under DJ Roxy's talk-overs.
+- **Original playlist (4 tracks):**
+  1. **Switchback Gold** *(112 BPM)* — Sun-drenched coastal cruiser built on a pulsing octave bass and brassy horn hook, made for climbing all three limestone tiers at golden hour.
+  2. **Limestone & Chrome** *(114 BPM)* — Crisp gated snare and sparkling bell arpeggios skating over major-9th electric piano chords, celebrating the open span of the Lumina East Viaduct.
+  3. **Starlite Simulcast** *(108 BPM)* — Warm midnight cinema synth with a sweeping chorus pad and nostalgic melody that glows like a 26-metre outdoor screen over rows of tail-lights.
+  4. **Signal Over Coral Cove** *(94 BPM)* — Breezy late-night sign-off groove with gentle rim clicks, silky electric piano, and a lingering horn riff drifting down from the 30-metre radio mast to the sea.
+

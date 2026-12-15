@@ -5,7 +5,7 @@
 //   - traffic on its rails reads spanY/spanSlope (actors/traffic.js)
 //   - under the crown, between the two channel piers' fenders, the sea runs through: boats and swimmers
 //     pass (world/sea.js depthAt / pushFromSolids, game/nav.js boat grids)
-//   - the median and its planters are low colliders up on the deck (props with a raised base)
+//   - the median is a low curb cars ride over (a raised surface strip); its planters are colliders up on the deck
 // Local span x runs 0..120 west to east from SPAN_X0; local z is across the deck, centred on the causeway.
 import { SPAN, deckHeight, deckSlope, spanDeck, spanBarriers, spanStructure, spanLamps, spanGlow } from './bridgeModels.js';
 
@@ -28,13 +28,15 @@ export function spanGeometry(S, N, glows) {
   for (const x of [34, 86]) for (const s of [-1, 1]) glows.push([SPAN_X0 + x, deckHeight(x) + 14.9, SPAN_Z + s * 10.35, '#ff2a2a', 3.5, 0.2]);
 }
 
-// the deck surface, the median's colliders, the pylons' footprints
+// the deck surface, the median curb and its planters, the pylons' footprints
 export function registerSpan(surf, props, footprint) {
   surf.curve(SPAN_X0, SPAN_X1, SPAN_Z - SPAN.W / 2, SPAN_Z + SPAN.W / 2, (x) => deckHeight(x - SPAN_X0), 'bridge', { span: true });
-  // the median (0.68 m wide, x 4.6..115.4 with its bullnoses) in 4 m pieces, each from the deck up 0.9 m
-  for (let x = 4.6; x < SPAN.L - 4.6; x += 4) {
-    const x1 = Math.min(x + 4, SPAN.L - 4.6), lo = Math.min(deckHeight(x), deckHeight(x1)), hi = Math.max(deckHeight(x), deckHeight(x1));
-    props.box(SPAN_X0 + (x + x1) / 2, SPAN_Z, x1 - x, 0.7, hi + 0.9, 0, lo).tag = 'median';
+  // the median: a 0.34 m curb (bridgeModels.js), low enough for any car to mount and cross (owner, 2026-12-16), so it
+  // is a raised surface strip rather than a wall; only its planters (2 m x 0.64 m every 12 m) stop you
+  surf.curve(SPAN_X0 + 4.6, SPAN_X1 - 4.6, SPAN_Z - 0.34, SPAN_Z + 0.34, (x) => deckHeight(x - SPAN_X0) + 0.34, 'bridge', { span: true, median: true });
+  for (let x = 12; x <= SPAN.L - 12; x += 12) {
+    const y = deckHeight(x) + 0.34;
+    props.box(SPAN_X0 + x, SPAN_Z, 2.1, 0.7, y + 0.7, 0, y - 0.1).tag = 'median';
   }
   for (const x of [34, 86]) for (const s of [-1, 1]) footprint('span pylon', SPAN_X0 + x, SPAN_Z + s * 10.35, 1.3);
   for (let x = 6; x < SPAN.L; x += 12) for (const s of [-1, 1]) footprint('span lamp', SPAN_X0 + x, SPAN_Z + s * 8.78, 0.1);
