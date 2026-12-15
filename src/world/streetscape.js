@@ -12,7 +12,7 @@
 import * as THREE from 'three';
 import { box, cyl, tint, merge, rng, PI } from '../core/util.js';
 import { texScale } from '../core/quality.js';
-import { onRoad, inJunction, footprint, footBox } from './layout.js';
+import { onRoad, inJunction, footprint, footBox, DOORS } from './layout.js';
 import { kitGeometry } from './kits.js';
 import { pickSpecies } from './streettrees.js';
 import * as STREET_PROPS from './streetPropModels.js';
@@ -315,8 +315,57 @@ export function decorateBuilding(b, S, N, glows, addWin, P, surf) {
 // registers static colliders from PROPS metadata (hydrantVariant stays static, no shear-off), and
 // records footprints for the road/door checks.
 const PROP_CIRCLE_R = { parkingMeter: 0.18, utilityPole: 0.27, hydrantVariant: 0.28, crosswalkPost: 0.20 };
-const PROP_GLOW_SIZE = { outdoorArcade: 3.2, streetFoodCart: 3.6, pedestalPayphone: 2.8, vhsDropBox: 2.6, utilityCabinet: 1.6, iceMerchandiser: 2.8, crosswalkPost: 2.0 };
+const PROP_GLOW_SIZE = { outdoorArcade: 3.2, streetFoodCart: 3.6, pedestalPayphone: 2.8, vhsDropBox: 2.6, utilityCabinet: 1.6, iceMerchandiser: 2.8, crosswalkPost: 1.4 };
 const _propCol = new THREE.Color();
+
+const overlaps = (a, b, gap = 0) => a.x1 + gap > b.x0 && a.x0 - gap < b.x1
+  && a.z1 + gap > b.z0 && a.z0 - gap < b.z1;
+const circleHits = (b, x, z, r) => Math.hypot(x - Math.max(b.x0, Math.min(b.x1, x)), z - Math.max(b.z0, Math.min(b.z1, z))) < r;
+// Ground-floor plinths extend past the building collider; lot fences already use their real bounds.
+const wallMargin = s => 0.25 + (s.b && !s.b.type ? (s.b.row === undefined ? 0.3 : 0.25) : 0);
+
+function clearPropShape(L, bounds, height) {
+  if (L.solids.some(s => overlaps(bounds, s, wallMargin(s)))) return false;
+  if (L.props.cols.some(c => !c.off && (c.y0 || 0) < height && c.h > 0.1
+    && (c.c ? circleHits(bounds, c.x, c.z, c.r + 0.15) : overlaps(bounds, c, 0.15)))) return false;
+  if ((L.loose || []).some(p => circleHits(bounds, p.hx, p.hz, (p.r || 0.4) + 0.25))) return false;
+  if (DOORS.some(d => circleHits(bounds, d.x, d.z, 3))) return false;
+  if (Object.values(L.venues || {}).some(v => circleHits(bounds, v.x, v.z, 2.5))) return false;
+  if ((L.ramps || []).some(r => r.clear && overlaps(bounds, r.clear, 0.5))) return false;
+  if ((L.parking || []).some(p => {
+    const across = Math.abs(Math.sin(p.yaw)) > 0.7, hx = across ? 2.6 : 1.2, hz = across ? 1.2 : 2.6;
+    return overlaps(bounds, { x0: p.x - hx, x1: p.x + hx, z0: p.z - hz, z1: p.z + hz }, 0.15);
+  })) return false;
+  if (Object.values(L.waterfront || {}).some(group => group.pieces.some(p => circleHits(bounds, p.x, p.z, 3)))) return false;
+  return [[bounds.x0, bounds.z0], [bounds.x0, bounds.z1], [bounds.x1, bounds.z0], [bounds.x1, bounds.z1]]
+    .every(([x, z]) => !onRoad(x, z, 0.25) && !inJunction(x, z, 0.35));
+}
+
+// Join only poles on the same street. The isolated dock pole is a terminal, not a wire across buildings.
+function connectPole(L, rec, S, wrapSolid) {
+  const previous = (L.streetProps || []).filter(p => p.id === 'utilityPole' && p.district === rec.district
+    && Math.abs(Math.sin(p.yaw - rec.yaw)) < 0.1
+    && Math.abs((p.x - rec.x) * Math.sin(rec.yaw) + (p.z - rec.z) * Math.cos(rec.yaw)) < 1
+    && Math.hypot(p.x - rec.x, p.z - rec.z) < 140)
+    .sort((a, b) => Math.hypot(a.x - rec.x, a.z - rec.z) - Math.hypot(b.x - rec.x, b.z - rec.z))[0];
+  if (!previous) return;
+  const anchor = p => [p.x + Math.sin(p.yaw) * 0.14, 8.11, p.z + Math.cos(p.yaw) * 0.14];
+  const a = anchor(previous), b = anchor(rec), points = [];
+  for (let i = 0; i <= 6; i++) {
+    const t = i / 6;
+    points.push([a[0] + (b[0] - a[0]) * t, 8.11 - 0.9 * 4 * t * (1 - t), a[2] + (b[2] - a[2]) * t]);
+  }
+  // A thin rectangular wire uses six boxes (72 triangles), with no new material or mesh.
+  for (let i = 1; i < points.length; i++) {
+    const p = new THREE.Vector3(...points[i - 1]), q = new THREE.Vector3(...points[i]);
+    const delta = q.clone().sub(p), mid = p.clone().add(q).multiplyScalar(0.5);
+    const g = box(0.022, delta.length(), 0.022, 0, 0, 0, INK);
+    g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), delta.normalize()));
+    g.translate(mid.x, mid.y, mid.z);
+    S.push(wrapSolid ? wrapSolid(g) : g);
+  }
+  (L.streetWires ||= []).push({ district: rec.district, from: [previous.x, previous.z], to: [rec.x, rec.z], points, tris: 72 });
+}
 
 export function propFootprint(id, yaw = 0) {
   const meta = STREET_PROPS.PROP_BY_ID[id];
@@ -334,8 +383,43 @@ export function propFootprint(id, yaw = 0) {
 export function placeStreetProp({ id, x, z, yaw = 0, seed = 0, district, L, S, N, glows, wrapSolid }) {
   const meta = STREET_PROPS.PROP_BY_ID[id], fn = STREET_PROPS[id];
   if (!meta || !fn) return null;
+  if (id === 'utilityPole') {
+    // Alternate transformer / bare poles without drawing from any placement RNG.
+    const index = (L.streetProps || []).filter(p => p.id === id && p.district === district).length;
+    while ((rng((((seed | 0) * 2654435761) ^ 0x4404) >>> 0 || 1)() < 0.55) !== (index % 2 === 0)) seed++;
+  }
   const g = fn(seed);
+  if (id === 'utilityPole') {
+    // The model ends in 3 wire runs of 4 boxes each. Replace those preview stubs with street spans.
+    const wireVertices = 3 * 4 * 36;
+    for (const [name, attr] of Object.entries(g.attributes)) {
+      g.setAttribute(name, new THREE.BufferAttribute(attr.array.slice(0, (attr.count - wireVertices) * attr.itemSize), attr.itemSize, attr.normalized));
+    }
+  }
   if (yaw) g.rotateY(yaw);
+  g.computeBoundingBox();
+  const bbLocal = g.boundingBox, fGround = propFootprint(id, yaw);
+  const shape = (px, pz) => id === 'utilityPole'
+    ? { x0: px - fGround.hx, x1: px + fGround.hx, z0: pz - fGround.hz, z1: pz + fGround.hz }
+    : { x0: px + bbLocal.min.x, x1: px + bbLocal.max.x, z0: pz + bbLocal.min.z, z1: pz + bbLocal.max.z };
+  if (district === 'key' && id === 'parkingMeter') {
+    const offset = [0, 3, -4, 5, -2][(L.streetProps || []).filter(p => p.id === id && p.district === district).length % 5];
+    const px = x + Math.cos(yaw) * offset, pz = z - Math.sin(yaw) * offset;
+    if (clearPropShape(L, shape(px, pz), meta.height)) { x = px; z = pz; }
+  }
+  // Move wall-mounted boxes only away from their wall, never along the frontage. This also fixes Key ice chests.
+  if (['iceMerchandiser', 'vhsDropBox', 'utilityCabinet'].includes(id)) {
+    const ox = x, oz = z;
+    for (let step = 0; step <= 12; step++) {
+      x = ox + Math.sin(yaw) * step * 0.1; z = oz + Math.cos(yaw) * step * 0.1;
+      if (!L.solids.some(s => overlaps(shape(x, z), s, wallMargin(s)))) break;
+    }
+  }
+  const bounds = shape(x, z);
+  // The Key kerb walk interleaves these types with seeded furniture. Preserve its existing
+  // freeRect decision so the acceptance count cannot shift later furniture RNG draws.
+  const legacyKeyWalk = district === 'key' && (id === 'coastalMailbox' || id === 'streetFoodCart');
+  if (!legacyKeyWalk && !clearPropShape(L, bounds, meta.height)) { g.dispose(); return null; }
   g.translate(x, 0, z);
   const solidTris = Math.round(g.attributes.position.count / 3);
   S.push(wrapSolid ? wrapSolid(g) : g);
@@ -375,7 +459,8 @@ export function placeStreetProp({ id, x, z, yaw = 0, seed = 0, district, L, S, N
     col.tag = 'streetProp:' + id;
     footBox('streetProp:' + id, x - f.hx, x + f.hx, z - f.hz, z + f.hz);
   }
-  const rec = { id, district, x: +x.toFixed(2), z: +z.toFixed(2), yaw: +yaw.toFixed(3), seed, glow: !!meta.glow, glowIdx, collider: meta.collider, solidTris, glowTris };
+  const rec = { id, district, x: +x.toFixed(2), z: +z.toFixed(2), yaw, seed, bounds, height: meta.height, glow: !!meta.glow, glowIdx, collider: meta.collider, solidTris, glowTris };
+  if (id === 'utilityPole') connectPole(L, rec, S, wrapSolid);
   (L.streetProps = L.streetProps || []).push(rec);
   return rec;
 }
@@ -582,12 +667,13 @@ export function addStreetscape(L, S, N, glows, quads) {
       const px = x + c * o, pz = z - s * o;
       if (!canPlaceProp(id, px, pz, yaw)) continue;
       const rec = placeStreetProp({ id, x: px, z: pz, yaw, seed: nextSeed(id), district: 'oldTown', L, S, N, glows });
-      if (rec) { mark(px, pz, propFootprint(id, yaw).cr); return rec; }
+      if (rec) { mark(rec.x, rec.z, propFootprint(id, yaw).cr); return rec; }
+      propSeeds[id]--; // A rejected shape must not change the model seed of the next candidate.
     }
     return null;
   };
   // Parking meters along Back Avenue 1's south kerb (parallel parking lane sits at z = 0.8)
-  for (const x of [-162, -62, 58, 162]) tryProp('parkingMeter', x, 2.65, PI, [0, 3, -3, 6, -6]);
+  for (const x of [-166, -59, 63, 158]) tryProp('parkingMeter', x, 2.65, PI, [0, 3, -3, 6, -6]);
   // Crosswalk posts at Back Avenue 1 crossings (just outside junction boxes)
   tryProp('crosswalkPost', -100 + 13.0, 2.8, PI, [0, -1.5, -3]);
   tryProp('crosswalkPost', 100 - 13.0, -10.8, 0, [0, -1.5, -3]);
@@ -599,7 +685,7 @@ export function addStreetscape(L, S, N, glows, quads) {
   tryProp('hydrantVariant', 142, -61.1, PI, [0, 3, -3, 6, -6]);
   // Wooden utility poles along Back Avenue 2's south sidewalk (wires parallel to avenue)
   let poles = 0;
-  for (const x of [-235, -140, -45, 50, 145, 240]) {
+  for (const x of [-247, -132, -53, 62, 135, 240]) {
     if (poles >= 5) break;
     if (tryProp('utilityPole', x, -60.2, 0, [0, 4, -4, 8, -8])) poles++;
   }
@@ -619,10 +705,63 @@ export function addStreetscape(L, S, N, glows, quads) {
   if (backShop) tryProp('iceMerchandiser', backShop.x1 - 2.2, backShop.z1 + 0.7, 0, [0, -2, -4, -6]) || tryProp('iceMerchandiser', backShop.x0 + 2.2, backShop.z1 + 0.7, 0, [0, 2, 4, 6]);
   // Street-food cart & skateboard rails in Back Row open public lots / wide back plazas
   const openLots = (L.backRow || []).filter((b) => b.open);
-  let backCarts = 0, backRails = 0;
+  let backCarts = 0;
   for (const b of openLots) {
     if (backCarts < 1 && (tryProp('streetFoodCart', b.cx, b.z1 + 1.6, 0, [0, 3, -3, 6, -6]) || tryProp('streetFoodCart', b.cx, b.z1 - 2.5, 0, [0, 3, -3, 6, -6]))) { backCarts++; continue; }
-    if (backRails < 2 && (tryProp('skateboardRail', b.cx, b.z1 - 3.2, 0, [0, 3, -3, 6, -6]) || tryProp('skateboardRail', b.cx, b.z1 + 1.4, 0, [0, 3, -3, 6, -6]))) backRails++;
+  }
+  // I-001/6: leave the garden's path and vacant fence clear; retain both promenade rails.
+  const court = openLots.find(b => b.type === 'court'), diner = L.backRow.find(b => b.service === 'eat');
+  if (court) tryProp('skateboardRail', court.cx, court.z1 - 11, 0, [0, 3, -3]);
+  if (diner) tryProp('skateboardRail', diner.x1 - 3, diner.z1 + 2, 0, [0, -3, -6, 3]);
+
+  const polishRandom = rng(28002);
+  const polishProp = (id, x, z, yaw = 0, shifts = [0, 3, -3, 6, -6, 9, -9]) => {
+    const seed = Math.floor(polishRandom() * 65536);
+    for (const dx of shifts) {
+      if (!canPlaceProp(id, x + dx, z, yaw)) continue;
+      const rec = placeStreetProp({ id, x: x + dx, z, yaw, seed, district: 'oldTown', L, S, N, glows });
+      if (rec) { mark(rec.x, rec.z, propFootprint(id, yaw).cr); return rec; }
+    }
+    return null;
+  };
+  // I-001/1: Back Avenue 1's long north-side gap, and the east end of both back avenues.
+  polishProp('utilityCabinet', 238, 5.7, PI);
+  polishProp('coastalMailbox', 154, -11.7);
+  polishProp('hydrantVariant', 270, -11.7);
+  polishProp('vhsDropBox', 270, -76.6);
+  // I-001/2: varied furniture between lamps, with specific frontage pairs beside the diner and bodega.
+  for (const [id, x] of [['hydrantVariant', -119], ['parkingMeter', -82], ['coastalMailbox', -40], ['parkingMeter', 48], ['hydrantVariant', 84]]) {
+    polishProp(id, x, -75.6);
+  }
+  if (diner) {
+    polishProp('coastalMailbox', diner.x0 + 2, -76.2);
+    polishProp('pedestalPayphone', diner.x0 + 6, -76.2);
+  }
+  if (backShop) polishProp('vhsDropBox', backShop.x0 + 2, -76.2);
+
+  // I-001/3: use the existing lamp instances, glow batch and Low/High lamp map, facing into each lot.
+  // Appending here preserves lamp indices and all furniture RNG calls that depend on the original lamps.
+  for (const b of openLots) {
+    for (const dx of [-4, 4, -6, 6, -2, 2, 0]) {
+      const x = b.cx + dx, z = b.z1 + 1.2;
+      const bounds = { x0: x - 0.3, x1: x + 0.3, z0: z - 0.3, z1: z + 0.3 };
+      if (!free(x, z, 0.65) || !clearPropShape(L, bounds, 6.4)) continue;
+      const col = P.circle(x, z, 0.2, 6.4);
+      col.tag = 'lamp'; col.i = L.lamps.length;
+      L.lamps.push({ x, z, yaw: PI, col, polishLot: b.type });
+      footprint('lamp', x, z, 0.2); mark(x, z, 0.65);
+      break;
+    }
+    const id = { park: 'pedestalPayphone', vacant: 'pedestalPayphone', court: 'iceMerchandiser', garden: 'vhsDropBox', parking: 'streetFoodCart' }[b.type];
+    if (!id) continue;
+    // Parking forecourts: stay ahead of the painted stalls and to the side of the driving aisle.
+    const offsets = b.type === 'parking' ? [-b.w / 2 + 3.8, b.w / 2 - 3.8] : b.type === 'vacant' ? [-1, 1] : [-4, 4, -6, 6];
+    let placed = null;
+    for (const dx of offsets) {
+      const z = b.type === 'parking' ? b.z1 - 1.2 : ['court', 'vacant'].includes(b.type) ? b.z1 - 5 : b.z1 + 1.4;
+      placed = polishProp(id, b.cx + dx, z, 0, [0]);
+      if (placed) { placed.polishLot = b.type; break; }
+    }
   }
 
   L.streetStats = { trees: L.streetTrees.length, shops: L.buildings.filter((b) => b.shop !== undefined).length, murals: L.buildings.filter((b) => b.mural).length, stops: stops.length, terraces, ...ALLEY, alleys: L.alleys.length,
