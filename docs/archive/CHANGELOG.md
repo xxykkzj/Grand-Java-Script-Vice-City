@@ -2,6 +2,8 @@
 
 `date · id · what · where`. Details are in the linked handoff or review; the full history is in git.
 
+- 2026-12-16 · T-020c · Chinese batch 1: 2,348/2,348 strings; P6 lines parked for T-027 (antigravity) · PR #35
+- 2026-12-16 · T-024 · **Palisade Heights opens**: three-tier headland, switchbacks, the Lumina East Viaduct with a boat arch, all P1 landmarks placed, map/minimap/nav/GPS/culling/silhouette; +50.6 KB, calls ≤ +4.3 %, tris ≤ +0.6 % (antigravity) · PR #34
 - 2026-12-16 · T-028 · old town polish from I-001: props in the east third and along Back Ave 2, lit and dressed open lots, wire spans between poles, wall gaps and a shape-overlap check, skate rails, less repetition, a softer crosswalk orb (codex) · PR #33
 - 2026-12-16 · A6 · mid-detail car models for all 14 close-up types, 644–896 tris, same size as the close-ups within 1.4 % (antigravity) · PR #32
 - 2026-12-16 · fix · the arched span's median is a 0.34 m curb cars ride over (a raised surface strip); only its planters block (owner's report: cars got stuck) · `src/world/causewaySpan.js`
