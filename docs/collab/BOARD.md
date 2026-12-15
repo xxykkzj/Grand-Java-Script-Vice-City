@@ -19,7 +19,7 @@ The lead reviews, decides and merges.
 | T-026 | Palisade: wildlife behaviour and photo spots, the album's Palisade chapter | — | blocked (after T-024; P2 merged) | — | src/actors/palisadeFauna.js (new), game/parkAlbum.js or palisadeAlbum.js | Brief: PALISADE.md |
 | T-027 | Palisade: wire P6's jobs and cast | — | blocked (after T-024, P6) | — | src/game/missions.js, src/game/palisadeStory.js | Brief: PALISADE.md |
 | B-001 | Bug: cars keep changing in front of you (recycling/retyping in view, LOD or close-up swaps): reproduce, prove the cause, fix, test | — | todo | — | see brief | Owner's report; long-standing. Brief: docs/collab/briefs/B-001-car-flicker.md. Fresh eyes: codex, with an Opus subagent if stuck |
-| A6 | Mid-detail car models matching the close-ups (14 types, ≤ 700 tris each, wheels merged) | — | todo | — | src/vehicles/heroCarMid.js (new) | For B-001. Brief: docs/collab/briefs/A6-car-mid-lods.md |
+| A6 | Mid-detail car models matching the close-ups (14 types, ≤ 700 tris each, wheels merged) | antigravity | in-progress | agent/antigravity/A6-car-mid-lods | src/vehicles/heroCarMid.js (new), docs/collab/handoffs/A6-car-mid-lods.md (new), docs/collab/handoffs/A6-img/ (new) | For B-001. Brief: docs/collab/briefs/A6-car-mid-lods.md |
 | T-028 | Old town polish from I-001: props in the east third and the Back Ave 2 frontage, lit and dressed open lots, pole wire spans, wall gaps + an overlap check, skate rails, less repetition, a softer crosswalk orb | — | todo | — | src/world/details.js, src/world/streetscape.js, tests/propstest.py | Brief: docs/archive/reviews/I-001-backrow-props.md (all 8 findings accepted) |
 
 ## Dispatch queue (kept by the lead; the dispatcher takes the first `todo` entries, see docs/collab/DISPATCHER.md)
