@@ -17,7 +17,7 @@ import * as THREE from 'three';
 import { tint, rng, PI, timeU, pointScaleU, fogU, FOG_PARS } from '../core/util.js';
 import { onRoad, inJunction, footprint, footBox, FOOTPRINTS } from './layout.js';
 import { KEY, KH, KV, KV_W, inKey } from './key.js';
-import { quad, shopCell, SHOP_C } from './streetscape.js';
+import { quad, shopCell, SHOP_C, placeStreetProp, propFootprint } from './streetscape.js';
 import { pickSpecies, TRUNK } from './streettrees.js';
 import { quality } from '../core/quality.js';
 
@@ -248,25 +248,26 @@ export function addKeyscape(ctx) {
     P.circle(x, z, 0.3, 4.6); footprint('street clock', x, z, 0.3); mark(x, z, 0.8); count('clock');
     return true;
   };
-  // --- mailboxes: a squat navy box on a pedestal
+  // --- mailboxes: A3 coastal drop box (replaces bare 4-part downtown box; capped for triangle budget)
+  const propSeeds = {};
+  const nextPropSeed = (id) => (propSeeds[id] = (propSeeds[id] || 0) + 1) * 11 + 5;
   const mailbox = (x, z, yaw) => {
-    if (!free(x, z, 0.45)) return false;
-    S.push(bx(0.55, 0.12, 0.5, x, 0.06, z, DARK, 0, 0, yaw), bx(0.5, 0.95, 0.45, x, 0.6, z, '#2a4f8a', 0, 0, yaw), cyl(0.25, 0.25, 0.5, 10, x, 1.08, z, '#2a4f8a', 0, PI / 2, yaw + PI / 2), bx(0.52, 0.06, 0.47, x, 0.5, z, '#f6f1e7', 0, 0, yaw));
-    P.circle(x, z, 0.3, 1.3); footprint('mailbox', x, z, 0.3); mark(x, z, 0.6); count('mailbox');
+    if ((stats.mailbox || 0) >= 5) return false;
+    const f = propFootprint('coastalMailbox', 0);
+    if (!freeRect(x, z, yaw, f.hx * 2, f.hz * 2, 0.25)) return false;
+    const rec = placeStreetProp({ id: 'coastalMailbox', x, z, yaw, seed: nextPropSeed('coastalMailbox'), district: 'key', L, S, N, glows, wrapSolid: ww });
+    if (!rec) return false;
+    mark(x, z, f.cr + 0.2); count('mailbox');
     return true;
   };
-  // --- food carts (generic hot dog / pretzel style): a cart on wheels under a striped umbrella
+  // --- food carts: A3 neon street-food cart + night glow (replaces bare umbrella cart; capped for budget)
   const cart = (x, z, yaw) => {
-    if (!freeRect(x, z, yaw, 1.9, 1.1)) return false;
-    const f = at(x, z, yaw), C = [['#f6f1e7', '#ff4f6a'], ['#ffd447', '#19c9bd'], ['#f6f1e7', '#2a6fd0']][(stats.cart || 0) % 3];
-    count('cart');
-    S.push(bx(1.8, 0.9, 1.0, x, 0.85, z, C[0], 0, 0, yaw), bx(1.82, 0.22, 1.02, x, 0.5, z, C[1], 0, 0, yaw), bx(1.7, 0.06, 0.9, x, 1.33, z, STEEL, 0, 0, yaw));
-    for (const [lx, lz] of [[-0.6, -0.4], [-0.6, 0.4]]) { const [wx, wz] = f(lx, lz); S.push(cyl(0.3, 0.3, 0.08, 10, wx, 0.3, wz, '#22203a', PI / 2, 0, yaw)); }
-    { const [lx, lz] = f(0.85, 0); S.push(bx(0.06, 0.6, 0.06, lx, 0.3, lz, STEEL)); }
-    { const [hx, hz] = f(1.15, 0); S.push(bx(0.05, 0.05, 0.9, hx, 1.0, hz, STEEL, 0, 0, yaw)); }
-    S.push(cyl(0.03, 0.03, 1.6, 5, x, 2.1, z, STEEL), ww(tint(new THREE.ConeGeometry(1.25, 0.5, 8).translate(x, 3.0, z), C[1])), ww(tint(new THREE.ConeGeometry(1.27, 0.12, 8).translate(x, 2.76, z), C[0])));
-    P.box(x, z, quarter(yaw) ? 1.1 : 1.9, quarter(yaw) ? 1.9 : 1.1, 1.4); regRect('food cart', x, z, yaw, 1.9, 1.1);
-    glows.push([x, 2.4, z, '#ffe2a8', 2.6, 0.05]);
+    if ((stats.cart || 0) >= 3) return false;
+    const f = propFootprint('streetFoodCart', 0);
+    if (!freeRect(x, z, yaw, f.hx * 2, f.hz * 2, 0.25)) return false;
+    const rec = placeStreetProp({ id: 'streetFoodCart', x, z, yaw, seed: nextPropSeed('streetFoodCart'), district: 'key', L, S, N, glows, wrapSolid: ww });
+    if (!rec) return false;
+    mark(x, z, f.cr + 0.2); count('cart');
     return true;
   };
   // --- newsstands: a green kiosk, magazines in the front rack, an awning
@@ -558,6 +559,81 @@ export function addKeyscape(ctx) {
       P.box(x, z, 3.4, 3.4, y + 8, 0, y);
       count('waterTower');
     }
+  }
+
+  // ================================================================ A3 street props across Solano Key
+  {
+    const canPlaceKeyProp = (id, x, z, yaw, wallGap = 0.08) => {
+      if (!inKey(x, z, -3.5)) return false;
+      const f = propFootprint(id, yaw);
+      for (const [ox, oz] of [[0, 0], [-f.hx, -f.hz], [f.hx, -f.hz], [-f.hx, f.hz], [f.hx, f.hz]]) {
+        const px = x + ox, pz = z + oz;
+        if (!inKey(px, pz, -3) || onRoad(px, pz, 0.25) || inJunction(px, pz, 0.35) || inZone(px, pz, 0.25) || inSolid(px, pz, wallGap)) return false;
+      }
+      if (id === 'utilityPole') {
+        const c = Math.cos(yaw), s = Math.sin(yaw);
+        for (const sx of [-2.2, 2.2]) {
+          if (inSolid(x + c * sx, z - s * sx, 0.3)) return false;
+        }
+      }
+      return used.every(([a, c, d]) => Math.hypot(a - x, c - z) > d + f.cr + 0.25);
+    };
+    const tryKeyProp = (id, x, z, yaw, shifts = [0, 2, -2, 4, -4, 6, -6]) => {
+      const c = Math.cos(yaw), s = Math.sin(yaw);
+      for (const o of shifts) {
+        const px = x + c * o, pz = z - s * o;
+        if (!canPlaceKeyProp(id, px, pz, yaw)) continue;
+        const rec = placeStreetProp({ id, x: px, z: pz, yaw, seed: nextPropSeed(id), district: 'key', L, S, N, glows, wrapSolid: ww });
+        if (rec) { mark(px, pz, propFootprint(id, yaw).cr); count('prop:' + id); return rec; }
+      }
+      return null;
+    };
+    // Parking meters along Halcyon Avenue parking kerbs and Glasswater Street
+    let meters = 0;
+    for (const [x, z, yaw] of [
+      [-658, 43.3, 0], [-618, 43.3, 0], [-528, 43.3, 0], [-742, 43.3, 0], [-822, 43.3, 0],
+      [-658, 62.7, PI], [-598, 62.7, PI], [-524, 62.7, PI],
+      [-566.7, -20, PI / 2], [-553.3, -84, -PI / 2],
+    ]) if (meters < 10 && tryKeyProp('parkingMeter', x, z, yaw)) meters++;
+    // Crosswalk signal posts at Halcyon Avenue & Stadium Way crossings (outside junction boxes)
+    for (const [x, z, yaw] of [
+      [-560 - 13.0, 43.2, 0], [-560 + 13.0, 62.8, PI],
+      [-700 + 13.0, 43.2, 0], [-700 - 13.0, 62.8, PI],
+      [-560 - 13.0, -52.8, 0], [-700 + 13.0, -39.2, PI],
+    ]) tryKeyProp('crosswalkPost', x, z, yaw, [0, 1.5, -1.5, 3, -3]);
+    // Static cast-iron hydrant variants (no shear-off)
+    for (const [x, z, yaw] of [[-612, -39.2, PI], [-654, -52.8, 0], [-693.1, 18, -PI / 2], [-873.1, 16, -PI / 2]]) {
+      tryKeyProp('hydrantVariant', x, z, yaw);
+    }
+    // Open hooded pedestal payphones near Moonlite Motor Inn, Stadium Way & downtown corners
+    for (const [x, z, yaw] of [[-1013.2, -108, PI / 2], [-582, -38.4, PI], [-724, 63.6, PI], [-518, -53.4, 0]]) {
+      tryKeyProp('pedestalPayphone', x, z, yaw);
+    }
+    // Wooden utility poles along Mango Grove & Dockside Road back streets (wires parallel to street)
+    for (const [x, z, yaw] of [[-1008.2, -20, PI / 2], [-1008.2, 4, PI / 2], [-1008.2, 24, PI / 2], [-887.4, 12, PI / 2]]) {
+      tryKeyProp('utilityPole', x, z, yaw);
+    }
+    // Utility cabinets on Stadium Way, Dockside Road & Glasswater back edges
+    for (const [x, z, yaw] of [[-640, -53.4, 0], [-528, -38.6, PI], [-872.6, -24, -PI / 2], [-567.6, -110, PI / 2]]) {
+      tryKeyProp('utilityCabinet', x, z, yaw);
+    }
+    // Storefront props: outdoor arcades, VHS drop boxes and bagged-ice merchandisers outside shops, mall & motels
+    for (const [x, z, yaw] of [[-602, 70.3, PI], [-618, 36.7, 0], [-588, -31.0, PI]]) {
+      tryKeyProp('outdoorArcade', x, z, yaw, [0, 2, -2, 4, -4, 8, -8]);
+    }
+    for (const [x, z, yaw] of [[-644, 36.7, 0], [-546, 37.7, 0], [-642, -60.3, 0]]) {
+      tryKeyProp('vhsDropBox', x, z, yaw, [0, 2, -2, 4, -4, 8, -8]);
+    }
+    for (const [x, z, yaw] of [[-1014.0, -74, PI / 2], [-662, 36.7, 0], [-748, 75.3, PI]]) {
+      tryKeyProp('iceMerchandiser', x, z, yaw, [0, 2, -2, 4, -4, 8, -8]);
+    }
+    // Street skateboard rails in Galleria / Hotel Row & Glasswater open plaza spaces
+    for (const [x, z, yaw] of [[-574, 124, PI / 2], [-546, 126, 0], [-582, 16, 0]]) {
+      tryKeyProp('skateboardRail', x, z, yaw, [0, 3, -3, 6, -6]);
+    }
+    // Top up coastalMailbox / streetFoodCart if kerb rhythm placed fewer than 3 / 2
+    if ((stats.mailbox || 0) < 3) for (const [x, z, yaw] of [[-542, 43.2, 0], [-684, 43.2, 0]]) tryKeyProp('coastalMailbox', x, z, yaw);
+    if ((stats.cart || 0) < 2) for (const [x, z, yaw] of [[-572, 114, PI / 2], [-670, 68, PI]]) tryKeyProp('streetFoodCart', x, z, yaw);
   }
 
   // ================================================================ steam from the vents: one points mesh, risen in the shader
