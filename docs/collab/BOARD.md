@@ -20,9 +20,11 @@ The lead reviews, decides and merges.
 | T-025 | Palisade: time trials, Drive-In, Villa Sol, stunts, save schema 7 | — | blocked (after T-024) | — | src/game/palisade.js (new), saves.js, homes.js, stunts.js (claim) | Brief: PALISADE.md |
 | T-026 | Palisade: wildlife behaviour and photo spots, the album's Palisade chapter | — | blocked (after T-024, P2) | — | src/actors/palisadeFauna.js (new), game/parkAlbum.js or palisadeAlbum.js | Brief: PALISADE.md |
 | T-027 | Palisade: wire P6's jobs and cast | — | blocked (after T-024, P6) | — | src/game/missions.js, src/game/palisadeStory.js | Brief: PALISADE.md |
+| B-001 | Bug: cars keep changing in front of you (recycling/retyping in view, LOD or close-up swaps): reproduce, prove the cause, fix, test | — | todo | — | see brief | Owner's report; long-standing. Brief: docs/collab/briefs/B-001-car-flicker.md. Fresh eyes: codex, with an Opus subagent if stuck |
 
 ## Dispatch queue (kept by the lead; the dispatcher takes the first `todo` entries, see docs/collab/DISPATCHER.md)
 
+0. **B-001 → codex (first: a long-standing visible bug)**
 1. T-024 → antigravity (Palisade terrain, roads, viaduct and access: heavy lifting; stub models until P1)
 2. P1 → antigravity (Palisade landmark models; may run alongside T-024 in a second worktree)
 3. P2 → antigravity (Palisade wildlife models)
