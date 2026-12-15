@@ -18,6 +18,32 @@ py -3 $CAST test codex antigravity --me claude
 - Keep the main clone at `~\Documents\Grand-Java-Script-Vice-City` (`gh repo clone xxykkzj/Grand-Java-Script-Vice-City`) and run `npm install` there once.
 - If `test` reports a member that is not signed in, ask the owner to sign in (`codex login`, or open Antigravity once) and stop.
 
+## Keep your own context small: use subagents
+The dispatcher has about **40k tokens of context**. Spend it on decisions, not on logs and diffs. Hand reading and checking to subagents and keep only their short answers:
+- **Haiku:** routine and mechanical work, such as running the build and the tests a task names, reading agent-cast logs, pulling the Codex usage numbers, and checking a diff touches only the claimed files. It answers PASS/FAIL with at most 10 lines.
+- **Sonnet:** judgement work:
+  - the **placement and inspection** passes (below);
+  - checking a handoff against its brief;
+  - the cross-review of a member's change;
+  - writing a task file from a long brief.
+
+  It answers with a short summary, and writes anything long into a file in the repo.
+- **Opus:** only when Sonnet is stuck, or for a hard investigation such as a bug neither member can find.
+
+Give every subagent the exact paths and commands it needs; it starts with no context. Never paste a whole log, diff or test output into your own context: ask for the summary.
+
+## Inspection passes (Sonnet subagents)
+After each merge that changes a place (a district, a waterfront, a set of props), and whenever the queue is empty, run an **inspection pass** on that area. Run it on this computer's real GPU: Chrome without SwiftShader, `?perf`.
+- **What the subagent does:**
+  - plays the area at noon, sunset and night, on Low and High;
+  - walks, drives and boats through it;
+  - checks the placement: floating, sunk or clipping props; blocked paths; empty or repetitive stretches; pop-in; the night lighting; the performance overlay numbers.
+- **What it writes:** `docs/reviews/I-<nnn>-<area>.md`, with:
+  - a summary of at most 15 lines, then findings ranked, each with where (x, z), what, a fix idea and a size (S/M/L);
+  - at most 6 screenshots, in `docs/reviews/I-<nnn>-img/`;
+  - an empty "Lead's decisions" section at the end.
+- **How it ships:** open a PR with only that file and its images. The lead turns accepted findings into tasks: the large ones for Antigravity, the wiring and systems ones for Codex.
+
 ## The queue
 The lead keeps an ordered **Dispatch queue** at the bottom of `docs/collab/BOARD.md`: `task → member`. Take the first entries whose status is `todo`. Run at most **3 tasks at a time**, at most **2 per member**.
 

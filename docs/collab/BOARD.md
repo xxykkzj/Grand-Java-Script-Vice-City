@@ -2,7 +2,12 @@
 
 Protocol: `docs/COLLAB.md`. Claim by editing your line and committing `board: claim T-xxx` to `main`. Statuses: todo · claimed · in-progress · review · merged · blocked · dropped. Finished tasks (merged and reviewed, or dropped) move to `docs/archive/BOARD-done.md`.
 
-**Open tasks (owner "—") are free to claim by any agent.** Pick by strength: models, story and visual judgement suit Gemini/Antigravity; systems, wiring and tests suit Codex. The lead reviews and merges and claims only glue work.
+**Open tasks (owner "—") are free to claim by any agent.** The owner's split (2026-12-15):
+- **Antigravity** does the heavy lifting: models, whole districts, big content.
+- **Codex** does systems, wiring and tests.
+- The dispatcher's **Sonnet subagents** run placement and inspection passes and propose improvements.
+
+The lead reviews, decides and merges.
 
 | ID | Task | Owner agent | Status | Branch | Files claimed | Notes |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -18,9 +23,10 @@ Protocol: `docs/COLLAB.md`. Claim by editing your line and committing `board: cl
 
 ## Dispatch queue (kept by the lead; the dispatcher takes the first `todo` entries, see docs/collab/DISPATCHER.md)
 
-1. T-024 → codex (Palisade terrain and access; start now with stub models)
-2. P1 → antigravity (Palisade landmark models)
+1. T-024 → antigravity (Palisade terrain, roads, viaduct and access: heavy lifting; stub models until P1)
+2. P1 → antigravity (Palisade landmark models; may run alongside T-024 in a second worktree)
 3. P2 → antigravity (Palisade wildlife models)
-5. P6 → antigravity (Palisade story)
-7. T-025, T-026, T-027 → codex as soon as their dependencies merge
-8. R-002 → antigravity (polish walk), T-020c → antigravity (translations) when there's slack
+4. P6 → antigravity (Palisade story)
+5. T-025, T-026, T-027 → codex as soon as their dependencies merge
+6. Inspection passes (Sonnet subagents) whenever the queue waits: start with **I-001 the old town's back row and street props**, then **I-002 the waterfronts and causeway**, then **I-003 Sawgrass at night (the lagoon)**
+7. T-020c → antigravity (translations) when there's slack
