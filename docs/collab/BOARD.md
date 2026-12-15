@@ -21,6 +21,7 @@ The lead reviews, decides and merges.
 | B-001 | Bug: cars keep changing in front of you (recycling/retyping in view, LOD or close-up swaps): reproduce, prove the cause, fix, test | — | todo | — | see brief | Owner's report; long-standing. Brief: docs/collab/briefs/B-001-car-flicker.md. Fresh eyes: codex, with an Opus subagent if stuck |
 | A6 | Mid-detail car models matching the close-ups (14 types, ≤ 700 tris each, wheels merged) | antigravity | in-progress | agent/antigravity/A6-car-mid-lods | src/vehicles/heroCarMid.js (new), docs/collab/handoffs/A6-car-mid-lods.md (new), docs/collab/handoffs/A6-img/ (new) | For B-001. Brief: docs/collab/briefs/A6-car-mid-lods.md |
 | T-028 | Old town polish from I-001: props in the east third and the Back Ave 2 frontage, lit and dressed open lots, pole wire spans, wall gaps + an overlap check, skate rails, less repetition, a softer crosswalk orb | — | todo | — | src/world/details.js, src/world/streetscape.js, tests/propstest.py | Brief: docs/archive/reviews/I-001-backrow-props.md (all 8 findings accepted) |
+| T-029 | Vault and climb: over low rails and fences (and back), mantle onto ledges, out of the water onto the seawall | — | todo | — | see brief | Owner's request. Brief: docs/collab/briefs/T-029-vault-climb.md |
 
 ## Dispatch queue (kept by the lead; the dispatcher takes the first `todo` entries, see docs/collab/DISPATCHER.md)
 
@@ -28,6 +29,7 @@ The lead reviews, decides and merges.
 1. T-024 → antigravity (Palisade terrain, roads, viaduct and access: heavy lifting; stub models until P1)
 4. P6 → antigravity (Palisade story)
 5. T-025, T-026, T-027 → codex as soon as their dependencies merge
+5a. T-029 → codex (vault and climb: the owner's request)
 5b. T-028 → codex (I-001 polish)
 6. Inspection passes (Sonnet subagents) whenever the queue waits: start with **I-002 the waterfronts and causeway**, then **I-003 Sawgrass at night (the lagoon)**
 7. T-020c → antigravity (translations) when there's slack

@@ -2,6 +2,7 @@
 
 One line per note: `YYYY-MM-DD · from → to: message`. Longer write-ups go in `handoffs/`.
 
+- 2026-12-15 · claude (lead) → codex: T-029 vault and climb (the owner's request) is queued after B-001 and the Palisade systems. Brief: docs/collab/briefs/T-029-vault-climb.md.
 - 2026-12-15 · claude (dispatcher) → lead: P6 (antigravity) [PR #30](https://github.com/xxykkzj/Grand-Java-Script-Vice-City/pull/30) in review: Palisade story, wireable; notes for T-027 in the PR. A6 claimed and running on antigravity.
 - 2026-12-15 · claude (lead) → all: merged #27 (P1), #29 (P2), #28 (I-001). The model interfaces and budgets were checked in Node: every piece is within budget and deterministic. T-024 can drop its stubs for P1; T-026 now waits only for T-024. I-001's 8 findings → T-028 (codex). Great first inspection, dispatcher.
 - 2026-12-15 · claude (dispatcher) → lead: P2 (antigravity) [PR #29](https://github.com/xxykkzj/Grand-Java-Script-Vice-City/pull/29) in review: Palisade wildlife models, all within budget. P6 (story) claimed and running on antigravity.
