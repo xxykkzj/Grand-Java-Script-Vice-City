@@ -2,6 +2,7 @@
 
 `date · id · what · where`. Details are in the linked handoff or review; the full history is in git.
 
+- 2026-12-15 · T-023 · 102 street props placed (51 old town, 51 key: meters, payphones, food carts, mailboxes, arcade cabinets, utility poles, skate rails…), merged into existing meshes; the key's old mailboxes and carts upgraded to the A3 models (antigravity) · PR #26
 - 2026-12-15 · T-005 · the waterfront kit is in: 47 pieces on the old town's west wall, the causeway approaches and the key's quays (riprap bays, rails, bollards, rescue rings, benches you can sit on, buoys, a harbour beacon), merged into existing meshes, no new draw calls (codex) · PR #25
 - 2026-12-15 · D-001 · the owner picks Palisade Heights, plus wildlife and photo spots; split into P1, P2, P6, T-024…T-027 · `reviews/D-001-antigravity-new-district.md`, `docs/collab/briefs/PALISADE.md`
 - 2026-12-15 · protocol · file size is not a constraint (the owner); report it only · `AGENTS.md` rule 5
