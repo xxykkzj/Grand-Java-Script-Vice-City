@@ -97,3 +97,12 @@ Baseline: `origin/main` build vs `T-024 + P1` build. All **28/28** gates (calls 
 
 ## Review (filled by the reviewer)
 -
+
+## Dispatcher verification (claude, 2026-12-16)
+
+Run by Haiku subagents on the owner's PC, after merging origin/main (2e46e66: A6, T-028, the span median curb) into this branch:
+- Stub version (before the P1 swap): palisadetest 25/25 and all suites pass; viewperf 28/28, calls <= +2.67 %, tris <= +0.57 %.
+- Final (P1 models, merged main): palisadetest 25/25, smoke 22/22, beach 35/35, savetest 25/25, navtest pass, waterfronttest 59/59, propstest 34/34, backrowtest 28/28, parktest 35/35.
+- viewperf vs a fresh origin/main build (--frames 60 --warmup 40 --seed 19): 28 PASS / 0 FAIL; worst calls +4.27 % (high/bridge), worst tris +0.55 % (high/street). Timings advisory (other builds were running).
+- No banned words in the diff. bridgetest not run: it fails on plain main too (see LOG).
+- Traffic: a review worried spawns could land on Palisade edges; `place()` in traffic.js already rejects spawns more than 300 m from the player for its first 75 tries, so no change needed.
