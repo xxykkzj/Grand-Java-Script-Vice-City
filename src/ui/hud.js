@@ -4,12 +4,13 @@ import { localLabel, localText } from '../i18n/i18n.js';
 import { HX, HZ, PIER, CAUSEWAY, KEY, MPIER, APIER, zoneName } from '../world/layout.js';
 import { WEATHER } from '../world/environment.js';
 import { PARK, PARK_GRID, BRIDGE, OUTPOST, TOWER, BW, CARPARK, PLAZA, PROAD } from '../world/park.js';
+import { PALISADE, PALISADE_GRID, VIADUCT, JETTY, HELIPAD, headlandSD } from '../world/palisade.js';
 
 const $ = (id) => document.getElementById(id);
 
 import { perf } from '../app/perf.js';
 
-export function createHud(L, groundCanvas, renderer, keyCanvas, parkCanvas) {
+export function createHud(L, groundCanvas, renderer, keyCanvas, parkCanvas, palisadeCanvas) {
   const el = {};
   for (const id of ['hud', 'time', 'phase', 'wx', 'zone', 'hint', 'toast', 'perf', 'map', 'money', 'cash', 'hpfill', 'stars', 'obj', 'objt', 'objs', 'objm']) el[id] = $(id);
   const starEls = [...el.stars.children];
@@ -29,8 +30,8 @@ export function createHud(L, groundCanvas, renderer, keyCanvas, parkCanvas) {
     localLabel(bEl, 'Breath ' + Math.round(sw.S.breath * 100) + ' percent');
   }
 
-  // static minimap layer: 1 px per world unit, painted once; both islands and the causeway between them
-  const PAD = 110, OX = PAD - KEY.x0, OZ = PAD + HZ, MW = HX - KEY.x0 + PAD * 2, MH = HZ + PARK.z1 + PAD * 2;   // (down to Sawgrass Key)
+  // static minimap layer: 1 px per world unit, painted once; all four districts and their bridges
+  const PAD = 110, OX = PAD - KEY.x0, OZ = PAD + HZ, MW = PALISADE.x1 - KEY.x0 + PAD * 2, MH = HZ + PARK.z1 + PAD * 2;   // (down to Sawgrass Key, east to Palisade Heights)
   const base = document.createElement('canvas');
   base.width = MW; base.height = MH;
   const b = base.getContext('2d');
@@ -58,6 +59,19 @@ export function createHud(L, groundCanvas, renderer, keyCanvas, parkCanvas) {
     for (const sp of BW.spurs) { b.beginPath(); b.moveTo(OX + sp.x0, OZ + sp.z); b.lineTo(OX + sp.x0 + sp.dir * 9, OZ + sp.z); b.stroke(); }
     b.fillStyle = '#ffd166'; b.fillRect(OX + OUTPOST.x - 6, OZ + OUTPOST.z - 4, 12, 8);
     b.fillStyle = '#ff7a5a'; b.fillRect(OX + TOWER.x - 3, OZ + TOWER.z - 3, 6, 6);
+  }
+  // Palisade Heights: painted terraced headland, Lumina East Viaduct, South Cove Jetty and Summit Helipad
+  if (palisadeCanvas) {
+    const G = PALISADE_GRID;
+    b.globalAlpha = 0.85; b.drawImage(palisadeCanvas, OX + G.x0, OZ + G.z0, G.w, G.h); b.globalAlpha = 1;
+    // Restore deep sea outside the headland bluffs
+    b.fillStyle = '#0d1440';
+    for (let j = 0; j < G.h; j += 2) for (let i = 0; i < G.w; i += 2) {
+      if (headlandSD(G.x0 + i, G.z0 + j) > 1.2) b.fillRect(OX + G.x0 + i, OZ + G.z0 + j, 2, 2);
+    }
+    b.fillStyle = '#3b3548'; b.fillRect(OX + VIADUCT.x0, OZ + VIADUCT.z0, VIADUCT.x1 - VIADUCT.x0, VIADUCT.z1 - VIADUCT.z0);
+    b.fillStyle = '#b98a5e'; b.fillRect(OX + JETTY.x0, OZ + JETTY.z0, JETTY.x1 - JETTY.x0, JETTY.z1 - JETTY.z0);
+    b.fillStyle = '#ffd447'; b.beginPath(); b.arc(OX + HELIPAD.x, OZ + HELIPAD.z, 5, 0, 6.3); b.fill();
   }
   b.strokeStyle = 'rgba(233,216,196,.7)'; b.lineWidth = 1.5; b.strokeRect(OX - HX - 0.5, OZ - HZ - 0.5, HX * 2 + 1, HZ * 2 + 1); b.strokeRect(OX + KEY.x0 - 0.5, OZ + KEY.z0 - 0.5, KEY.x1 - KEY.x0 + 1, KEY.z1 - KEY.z0 + 1);
   for (const s of L.buildings) {

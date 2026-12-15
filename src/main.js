@@ -11,6 +11,7 @@ import { checkBeach } from './world/beach.js';
 import { createEat } from './game/eat.js';
 import { buildKey } from './world/keyCity.js';
 import { buildPark } from './world/parkWorld.js';
+import { buildPalisade } from './world/palisadeWorld.js';
 import { buildAds } from './world/ads.js';
 import { createDistricts } from './world/districts.js';
 import { createLoose } from './world/loose.js';
@@ -113,9 +114,11 @@ async function boot() {
   await progress(0.56, 'PLANTING THE SAWGRASS…');
   // Sawgrass Key National Park, south of the key over the trestle (world/park.js, world/parkWorld.js)
   const parkWorld = buildPark(scene, L, renderer, ocean);
+  // Palisade Heights, east of the old town over the Lumina East Viaduct (world/palisade.js, world/palisadeWorld.js)
+  const palisadeWorld = buildPalisade(scene, L, renderer);
   const horizon = createHorizon(scene, city.blinkers);
-  const districts = createDistricts(horizon, L, city.group, keyCity.group, parkWorld);
-  { const set = city.setLights; city.setLights = (n, l, g) => { set(n, l, g); keyCity.setLights(n, l, g); ads.setLights(n); parkWorld.setLights(n); }; }
+  const districts = createDistricts(horizon, L, city.group, keyCity.group, parkWorld, palisadeWorld);
+  { const set = city.setLights; city.setLights = (n, l, g) => { set(n, l, g); keyCity.setLights(n, l, g); ads.setLights(n); parkWorld.setLights(n); palisadeWorld.setLights(n); }; }
   await progress(0.62, 'PARKING THE CARS…');
   const audio = createAudio();
   const music = createMusic(audio);
@@ -132,7 +135,7 @@ async function boot() {
   for (const b of L.buildings) if (b.row === 1) env.dripSpots.push([b.cx, 2.85, b.z1 + 1.5, b.w * 0.6, 0.2]);
   for (const [x, z, yaw] of L.busStops || []) env.dripSpots.push([x + Math.sin(yaw) * 0.6, 2.5, z + Math.cos(yaw) * 0.6, 3.0, 0.2]);
   const input = createInput(canvas);
-  const hud = createHud(L, groundCanvas, renderer, keyCity.groundCanvas, parkWorld.groundCanvas);
+  const hud = createHud(L, groundCanvas, renderer, keyCity.groundCanvas, parkWorld.groundCanvas, palisadeWorld.groundCanvas);
   if (perf.on) hud.togglePerf(true);    // ?perf in the URL: the frame-time panel from the start (app/perf.js)
   // the old town's street doors: the five places' entrances (city.js builds them on the building's centre line) and
   // the shopfront doors the venues there use (layout.js VENUE_DEFS along)
@@ -152,7 +155,7 @@ async function boot() {
   game = {
     mode: 'foot', paused: false, perf, vehicle: null, started: false,
     input, hud, audio, music, env, vehicles, player, L, cam, camera, renderer, scene, fx, R: roads, grid, wanted: 0, busy: null, districts, adaptive, bloom, motes, quality, ocean,
-    city, parkWorld, focus: () => (game.vehicle ? game.vehicle : player.pos), shadows: gpu.shadows, envLight: gpu.envLight,
+    city, parkWorld, palisadeWorld, focus: () => (game.vehicle ? game.vehicle : player.pos), shadows: gpu.shadows, envLight: gpu.envLight,
     heading: () => (game.vehicle ? game.vehicle.yaw : player.yaw),
   };
   gpu.onResize = () => game.hud.resize();
@@ -364,8 +367,8 @@ async function boot() {
   horizon.update(env);
   cam.update(0.016, input, 'foot', player.pos, player.yaw, 0, fx, 0);
   sea.warm(true); marine.warm(true);
-  // compile both districts and both silhouettes up front (no shader hitch on the causeway)
-  city.group.visible = keyCity.group.visible = parkWorld.group.visible = districts.silA.visible = districts.silB.visible = districts.silC.visible = true;
+  // compile all districts and silhouettes up front (no shader hitch on the causeway or viaduct)
+  city.group.visible = keyCity.group.visible = parkWorld.group.visible = palisadeWorld.group.visible = districts.silA.visible = districts.silB.visible = districts.silC.visible = districts.silD.visible = true;
   await progress(0.96, 'COMPILING THE NEON…');
   try { if (renderer.compileAsync && renderer.extensions.has('KHR_parallel_shader_compile')) await renderer.compileAsync(scene, camera); else renderer.compile(scene, camera); }
   catch (e) { renderer.compile(scene, camera); }

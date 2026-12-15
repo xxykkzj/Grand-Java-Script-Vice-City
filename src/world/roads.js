@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { SIDE_X } from './layout.js';
 import { KH, KV, KEY_JUNCTIONS } from './key.js';
+import { PALISADE_TRAFFIC_NODES, PALISADE_TRAFFIC_LINKS } from './palisade.js';
 import { box, cyl, merge } from '../core/util.js';
 
 export const CYCLE = 30;
@@ -53,6 +54,11 @@ export function makeRoads() {
     const col = zs.map((z) => at(v.x, z));
     for (let i = 0; i < col.length - 1; i++) link(col[i], col[i + 1], 2, 6);
   }
+  // Palisade Heights: Lumina Boulevard continues east over the Lumina East Viaduct and up the switchbacks
+  const PN = new Map();
+  for (const n of PALISADE_TRAFFIC_NODES) PN.set(n.id, node(n.x, n.z, n.hx, n.hz, false));
+  link(rows[0][rows[0].length - 1], PN.get('p0'), 2.3, 9);
+  for (const [a, b] of PALISADE_TRAFFIC_LINKS) link(PN.get(a), PN.get(b), 2.3, 7);
   return { nodes, edges, lights: nodes.filter((n) => n.light), at: (x, z) => nodes.find((n) => n.x === x && n.z === z) };
 }
 

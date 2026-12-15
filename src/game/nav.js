@@ -16,6 +16,7 @@ import { ROAD_RECTS, onLand, onCauseway, KEY, HX, seaPull } from '../world/layou
 import { onBridge, BRIDGE, BW, BW_BOXES, PARK, inParkGrid, parkFirmD } from '../world/park.js';
 import { depthAt, onDeck } from '../world/sea.js';
 import { inChannelX } from '../world/causewaySpan.js';
+import { PALISADE, onViaduct, inViaductChannel, palisadeWalkable } from '../world/palisade.js';
 // (the airboat's firm ground, as vehicles/boats.js airFirm has it)
 const airFirm = (x, z) => (inParkGrid(x, z) ? parkFirmD(x, z) < 0.25 : onLand(x, z) && !onDeck(x, z));
 
@@ -25,9 +26,9 @@ const JOINS = [
   { x0: -893, x1: -883, z0: 306, z1: 324 },          // the park road into the car park
 ];
 const BOUNDS = {
-  drive: { x0: KEY.x0 - 12, x1: HX + 6, z0: -160, z1: 392, cs: 3 },
-  walk: { x0: KEY.x0 - 6, x1: HX + 6, z0: -156, z1: PARK.z1 + 40, cs: 2 },
-  boat: { x0: -1460, x1: 660, z0: -660, z1: 860, cs: 4 },
+  drive: { x0: KEY.x0 - 12, x1: PALISADE.x1 + 20, z0: -160, z1: 392, cs: 3 },
+  walk: { x0: KEY.x0 - 6, x1: PALISADE.x1 + 20, z0: -156, z1: PARK.z1 + 40, cs: 2 },
+  boat: { x0: -1460, x1: PALISADE.x1 + 220, z0: -660, z1: 860, cs: 4 },
 };
 BOUNDS.air = BOUNDS.boat;
 const inRect = (r, x, z, m = 0) => x > r.x0 - m && x < r.x1 + m && z > r.z0 - m && z < r.z1 + m;
@@ -45,10 +46,11 @@ const nearBoardwalk = (x, z, m) => { for (const b of BW_BOXES) if (x > b[0] - m 
 
 function makeGrid(kind, L) {
   const B = BOUNDS[kind], cs = B.cs, w = Math.ceil((B.x1 - B.x0) / cs), h = Math.ceil((B.z1 - B.z0) / cs), n = w * h;
-  const cost = new Float32Array(n);
+  // Store costs scaled x5 in Uint8Array (0, 5, 8, 11, 14, 15 = exact 0, 1, 1.6, 2.2, 2.8, 3) to keep memory compact
+  const cost = new Uint8Array(n);
   const cx = (i) => B.x0 + (i + 0.5) * cs, cz = (j) => B.z0 + (j + 0.5) * cs;
   if (kind === 'drive') {
-    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (onRoads(cx(i), cz(j))) cost[j * w + i] = 1;
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (onRoads(cx(i), cz(j))) cost[j * w + i] = 5;
     // keep to the middle: cells next to the kerb cost more (a short chamfer distance to the nearest non-road cell)
     const d = new Uint8Array(n).fill(9);
     for (let k = 0; k < n; k++) if (!cost[k]) d[k] = 0;
@@ -56,11 +58,12 @@ function makeGrid(kind, L) {
       const k = j * w + i; if (!cost[k]) continue;
       d[k] = Math.min(d[k], d[k - 1] + 1, d[k + 1] + 1, d[k - w] + 1, d[k + w] + 1);
     }
-    for (let k = 0; k < n; k++) if (cost[k]) cost[k] = 1 + Math.max(0, 3 - d[k]) * 0.6;
+    for (let k = 0; k < n; k++) if (cost[k]) cost[k] = 5 + Math.max(0, 3 - d[k]) * 3;
   } else if (kind === 'walk') {
     for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
       const x = cx(i), z = cz(j);
-      if (onLand(x, z) || onDeck(x, z) || onBoardwalk(x, z)) cost[j * w + i] = onRoads(x, z) && !onBridge(x, z) ? 3 : 1;
+      if (x > 455 && !palisadeWalkable(x, z)) continue;
+      if (onLand(x, z) || onDeck(x, z) || onBoardwalk(x, z)) cost[j * w + i] = onRoads(x, z) && !onBridge(x, z) ? 15 : 5;
     }
     // everything solid at street level: buildings, houses, stands, crates, booths (cell centres inside a box)
     for (const s of L.solids) {
@@ -73,14 +76,14 @@ function makeGrid(kind, L) {
     const air = kind === 'air';
     for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
       const x = cx(i), z = cz(j);
-      if (onDeck(x, z) || onBridge(x, z, 2.5) || (onCauseway(x, z, 2) && !inChannelX(x, 3)) || seaPull(x, z).over > -12 || nearBoardwalk(x, z, 3.2)) continue;
+      if (onDeck(x, z) || onBridge(x, z, 2.5) || (onCauseway(x, z, 2) && !inChannelX(x, 3)) || (onViaduct(x, z, 2) && !inViaductChannel(x, 3)) || seaPull(x, z).over > -12 || nearBoardwalk(x, z, 3.2)) continue;
       const dp = depthAt(x, z);
       const ok = air ? (inParkGrid(x, z) ? !airFirm(x, z) : dp > 0.3) : dp > 0.9;
-      if (ok) cost[j * w + i] = 1;
+      if (ok) cost[j * w + i] = 5;
     }
   }
   // connected components (4-neighbour, which is what 8-neighbour moves without corner cutting reach)
-  const comp = new Int32Array(n).fill(-1), stack = new Int32Array(n);
+  const comp = new Int16Array(n).fill(-1), stack = new Int32Array(n);
   let nc = 0;
   for (let k = 0; k < n; k++) {
     if (!cost[k] || comp[k] >= 0) continue;
@@ -104,10 +107,10 @@ let work = null;
 function workspace(n) {
   if (!work || work.g.length < n) {
     work = { g: new Float32Array(n), from: new Int32Array(n),
-      seen: new Uint32Array(n), closed: new Uint32Array(n), stamp: 0,
-      heap: new Int32Array(n * 2), hf: new Float32Array(n * 2) };
+      seen: new Uint16Array(n), closed: new Uint16Array(n), stamp: 0,
+      heap: new Int32Array(n), hf: new Float32Array(n) };
   }
-  if (work.stamp === 0xffffffff) {
+  if (work.stamp === 0xffff) {
     work.seen.fill(0); work.closed.fill(0); work.stamp = 0;
   }
   work.stamp++;
@@ -181,7 +184,7 @@ function astar(G, s, e) {
       const q = nj * w + ni;
       if (!cost[q] || closed[q] === st) continue;
       if (d >= 4 && (!cost[kj * w + ni] || !cost[nj * w + ki])) continue;
-      const step = (d >= 4 ? 1.41421 : 1) * cs * (cost[k] + cost[q]) * 0.5, ng = g[k] + step;
+      const step = (d >= 4 ? 1.41421 : 1) * cs * (cost[k] + cost[q]) * 0.1, ng = g[k] + step;
       if (seen[q] === st && ng >= g[q]) continue;
       seen[q] = st; g[q] = ng; from[q] = k; push(q, ng + hx(q));
     }
@@ -196,7 +199,7 @@ function astar(G, s, e) {
 function sight(G, ax, az, bx, bz) {
   const d = Math.hypot(bx - ax, bz - az), n = Math.ceil(d / (G.cs * 0.4));
   const ka = cellOf(G, ax, az), kb = cellOf(G, bx, bz);
-  const lim = Math.max(G.cost[ka] || 1, G.cost[kb] || 1) + 0.01;
+  const lim = Math.max(G.cost[ka] || 5, G.cost[kb] || 5);
   for (let t = 1; t < n; t++) {
     const k = cellOf(G, ax + (bx - ax) * t / n, az + (bz - az) * t / n);
     if (k < 0 || !G.cost[k] || (G.kind !== 'drive' && G.cost[k] > lim)) return false;

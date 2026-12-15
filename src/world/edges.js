@@ -65,7 +65,8 @@ export function addEdges(S, glows, signs, L, N) {
     S.push(tint(g, ROCK[Math.floor(r() * ROCK.length)]));
   }
   const E = HX - 0.2;                                       // wall centre: from HX - 0.8 (inner face) to HX + 0.4
-  wall(false, E, -HZ - 0.4, 78);                            // east, behind the city and the promenade
+  wall(false, E, -HZ - 0.4, C.z0 - 0.3);                    // east, north of the Lumina East Viaduct
+  wall(false, E, C.z1 + 0.3, 78);                           // east, south of the Lumina East Viaduct
   wall(false, -E, -HZ - 0.4, C.z0 - 0.3);                   // west, south of the causeway
   wall(false, -E, C.z1 + 0.3, 78);                          // west, north of the causeway
   wall(true, -(HZ - 0.2), -HX - 0.4, HX + 0.4);             // north, behind Back Bay
@@ -95,9 +96,7 @@ export function addEdges(S, glows, signs, L, N) {
   };
   for (const rd of [ROADS.back1, ROADS.back2]) for (const sx of [-1, 1]) chevrons(sx * (HX - 1.4), rd.z, sx * -PI / 2, 4.2);
   for (const s of SIDE_X) { bollards(s - 5, ROADS.sideZ0 - 0.6, s + 5, ROADS.sideZ0 - 0.6, 6); chevrons(s, -HZ + 1.6, 0, 4.2); }
-  // east end of the boulevard: a turnaround at the wall, with a sign
-  chevrons(HX - 1.4, BZ - 4.5, -PI / 2, 4.2); chevrons(HX - 1.4, BZ + 4.5, -PI / 2, 4.2);
-  sign(S, glows, signs, EDGE_SIGNS[1], HX - 0.9, 3.4, BZ, -PI / 2, 9, '#18f0ff');
+  // east end of the boulevard now continues onto the Lumina East Viaduct to Palisade Heights
   for (const s of SIDE_X) for (let k = 0; k < 6; k++) footprint('bollard', s - 5 + k * 2, ROADS.sideZ0 - 0.6, 0.18);
 }
 

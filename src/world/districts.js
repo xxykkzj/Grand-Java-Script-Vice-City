@@ -4,12 +4,13 @@
 // of draw calls from the other side of the bay.
 import { HX, HZ, KEY } from './layout.js';
 import { PARK, BRIDGE } from './park.js';
+import { PALISADE } from './palisade.js';
 import { VIEW } from '../core/util.js';
 
 const rectDist = (x, z, x0, x1, z0, z1) => Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1));
 
-// park (world/parkWorld.js): Sawgrass Key, a third district with its own silhouette (and the trestle in it)
-export function createDistricts(horizon, L, cityGroup, keyGroup, park = null) {
+// park (world/parkWorld.js): Sawgrass Key; palisade (world/palisadeWorld.js): Palisade Heights
+export function createDistricts(horizon, L, cityGroup, keyGroup, park = null, palisade = null) {
   // the old town: a sand slab and its buildings; the key: its slab, buildings, the stadium, the cranes
   const A = [[-HX, HX, -HZ, HZ, 0.6, '#d9c7a8', 0]];
   for (const b of L.buildings) A.push([b.x0, b.x1, b.z0, b.z1, b.h + 1.4, b.color]);
@@ -19,11 +20,11 @@ export function createDistricts(horizon, L, cityGroup, keyGroup, park = null) {
   B.push([st.x0, st.x1, st.z0, st.z0 + 13, 15, '#e9d8c4', 0], [st.x0, st.x1, st.z1 - 13, st.z1, 15, '#e9d8c4', 0], [st.x0, st.x0 + 13, st.z0, st.z1, 13, '#e9d8c4', 0], [st.x1 - 13, st.x1, st.z0, st.z1, 13, '#e9d8c4', 0]);
   for (const c of K.docks.cranes) B.push([c.x - 1, c.x + 1, c.z - 26, c.z + 18, 28, '#ffb000', 0]);
   for (const h of K.houses) B.push([h.x - 5, h.x + 5, h.z - 4.5, h.z + 4.5, 5, h.color, 0]);
-  const silA = horizon.silhouette(A), silB = horizon.silhouette(B), silC = park ? horizon.silhouette(park.silBoxes) : null;
-  let showA = true, showB = true, showC = true;
+  const silA = horizon.silhouette(A), silB = horizon.silhouette(B), silC = park ? horizon.silhouette(park.silBoxes) : null, silD = palisade ? horizon.silhouette(palisade.silBoxes) : null;
+  let showA = true, showB = true, showC = true, showD = false;
   const api = {
     silA, silB,
-    silC, get showA() { return showA; }, get showB() { return showB; }, get showC() { return showC; },
+    silC, silD, get showA() { return showA; }, get showB() { return showB; }, get showC() { return showC; }, get showD() { return showD; },
     update(cam) {
       const p = cam.position;
       const dA = rectDist(p.x, p.z, -HX, HX, -HZ, HZ + 110), dB = rectDist(p.x, p.z, KEY.x0, KEY.x1, KEY.z0, KEY.z1 + 90);
@@ -38,6 +39,11 @@ export function createDistricts(horizon, L, cityGroup, keyGroup, park = null) {
         // The trestle already has a silhouette. At 380 m the whole marsh draws from the east shore.
         showC = dC < (showC ? 330 : 300) * VIEW.far;
         park.group.visible = showC; silC.visible = !showC;
+      }
+      if (palisade) {
+        const dD = rectDist(p.x, p.z, PALISADE.x0, PALISADE.x1, PALISADE.z0, PALISADE.z1);
+        showD = dD < (showD ? 330 : 300) * VIEW.far;
+        palisade.group.visible = showD; silD.visible = !showD;
       }
     },
   };
