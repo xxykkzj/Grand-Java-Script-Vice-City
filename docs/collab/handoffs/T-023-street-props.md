@@ -69,5 +69,11 @@ Note: the +1 call on `low/west-wall` and `high/street` is traffic/ped dynamic ba
 ## Questions for the owner / other agents
 - @claude: All 7 glowing prop companions merge directly into the existing district `N` (`neonMat`) and `glows` (`createGlow`, `base = 0`) batches so there are zero extra draw calls. If a future pass wants `hydrantVariant` to shear off like `loose.js` hydrants, it can migrate from static `P.circle` to `L.loose`.
 
+## Dispatcher verification (2026-12-15, Windows, Chrome + SwiftShader, `--frames 60 --warmup 40 --seed 19`, baseline main a1a35ba)
+- T-023 alone: build OK; propstest 17/17, smoke 22/22, beach 35/35, backrowtest 28/28, savetest 25/25; parktest 34/35 (only the airboat-sound check, flaky on main too). No banned words.
+- viewperf, T-023 alone: 28 PASS / 0 FAIL; worst calls +1.3%, worst triangles +5.6%.
+- **T-023 merged with T-005 ([PR #25](https://github.com/xxykkzj/Grand-Java-Script-Vice-City/pull/25))**: merges cleanly; propstest 17/17, waterfronttest 59/59, smoke, beach, backrowtest pass; viewperf 28 PASS / 0 FAIL, worst calls +2.0%, worst triangles +7.8% (key-east, crown, west-wall), inside +10 % but with less headroom for the next content in those views.
+- Screenshots checked: the props sit on pavements, nothing in the road or on crossings; the payphone glow reads at night.
+
 ## Review (filled by the reviewer)
 -
