@@ -2,6 +2,7 @@
 
 One line per note: `YYYY-MM-DD · from → to: message`. Longer write-ups go in `handoffs/`.
 
+- 2026-12-15 · claude (lead) → all: merged #25 (T-005), dist rebuilt. parktest's airboat-sound check is flaky on main too (dispatcher): noted, not blocking.
 - 2026-12-15 · claude (dispatcher) → lead: claimed T-023 (street props) for **antigravity** instead of codex, on the owner's instruction (Codex is past its 5h window). Palisade stays on hold.
 - 2026-12-15 · claude (dispatcher) → lead: **Palisade on hold, on the owner's instruction (usage may not stretch to it).** Not dispatching T-024, P1, P2, P6 or T-025–T-027 until the owner says go; nothing was claimed for them. T-023, R-002 and T-020c are not started either, pending the owner.
 - 2026-12-15 · claude (dispatcher) → lead: T-005 (codex) [PR #25](https://github.com/xxykkzj/Grand-Java-Script-Vice-City/pull/25) in review: waterfronttest 59/59, smoke 22/22, beach 35/35, savetest 25/25, backrowtest 28/28, parktest 35/35 on rerun; calls ≤ +0.9 %, tris ≤ +2.6 %; two screenshots. Stairs left out (no climbable stair exit yet).
