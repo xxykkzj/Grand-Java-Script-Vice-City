@@ -5,9 +5,11 @@
 // causeway traffic, aviation and ship lights, the closure's amber flashers), and the beam.
 import * as THREE from 'three';
 import { box, cyl, tint, merge, rng, timeU, fogU, FOG_PARS, nightU, pointScaleU, reflU, reducedMotion, PI } from '../core/util.js';
+import { LANTERN_KEY, LINKS, linkHit } from './links.js';
 
 const SHIP_Z = 1350, SHIP_SPAN = 4400, SHIP_SPEED = 3;
-export const LIGHTHOUSE = { x: 470, z: 330 };
+// (it stands on Lantern Key now, beside the Lantern Causeway: world/links.js)
+export const LIGHTHOUSE = LANTERN_KEY.lighthouse;
 // the mainland bridge: from off Solano Key's north shore to the mainland
 const CW_A = [-880, -168], CW_B = [-985, -1120];
 
@@ -71,7 +73,11 @@ export function createHorizon(scene, blinkers) {
   // ---- lighthouse on a rock
   const { x: LX, z: LZ } = LIGHTHOUSE;
   for (let i = 0; i < 14; i++) {
-    const g = new THREE.IcosahedronGeometry(4 + r() * 5, 0); g.scale(1, 0.6, 1); g.translate(LX + (r() - 0.5) * 22, -0.5, LZ + (r() - 0.5) * 22);
+    const rad = 4 + r() * 5, g = new THREE.IcosahedronGeometry(rad, 0); g.scale(1, 0.6, 1);
+    let rx = LX + (r() - 0.5) * 16, rz = LZ + (r() - 0.5) * 16;
+    // (clear of the causeway's deck)
+    for (let k = 0; k < 12; k++) { if (!linkHit(LINKS[0], rx, rz, rad + 1)) break; rx += (rx - LX) * 0.15 + 1; rz += (rz - LZ) * 0.15 + 1; }
+    g.translate(rx, -0.5, rz);
     add(tint(g, i % 2 ? '#8f857c' : '#a69a8c'));
   }
   add(cyl(2.4, 3.4, 26, 10, LX, 13, LZ, '#fbf7f0'));

@@ -19,6 +19,7 @@ import { clamp, damp, angleDelta, PI, timeU, reducedMotion, unseen, pushOut } fr
 import { WL, depthAt, pushFromSolids, onDeck, bedAt } from '../world/sea.js';
 import { onLand, seaPull, MPIER } from '../world/layout.js';
 import { inChannelX } from '../world/causewaySpan.js';
+import { linkWaterGap } from '../world/links.js';
 import { waveAt, SEA, waveU, shoreDist } from '../world/waves.js';
 import { BOAT_TYPES, AI_TYPES, RENT_TYPES, ROUTES, BERTHS, RENTAL_SITES, RENT_FEE, TEST_SPOT, BOAT_IDS, PONTOON_X, siteType, siteFee } from './boatmodels.js';
 import { parkBed, parkKind, parkFirmD, inParkGrid, RAMPS as PARK_RAMPS, K as PK } from '../world/park.js';
@@ -57,7 +58,7 @@ export function rampAt(x, z) {
 export function airFirm(x, z) {
   if (inParkGrid(x, z)) return parkFirmD(x, z) < 0.25;
   // (the causeway counts as land, except the open channel under its arched span)
-  return onLand(x, z) && !onDeck(x, z) && !(inChannelX(x) && depthAt(x, z) > 0);
+  return onLand(x, z) && !onDeck(x, z) && !(inChannelX(x) && depthAt(x, z) > 0) && !linkWaterGap(x, z);   // (and the Lantern Causeway's openings)
 }
 function airGround(x, z) {
   AIRG.ramp = null; AIRG.slope = 0; AIRG.y = WL; AIRG.kind = 'water';

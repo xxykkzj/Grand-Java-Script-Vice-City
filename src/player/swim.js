@@ -12,6 +12,7 @@
 import { clamp, damp, angleDelta, PI, reducedMotion, timeU } from '../core/util.js';
 import { waveAt } from '../world/waves.js';
 import { HZ, HX, PIER, KEY, MPIER, CAUSEWAY, APIER, onLand, onRoad } from '../world/layout.js';
+import { onLinkLand } from '../world/links.js';
 import { WL, FLOAT_Y, WADE_MAX, SAFE_D, LIMIT_D, bedAt, depthAt, islandDist, onDeck, pushFromSolids, nearLadder, nearestLand } from '../world/sea.js';
 import { inParkGrid, parkBed, BW_BOXES, BRIDGE } from '../world/park.js';
 import { SPAN_X0, SPAN_X1 } from '../world/causewaySpan.js';
@@ -152,7 +153,8 @@ export function createSwim(game) {
   };
   // the sand shelf under the courier's feet (see world/sea.js): lets the dry skating follow the slope
   // (and Sawgrass Key's mud banks and grassy hummocks, between the firm ground and the water: world/park.js)
-  P.groundAt = (x, z) => (z > HZ - 0.5 && Math.abs(x) < HX + 12 && !onDeck(x, z) ? Math.min(0, bedAt(x, z)) : inParkGrid(x, z) && !onDeck(x, z) ? Math.min(0, parkBed(x, z)) : 0);
+  // (the Lantern Causeway's deck and Lantern Key are ground at y 0 over the sea and the marsh: world/links.js)
+  P.groundAt = (x, z) => (onLinkLand(x, z) ? 0 : z > HZ - 0.5 && Math.abs(x) < HX + 12 && !onDeck(x, z) ? Math.min(0, bedAt(x, z)) : inParkGrid(x, z) && !onDeck(x, z) ? Math.min(0, parkBed(x, z)) : 0);
   L.vault = traversalWorld(game);
   P.vault = createTraversal(game);
 

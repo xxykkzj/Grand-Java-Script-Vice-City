@@ -5,6 +5,7 @@ import { HX, HZ, PIER, CAUSEWAY, KEY, MPIER, APIER, zoneName } from '../world/la
 import { WEATHER } from '../world/environment.js';
 import { PARK, PARK_GRID, BRIDGE, OUTPOST, TOWER, BW, CARPARK, PLAZA, PROAD } from '../world/park.js';
 import { PALISADE, PALISADE_GRID, VIADUCT, JETTY, HELIPAD, headlandSD } from '../world/palisade.js';
+import { drawLinks } from '../world/links.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -73,6 +74,8 @@ export function createHud(L, groundCanvas, renderer, keyCanvas, parkCanvas, pali
     b.fillStyle = '#b98a5e'; b.fillRect(OX + JETTY.x0, OZ + JETTY.z0, JETTY.x1 - JETTY.x0, JETTY.z1 - JETTY.z0);
     b.fillStyle = '#ffd447'; b.beginPath(); b.arc(OX + HELIPAD.x, OZ + HELIPAD.z, 5, 0, 6.3); b.fill();
   }
+  // the road polylines: the Lantern Causeway, Lantern Key and its drawbridges (world/links.js)
+  drawLinks(b, OX, OZ);
   b.strokeStyle = 'rgba(233,216,196,.7)'; b.lineWidth = 1.5; b.strokeRect(OX - HX - 0.5, OZ - HZ - 0.5, HX * 2 + 1, HZ * 2 + 1); b.strokeRect(OX + KEY.x0 - 0.5, OZ + KEY.z0 - 0.5, KEY.x1 - KEY.x0 + 1, KEY.z1 - KEY.z0 + 1);
   for (const s of L.buildings) {
     b.fillStyle = s.bar ? '#ff2bd1' : s.hotel ? '#ff7ac8' : '#c9a6ff';

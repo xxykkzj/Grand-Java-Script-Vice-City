@@ -9,6 +9,7 @@ import { onRails, PATROL_TEAL, resetDamage } from '../vehicles/vehicles.js';
 import { disabled } from '../game/damage.js';
 import { SPAN_X0, SPAN_X1, spanY, spanSlope } from '../world/causewaySpan.js';
 import { palisadeY, palisadeSlope } from '../world/palisade.js';
+import { linkY, linkSlope, bridgeStop } from '../world/links.js';
 import { CAPS, trafficWeights, pickWeighted } from '../vehicles/types.js';
 
 const TRAFFIC = 36, POLICE = 6, TBIKES = 4;
@@ -40,7 +41,7 @@ export function createTraffic(R, vehicles, grid, game) {
     Object.assign(ai, { edge: e, next: null, inConn: false, s, speed: 0, stun: 0, recover: false, pursuit: false, wait: 0, ghost: 0, hold: false, braking: false, stuck: 0, rev: 0, siren: false, honk: 0 });
     ai.cruise = (8.5 + Math.random() * 3.5) * ((c.spec && c.spec.cruise) || 1);
     setPath(ai, lane(e));
-    c.yaw = posAt(ai, s); c.x = P.x; c.z = P.z; c.y = c.gy = c.x > 299 ? palisadeY(c.x, c.z) : spanY(c.x, c.z); c.vx = c.vy = c.vz = 0; c.tx = c.tz = c.spin = 0;
+    c.yaw = posAt(ai, s); c.x = P.x; c.z = P.z; c.y = c.gy = linkY(c.x, c.z) ?? (c.x > 299 ? palisadeY(c.x, c.z) : spanY(c.x, c.z)); c.vx = c.vy = c.vz = 0; c.tx = c.tz = c.spin = 0;
     c.hasDriver = true; c.driven = false; c.off = false;
   }
   // a random lane position at least `far` from the player and clear of other cars
@@ -182,6 +183,11 @@ export function createTraffic(R, vehicles, grid, game) {
       const sg = signal(e.to, e.h, t), d = ai.len - 2.6 - ai.s;
       if (d > -1.5 && (sg === 2 || (sg === 1 && d > 5))) { vmax = Math.min(vmax, d < 0.4 ? 0 : Math.sqrt(d * 9)); red = true; }
     }
+    // a drawbridge that is not down (world/links.js, world/lanternCauseway.js): wait at its stop line, even a chase
+    if (!ai.inConn) {
+      const d = bridgeStop(c.x, c.z, Math.sin(c.yaw), Math.cos(c.yaw));
+      if (d !== null) { vmax = Math.min(vmax, d < 0.6 ? 0 : Math.sqrt(d * 7)); red = true; }
+    }
     // anything in the way? other cars ahead in lane, pedestrians, the player
     const hl = (c.len || 4.4) / 2, fx = Math.sin(c.yaw), fz = Math.cos(c.yaw), reach = 7 + ai.speed * 1.1 + Math.max(0, hl - 2.2) * 2;
     let gap = 99, byPlayer = false;
@@ -220,7 +226,9 @@ export function createTraffic(R, vehicles, grid, game) {
     c.yaw += angleDelta(c.yaw, yaw) * (1 - Math.exp(-9 * dt));
     c.vx = Math.sin(yaw) * ai.speed; c.vz = Math.cos(yaw) * ai.speed;
     // over the causeway's arched span (world/causewaySpan.js) or Lumina East Viaduct + Palisade switchbacks (world/palisade.js)
-    if (c.x > SPAN_X0 - 1 && c.x < SPAN_X1 + 1) { c.y = c.gy = spanY(c.x, c.z); c.tx = -Math.atan(spanSlope(c.x, c.z) * Math.sin(c.yaw)); }
+    const ly = linkY(c.x, c.z);
+    if (ly !== null) { c.y = c.gy = ly; c.tx = -Math.atan(linkSlope(c.x, c.z, Math.sin(c.yaw), Math.cos(c.yaw))); }
+    else if (c.x > SPAN_X0 - 1 && c.x < SPAN_X1 + 1) { c.y = c.gy = spanY(c.x, c.z); c.tx = -Math.atan(spanSlope(c.x, c.z) * Math.sin(c.yaw)); }
     else if (c.x > 299) { c.y = c.gy = palisadeY(c.x, c.z); c.tx = -Math.atan(palisadeSlope(c.x, c.z, Math.sin(c.yaw), Math.cos(c.yaw))); }
   }
 

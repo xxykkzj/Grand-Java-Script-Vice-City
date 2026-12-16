@@ -13,6 +13,7 @@ import { createEat } from './game/eat.js';
 import { buildKey } from './world/keyCity.js';
 import { buildPark } from './world/parkWorld.js';
 import { buildPalisade } from './world/palisadeWorld.js';
+import { buildLantern } from './world/lanternCauseway.js';
 import { buildAds } from './world/ads.js';
 import { createDistricts } from './world/districts.js';
 import { createLoose } from './world/loose.js';
@@ -119,9 +120,11 @@ async function boot() {
   const parkWorld = timed('buildPark', () => buildPark(scene, L, renderer, ocean));
   // Palisade Heights, east of the old town over the Lumina East Viaduct (world/palisade.js, world/palisadeWorld.js)
   const palisadeWorld = timed('buildPalisade', () => buildPalisade(scene, L, renderer));
+  // the Lantern Causeway from Palisade's South Cove to Sawgrass Key's East Gate (world/links.js, world/lanternCauseway.js)
+  const lantern = timed('buildLantern', () => buildLantern(scene, L));
   const horizon = timed('createHorizon', () => createHorizon(scene, city.blinkers));
-  const districts = timed('createDistricts', () => createDistricts(horizon, L, city.group, keyCity.group, parkWorld, palisadeWorld));
-  { const set = city.setLights; city.setLights = (n, l, g) => { set(n, l, g); keyCity.setLights(n, l, g); ads.setLights(n); parkWorld.setLights(n); palisadeWorld.setLights(n); }; }
+  const districts = timed('createDistricts', () => createDistricts(horizon, L, city.group, keyCity.group, parkWorld, palisadeWorld, [lantern]));
+  { const set = city.setLights; city.setLights = (n, l, g) => { set(n, l, g); keyCity.setLights(n, l, g); ads.setLights(n); parkWorld.setLights(n); palisadeWorld.setLights(n); lantern.setLights(n); }; }
   await progress(0.62, 'PARKING THE CARS…');
   const audio = timed('createAudio', () => createAudio());
   const music = timed('createMusic', () => createMusic(audio));
@@ -158,7 +161,7 @@ async function boot() {
   game = {
     mode: 'foot', paused: false, perf, vehicle: null, started: false,
     input, hud, audio, music, env, vehicles, player, L, cam, camera, renderer, scene, fx, R: roads, grid, wanted: 0, busy: null, districts, adaptive, bloom, motes, quality, ocean,
-    city, parkWorld, palisadeWorld, focus: () => (game.vehicle ? game.vehicle : player.pos), shadows: gpu.shadows, envLight: gpu.envLight,
+    city, parkWorld, palisadeWorld, lantern, focus: () => (game.vehicle ? game.vehicle : player.pos), shadows: gpu.shadows, envLight: gpu.envLight,
     heading: () => (game.vehicle ? game.vehicle.yaw : player.yaw),
   };
   gpu.onResize = () => game.hud.resize();
@@ -213,6 +216,7 @@ async function boot() {
   const sinking = game.sinking = timed('createSinking', () => createSinking(game));
   // boats and jet skis: the dealer's craft, your berths, the rentals, the bay's traffic, the wakes and spray
   const boats = game.boats = timed('createBoats', () => createBoats(game, scene));
+  lantern.attach(game);
   // Sawgrass Key: the wildlife (actors/parkfauna.js), Ranger Sunny, the tower, the camera and album, the slalom (game/park.js)
   const fauna = game.fauna = timed('createParkFauna', () => createParkFauna(scene, game, parkWorld));
   const park = game.park = timed('createPark', () => createPark(game, scene, parkWorld, fauna));
@@ -371,7 +375,8 @@ async function boot() {
   cam.update(0.016, input, 'foot', player.pos, player.yaw, 0, fx, 0);
   sea.warm(true); marine.warm(true);
   // compile all districts and silhouettes up front (no shader hitch on the causeway or viaduct)
-  city.group.visible = keyCity.group.visible = parkWorld.group.visible = palisadeWorld.group.visible = districts.silA.visible = districts.silB.visible = districts.silC.visible = districts.silD.visible = true;
+  city.group.visible = keyCity.group.visible = parkWorld.group.visible = palisadeWorld.group.visible = districts.silA.visible = districts.silB.visible = districts.silC.visible = districts.silD.visible = lantern.group.visible = true;
+  for (const e of districts.extra) e.sil.visible = true;
   await progress(0.96, 'COMPILING THE NEON…');
   const parallel = renderer.compileAsync && renderer.extensions.has('KHR_parallel_shader_compile');
   const compiled = begin(parallel ? 'compileAsync' : 'compile');

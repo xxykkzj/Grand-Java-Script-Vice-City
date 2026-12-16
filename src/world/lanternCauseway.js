@@ -1,0 +1,234 @@
+// The Lantern Causeway in the world (T-036): its meshes, Lantern Key, the drawbridges that lift for boats, and the
+// far silhouette. The road itself (where it runs, its height, who may stand where) is world/links.js.
+//   - one culled district (world/districts.js `more`): detailed within 300 m of the causeway's centreline (330 m to
+//     hide), else a silhouette of small boxes along it (one draw call), its lamps lit at night in the silhouette's
+//     window colour
+//   - detail: three chunks along it (east, middle, west), each a solid and a neon mesh, frustum culled; the four
+//     bascule leaves; one glow set
+//   - the bascules (Driftwood, and a temporary one where the Lagoon Drawbridge will be): a boat lined up with a gap and
+//     heading for it, or sounding its horn within 90 m, asks for the bridge. Traffic stops at the stop lines
+//     (actors/traffic.js reads links.js bridgeStop), the barriers hold everyone back (links.js clampLink), the leaves
+//     lift once the deck between the barriers is clear, stay up while a boat is near, and come down five seconds after
+//     the last one has gone.
+// Models: STUB pieces (world/lanternStubs.js) until A8's world/lanternModels.js lands: change the LM import below.
+import * as THREE from 'three';
+import { merge } from '../core/util.js';
+import { hdr } from '../core/quality.js';
+import { createGlow } from './glow.js';
+import { footprint, onLand } from './layout.js';
+import { LANTERN, LANTERN_KEY, LINKS, pointAt, profileY, linkHit, linkDist, linkWet } from './links.js';
+import * as LM from './lanternStubs.js';
+
+const LIFT_T = 6, WARN_T = 2.5, HOLD_T = 5;
+const MAX_LIFT = 1.3;                    // radians: the leaves stand at about 75 degrees
+
+export function buildLantern(scene, L) {
+  let game = null;                       // (attach() hands it over once the boats and the cars exist)
+  const group = new THREE.Group(); group.name = 'lantern';
+  scene.add(group);
+  const C = LANTERN, stats = { pieces: 0, tris: 0, lamps: 0 };
+  const chunkOf = (s) => (s < C.bascules[0].s ? 0 : s < C.bascules[1].s ? 1 : 2);
+  const chunks = [0, 1, 2].map(() => ({ S: [], N: [] }));
+  const glows = [];
+  // place a piece's geometry (local frame) at (x, y, z) turned by yaw, in chunk k
+  const place = (piece, x, y, z, yaw, k) => {
+    stats.pieces++;
+    for (const [g, list] of [[piece.solid, chunks[k].S], [piece.neon, chunks[k].N]]) {
+      if (!g) continue;
+      if (yaw) g.rotateY(yaw);
+      g.translate(x, y, z); list.push(g);
+    }
+    const c = Math.cos(yaw), sn = Math.sin(yaw);
+    for (const gw of piece.glows || []) glows.push([x + gw[0] * c + gw[2] * sn, y + gw[1], z - gw[0] * sn + gw[2] * c, gw[3], gw[4], gw[5] || 0]);
+    for (const cl of piece.colliders || []) {
+      const pts = [[cl.x0, cl.z0], [cl.x1, cl.z0], [cl.x1, cl.z1], [cl.x0, cl.z1]].map(([lx, lz]) => [x + lx * c + lz * sn, z - lx * sn + lz * c]);
+      L.solids.push({ x0: Math.min(...pts.map((p) => p[0])), x1: Math.max(...pts.map((p) => p[0])), z0: Math.min(...pts.map((p) => p[1])), z1: Math.max(...pts.map((p) => p[1])), h: y + cl.h, lantern: true });
+    }
+    return piece;
+  };
+  const yawOf = (p) => Math.atan2(p.ux, p.uz);
+
+  // ---- the deck: plain runs between the special spans, split at the bends
+  const cuts = [...C.arches.map((a) => [a.s0, a.s1]), ...C.bascules.map((b) => [b.s0, b.s1])].sort((a, b) => a[0] - b[0]);
+  const runs = [];
+  let s0 = 0;
+  for (const [a, b] of cuts) { runs.push([s0, a]); s0 = b; }
+  runs.push([s0, C.len]);
+  for (const [a, b] of runs) for (const g of C.segs) {
+    const lo = Math.max(a, g.s0), hi = Math.min(b, g.s0 + g.len);
+    if (hi - lo < 0.5) continue;
+    const m = (lo + hi) / 2, p = pointAt(C, m);
+    place(LM.deckSegment(1, hi - lo + 0.02), p.x, 0, p.z, yawOf(p), chunkOf(m));
+  }
+  for (let i = 1; i < C.pts.length - 1; i++) {
+    const s = C.vs[i];
+    if (cuts.some(([a, b]) => s > a - 1 && s < b + 1)) continue;
+    place(LM.deckJoint(1), C.pts[i][0], 0, C.pts[i][1], 0, chunkOf(s));
+  }
+  // ---- the arch
+  for (const a of C.arches) {
+    const p = pointAt(C, a.s), len = a.s1 - a.s0;
+    place(LM.archSpan(1, len, (z) => profileY(C, a.s + z), a.open), p.x, 0, p.z, yawOf(p), chunkOf(a.s));
+  }
+  // ---- the bascules: fixed parts in the chunk, a mesh per leaf that turns about its heel
+  const leafMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  for (const b of C.bascules) {
+    // (at a bend the two runs' headings average: the leaves line up with both within half a metre)
+    const pa = pointAt(C, b.s0), pb = pointAt(C, b.s1), yaw = Math.atan2(pa.ux + pb.ux, pa.uz + pb.uz);
+    const piece = place(LM.bascule(1, b.gap), b.x, 0, b.z, yaw, chunkOf(b.s0 - 1));
+    b.leaves = piece.leaves.map((lf) => {
+      const pivot = new THREE.Group(), c = Math.cos(yaw), sn = Math.sin(yaw), [px, py, pz] = lf.pivot;
+      pivot.position.set(b.x + px * c + pz * sn, py, b.z - px * sn + pz * c); pivot.rotation.order = 'YXZ'; pivot.rotation.y = yaw;
+      const mesh = new THREE.Mesh(lf.solid, leafMat); pivot.add(mesh); group.add(pivot);
+      stats.tris += lf.solid.attributes.position.count / 3;
+      return { pivot, dir: lf.dir };
+    });
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      const p = pointAt(C, b.s + sz * (b.gap / 2 + 2));
+      footprint('bascule tower', p.x - p.uz * sx * (C.hw + 1.7), p.z + p.ux * sx * (C.hw + 1.7), 1.3);
+    }
+  }
+  // ---- the Sawgrass East Gate
+  for (const sp of C.spans.filter((q) => q.kind === 'gate')) {
+    const p = pointAt(C, sp.s);
+    place(LM.eastGate(1), p.x, 0, p.z, yawOf(p), chunkOf(sp.s));
+    for (const sx of [-1, 1]) footprint('east gate pylon', p.x - p.uz * sx * (C.hw + 0.9), p.z + p.ux * sx * (C.hw + 0.9), 0.5);
+  }
+  // ---- lamps: every 40 m, alternating sides, not on the arch, a bascule's gap or a bend
+  {
+    let side = 1;
+    for (let s = 12; s < C.len - 8; s += 40) {
+      if (cuts.some(([a, b]) => s > a - 8 && s < b + 8) || C.vs.some((v) => Math.abs(v - s) < 12)) continue;
+      const p = pointAt(C, s), lx = p.x - p.uz * side * (C.hw + 0.2), lz = p.z + p.ux * side * (C.hw + 0.2);
+      // the lamp's arm (+X) points across the deck, at the road
+      place(LM.lampPost(1), lx, 0, lz, Math.atan2(side * p.ux, side * p.uz), chunkOf(s));
+      footprint('lantern lamp', lx, lz, 0.13);
+      stats.lamps++; side = -side;
+    }
+  }
+  // ---- Lantern Key: the islet, the diner, the lookout
+  {
+    const K = LANTERN_KEY;
+    place(LM.isletGround(1, K.rx, K.rz), K.x, 0, K.z, 0, 0);
+    place(LM.tollPlazaDiner(1), K.diner.x, 0, K.diner.z, K.diner.yaw, 0);
+    place(LM.lookout(1), K.lookout.x, 0, K.lookout.z, K.lookout.yaw, 0);
+  }
+
+  // ---- the meshes
+  const solidMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const neonMat = new THREE.MeshBasicMaterial({ vertexColors: true });
+  for (const ch of chunks) {
+    for (const [list, mat] of [[ch.S, solidMat], [ch.N, neonMat]]) {
+      if (!list.length) continue;
+      const g = merge(list); g.computeBoundingSphere();
+      stats.tris += g.attributes.position.count / 3;
+      group.add(new THREE.Mesh(g, mat));
+    }
+  }
+  stats.tris = Math.round(stats.tris);
+  const glow = createGlow(group, glows.length + 4);
+  for (const gw of glows) glow.add(gw[0], gw[1], gw[2], gw[3], gw[4], gw[5]);
+  glow.commit();
+
+  // ---- the far silhouette: [x0, x1, z0, z1, h, hex, win, y0] boxes every 10 m along the deck over the water, the
+  // bascules' towers, the islet and the diner, and a small lit box on each lamp (night windows: a string of lights)
+  const silBoxes = [];
+  for (let s = 5; s < C.len; s += 10) {
+    if (!linkWet(C, s)) continue;
+    const p = pointAt(C, s), y = profileY(C, s), h = 5.4;
+    silBoxes.push([p.x - h, p.x + h, p.z - h, p.z + h, 1.4, '#cfc4b6', 0, y - 1.2]);
+  }
+  for (const b of C.bascules) for (const sz of [-1, 1]) { const p = pointAt(C, b.s + sz * (b.gap / 2 + 2)); silBoxes.push([p.x - 9, p.x + 9, p.z - 1.5, p.z + 1.5, 14, '#efe6da', 0, 0]); }
+  for (let s = 12; s < C.len - 8; s += 40) { const p = pointAt(C, s); silBoxes.push([p.x - 0.5, p.x + 0.5, p.z - 0.5, p.z + 0.5, 0.8, '#fff2c0', 1, 6]); }
+  { const K = LANTERN_KEY; silBoxes.push([K.x - K.rx * 0.8, K.x + K.rx * 0.8, K.z - K.rz * 0.8, K.z + K.rz * 0.8, 0.6, '#c9b48a', 0, -0.4], [K.diner.x - 4, K.diner.x + 4, K.diner.z - 6, K.diner.z + 6, 4.6, '#f3e1c7', 1, 0]); }
+
+  // ---- the drawbridges
+  let toastT = 0;
+  // a boat lined up with the gap and coming at the deck (or already waiting by it) wants the bridge; one sailing past
+  // along the causeway does not
+  const boatsNear = (b, r) => {
+    const B = game && game.boats;
+    if (!B) return false;
+    const nx = -b.uz, nz = b.ux;
+    for (const bt of B.boats) {
+      if (bt.off || bt.down) continue;
+      const dx = bt.x - b.x, dz = bt.z - b.z, along = dx * b.ux + dz * b.uz, across = dx * nx + dz * nz;
+      if (Math.abs(along) > b.gap / 2 + 10 || Math.abs(across) > r) continue;
+      const toward = -(bt.vx * nx + bt.vz * nz) * Math.sign(across || 1);
+      if (Math.abs(across) < 30 || toward > 0.6) return true;
+    }
+    return false;
+  };
+  // the deck between the barriers is clear of cars and of you
+  const clearOf = (b) => {
+    const zone = (x, z) => { const h = linkHit(C, x, z, 2); return h && h.s > b.gates[0] - 2 && h.s < b.gates[1] + 2; };
+    if (game) {
+      if (!game.vehicle && zone(game.player.pos.x, game.player.pos.z)) return false;
+      for (const c of game.vehicles.cars) if (!c.off && zone(c.x, c.z)) return false;
+    }
+    return true;
+  };
+  const near = (b, r) => { if (!game) return false; const f = game.focus(); return Math.hypot(f.x - b.x, f.z - b.z) < r; };
+  function stepBridge(b, dt) {
+    b.t = (b.t || 0) + dt; b.req = Math.max(0, (b.req || 0) - dt); b.cool = Math.max(0, (b.cool || 0) - dt);
+    const want = b.req > 0 || b.force > 0 || boatsNear(b, 70);
+    if (b.force > 0) b.force -= dt;
+    const to = (st) => { b.state = st; b.t = 0; stats[st] = (stats[st] || 0) + 1; };
+    switch (b.state) {
+      case 'closed':
+        if (want && b.cool <= 0) {
+          to('warning');
+          if (near(b, 160) && game.hud && toastT <= 0) { game.hud.toast(b.name + ' · BRIDGE UP', 'A BOAT IS COMING THROUGH · WAIT AT THE BARRIER'); toastT = 6; }
+        }
+        break;
+      case 'warning':
+        if (b.t > WARN_T && clearOf(b)) to('opening');
+        else if (b.t > 20) { to('closed'); b.cool = 6; stats.cancelled = (stats.cancelled || 0) + 1; }
+        break;
+      case 'opening':
+        b.lift = Math.min(1, b.lift + dt / LIFT_T);
+        if (b.lift >= 1) to('open');
+        break;
+      case 'open':
+        if (want) b.t = 0;
+        else if (b.t > HOLD_T) to('closing');
+        break;
+      case 'closing':
+        b.lift = Math.max(0, b.lift - dt / LIFT_T);
+        if (b.lift <= 0) { to('closed'); b.cool = 3; }
+        break;
+    }
+    for (const lf of b.leaves) lf.pivot.rotation.x = -lf.dir * b.lift * MAX_LIFT;
+  }
+  // a boat's horn near a bascule asks for it (vehicles/boats.js calls onHorn: the airboat has one)
+  const horn = (bt) => { for (const b of C.bascules) if (Math.hypot(bt.x - b.x, bt.z - b.z) < 90) { b.req = 8; stats.horns = (stats.horns || 0) + 1; } };
+
+  const api = {
+    group, silBoxes, stats, name: 'lantern',
+    show: 300, hide: 330,
+    dist: (x, z) => Math.min(...LINKS.map((Lk) => linkDist(Lk, x, z))),
+    attach(g) {
+      game = g;
+      if (g.boats) { const prev = g.boats.onHorn; g.boats.onHorn = (bt) => { if (prev) prev(bt); horn(bt); }; }
+    },
+    update(dt) {
+      toastT -= dt;
+      for (const b of C.bascules) stepBridge(b, dt);
+    },
+    setLights(neonK) { neonMat.color.setScalar((0.5 + neonK * 0.9) * (1 + hdr.neon * neonK)); },
+    debug: {
+      state: () => C.bascules.map((b) => ({ id: b.id, state: b.state, lift: +b.lift.toFixed(2), x: +b.x.toFixed(1), z: +b.z.toFixed(1), s: +b.s.toFixed(1), gates: b.gates.map((v) => +v.toFixed(1)) })),
+      // ask a bascule to open (as a horn would) for sec seconds
+      ask(id, sec = 8) { const b = C.bascules.find((q) => q.id === id); if (b) b.force = sec; return !!b; },
+      // run the drawbridges' logic for sec seconds of game time (the checks: software GL runs at a few fps)
+      tick(sec, step = 1 / 30) { for (let t = 0; t < sec; t += step) api.update(step); return api.debug.state(); },
+      spans: () => C.spans.map((sp) => ({ id: sp.id, kind: sp.kind, s: +sp.s.toFixed(1), x: +sp.x.toFixed(1), z: +sp.z.toFixed(1), ux: +sp.ux.toFixed(3), uz: +sp.uz.toFixed(3), s0: sp.s0 && +sp.s0.toFixed(1), s1: sp.s1 && +sp.s1.toFixed(1) })),
+      point: (s) => { const p = pointAt(C, s); return { x: +p.x.toFixed(2), z: +p.z.toFixed(2), ux: p.ux, uz: p.uz, y: profileY(C, s) }; },
+      len: () => C.len,
+      hit: (x, z) => { const h = linkHit(C, x, z, 4); return h && { s: +h.s.toFixed(2), lat: +h.lat.toFixed(2) }; },
+      wet: (s) => linkWet(C, s),
+      onLand: (x, z) => onLand(x, z),
+    },
+  };
+  return api;
+}
