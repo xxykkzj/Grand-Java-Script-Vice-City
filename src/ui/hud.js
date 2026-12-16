@@ -197,7 +197,10 @@ export function createHud(L, groundCanvas, renderer, keyCanvas, parkCanvas, pali
             `FPS         ${fps.toFixed(0)}\nDRAW CALLS  ${i.calls}\nTRIANGLES   ${(i.triangles / 1000).toFixed(1)}k\n` +
             `RES SCALE   ${st.res || ''}\nGRAPHICS    ${st.gfx || ''}\n` +
             `AI CARS     ${st.counts[0]} (TARGET ${st.counts[2]})\nPEDESTRIANS ${st.counts[1]} (TARGET ${st.counts[3]})\nANIMALS     ${st.counts[4]}\n` +
-            `GEOMETRIES  ${renderer.info.memory.geometries}\nTEXTURES    ${renderer.info.memory.textures}\nPAGE SIZE   ${pageKB.toFixed(0)} KB (1 file)\nDISTRICTS   ${st.districts || ''}\n` +
+            `GEOMETRIES  ${renderer.info.memory.geometries}\nTEXTURES    ${renderer.info.memory.textures}\n` +
+            // load time and JS heap, so a phone can report them without a console (heap: Chromium only)
+            perfBoot() +
+            `PAGE SIZE   ${pageKB.toFixed(0)} KB (1 file)\nDISTRICTS   ${st.districts || ''}\n` +
             // app/perf.js: JavaScript per frame, the frame interval, and the costliest systems of the loop
             `FRAME       ${perf.interval.toFixed(1)} ms (JS ${perf.js.toFixed(1)} ms)\n` +
             Object.entries(perf.ms).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, v]) => `  ${k.toUpperCase().padEnd(10)}${v.toFixed(2)} ms`).join('\n') +
@@ -274,4 +277,14 @@ export function createHud(L, groundCanvas, renderer, keyCanvas, parkCanvas, pali
     },
   };
   return hud;
+}
+
+// 'LOAD  3.9 s to title' from app/boot.js's marks, and 'JS HEAP  230 MB' where the browser reports it
+function perfBoot() {
+  let out = '';
+  // (the end mark's time counts from the page request, so it includes downloading and parsing the file)
+  try { const m = performance.getEntriesByName('neon:boot:titleReady:end')[0]; if (m) out += `LOAD        ${(m.startTime / 1000).toFixed(1)} s to title\n`; } catch (e) { /* no timing */ }
+  const mem = performance.memory;
+  if (mem && mem.usedJSHeapSize) out += `JS HEAP     ${(mem.usedJSHeapSize / 1048576).toFixed(0)} MB\n`;
+  return out;
 }
