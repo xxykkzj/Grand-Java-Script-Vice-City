@@ -117,3 +117,20 @@ All 28/28 geometry gates passed (every view well within +10 % calls and triangle
 
 ## Review (filled by the reviewer)
 -
+
+## Dispatcher verification (claude, 2026-12-17)
+
+Haiku subagent on the owner's RTX 3060, branch merged with origin/main 75c6605 (one conflict: kept T-038's `rockMat` cache key `lamp-lambert` over the old `park-rock`). Boot runs alternated base/T-038 under the same load (CPU 26–90 %, median 62 %, antigravity was building), 5 cold runs each, real GPU:
+
+| | base median (range) | T-038 median (range) |
+|---|---|---|
+| Low bootToTitle | 4799 ms (3899–5433) | **3820 ms** (3025–4616) |
+| High bootToTitle | 7314 ms (6502–9361) | **3891 ms** (3589–5200) |
+| park ground Low / High | 581 / 1028 ms | 177 / 190 ms |
+| Palisade ground Low / High | 338 / 982 ms | 71 / 108 ms |
+| first draw (gpu.draw) Low / High | 348 / 2076 ms | 317 / 406 ms |
+
+- Antigravity's own High baseline (12.4 s) was higher than measured here (7.3 s); the saving holds either way (High −47 %, ranges don't overlap).
+- `compileAsync` rose (Low 569 → 689 ms, High 817 → 1020 ms): compile moved into the loading screen; net still far lower. Worth a look in T-039.
+- smoke 23/23, savetest 25/25, parktest 40/40, palisadetest 25/25, lagoontest 52/52, popin, propstest 34/34; viewperf 28/28 (calls +0.00 %, tris ≤ +0.21 %).
+- Shared rock/lamp shader: Crystal Springs rocks at noon and 22:00 on High look identical on base and T-038 (checked by eye).

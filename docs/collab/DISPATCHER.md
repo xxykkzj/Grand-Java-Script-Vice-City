@@ -101,6 +101,7 @@ The lead keeps an ordered **Dispatch queue** at the bottom of `docs/collab/BOARD
 - **Resuming in a worktree with the member's uncommitted work** needs `--allow-dirty`, or agent-cast refuses.
 - **Getting a PR number:** `gh pr create` prints the URL twice in some outputs; take `| grep -o "pull/[0-9]*" | head -1` and check it is digits before writing it into BOARD.md.
 - **Your own context:** use `git diff --stat`, never a bare `git diff`, in the dispatcher's shell.
+- **Sound off:** every browser started for a test, a measurement or an inspection pass runs with `--mute-audio` (it's in `tests/common.py` `ARGS`; add it to any browser you launch yourself), so nothing plays out of the owner's speakers.
 - **Known flaky (ignore when it is the only failure, note it in the PR):** `tests/bridgetest.py` timing out at line 62 (`!__neon.saves.unsafe()`), and parktest's "airboat engine sound profile".
 - **A member fails twice:** set the task to `blocked` with the reason in LOG, and move on to the next entry.
 - **Anything that needs the owner** (a sign-in, a design choice, a cost decision): write it in LOG with `@owner` and stop that task.
