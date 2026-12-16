@@ -32,7 +32,7 @@ The dispatcher has about **40k tokens of context**. Spend it on decisions, not o
 
 Give every subagent the exact paths and commands it needs; it starts with no context. Never paste a whole log, diff or test output into your own context: ask for the summary.
 
-**Every subagent prompt states** (lessons in `docs/reviews/R-002-claude-dispatcher-lessons.md`):
+**Every subagent prompt states** (lessons in `docs/archive/reviews/R-003-claude-dispatcher-lessons.md`):
 - the exact worktree, and "don't touch other worktrees, don't commit or push" unless that is its job;
 - where outputs go (the dispatcher's scratchpad, never the repo) and to restore `dist/index.html README.md` at the end;
 - the known-flaky checks to ignore (see "Known flaky" below);

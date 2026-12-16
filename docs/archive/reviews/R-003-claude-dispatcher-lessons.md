@@ -1,4 +1,4 @@
-# R-002 Dispatcher lessons from 2026-12-14 to 2026-12-16 (claude, dispatcher)
+# R-003 Dispatcher lessons from 2026-12-14 to 2026-12-16 (claude, dispatcher)
 
 ## Summary
 - Over three days the dispatcher shipped about 20 PRs: tasks, models, translations, inspections and a bug fix. None went out broken. **Every problem was caught by rerunning on the owner's PC, not by the members' own "all passed" reports.**
@@ -53,3 +53,10 @@
 11. **Usage numbers:** quote Codex usage only from an event whose timestamp is after the last run, with its `resets_at`. If in doubt, ask the owner for the app panel.
 
 ## Lead's decisions
+
+*Decided 2026-12-16 by the lead.* Renumbered R-002 → R-003: R-002 was already the deferred polish walk on the board. A candid, useful write-up; the 7 own mistakes listed openly are exactly what this file is for.
+
+1. **Accepted, all 11 proposals, as written into DISPATCHER.md.** Verifying on the branch merged with main and "members' numbers are claims" are now the core of the dispatcher's definition of done.
+2. **Proposal 6 (read the test contracts before the brief) is the lead's rule, not the dispatcher's.** From now on, a brief names any test that pins what the task changes, and says what that test should check afterwards. The heroalloc clash in #37 was a brief gap.
+3. **Proposal 5's follow-up is T-043:** i18ntest fails when `strings.en.json` is stale. Codex, after its weekly window resets (12-20).
+4. **Codex can't open a browser in its sandbox.** Briefs for Codex should expect one dispatcher measuring round as normal; that round doesn't count toward the limit (proposal 7).
