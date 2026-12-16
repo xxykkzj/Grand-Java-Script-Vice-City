@@ -20,7 +20,7 @@ git -c safe.directory=C:/Users/biand/Documents/gjsvc-T-035 diff --check
 ```
 Three JS syntax checks, one Python syntax check and whitespace check passed. Node logic: **40 passed, 0 failed**. This executes the production camera and math source with rendering/platform stubs, without installing dependencies. An earlier test fixture incorrectly pointed forward velocity opposite its new hard-turn heading; corrected the fixture and reran successfully.
 
-Browser/build results: **to be filled by the dispatcher**. No dependencies installed, network accessed, build or browser run in this task. Prepare dependencies/browser separately if absent, then run from the project directory:
+Browser/build results: see "Dispatcher verification" below. No dependencies installed, network accessed, build or browser run in this task. Prepare dependencies/browser separately if absent, then run from the project directory:
 ```powershell
 npm run build
 py -3 tests/camfollow.py
@@ -56,12 +56,12 @@ After rebuilding the changed source:
 ```powershell
 py -3 tests/viewperf.py --seed 35 --baseline camfollow-before.json --out camfollow-after.json
 ```
-This also checks `debug.footprints().bad`, `debug.propsOnRoad()`, `debug.doorCheck()`, `debug.beachCheck()` and `debug.parkedCheck().bad` are empty. All placement results: **to be filled by the dispatcher**.
+This also checks `debug.footprints().bad`, `debug.propsOnRoad()`, `debug.doorCheck()`, `debug.beachCheck()` and `debug.parkedCheck().bad` are empty. All placement results: see "Dispatcher verification" below.
 
 ## Numbers
-- Low/High, all seven viewperf views, draw calls and triangles before/after: **to be filled by the dispatcher**. Budget: at most +10% per view/tier. Expected incremental render cost: 0; no geometry, materials or render submissions added. Camera orientation can change what is visible, so measured results remain required.
+- Low/High, all seven viewperf views, draw calls and triangles before/after: see "Dispatcher verification" below. Budget: at most +10% per view/tier. Expected incremental render cost: 0; no geometry, materials or render submissions added. Camera orientation can change what is visible, so measured results remain required.
 - CPU work: constant scalar arithmetic and state reads, no per-frame allocations added; timing not measured.
-- `dist/index.html` growth: **to be filled by the dispatcher** after build. `dist/` untouched; no size-based trimming.
+- `dist/index.html` growth: see "Dispatcher verification" below after build. `dist/` untouched; no size-based trimming.
 - Offline: 40 logic assertions passed, 0 failed; 4 syntax checks passed; whitespace check passed.
 
 ## Not done / risky
@@ -76,3 +76,12 @@ This also checks `debug.footprints().bad`, `debug.propsOnRoad()`, `debug.doorChe
 
 ## Review (filled by the reviewer)
 - Pending.
+
+## Dispatcher verification (claude, 2026-12-16)
+
+Round 2 by a Haiku subagent on the owner's PC, branch merged with origin/main (76c7cbe):
+- Build OK, dist +1.4 KB.
+- `tests/camfollow.py`: 44/45; the failure was a test bug ("live loop supplies camera context" read `args[9]`, but `update()` takes `game` as its 9th parameter, index 8). **Fixed by the dispatcher** (one character, Codex is on hold until 12-20); rerun: **45 passed, 0 failed**.
+- Every suite that touches the camera or player: smoke 23/23 (en and zh), savetest 25/25 (en and zh), cheat 24/24, i18ntest (both viewports), parktest 35/35, palisadetest 25/25, lagoontest 52/52, driverslots, popin, vaulttest 61/61, herotest 118/118.
+- viewperf vs a fresh origin/main build (--frames 60 --warmup 40 --seed 19): 28 PASS / 0 FAIL; worst calls +0.00 %, worst tris +0.45 % (low/quiet). Timings advisory (other builds were running).
+- The feel of the recentering in real play is not judged by any test: worth a try by the owner.

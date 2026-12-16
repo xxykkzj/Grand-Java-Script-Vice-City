@@ -121,7 +121,7 @@ def browser():
             pg.evaluate('__neon.touch.openSettings(false)')
             rows.append(['live loop supplies camera context', pg.evaluate("""async () => {
                 const g = __neon, update = g.cam.update; let seen = false;
-                g.cam.update = (...args) => { seen ||= args[9] === g; return update(...args); };
+                g.cam.update = (...args) => { seen ||= args[8] === g; return update(...args); };
                 try { for (let i=0; i<4; i++) await new Promise(requestAnimationFrame); }
                 finally { g.cam.update = update; }
                 return seen;
