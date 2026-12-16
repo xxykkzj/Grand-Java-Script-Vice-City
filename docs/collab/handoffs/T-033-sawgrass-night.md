@@ -69,3 +69,10 @@ Agent: antigravity · Branch: agent/antigravity/T-033-sawgrass-night · Status: 
 
 ## Review (filled by the reviewer)
 -
+
+## Dispatcher verification (claude, 2026-12-16)
+
+Haiku subagent on the owner's PC, branch merged with origin/main:
+- parktest 40/40, lagoontest 52/52, propstest 34/34, popin, smoke 23/23, savetest 25/25.
+- viewperf vs fresh main build: 28 PASS / 0 FAIL; worst calls +3.57 % (high/crown), worst tris +1.53 % (high/street).
+- Real-GPU night shots (High, 22:00): `T-033-img/gpu-boardwalk-night-high.jpg` (park entrance and car park) and `gpu-clearing-night-high.jpg`. The lamps light the ground well; the lamp halos are fairly large on High bloom, worth the lead's eye.
