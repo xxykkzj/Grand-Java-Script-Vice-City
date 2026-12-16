@@ -24,12 +24,15 @@ The lead reviews, decides and merges.
 | T-033 | Sawgrass at night: boardwalk lanterns, lit tower and clearing, mid-lot and picnic lights, the clearing as a campfire place, mangrove and spring-run markers (warm, dim) | — | todo | — | src/world/parkWorld.js, src/world/sawgrassModels*.js (new pieces), lamplight park map | From I-003 findings 1, 2, 4, 6. Heavy lifting: antigravity |
 | T-034 | Airboat at night: visible hummocks (reflector stakes or a rim), gentle grounding instead of 42 hp; softer dock ring and lens halos | — | todo | — | src/vehicles/boats.js, src/world/park*.js, tests/parktest.py | From I-003 findings 3, 5. codex |
 | T-035 | Camera eases back behind the courier on foot / swimming / on deck (idle 1.5 s), pitch returns, no swing when reversing, Auto/Manual setting | — | todo | — | src/player/camera.js, settings UI, tests/camfollow.py (new) | Owner's request. Brief: docs/collab/briefs/T-035-camera-recenter.md |
-| D-002 | A landscape plan for the whole map: island causeways, satellite places, ferries, fewer forced chains (2–3 plans + map images) | claude (a subagent of the lead, on the owner's spare Claude usage) | review: waiting for the owner's pick (PR #39 merged) | — | docs/reviews/D-002-*.md (new) | Owner's request. Brief: docs/collab/briefs/D-002-map-plan.md. Suits antigravity |
+| T-036 | Lantern Causeway (D-002 plan C, slice 1): a road-polyline primitive + wiring (nav, GPS, map, traffic, sea, culling, silhouette) from Palisade South Cove via Lantern Key and the Driftwood Bascule to a Sawgrass East Gate | — | todo | — | src/world/roads.js, layout.js, nav.js, bigmap.js, sea.js, districts.js, a new src/world/lanternCauseway.js (claim) | Spec: docs/archive/reviews/D-002-claude-map-plan.md (plan C, first slice) |
+| A8 | Lantern Causeway models: causeway kit, the Driftwood Bascule (it opens for boats), Lantern Key (toll-plaza diner, lookout) | — | todo | — | src/world/lanternModels.js (new) | Spec: D-002 plan C, first slice. Interface: like palisadeModels.js ({solid, neon, colliders, glows, anchors}) |
+| D-003 | Regional growth plan: Solano Key as the CBD, satellite suburbs, growth phases, land use and density, transit corridors, a district kit for adding areas | claude (a subagent of the lead) | in-progress | agent/claude/D-003-growth-plan | docs/reviews/D-003-*.md (new) | The owner's ask: plan the city's future growth, not just links between today's boxes |
 
 ## Dispatch queue (kept by the lead; the dispatcher takes the first `todo` entries, see docs/collab/DISPATCHER.md)
 
 4. P6 → antigravity (Palisade story)
 4a. T-035 → codex (camera follow: the owner's request)
+4c. T-036 → codex and A8 → antigravity (Lantern Causeway, the owner's pick)
 5. T-025, T-026, T-027 → codex (unblocked: T-024 merged)
 5e. T-033 → antigravity, T-034 → codex (I-003)
 5d. I-004 → Sonnet subagent (inspect Palisade)

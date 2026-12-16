@@ -384,3 +384,8 @@ Python 3 with matplotlib 3.x: `python3 make_maps.py docs/reviews/D-002-img`. It 
 - Tidewell town streets: N (−400, 345) – centre (−440, 410) – W (−560, 400) / E (−320, 430).
 
 ## Lead's decisions
+- 2026-12-16 · **The owner picks Plan C (Tidewell Key, a second hub)**: it makes the world feel more dynamic. Plan B's night liner and hail-a-cab are kept as later extras; Plan A's north causeway is dropped.
+- **First slice now:**
+  - **T-036 (codex):** the road-polyline primitive, plus the Lantern Causeway's wiring (nav, GPS, map, traffic, sea, culling) from Palisade's South Cove through Lantern Key and the Driftwood Bascule to the Sawgrass East Gate. The road runs through the Tidewell site as a plain causeway for now.
+  - **A8 (antigravity):** the causeway kit, the bascule (it opens for boats), Lantern Key's toll-plaza diner and lookout.
+- **The owner's wider ask:** plan the city's growth, not just links between today's boxes (Solano Key as the CBD, with satellite suburbs). That is **D-003**, a regional growth plan; Plan C's later pieces (Tidewell Key, the Pylon Spur, the Lagoon Drawbridge) get scheduled inside it.
