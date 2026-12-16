@@ -184,6 +184,21 @@ export function createTouch(game) {
   tap('bgear', () => openSettings(true));
 
   // ---------------------------------------------------------------- pause + settings
+  const followLabel = document.createElement('p'), followPick = document.createElement('div');
+  followLabel.id = 'camfollow-label'; followLabel.textContent = 'Camera follow';
+  followPick.className = 'pick'; followPick.setAttribute('role', 'group');
+  followPick.setAttribute('aria-labelledby', followLabel.id);
+  const syncFollow = () => {
+    for (const b of followPick.children) b.setAttribute('aria-pressed', String(b.dataset.camfollow === game.cam.follow));
+  };
+  for (const [value, label] of [['auto', 'Auto'], ['manual', 'Manual']]) {
+    const b = document.createElement('button'); b.type = 'button';
+    b.dataset.camfollow = value; b.textContent = label;
+    b.addEventListener('click', () => { game.cam.setFollow(value); syncFollow(); });
+    followPick.appendChild(b);
+  }
+  $('scine').parentElement.previousElementSibling.before(followLabel, followPick);
+  syncFollow();
   function openSettings(on) {
     if (on === !settings.hidden) return;
     settings.hidden = !on;

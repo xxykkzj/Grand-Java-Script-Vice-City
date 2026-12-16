@@ -1,4 +1,4 @@
-// Third-person orbit camera: smooth follow, mouse-drag orbit, simple wall avoidance.
+// Orbit camera: optional idle recentering, mouse/touch orbit and simple wall avoidance.
 import * as THREE from 'three';
 import { damp, clamp, angleDelta, reducedMotion } from '../core/util.js';
 
@@ -16,11 +16,18 @@ try { saved = +localStorage.getItem('neon-view') || 0; } catch {}
 
 export function createFollowCamera(camera, solids) {
   const target = new THREE.Vector3(-10, 1.5, 67), look = new THREE.Vector3();
+  let follow = 'auto';
+  try { if (localStorage.getItem('neon-camfollow') === 'manual') follow = 'manual'; } catch {}
   const cam = {
     yaw: Math.PI / 2, pitch: 0.2, dist: 7.5, view: VIEWS[saved % VIEWS.length],
     spec: null,                  // the vehicle type being driven (app/loop.js), for its eye and chase distance
     minY: 0.5, maxY: 1e9, minPitch: -0.12, floorAt: null,   // underwater (player/swim.js): go below the surface, look up, stay above the sand
     shoulder: 0,                 // 0..1: over the right shoulder while a blaster is out on foot (game/combat.js)
+    get follow() { return follow; },
+    setFollow(value) {
+      follow = value === 'manual' ? 'manual' : 'auto';
+      try { localStorage.setItem('neon-camfollow', follow); } catch {}
+    },
     cycleView() {
       cam.view = VIEWS[(VIEWS.indexOf(cam.view) + 1) % VIEWS.length];
       try { localStorage.setItem('neon-view', VIEWS.indexOf(cam.view)); } catch {}
@@ -28,17 +35,37 @@ export function createFollowCamera(camera, solids) {
     },
     get first() { return cam.view.id === 'first'; },
     snap(p) { target.set(p.x, p.y + 1.5, p.z); },
-    update(dt, input, mode, focus, heading, speed, fx, playerPhase) {
+    update(dt, input, mode, focus, heading, speed, fx, playerPhase, game = null) {
+      const dragging = input.dragging || input.dragDX || input.dragDY;
+      if (dragging) input.lastDrag = performance.now() / 1000;
       if (input.dragDX || input.dragDY) {
         cam.yaw -= input.dragDX * 0.0055;
         cam.pitch = clamp(cam.pitch + input.dragDY * 0.004, cam.minPitch, 1.25);
       }
-      // ease back behind a moving car / helicopter when the mouse has been left alone
+      // Other camera owners are dispatched by the loop; busy menus (notably the album)
+      // can still reach this path. Armed shoulder aim must retain both orbit angles too.
       const idle = performance.now() / 1000 - input.lastDrag;
-      if (cam.first && mode !== 'foot' && idle > 0.8) {
-        cam.yaw += angleDelta(cam.yaw, heading) * (1 - Math.exp(-6 * dt));
-      } else if ((mode === 'car' || mode === 'bike' || mode === 'heli' || mode === 'boat') && idle > 1.2 && Math.abs(speed) > 3) {
-        cam.yaw += angleDelta(cam.yaw, heading) * (1 - Math.exp(-(mode === 'heli' ? 1.2 : mode === 'bike' ? 3 : mode === 'boat' ? 1.8 : 2.2) * dt));
+      const blocked = game && (!game.started || game.busy || game.inside || game.paused || game.deathCam || game.shotCam ||
+        game.cut?.active || game.cine?.active || game.park?.camOn || game.spire?.camOn || game.pier?.camOn || game.stunts?.cam);
+      const aiming = cam.shoulder >= 0.001 || (game?.combat?.inv?.cur && game.combat.armedContext());
+      if (follow === 'auto' && !dragging && !blocked && !aiming) {
+        const v = game?.vehicle;
+        // The loop's speed is a magnitude; project velocity onto the nose to detect reverse.
+        const forward = v ? (mode === 'tank' ? v.speed : v.vx * Math.sin(heading) + v.vz * Math.cos(heading)) : speed;
+        let rate = 0;
+        if (mode === 'foot') {
+          const deck = game?.boats?.aboard?.boat;
+          const moving = deck ? Math.max(speed, Math.hypot(deck.vx, deck.vz)) : speed;
+          if (idle > 1.5 && moving >= 1.2 && Math.abs(angleDelta(cam.yaw, heading)) <= Math.PI * 2 / 3 + 1e-6)
+            rate = 1.5 + clamp((moving - 1.2) * 0.18, 0, 1.5);
+        } else if (forward >= -1) {
+          if (cam.first && idle > 0.8) rate = 6;
+          else if (idle > 1.2 && Math.abs(speed) > 3)
+            rate = mode === 'heli' ? 1.2 : mode === 'bike' ? 3 : mode === 'boat' ? 1.8 : mode === 'car' ? 2.2 : 0;
+        }
+        // Exponential damping follows the shortest arc and cannot overshoot a hard turn.
+        cam.yaw += angleDelta(cam.yaw, heading) * (1 - Math.exp(-rate * dt));
+        if (idle > 1.5) cam.pitch = damp(cam.pitch, Math.max(cam.minPitch, 0.2), 0.8, dt);
       }
       target.x = damp(target.x, focus.x, 12, dt);
       target.z = damp(target.z, focus.z, 12, dt);
