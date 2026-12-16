@@ -3,6 +3,7 @@
 // main.js installs it only when the build says so (build.mjs: __DEBUG_API__, see README "Build"): the shipped dist
 // keeps it for now because the checks run against dist; `node build.mjs --debug-api=query` installs it only with
 // ?debug in the URL, `--debug-api=off` leaves this module out of the bundle altogether.
+import * as THREE from 'three';
 import { timeU, beatNow, BEAT_LEN, nightU, VIEW } from '../core/util.js';
 import { onRoad, propsOnRoad, zoneName, FOOTPRINTS, FOOTBOXES, DOORS, footprintsOnRoad } from '../world/layout.js';
 import { checkBeach, BEACH_ZONES } from '../world/beach.js';
@@ -13,6 +14,127 @@ import { bedAt, depthAt, islandDist } from '../world/sea.js';
 import { OY } from '../game/interiors.js';
 import { signal } from '../world/roads.js';
 
+// B-001: opt-in, post-draw recording. No sampling or per-car allocations while stopped.
+// Source hooks label mutations; an absent hook is reported as untagged, never inferred from distance.
+export function createCarRecorder(game, gpu) {
+  const causes = ['recycle/retype', 'LOD', 'hero pool', 'setType elsewhere', 'untagged'];
+  const fields = ['type', 'model', 'lod', 'hero'];
+  const frustum = new THREE.Frustum(), projection = new THREE.Matrix4(), matrix = new THREE.Matrix4();
+  const sphere = new THREE.Sphere();
+  let recording = null, last = null, originalDraw = null, wrappedDraw = null;
+  const previous = new Map(), pending = new Map(), hooks = new Map(), swaps = new Map();
+
+  function attach(c) {
+    if (hooks.has(c)) return;
+    const old = c._carTrace;
+    hooks.set(c, old);
+    c._carTrace = (cause, changed, detail) => {
+      old?.(cause, changed, detail);
+      const list = pending.get(c.idx) || [];
+      list.push({ cause, fields: changed, detail }); pending.set(c.idx, list);
+      recording.sourceCounts[cause] = (recording.sourceCounts[cause] || 0) + 1;
+    };
+  }
+  function visible(c, visual) {
+    const { camera } = game, { mesh, parts } = visual;
+    if (c.off || !camera.layers.test(mesh.layers)) return false;
+    for (let obj = mesh; obj; obj = obj.parent) if (!obj.visible) return false;
+    // Read actual instance flags/matrices, including the zero-scale hiding of base cars and the cockpit.
+    for (const index of parts) {
+      if (mesh.isBatchedMesh && !mesh.getVisibleAt(index)) continue;
+      mesh.getMatrixAt(index, matrix);
+      if (matrix.elements[0] === 0 && matrix.elements[1] === 0 && matrix.elements[2] === 0) continue;
+      if (mesh.isBatchedMesh) mesh.getBoundingSphereAt(mesh.getGeometryIdAt(index), sphere);
+      else {
+        if (!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere();
+        sphere.copy(mesh.geometry.boundingSphere);
+      }
+      sphere.applyMatrix4(matrix).applyMatrix4(mesh.matrixWorld);
+      if (frustum.intersectsSphere(sphere)) return true;
+    }
+    return false;
+  }
+  function sample() {
+    const r = recording, { camera, vehicles } = game;
+    const t = (performance.now() - r.startedAt) / 1000;
+    r.elapsed = t; r.gameSeconds = timeU.value - r.gameStartedAt;
+    if (r.frames.length) r.maxFrameGap = Math.max(r.maxFrameGap, t - r.frames[r.frames.length - 1].t);
+    camera.updateMatrixWorld();
+    frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    const rows = [], eligible = game.started && !game.paused && !game.cut.active && !document.hidden && !game.inside;
+    if (!eligible) r.invalidFrames++;
+    for (const c of vehicles.cars) {
+      attach(c);
+      const visual = vehicles.carVisual(c), onScreen = visible(c, visual);
+      const row = [c.idx, c.type, visual.model, c.lod ?? null, !!c.hero, c.x, c.z, onScreen];
+      const inRange = Math.hypot(c.x - camera.position.x, (c.y || 0) - camera.position.y, c.z - camera.position.z) <= 400;
+      if (inRange) { rows.push(row); if (onScreen) r.visibleSamples++; }
+      const prev = previous.get(c.idx), sources = pending.get(c.idx) || [];
+      // Either endpoint catches a visible car recycled away; never compare across an unobserved interval.
+      if (prev && (inRange || prev.inRange) && (prev.row[7] || onScreen)) {
+        const changes = [];
+        for (let i = 0; i < fields.length; i++) {
+          if (row[i + 1] === prev.row[i + 1]) continue;
+          const field = fields[i], source = sources.slice().reverse().find((s) => s.fields.includes(field));
+          const cause = source?.cause || 'untagged';
+          changes.push({ field, from: prev.row[i + 1], to: row[i + 1], cause, detail: source?.detail || null });
+          r.counts[cause][field]++;
+        }
+        if (changes.length) {
+          r.events.push({ t, idx: c.idx, before: prev.row, after: row, changes, sources });
+          for (const cause of new Set(changes.map((v) => v.cause))) r.counts[cause].transitions++;
+          if (changes.some((v) => v.field === 'type')) r.typeChanges++;
+          if (changes.some((v) => v.field === 'model')) {
+            r.modelChanges++;
+            const times = (swaps.get(c.idx) || []).filter((v) => t - v < 10);
+            if (times.length) r.rapidSwaps.push({ idx: c.idx, previous: times[times.length - 1], t });
+            times.push(t); swaps.set(c.idx, times);
+          }
+        }
+      }
+      previous.set(c.idx, { row, inRange });
+    }
+    pending.clear();
+    r.frames.push({ t, gameTime: r.gameSeconds, rows });
+    if (t >= r.seconds) stop();
+  }
+  function summary(r) {
+    if (!r) return null;
+    const { frames, startedAt, gameStartedAt, ...out } = r;
+    return { ...out, frameCount: frames.length, running: !!recording };
+  }
+  function stop() {
+    if (!recording) return summary(last);
+    last = recording; recording = null;
+    if (gpu.draw === wrappedDraw) gpu.draw = originalDraw;
+    for (const [c, old] of hooks) { if (old === undefined) delete c._carTrace; else c._carTrace = old; }
+    hooks.clear(); pending.clear(); previous.clear(); swaps.clear();
+    return summary(last);
+  }
+  return {
+    start({ seconds = 60 } = {}) {
+      if (!Number.isFinite(seconds) || seconds <= 0) throw Error('seconds must be positive');
+      stop();
+      recording = { seconds, startedAt: performance.now(), gameStartedAt: timeU.value, elapsed: 0, gameSeconds: 0,
+        counts: Object.fromEntries(causes.map((c) => [c, { transitions: 0, type: 0, model: 0, lod: 0, hero: 0 }])),
+        sourceCounts: {}, frames: [], events: [], visibleSamples: 0, invalidFrames: 0, maxFrameGap: 0,
+        typeChanges: 0, modelChanges: 0, rapidSwaps: [] };
+      for (const c of game.vehicles.cars) attach(c);
+      originalDraw = gpu.draw;
+      wrappedDraw = (...args) => { const result = originalDraw(...args); if (recording) sample(); return result; };
+      gpu.draw = wrappedDraw;
+      sample(); // Baseline from the last drawn frame, so the first live transition is included.
+      return { running: true, seconds };
+    },
+    stop,
+    status: () => {
+      const r = recording || last;
+      return r ? { running: !!recording, elapsed: r.elapsed, seconds: r.seconds, gameSeconds: r.gameSeconds, frameCount: r.frames.length } : null;
+    },
+    data: () => recording || last,
+  };
+}
+
 // ctx: the few things main.js keeps outside the game object (the renderer module gpu, interact(), underCover(), the
 // audio mix state, the heat hint, the player state, the sky)
 export function installDebug(game, ctx) {
@@ -22,10 +144,15 @@ export function installDebug(game, ctx) {
     pursuit, hud, story, parking, spire, pier, cat, saves, homes, boats, scene, camera } = game;
   const { bloom, shadows, envLight, draw } = gpu;
   const sound = mixer.sound;
+  const carRecorder = createCarRecorder(game, gpu);
   const $ = (id) => document.getElementById(id);
   window.__neon = game;                       // handy for poking around in devtools
   // debug helpers (devtools / automated checks): __neon.debug.warp('club'), .skip(), .bike()
   game.debug = {
+    carRecordStart: (options) => carRecorder.start(options),
+    carRecordStop: () => carRecorder.stop(),
+    carRecordStatus: () => carRecorder.status(),
+    carRecordData: () => carRecorder.data(),
     warp: (key) => places.warp(key),
     camYaw: (y) => { cam.yaw = y; cam.pitch = 0.12; },
     engine: () => audio.engineGain(),
@@ -87,7 +214,12 @@ export function installDebug(game, ctx) {
     eat: () => eat.state(),
     cherry: () => game.cherry.state(),
     cherryGo: () => { const t = game.L.key.cherryTree; player.pos.set(t.x, 0, t.z - 2.2); player.vel.set(0, 0, 0); player.yaw = 0; return [t.x, t.z]; },
-    shot: (a) => { game.shotCam = a || null; return !!game.shotCam; },
+    shot: (a) => {
+      game.shotCam = a || null;
+      // Traffic runs before the camera system; make a new test view effective before that first tick too.
+      if (a) { camera.position.set(a[0], a[1], a[2]); camera.lookAt(a[3], a[4], a[5]); camera.updateMatrixWorld(); }
+      return !!game.shotCam;
+    },
     beachZones: () => BEACH_ZONES.map((z) => ({ ...z })),
     beachPalms: () => L.palms.filter((p) => p.z > 78 && Math.abs(p.x) < 300).length,
     beach: () => peds.beach.state(),

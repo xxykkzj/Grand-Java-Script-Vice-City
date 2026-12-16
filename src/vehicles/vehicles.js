@@ -1,4 +1,4 @@
-// Cars (one InstancedMesh for the whole fleet), the tank, the helicopter and tank shells.
+// Cars (one batch for everyday/hero bodies), bikes, the tank, helicopter and tank shells.
 import * as THREE from 'three';
 import { clamp, damp, angleDelta, pushOut, nextSolidIndex, PI, reducedMotion, nightU, wetU, rng } from '../core/util.js';
 import { clampToWorld, seaPull } from '../world/layout.js';
@@ -7,6 +7,7 @@ import { kitGeometry, kitPaint } from '../world/kits.js';
 import { createGlow } from '../world/glow.js';
 import { VTYPES, BATCHED, shapeOf, pickWeighted, PARKED_WEIGHTS, proxyGeometry } from './types.js';
 import { HERO, HERO_N, createHeroLayer, heroTemplate } from './heroCars.js';
+import { mid } from './heroCarMid.js';
 import { spanY } from '../world/causewaySpan.js';
 import { onViaduct, viaductY } from '../world/palisade.js';
 import { quality } from '../core/quality.js';
@@ -46,6 +47,28 @@ export const PATROL_TEAL = '#19b8b0';
 export const onRails = (c) => !!c.ai && !(c.ai.stun > 0) && !c.ai.pursuit;
 const PAINT = ['#ffb3d1', '#9fe8dc', '#fff0a8', '#b9d4ff', '#ffc39a', '#d6bcff', '#f6f1e7', '#ff8fb0', '#7fe0ff'];
 const HOT_PINK = '#ff1f9c';
+
+// All hero types share the batch paint/dent path, including the sedan.
+// A6 white panels take instance paint; glass, tyres, lamps and livery retain their own colours.
+function everydayGeometry(id, template) {
+  if (HERO[id]) {
+    const g = mid(id), color = g.attributes.color, flags = new Float32Array(color.count);
+    // Every type must match hero body length; width metadata exists only for the later A1 types.
+    // Keep tyres at road level rather than fitting the tyre-less body's vertical bounds.
+    if (template) {
+      g.computeBoundingBox();
+      const b = g.boundingBox, target = template.body.boundingBox;
+      const sx = template.width ? template.width / (b.max.x - b.min.x) : 1, sz = template.length / (b.max.z - b.min.z);
+      const ox = template.width ? target.min.x - b.min.x * sx : 0, oz = target.min.z - b.min.z * sz;
+      g.scale(sx, 1, sz); g.translate(ox, 0, oz);
+    }
+    for (let i = 0; i < color.count; i++) flags[i] = +(color.getX(i) === 1 && color.getY(i) === 1 && color.getZ(i) === 1);
+    g.setAttribute('aFlag', new THREE.BufferAttribute(flags, 1));
+    return g;
+  }
+  const T = VTYPES[id];
+  return T.geo ? T.geo(template) : kitGeometry(T.kit, { scale: T.s, flags: true });
+}
 
 // Collision shapes: a row of circles along the body, [offset along the heading, radius]. The car's
 // front circle reaches the bumper, so the bonnet no longer slides into lamp posts and walls.
@@ -127,26 +150,17 @@ export function createVehicles(scene, L, fx, audio) {
   kit.frustumCulled = false;
   for (let i = 0; i < POLICE; i++) kit.setColorAt(i, new THREE.Color(1, 1, 1));
   scene.add(kit);
-  // Every type but the sedan and the Comet (vehicles/types.js: Kenney Car Kit models and the original
-  // convertible, muscle car, ice-cream truck, bus and scooter): one BatchedMesh, one call with multi-draw.
+  // Everyday cars (including the sedan) and the scooter share one BatchedMesh.
+  // The base car/glass instances remain hidden for batched cars; no duplicate windows.
   // The body paint takes the instance colour (aFlag bit 1); the instance alpha chars the whole
   // vehicle when it burns, and every body dents like the sedan (DENT_GLSL, through a per-instance texture)
-  const kitIds = BATCHED, kitGeo = {}, templates = {};
+  const kitIds = [...new Set([...BATCHED, ...Object.keys(HERO)])], kitGeo = {}, templates = {};
   for (const id in HERO) templates[id] = heroTemplate(id);
   let kv = 0;
   const loGeo = {};
   for (const id of kitIds) {
-    const T = VTYPES[id]; kitGeo[id] = T.geo ? T.geo(templates[id]) : kitGeometry(T.kit, { scale: T.s, flags: true });
-    // Fit before making the proxy or reading dent dimensions, so all distance levels agree on size.
-    if (HERO[id] && id !== 'wedge') {
-      const g = kitGeo[id], { length, width } = templates[id];
-      g.computeBoundingBox(); const b = g.boundingBox;
-      g.scale(width ? width / (b.max.x - b.min.x) : 1, 1, length / (b.max.z - b.min.z));
-      if (width) {
-        const target = templates[id].body.boundingBox;
-        g.translate(target.min.x - b.min.x, 0, target.min.z - b.min.z);
-      }
-    }
+    const T = VTYPES[id]; kitGeo[id] = everydayGeometry(id, templates[id]);
+    // Build the far roof profile from the same matched everyday model, including its roof signs.
     kv += kitGeo[id].attributes.position.count;
     if (T.kind === 'car') { loGeo[id] = proxyGeometry(id, kitGeo[id]); kv += loGeo[id].attributes.position.count; }
   }
@@ -303,11 +317,11 @@ export function createVehicles(scene, L, fx, audio) {
   }
   // give a vehicle a type (vehicles/types.js): its body, handling, size, sound and condition. Cars only
   // become other cars and two-wheelers other two-wheelers. A batched type takes (or reuses) an instance in
-  // the BatchedMesh; the sedan and the Comet hide it and draw from their own instanced meshes.
-  function setType(c, id, color) {
+  // the BatchedMesh; the Comet hides it and draws from its own instanced mesh.
+  function setType(c, id, color, cause = 'setType elsewhere') {
     let T = VTYPES[id];
     if (!T || T.kind !== c.kind) { id = c.kind === 'bike' ? 'comet' : 'sedan'; T = VTYPES[id]; }
-    const batched = BATCHED.includes(id);
+    const batched = kitIds.includes(id);
     Object.assign(c, { type: id, spec: T, label: c.police ? 'patrol car' : T.label, shape: id, mass: T.mass, len: T.len,
       radius: c.kind === 'bike' ? 0.95 : id === 'sedan' ? 1.5 : Math.max(1.5, T.w / 2 + 0.55), model: batched ? id : null });
     if (batched) { if (c.ki === null) c.ki = kitMesh.addInstance(kitGid[id]); else kitMesh.setGeometryIdAt(c.ki, kitGid[id]); c.lod = false; }
@@ -316,6 +330,7 @@ export function createVehicles(scene, L, fx, audio) {
     else if (color) c.color = color;
     resetDamage(c);
     tintOf(c);
+    c._carTrace?.(cause, ['type', 'model', 'lod'], 'setType');
     return c;
   }
   // paint, darkened with damage (a wreck is charred almost black); the glass smokes over too
@@ -650,6 +665,13 @@ export function createVehicles(scene, L, fx, audio) {
     paint(c, color) { c.color = color; tintOf(c); },
     setType, VTYPES, eye: null,            // eye: the camera position (main.js), for the far-away stand-ins
     heroStats: () => heroes.stats(),      // the close-up cars in use (vehicles/heroCars.js)
+    // Recorder reads the actual rendered geometry and visibility, not just c.model (which excludes heroes).
+    carVisual(c) {
+      const mesh = c.hero || c.model ? kitMesh : c.kind === 'bike' ? bikeMesh : carMesh;
+      const index = c.hero ? c.hero.body : c.model ? c.ki : c.kind === 'bike' ? c.bi : c.idx;
+      const model = mesh === kitMesh ? `batch:${kitMesh.getGeometryIdAt(index)}` : c.kind === 'bike' ? 'base:comet' : 'base:sedan';
+      return { mesh, index, model, parts: c.hero ? [c.hero.body, ...c.hero.wheels] : [index] };
+    },
     retint(c) { if (c.kind === 'car' || c.kind === 'bike') tintOf(c); else if (c.mat) c.mat.color.setScalar(1 - Math.min(1, c.char || 0) * 0.8); },
     removeTank() { if (tank) { tank.group.visible = false; scene.remove(tank.group); tank = null; } },
     get tank() { return tank; }, get heli() { return heliNow(); }, helis,
@@ -805,9 +827,9 @@ export function createVehicles(scene, L, fx, audio) {
           // driving it in first person: the cockpit overlay stands in for the body, whose glass is opaque from inside
           kitMesh.setMatrixAt(c.ki, m4); kitMesh.setVisibleAt(c.ki, !(c.driven && api.firstPerson)); m4.makeScale(0, 0, 0);
           if (kitLo[c.model] !== undefined && api.eye) {
-            // (with a few metres of hysteresis, so a car right at the threshold does not flick between the two)
-            const R = (quality.high ? LOD_HIGH : LOD_LOW) + (c.lod ? -4 : 4), lod = (c.x - api.eye.x) ** 2 + (c.z - api.eye.z) ** 2 > R * R && !c.driven;
-            if (lod !== c.lod) { c.lod = lod; kitMesh.setGeometryIdAt(c.ki, lod ? kitLo[c.model] : kitGid[c.model]); }
+            // Widen on the promotion side, keeping the previous maximum detailed draw distance.
+            const R = (quality.high ? LOD_HIGH : LOD_LOW) + (c.lod ? -12 : 4), lod = (c.x - api.eye.x) ** 2 + (c.z - api.eye.z) ** 2 > R * R && !c.driven;
+            if (lod !== c.lod) { c.lod = lod; kitMesh.setGeometryIdAt(c.ki, lod ? kitLo[c.model] : kitGid[c.model]); c._carTrace?.('LOD', ['lod', 'model'], 'distance'); }
           }
         }
         carMesh.setMatrixAt(c.idx, m4);
@@ -836,7 +858,7 @@ export function createVehicles(scene, L, fx, audio) {
         const reversing = c.driven && inp.throttle < 0 && vf < 0.3;
         const braking = c.driven ? inp.throttle < 0 && vf > 0.3 : !!c.ai && c.ai.braking;
         const ts = braking ? 2.6 : on ? 1.7 : 1.1, tb = braking ? 1 : on ? Math.max(0.3, lk * 0.6) : 0;
-        const lamps = c.hero ? HERO[c.type].lights : null;
+        const lamps = HERO[c.type]?.lights || null;
         for (let k = 0; k < 2; k++) {
           const lp = lamps && lamps.tail[k], x = lp ? lp[0] : (k ? -hw : hw), z = lp ? lp[2] : -hl;
           glow.set(g + k, c.x + fz * x + fx_ * z, c.y + (lp ? lp[1] : 0.9), c.z - fx_ * x + fz * z, RED, ts, tb);

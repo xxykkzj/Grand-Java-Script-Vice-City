@@ -77,7 +77,10 @@ export function createHeroLayer(batch, templates) {
     batch.setMatrixAt(s.body, HIDE); batch.setVisibleAt(s.body, false);
     for (const w of s.wheels) { batch.setMatrixAt(w, HIDE); batch.setVisibleAt(w, false); }
   }
-  function release(s) { if (s.car) s.car.hero = null; s.car = null; hide(s); }
+  function release(s) {
+    if (s.car) { s.car.hero = null; s.car._carTrace?.('hero pool', ['hero', 'model'], 'release'); }
+    s.car = null; hide(s);
+  }
   const cand = [];
   return {
     slots,
@@ -92,18 +95,19 @@ export function createHeroLayer(batch, templates) {
       for (const c of cars) {
         if (c.hero || !HERO[c.type] || !ok(c)) continue;
         const d = (c.x - eye.x) ** 2 + (c.z - eye.z) ** 2;
-        if (d < HERO_R * HERO_R) cand.push([d, c]);
+        // Promote later rather than retaining expensive bodies further away: 30 m in / 38 m out.
+        if (d < (HERO_R - 4) ** 2) cand.push([d, c]);
       }
       if (!cand.length) return;
       cand.sort((a, b) => a[0] - b[0]);
       // empty slots first, nearest first; with the pool full a newcomer takes the farthest incumbent's slot when it
-      // is clearly closer (3 m of hysteresis, so two cars at about the same distance don't swap back and forth)
+      // is clearly closer (8 m of hysteresis, so bunching traffic cannot trade a slot on a small distance change)
       for (const [d, c] of cand) {
         let s = slots.find((t) => !t.car);
         if (!s) {
           let far = null, fd = -1;
           for (const t of slots) { const e = (t.car.x - eye.x) ** 2 + (t.car.z - eye.z) ** 2; if (e > fd) { fd = e; far = t; } }
-          if (!(Math.sqrt(d) < Math.sqrt(fd) - 3)) break;
+          if (!(Math.sqrt(d) < Math.sqrt(fd) - 8)) break;
           release(far); s = far;
         }
         s.car = c; c.hero = s;
@@ -113,6 +117,7 @@ export function createHeroLayer(batch, templates) {
           for (const w of s.wheels) batch.setGeometryIdAt(w, wheelG[c.type]);
         }
         c.wheelA = c.wheelA || 0; c.steerV = 0; c.pyaw = c.yaw;
+        c._carTrace?.('hero pool', ['hero', 'model'], 'assign');
       }
     },
     // draw car c's close-up with its body matrix m4 (from vehicles.js) and its paint; steer is the driver's
