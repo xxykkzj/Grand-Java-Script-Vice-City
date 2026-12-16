@@ -16,6 +16,7 @@ import { merge } from '../core/util.js';
 import { hdr } from '../core/quality.js';
 import { createGlow } from './glow.js';
 import { footprint, onLand } from './layout.js';
+import { wetDeckMaterial } from './wetDeck.js';
 import { LANTERN, LANTERN_KEY, LINKS, pointAt, profileY, linkHit, linkDist, linkWet } from './links.js';
 import * as LM from './lanternStubs.js';
 
@@ -71,7 +72,7 @@ export function buildLantern(scene, L) {
     place(LM.archSpan(1, len, (z) => profileY(C, a.s + z), a.open), p.x, 0, p.z, yawOf(p), chunkOf(a.s));
   }
   // ---- the bascules: fixed parts in the chunk, a mesh per leaf that turns about its heel
-  const leafMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const leafMat = wetDeckMaterial('lantern-leaf', null);
   for (const b of C.bascules) {
     // (at a bend the two runs' headings average: the leaves line up with both within half a metre)
     const pa = pointAt(C, b.s0), pb = pointAt(C, b.s1), yaw = Math.atan2(pa.ux + pb.ux, pa.uz + pb.uz);
@@ -115,7 +116,7 @@ export function buildLantern(scene, L) {
   }
 
   // ---- the meshes
-  const solidMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const solidMat = wetDeckMaterial('lantern', null);   // wet in the rain like the streets (world/wetDeck.js)
   const neonMat = new THREE.MeshBasicMaterial({ vertexColors: true });
   for (const ch of chunks) {
     for (const [list, mat] of [[ch.S, solidMat], [ch.N, neonMat]]) {

@@ -12,6 +12,7 @@ import { HX, HZ, PIER, SIGN_NAMES, ADS, EDGE_SIGNS } from './layout.js';
 import { LADDERS, LADDER_GAP, shelfGeometry } from './sea.js';
 import { addEdges, addCauseway } from './edges.js';
 import { tagWaterfront } from './waterfront.js';
+import { wetDeckMaterial } from './wetDeck.js';
 import { paintGround, paintSigns, SIGN_ROWS } from './textures.js';
 import { addDetails, buildLife } from './details.js';
 import { planFacades, decorateBuilding, addStreetscape, streetAtlasMesh } from './streetscape.js';
@@ -391,7 +392,8 @@ export function buildCity(scene0, L) {
   scene.add(body);
   const neonMat = new THREE.MeshBasicMaterial({ vertexColors: true });
   scene.add(tagWaterfront(new THREE.Mesh(merge(neon), neonMat), 'old', 'glow'));
-  causeway.add(tagWaterfront(shadowStatic(new THREE.Mesh(merge(spanSolid), bodyMat)), 'causeway', 'solid'),
+  // (its own material: the deck goes wet in the rain like the streets, world/wetDeck.js)
+  causeway.add(tagWaterfront(shadowStatic(new THREE.Mesh(merge(spanSolid), wetDeckMaterial('halcyon'))), 'causeway', 'solid'),
     tagWaterfront(new THREE.Mesh(merge(spanNeon), neonMat), 'causeway', 'glow'));
 
   partDone('merge');
