@@ -5,7 +5,7 @@
 import { begin, timed } from './app/boot.js';
 import { perf } from './app/perf.js';
 import * as THREE from 'three';
-import { pause, createGrid, pushOutSolids } from './core/util.js';
+import { createGrid, pushOutSolids } from './core/util.js';
 import { createInput } from './core/input.js';
 import { makeLayout, clampToWorld, onLand, propsOnRoad, DOORS } from './world/layout.js';
 import { checkBeach } from './world/beach.js';
@@ -83,11 +83,34 @@ const canvas = $('gl');
 function noWebGL() {
   $('title').hidden = true; $('hud').hidden = true; canvas.hidden = true; $('nogl').hidden = false;
 }
+// Yield one frame so the progress bar paints without hitting Blink's low-priority setTimeout throttling
+// after long synchronous builders. A short timer fallback keeps boot moving in hidden/background tabs.
+function paintYield() {
+  return new Promise((resolve) => {
+    let done = false;
+    const fin = () => { if (!done) { done = true; resolve(); } };
+    const timer = setTimeout(fin, 40);
+    const next = () => { clearTimeout(timer); fin(); };
+    if (!document.hidden && typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(() => {
+        if (typeof MessageChannel === 'function') {
+          const ch = new MessageChannel();
+          ch.port1.onmessage = next;
+          ch.port2.postMessage(null);
+        } else next();
+      });
+    } else if (typeof MessageChannel === 'function') {
+      const ch = new MessageChannel();
+      ch.port1.onmessage = next;
+      ch.port2.postMessage(null);
+    }
+  });
+}
 function progress(p, text) {
   $('bar').firstElementChild.style.width = Math.round(p * 100) + '%';
   $('status').textContent = text;
   const done = begin('progress' + Math.round(p * 100));
-  return pause(20).then(done);
+  return paintYield().then(done);
 }
 
 async function boot() {
@@ -104,24 +127,39 @@ async function boot() {
   await progress(0.06, 'MIXING THE SUNSET…');
   const sky = timed('createSky', () => createSky(scene)), ocean = timed('createOcean', () => createOcean(scene));
   const L = timed('makeLayout', () => makeLayout());
-  await progress(0.2, 'PAVING LUMINA BOULEVARD…');
-  const groundCanvas = timed('buildGround', () => buildGround(scene, L, renderer));
-  await progress(0.38, 'RAISING DECO HOTELS…');
-  const city = timed('buildCity', () => buildCity(scene, L));
-  // Include the custom buildings in the silhouette and maps once the generic facade pass is over.
-  L.buildings.push(...L.backRow.filter(b => !b.open));
-  // Fade & Fringe's spinning barber pole on its bracket by the door (world/details.js builds the bracket)
-  { const v = L.venues.barber, pole = timed('barberPole', () => barberPole()); pole.position.set(v.b.cx + v.along + 2.15, 2.105, v.b.z1 + 0.36); city.group.add(pole); }
-  await progress(0.5, 'OPENING THE HALCYON CAUSEWAY…');
-  const keyCity = timed('buildKey', () => buildKey(scene, L, renderer, L.adSigns));
-  const ads = timed('buildAds', () => buildAds(scene, L.adSigns));
-  await progress(0.56, 'PLANTING THE SAWGRASS…');
-  // Sawgrass Key National Park, south of the key over the trestle (world/park.js, world/parkWorld.js)
-  const parkWorld = timed('buildPark', () => buildPark(scene, L, renderer, ocean));
-  // Palisade Heights, east of the old town over the Lumina East Viaduct (world/palisade.js, world/palisadeWorld.js)
-  const palisadeWorld = timed('buildPalisade', () => buildPalisade(scene, L, renderer));
-  // the Lantern Causeway from Palisade's South Cove to Sawgrass Key's East Gate (world/links.js, world/lanternCauseway.js)
-  const lantern = timed('buildLantern', () => buildLantern(scene, L));
+  // Procedural world textures are write-once 2D canvases read back by smallCopy() and WebGL texImage2D.
+  // Keeping them on CPU-backed 2D contexts during world generation avoids Chrome's OOP-R GPU raster queue
+  // flushes (which stalled progress50/progress56 and LayerTreeHost teardown); restored before live HUD canvases.
+  const origGetContext = HTMLCanvasElement.prototype.getContext;
+  HTMLCanvasElement.prototype.getContext = function getBoot2dContext(type, opts) {
+    if (type === '2d' && (!opts || opts.willReadFrequently === undefined)) {
+      return origGetContext.call(this, type, opts ? { willReadFrequently: true, ...opts } : { willReadFrequently: true });
+    }
+    return origGetContext.call(this, type, opts);
+  };
+  let groundCanvas, city, keyCity, ads, parkWorld, palisadeWorld, lantern;
+  try {
+    await progress(0.2, 'PAVING LUMINA BOULEVARD…');
+    groundCanvas = timed('buildGround', () => buildGround(scene, L, renderer));
+    await progress(0.38, 'RAISING DECO HOTELS…');
+    city = timed('buildCity', () => buildCity(scene, L));
+    // Include the custom buildings in the silhouette and maps once the generic facade pass is over.
+    L.buildings.push(...L.backRow.filter(b => !b.open));
+    // Fade & Fringe's spinning barber pole on its bracket by the door (world/details.js builds the bracket)
+    { const v = L.venues.barber, pole = timed('barberPole', () => barberPole()); pole.position.set(v.b.cx + v.along + 2.15, 2.105, v.b.z1 + 0.36); city.group.add(pole); }
+    await progress(0.5, 'OPENING THE HALCYON CAUSEWAY…');
+    keyCity = timed('buildKey', () => buildKey(scene, L, renderer, L.adSigns));
+    ads = timed('buildAds', () => buildAds(scene, L.adSigns));
+    await progress(0.56, 'PLANTING THE SAWGRASS…');
+    // Sawgrass Key National Park, south of the key over the trestle (world/park.js, world/parkWorld.js)
+    parkWorld = timed('buildPark', () => buildPark(scene, L, renderer, ocean));
+    // Palisade Heights, east of the old town over the Lumina East Viaduct (world/palisade.js, world/palisadeWorld.js)
+    palisadeWorld = timed('buildPalisade', () => buildPalisade(scene, L, renderer));
+    // the Lantern Causeway from Palisade's South Cove to Sawgrass Key's East Gate (world/links.js, world/lanternCauseway.js)
+    lantern = timed('buildLantern', () => buildLantern(scene, L));
+  } finally {
+    HTMLCanvasElement.prototype.getContext = origGetContext;
+  }
   const horizon = timed('createHorizon', () => createHorizon(scene, city.blinkers));
   const districts = timed('createDistricts', () => createDistricts(horizon, L, city.group, keyCity.group, parkWorld, palisadeWorld, [lantern]));
   { const set = city.setLights; city.setLights = (n, l, g) => { set(n, l, g); keyCity.setLights(n, l, g); ads.setLights(n); parkWorld.setLights(n); palisadeWorld.setLights(n); lantern.setLights(n); }; }
@@ -380,11 +418,12 @@ async function boot() {
   await progress(0.96, 'COMPILING THE NEON…');
   const parallel = renderer.compileAsync && renderer.extensions.has('KHR_parallel_shader_compile');
   const compiled = begin(parallel ? 'compileAsync' : 'compile');
+  gpu.prepareCompile();
   try {
     if (parallel) await renderer.compileAsync(scene, camera);
     else renderer.compile(scene, camera);
   } catch (e) { timed('compileFallback', () => renderer.compile(scene, camera)); }
-  finally { compiled(); }
+  finally { gpu.finishCompile(); compiled(); }
   sea.warm(false); marine.warm(false);
   districts.update(camera);
   timed('gpu.draw', () => gpu.draw());                                 // warms the bloom shaders too

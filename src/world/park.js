@@ -169,85 +169,74 @@ function vnoise(x, z) {
   return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
 }
 export const fbm = (x, z) => vnoise(x, z) * 0.6 + vnoise(x * 2.07 + 5.2, z * 2.07 - 1.3) * 0.28 + vnoise(x * 4.3 - 2, z * 4.3 + 7) * 0.12;
+// Separable row-cached evaluator for fbm(wx * f + ox, wz * f + oz) over a regular 2D grid:
+// uses sin(a + b) = sin(a)cos(b) + cos(a)sin(b) so the inner pixel/cell loop does zero Math.sin calls
+// while matching fbm() to float32 precision.
+function makeOctave(W, x0, dx, z0, dz, fx, ox, oz, w) {
+  const xMin = Math.floor(x0 * fx + ox);
+  const xMax = Math.floor((x0 + (W - 1) * dx) * fx + ox) + 1;
+  const xn = xMax - xMin + 1;
+  const sX = new Float64Array(xn), cX = new Float64Array(xn);
+  for (let i = 0; i < xn; i++) { const a = (xMin + i) * 127.1; sX[i] = Math.sin(a); cX[i] = Math.cos(a); }
+  const ix = new Int32Array(W), u = new Float32Array(W);
+  for (let px = 0; px < W; px++) {
+    const xv = (x0 + px * dx) * fx + ox, xi = Math.floor(xv), xf = xv - xi;
+    ix[px] = xi - xMin; u[px] = xf * xf * (3 - 2 * xf);
+  }
+  const h = new Float32Array(xn);
+  let r0 = new Float32Array(W), r1 = new Float32Array(W), curZi = -2147483648;
+  const fill = (dst, zi) => {
+    const sz = Math.sin(zi * 311.7), cz = Math.cos(zi * 311.7);
+    for (let i = 0; i < xn; i++) { const n = (sX[i] * cz + cX[i] * sz) * 43758.5453; h[i] = n - Math.floor(n); }
+    for (let px = 0; px < W; px++) { const k = ix[px], a = h[k]; dst[px] = (a + (h[k + 1] - a) * u[px]) * w; }
+  };
+  return {
+    r0, r1, v: 0,
+    row(py) {
+      const zv = (z0 + py * dz) * fx + oz, zi = Math.floor(zv), zf = zv - zi;
+      this.v = zf * zf * (3 - 2 * zf);
+      if (zi !== curZi) {
+        if (zi === curZi + 1) { const t = r0; r0 = r1; r1 = t; fill(r1, zi + 1); }
+        else { fill(r0, zi); fill(r1, zi + 1); }
+        curZi = zi; this.r0 = r0; this.r1 = r1;
+      }
+    },
+  };
+}
+export function createFbmGrid(W, x0, dx, z0, dz, f, ox = 0, oz = 0) {
+  const o0 = makeOctave(W, x0, dx, z0, dz, f, ox, oz, 0.6);
+  const o1 = makeOctave(W, x0, dx, z0, dz, f * 2.07, ox * 2.07 + 5.2, oz * 2.07 - 1.3, 0.28);
+  const o2 = makeOctave(W, x0, dx, z0, dz, f * 4.3, ox * 4.3 - 2, oz * 4.3 + 7, 0.12);
+  const out = new Float32Array(W);
+  return {
+    out,
+    row(py) {
+      o0.row(py); o1.row(py); o2.row(py);
+      const a0 = o0.r0, a1 = o0.r1, v0 = o0.v;
+      const b0 = o1.r0, b1 = o1.r1, v1 = o1.v;
+      const c0 = o2.r0, c1 = o2.r1, v2 = o2.v;
+      for (let px = 0; px < W; px++) {
+        out[px] = a0[px] + (a1[px] - a0[px]) * v0 + b0[px] + (b1[px] - b0[px]) * v1 + c0[px] + (c1[px] - c0[px]) * v2;
+      }
+      return out;
+    },
+  };
+}
 const ss = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
-const sdE = (x, z, cx, cz, rx, rz) => (Math.hypot((x - cx) / rx, (z - cz) / rz) - 1) * Math.min(rx, rz);
-const sdRR = (x, z, x0, x1, z0, z1, r) => { const qx = Math.abs(x - (x0 + x1) / 2) - ((x1 - x0) / 2 - r), qz = Math.abs(z - (z0 + z1) / 2) - ((z1 - z0) / 2 - r); return Math.hypot(Math.max(qx, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qz), 0) - r; };
-function segD(x, z, ax, az, bx, bz) { const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz, t = l2 ? clamp(((x - ax) * dx + (z - az) * dz) / l2, 0, 1) : 0; return Math.hypot(x - ax - dx * t, z - az - dz * t); }
+const sdE = (x, z, cx, cz, rx, rz) => { const ux = (x - cx) / rx, uz = (z - cz) / rz; return (Math.sqrt(ux * ux + uz * uz) - 1) * Math.min(rx, rz); };
+const sdRR = (x, z, x0, x1, z0, z1, r) => {
+  const qx = Math.abs(x - (x0 + x1) * 0.5) - ((x1 - x0) * 0.5 - r), qz = Math.abs(z - (z0 + z1) * 0.5) - ((z1 - z0) * 0.5 - r);
+  const mx = qx > 0 ? qx : 0, mz = qz > 0 ? qz : 0;
+  return Math.sqrt(mx * mx + mz * mz) + Math.min(Math.max(qx, qz), 0) - r;
+};
+function segD(x, z, ax, az, bx, bz) {
+  const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz, t = l2 ? clamp(((x - ax) * dx + (z - az) * dz) / l2, 0, 1) : 0;
+  const ex = x - ax - dx * t, ez = z - az - dz * t;
+  return Math.sqrt(ex * ex + ez * ez);
+}
 export function polyD(x, z, pts) { let d = 1e9; for (let i = 1; i < pts.length; i++) d = Math.min(d, segD(x, z, pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1])); return d; }
 
-// the firm hammocks (signed distance, negative on firm ground): a clean core round everything built on them (the
-// road, the car park, the plaza, the outpost, the picnic lawn; the tower, the clearing, the stairs) inside a noisy,
-// irregular hammock that bulges out past it
-function firmSD(x, z) {
-  const n = (fbm(x * 0.04, z * 0.04) - 0.5) * 14 + (fbm(x * 0.13 + 4, z * 0.13) - 0.5) * 4;
-  const core1 = sdRR(x, z, -931, -850, 281, 384, 6), core2 = sdRR(x, z, -1024, -985, 304, 360, 8);
-  let f = Math.min(core1, sdRR(x, z, -942, -846, 279, 392, 22) + n);
-  f = Math.min(f, core2, sdRR(x, z, -1040, -978, 290, 372, 20) + n);
-  // the bridge lands straight onto the hammock: keep its north shore square under the trestle
-  if (Math.abs(x - BRIDGE.x) < 10 && z > 276 && z < 300) f = Math.min(f, z - 279.5);
-  f = Math.min(f, sdE(x, z, -880, 472, 8, 7) + n * 0.25, sdE(x, z, -960, 486, 7, 6) + n * 0.25);
-  // Crystal Springs' limestone ring (the spring itself and the spring run's cut through it stay open)
-  { const dS = Math.hypot(x - SPRING.x, z - SPRING.z), ring = Math.max(dS - SPRING.bank - n * 0.6, SPRING.r + 0.6 - dS), cut = polyD(x, z, CHANNELS[5].pts) - 5.5;
-    f = Math.min(f, Math.max(ring, -cut)); }
-  return f;
-}
-// the island's outline (negative inside)
-function islandSD(x, z) {
-  const n = (fbm(x * 0.02, z * 0.02) - 0.5) * 30 + (fbm(x * 0.07 + 9, z * 0.07 - 3) - 0.5) * 8;
-  return Math.min(sdE(x, z, -905, 392, 140, 112), sdE(x, z, -1005, 456, 50, 44), sdE(x, z, -800, 472, 42, 38)) + n;
-}
 const outer = (s) => (s < 30 ? -0.85 - s * 0.055 : -2.5 - (s - 30) * (s - 30) * 0.6);
-function evaluate(x, z) {
-  const f = firmSD(x, z);
-  const s = Math.min(islandSD(x, z), f - 8);
-  let bed, kind;
-  if (s > 0) { bed = Math.max(outer(s), -60); kind = K.SEA; }
-  else {
-    let m = -0.83 + (fbm(x * 0.06 + 11, z * 0.06 - 4) - 0.5) * 0.34;
-    kind = K.MARSH;
-    // grassy hummocks just out of the water, here and there in the flats
-    const hh = fbm(x * 0.05 + 3, z * 0.05 - 9);
-    if (hh > 0.6) { m = Math.max(m, -0.83 + (hh - 0.6) * 6); if (m > WL + 0.02) kind = K.HUMMOCK; }
-    // the cypress swamp under the boardwalk: still water a little deeper, no hummocks
-    const sw = ss(6, -2, sdRR(x, z, BW.xW - 14, BW.xE + 4, BW.zN - 16, BW.zS + 12, 12) + (fbm(x * 0.06 - 7, z * 0.06) - 0.5) * 12);
-    if (sw > 0) { m = m + (-1.02 + (fbm(x * 0.09, z * 0.09) - 0.5) * 0.2 - m) * sw; if (sw > 0.5) kind = K.SWAMP; }
-    // a muddy fringe where the marsh meets the sea
-    bed = m + (-0.9 - m) * ss(-7, 0, s);
-  }
-  // firm ground: flat at 0 with a short muddy bank down to the marsh
-  if (f < 6) {
-    const k = 1 - ss(-0.5, 6, f);
-    bed = bed + (0 - bed) * k;
-    if (f < 0.6) { bed = 0; kind = K.FIRM; } else if (bed > WL + 0.02) kind = K.MUD;
-  }
-  // channels and the lagoon (never through firm ground)
-  if (f > 1.5) {
-    let dc = 1e9, cb = 0;
-    for (const c of CHANNELS) { const d = polyD(x, z, c.pts) - c.w / 2; if (d < dc) { dc = d; cb = c.bed; } }
-    { const d = Math.hypot(x - LAGOON.x, z - LAGOON.z) - LAGOON.r; if (d < dc) { dc = d; cb = -2.2; } }
-    if (dc < 5) {
-      const k = 1 - ss(-3, 4, dc);
-      const nb = Math.min(bed, bed + (cb + (fbm(x * 0.1, z * 0.1) - 0.5) * 0.3 - bed) * k);
-      bed = nb;
-      if (dc < 0.5 && kind !== K.SEA) kind = K.CHANNEL;
-    }
-  }
-  // Crystal Springs: a clear limestone bowl, steep at the rim, deep in the middle
-  { const dS = Math.hypot(x - SPRING.x, z - SPRING.z);
-    if (dS < SPRING.r + 0.6) {
-      const k = ss(SPRING.r + 0.6, SPRING.r - 4.5, dS), nb = WL - 0.25 + (SPRING.deep - (WL - 0.25)) * k + (fbm(x * 0.2, z * 0.2) - 0.5) * 0.6 * k;
-      bed = Math.min(bed, nb); kind = K.SPRING;
-    } }
-  // Pelican Sandbar: white sand just out of the water, shelving into turquoise shallows
-  { const e = sandbarE(x, z);
-    if (e < 1.6) { const top = WL + 0.3 - 1.2 * ss(0.55, 1.15, e) + (fbm(x * 0.15, z * 0.15) - 0.5) * 0.12; if (top > bed) { bed = top; kind = top > WL + 0.02 ? K.SAND : kind; } } }
-  // mudbanks: low mounds just out of the water
-  for (const [mx, mz, r] of MUDBANKS) {
-    const d = Math.hypot(x - mx, z - mz) / r;
-    if (d < 1.25) { const top = WL - 0.25 + 0.62 * Math.max(0, 1 - d * d); if (top > bed) { bed = top; if (d < 0.9) kind = K.MUD; } }
-  }
-  return [bed, kind, f];
-}
 
 // the grid: 1 m cells over the park with a 40 m margin of sea round it
 const M = 40, GX0 = PARK.x0 - M, GZ0 = PARK.z0 - M, GW = PARK.x1 - PARK.x0 + 2 * M + 1, GH = PARK.z1 - PARK.z0 + 2 * M + 1;
@@ -255,9 +244,118 @@ let BED = null, KIND = null, FIRM = null;
 function ensure() {
   if (BED) return;
   BED = new Float32Array(GW * GH); KIND = new Uint8Array(GW * GH); FIRM = new Float32Array(GW * GH);
-  for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) {
-    const [b, k, f] = evaluate(GX0 + i, GZ0 + j), o = j * GW + i;
-    BED[o] = b; KIND[o] = k; FIRM[o] = f;
+  const fFirm1 = createFbmGrid(GW, GX0, 1, GZ0, 1, 0.04, 0, 0);
+  const fFirm2 = createFbmGrid(GW, GX0, 1, GZ0, 1, 0.13, 4, 0);
+  const fIsl1 = createFbmGrid(GW, GX0, 1, GZ0, 1, 0.02, 0, 0);
+  const fIsl2 = createFbmGrid(GW, GX0, 1, GZ0, 1, 0.07, 9, -3);
+  const fMarsh = createFbmGrid(GW, GX0, 1, GZ0, 1, 0.06, 11, -4);
+  const fHum = createFbmGrid(GW, GX0, 1, GZ0, 1, 0.05, 3, -9);
+  const fSw1 = createFbmGrid(GW, GX0, 1, GZ0, 1, 0.06, -7, 0);
+  const fSw2 = createFbmGrid(GW, GX0, 1, GZ0, 1, 0.09, 0, 0);
+  const chBoxes = CHANNELS.map((c) => {
+    let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+    for (const [px, pz] of c.pts) { if (px < x0) x0 = px; if (px > x1) x1 = px; if (pz < z0) z0 = pz; if (pz > z1) z1 = pz; }
+    const pad = c.w * 0.5 + 5;
+    return { c, hw: c.w * 0.5, x0: x0 - pad, x1: x1 + pad, z0: z0 - pad, z1: z1 + pad };
+  });
+  const mudBoxes = MUDBANKS.map(([mx, mz, r]) => ({ mx, mz, r, lim: r * 1.25, lim2: (r * 1.25) ** 2 }));
+  const sbCos = Math.cos(SANDBAR.yaw), sbSin = Math.sin(SANDBAR.yaw), sbInvRx = 1 / SANDBAR.rx, sbInvRz = 1 / SANDBAR.rz;
+  const spCutPts = CHANNELS[5].pts;
+  const spRMax = SPRING.r + 0.6, spRMax2 = spRMax * spRMax;
+  const lagRMax = LAGOON.r + 5, lagRMax2 = lagRMax * lagRMax;
+  const bwX0 = BW.xW - 14, bwX1 = BW.xE + 4, bwZ0 = BW.zN - 16, bwZ1 = BW.zS + 12;
+
+  for (let j = 0; j < GH; j++) {
+    const z = GZ0 + j, rowO = j * GW;
+    const rF1 = fFirm1.row(j), rF2 = fFirm2.row(j);
+    const rI1 = fIsl1.row(j), rI2 = fIsl2.row(j);
+    const rM = fMarsh.row(j), rH = fHum.row(j), rSw1 = fSw1.row(j), rSw2 = fSw2.row(j);
+    const inBridgeZ = z > 276 && z < 300;
+    for (let i = 0; i < GW; i++) {
+      const x = GX0 + i, o = rowO + i;
+      const fn = (rF1[i] - 0.5) * 14 + (rF2[i] - 0.5) * 4;
+      const core1 = sdRR(x, z, -931, -850, 281, 384, 6), core2 = sdRR(x, z, -1024, -985, 304, 360, 8);
+      let f = Math.min(core1, sdRR(x, z, -942, -846, 279, 392, 22) + fn);
+      f = Math.min(f, core2, sdRR(x, z, -1040, -978, 290, 372, 20) + fn);
+      if (inBridgeZ && Math.abs(x - BRIDGE.x) < 10) f = Math.min(f, z - 279.5);
+      f = Math.min(f, sdE(x, z, -880, 472, 8, 7) + fn * 0.25, sdE(x, z, -960, 486, 7, 6) + fn * 0.25);
+      const dxS = x - SPRING.x, dzS = z - SPRING.z, dS2 = dxS * dxS + dzS * dzS, dS = Math.sqrt(dS2);
+      {
+        const ring = Math.max(dS - SPRING.bank - fn * 0.6, SPRING.r + 0.6 - dS);
+        if (ring < f) {
+          const cut = polyD(x, z, spCutPts) - 5.5;
+          f = Math.min(f, Math.max(ring, -cut));
+        }
+      }
+      const islN = (rI1[i] - 0.5) * 30 + (rI2[i] - 0.5) * 8;
+      const isl = Math.min(sdE(x, z, -905, 392, 140, 112), sdE(x, z, -1005, 456, 50, 44), sdE(x, z, -800, 472, 42, 38)) + islN;
+      const s = isl < f - 8 ? isl : f - 8;
+      let bed, kind;
+      if (s > 0) {
+        const ob = outer(s);
+        bed = ob > -60 ? ob : -60;
+        kind = K.SEA;
+      } else {
+        let m = -0.83 + (rM[i] - 0.5) * 0.34;
+        kind = K.MARSH;
+        const hh = rH[i];
+        if (hh > 0.6) { m = Math.max(m, -0.83 + (hh - 0.6) * 6); if (m > WL + 0.02) kind = K.HUMMOCK; }
+        const sw = ss(6, -2, sdRR(x, z, bwX0, bwX1, bwZ0, bwZ1, 12) + (rSw1[i] - 0.5) * 12);
+        if (sw > 0) { m = m + (-1.02 + (rSw2[i] - 0.5) * 0.2 - m) * sw; if (sw > 0.5) kind = K.SWAMP; }
+        bed = m + (-0.9 - m) * ss(-7, 0, s);
+      }
+      if (f < 6) {
+        const k = 1 - ss(-0.5, 6, f);
+        bed = bed + (0 - bed) * k;
+        if (f < 0.6) { bed = 0; kind = K.FIRM; } else if (bed > WL + 0.02) kind = K.MUD;
+      }
+      if (f > 1.5) {
+        let dc = 1e9, cb = 0;
+        for (let ci = 0; ci < chBoxes.length; ci++) {
+          const b = chBoxes[ci];
+          if (x < b.x0 || x > b.x1 || z < b.z0 || z > b.z1) continue;
+          const d = polyD(x, z, b.c.pts) - b.hw;
+          if (d < dc) { dc = d; cb = b.c.bed; }
+        }
+        const dlx = x - LAGOON.x, dlz = z - LAGOON.z, dl2 = dlx * dlx + dlz * dlz;
+        if (dl2 < lagRMax2) {
+          const d = Math.sqrt(dl2) - LAGOON.r;
+          if (d < dc) { dc = d; cb = -2.2; }
+        }
+        if (dc < 5) {
+          const k = 1 - ss(-3, 4, dc);
+          const nb = bed + (cb + (fbm(x * 0.1, z * 0.1) - 0.5) * 0.3 - bed) * k;
+          if (nb < bed) bed = nb;
+          if (dc < 0.5 && kind !== K.SEA) kind = K.CHANNEL;
+        }
+      }
+      if (dS2 < spRMax2) {
+        const k = ss(spRMax, SPRING.r - 4.5, dS), nb = WL - 0.25 + (SPRING.deep - (WL - 0.25)) * k + (fbm(x * 0.2, z * 0.2) - 0.5) * 0.6 * k;
+        if (nb < bed) bed = nb;
+        kind = K.SPRING;
+      }
+      {
+        const sdx = x - SANDBAR.x, sdz = z - SANDBAR.z;
+        if (sdx > -58 && sdx < 58 && sdz > -22 && sdz < 22) {
+          const eu = (sdx * sbCos - sdz * sbSin) * sbInvRx, ev = (sdx * sbSin + sdz * sbCos) * sbInvRz;
+          const e = Math.sqrt(eu * eu + ev * ev);
+          if (e < 1.6) {
+            const top = WL + 0.3 - 1.2 * ss(0.55, 1.15, e) + (fbm(x * 0.15, z * 0.15) - 0.5) * 0.12;
+            if (top > bed) { bed = top; kind = top > WL + 0.02 ? K.SAND : kind; }
+          }
+        }
+      }
+      for (let mi = 0; mi < mudBoxes.length; mi++) {
+        const mb = mudBoxes[mi], mdx = x - mb.mx, mdz = z - mb.mz;
+        const d2 = mdx * mdx + mdz * mdz;
+        if (d2 < mb.lim2) {
+          const d = Math.sqrt(d2) / mb.r;
+          const top = WL - 0.25 + 0.62 * Math.max(0, 1 - d * d);
+          if (top > bed) { bed = top; if (d < 0.9) kind = K.MUD; }
+        }
+      }
+      BED[o] = bed; KIND[o] = kind; FIRM[o] = f;
+    }
   }
 }
 export const PARK_GRID = { x0: GX0, z0: GZ0, w: GW, h: GH, get bed() { ensure(); return BED; }, get kind() { ensure(); return KIND; } };
