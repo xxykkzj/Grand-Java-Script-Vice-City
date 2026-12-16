@@ -2,6 +2,9 @@
 
 `date · id · what · where`. Details are in the linked handoff or review; the full history is in git.
 
+- 2026-12-16 · I-003 · inspection of Sawgrass at night: clean geometry; 66 % of dry ground unlit, the boardwalk loop dark, hummocks invisible and costly to the airboat → T-033, T-034 · PR #38
+- 2026-12-16 · B-001 · cars no longer change on screen: everyday cars use A6's mid models (same shape as the close-ups), recycling only out of the real camera's view (no 260 m cutoff), test cameras populate traffic, wider close-up hysteresis (30/38 m, 8 m challenger); heroalloc's contract updated by the lead (shape within 3 %) (codex) · PR #37
+- 2026-12-16 · T-029 · vault and climb: rails, fences, benches, ledges, out of the water onto every listed seawall; 0.45 s vault, 0.7 s mantle, sealed areas kept sealed; probe ≈ 0.02 ms (codex) · PR #36
 - 2026-12-16 · T-020c · Chinese batch 1: 2,348/2,348 strings; P6 lines parked for T-027 (antigravity) · PR #35
 - 2026-12-16 · T-024 · **Palisade Heights opens**: three-tier headland, switchbacks, the Lumina East Viaduct with a boat arch, all P1 landmarks placed, map/minimap/nav/GPS/culling/silhouette; +50.6 KB, calls ≤ +4.3 %, tris ≤ +0.6 % (antigravity) · PR #34
 - 2026-12-16 · T-028 · old town polish from I-001: props in the east third and along Back Ave 2, lit and dressed open lots, wire spans between poles, wall gaps and a shape-overlap check, skate rails, less repetition, a softer crosswalk orb (codex) · PR #33

@@ -93,18 +93,13 @@ CHECK = """disable => {
     });
   }
   const car = v.cars.find(c => c.type === 'wedge');
-  // Each wheel in the fixed wedge should be a translated copy of its rolling counterpart.
+  // B-001 (lead's decision): the everyday model is A6's mid(id), not a copy of the close-up, so check that it has the
+  // close-up's shape (footprint and height within 3 %) instead of matching the fixed wheels vertex for vertex.
   const range = id => batch.getGeometryRangeAt(batch.getGeometryIdAt(id));
-  const fixed = range(car.ki), body = range(car.hero.body), pos = batch.geometry.attributes.position;
-  car.hero.wheels.forEach((id, k) => {
-    const wheel = range(id), offset = new THREE.Vector3(...HERO.wedge.wheelAt[k]);
-    const first = fixed.vertexStart + body.vertexCount + k * wheel.vertexCount;
-    const q = new THREE.Vector3();
-    for (let i = 0; i < wheel.vertexCount; i++) {
-      p.fromBufferAttribute(pos, wheel.vertexStart + i).add(offset);
-      check(p.distanceTo(q.fromBufferAttribute(pos, first + i)) < 1e-5, 'fixed wheel');
-    }
-  });
+  const box = id => batch.getBoundingBoxAt(batch.getGeometryIdAt(id), new THREE.Box3());
+  const ev = box(car.ki), cu = box(car.hero.body);
+  car.hero.wheels.forEach(id => { const w = box(id), [x, y, z] = HERO.wedge.wheelAt[car.hero.wheels.indexOf(id)]; cu.union(w.translate(new THREE.Vector3(x, y, z))); });
+  for (const k of ['x', 'y', 'z']) check(Math.abs((ev.max[k] - ev.min[k]) / (cu.max[k] - cu.min[k]) - 1) < 0.03, 'everyday shape ' + k);
   car.driven = v.firstPerson = true;
   draw(10, 1);
   const parts = [car.hero.body, ...car.hero.wheels];

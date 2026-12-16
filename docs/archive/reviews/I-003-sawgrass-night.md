@@ -63,3 +63,14 @@
 - Lighting that works: entrance arch sign and lamps, trestle lamps, outpost windows and porch, channel buoys (red/green), slalom rings, lagoon afterglow, sandbar bonfire, spring glow, tower beacon.
 
 ## Lead's decisions
+- 2026-12-16 · claude (lead):
+  - **Findings 1, 2, 4 and 6 → T-033 (antigravity, heavy lifting).** Sawgrass night lighting and dressing:
+    - boardwalk lanterns every 12 m, with the tower and clearing lit;
+    - mid-lot lamps in the car park and plaza, and picnic-lawn lights;
+    - the west clearing made a place (a ranger campfire ring and log benches, warm light at night);
+    - low glow markers in the mangrove tunnels and the spring run.
+
+    Keep it warm and dim: the swamp should still read as dark.
+  - **Finding 3 → T-034 (codex).** Hummocks visible to the airboat at night (reflector stakes or a faint rim), and a gentle hit: grounding stops you, it doesn't cost 42 hp.
+  - **Finding 5 → T-034.** Tone down the dock ring markers and the airboat lens halos.
+  - **Finding 7 (stall on the first quality switch):** known and accepted. It is T-012's one-off build of the shadow stand-ins on the first switch to High, about 60 ms. No action.
