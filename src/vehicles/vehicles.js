@@ -422,14 +422,62 @@ export function createVehicles(scene, L, fx, audio) {
     return hit;
   }
 
+  const GRAV = 22;
+  const _grad = { gx: 0, gz: 0 }, _prevGrad = { gx: 0, gz: 0 };
+
+  // True surface gradient (dy/dx, dy/dz) at (x, z) without edge-drop artifacts.
+  function surfaceGrad(sl, x, z, h0, out) {
+    if (!sl || sl.rect) { out.gx = 0; out.gz = 0; return out; }
+    if (!sl.curve) { out.gx = sl.fx * sl.slope; out.gz = sl.fz * sl.slope; return out; }
+    const d = 0.5;
+    const xp = surf.heightOn(sl, x + d, z), xm = surf.heightOn(sl, x - d, z);
+    const zp = surf.heightOn(sl, x, z + d), zm = surf.heightOn(sl, x, z - d);
+    out.gx = xp > -1e8 && xm > -1e8 ? (xp - xm) / (2 * d)
+      : xp > -1e8 ? (xp - h0) / d
+      : xm > -1e8 ? (h0 - xm) / d : 0;
+    out.gz = zp > -1e8 && zm > -1e8 ? (zp - zm) / (2 * d)
+      : zp > -1e8 ? (zp - h0) / d
+      : zm > -1e8 ? (h0 - zm) / d : 0;
+    return out;
+  }
+
+  // Ground pitch and roll sampled under the front/rear axles (and track for four-wheelers).
+  function sampleAttitude(c, gh, gx, gz) {
+    const T = c.spec || VTYPES.sedan, B = c.kind === 'bike';
+    const fx = Math.sin(c.yaw), fz = Math.cos(c.yaw), lx = fz, lz = -fx;
+    const wb = clamp((T.len || 4.4) * 0.32, 0.7, 3.6);
+    const tw = B ? 0 : clamp((T.w || 1.9) * 0.42, 0.65, 1.2);
+    const probe = (dx, dz) => {
+      const exp = gh + gx * dx + gz * dz;
+      const h = surf.at(c.x + dx, c.z + dz, Math.max(gh, exp) + 0.55);
+      // Hold the surface plane when a wheel overhangs a kicker lip, roof edge, or sheer drop.
+      return Math.abs(h - exp) > 0.55 ? exp : h;
+    };
+    let hF, hR, roll = 0;
+    if (B) {
+      hF = probe(fx * wb, fz * wb);
+      hR = probe(-fx * wb, -fz * wb);
+    } else {
+      const hFL = probe(fx * wb + lx * tw, fz * wb + lz * tw);
+      const hFR = probe(fx * wb - lx * tw, fz * wb - lz * tw);
+      const hRL = probe(-fx * wb + lx * tw, -fz * wb + lz * tw);
+      const hRR = probe(-fx * wb - lx * tw, -fz * wb - lz * tw);
+      hF = (hFL + hFR) * 0.5; hR = (hRL + hRR) * 0.5;
+      const hL = (hFL + hRL) * 0.5, hRt = (hFR + hRR) * 0.5;
+      roll = clamp(Math.atan2(hL - hRt, 2 * tw), -0.35, 0.35);
+    }
+    c.tx0 = clamp(-Math.atan2(hF - hR, 2 * wb), -0.55, 0.55);
+    c.tz0 = B && !c.ai && !c.driven ? 0.2 : roll;
+  }
+
   // Up and down: cars and bikes follow the ground they are on (the street, a stunt ramp, a raised deck, a
-  // roof); when it falls away under them (off the top of a ramp, off a deck edge) they fly on with the
-  // vertical speed the ramp gave them, and land on whatever is below. A face too tall to drive up (the
-  // side of a ramp, a deck) stops them like a wall.
+  // roof); when it falls away under them (off a ramp, a raised drawbridge leaf, a deck edge) or a sharp crest
+  // curves away faster than gravity, they launch from their real velocity along the surface (hs * slope), not
+  // frame-to-frame dy/dt. Steep cliffs and faces too tall to climb stop them like a wall.
   function vertical(c, dt, px, pz) {
     const hs = Math.hypot(c.vx, c.vz);
     if (c.air) {
-      c.vy -= 22 * dt; c.y += c.vy * dt; c.tx += c.tvx * dt; c.tz += c.tvz * dt;
+      c.vy -= GRAV * dt; c.y += c.vy * dt; c.tx += c.tvx * dt; c.tz += c.tvz * dt;
       c.flipA = (c.flipA || 0) + Math.abs(c.tvz) * dt + Math.abs(c.tvx) * dt;
       if (!c.tvx && !c.tvz && !(c.kind === 'bike' && c.driven && c.tx < -0.2)) c.tx = damp(c.tx, clamp(-Math.atan2(c.vy, Math.max(hs, 5)) * 0.8, -0.7, 0.7), 4, dt);
       c.airT = (c.airT || 0) + dt; c.apex = Math.max(c.apex || 0, c.y);
@@ -444,78 +492,176 @@ export function createVehicles(scene, L, fx, audio) {
         // landing hard dents it a little (game/damage.js thresholds apply)
         if (api.onImpact && impact > 9) api.onImpact(c, impact * 0.6, null);
         c.airT = 0; c.apex = 0; c.flipA = 0; c.vyRamp = 0;
+        const g = surfaceGrad(sl, c.x, c.z, gh, _grad);
+        c.gx = g.gx; c.gz = g.gz;
+        sampleAttitude(c, gh, g.gx, g.gz);
       }
       return;
     }
-    // nothing drives under the causeway's arched span (there is only sea there): a car set down beneath it (a debug
-    // spawn, a save from before the span) belongs on the deck
+    // nothing drives under the causeway's arched span, viaduct, links, or Sawgrass trestle (there is only water
+    // there): a car set down beneath them (a debug spawn, a save from before the span) belongs on the deck
     const sy = onViaduct(c.x, c.z) ? viaductY(c.x) : (linkY(c.x, c.z) || spanY(c.x, c.z));
-    const gh = c.gy = surf.at(c.x, c.z, Math.max(c.y + 0.75, sy > 0 ? sy + 0.5 : 0)), sl = surf.last, top = surf.at(c.x, c.z);
-    if (top - c.y > 0.75 && top > gh) {
+    // Limit up-step by speed so cars never pop up 0.75 m ledges, while keeping 0.2-0.34 m curbs drivable.
+    const stepCap = Math.max(0.42, hs * dt * 0.62 + 0.14);
+    const top = surf.at(c.x, c.z), topSurf = surf.last;
+    const bridgeSnap = (sy > 0 && c.y < sy - 0.5) || (!!(topSurf && topSurf.trestle) && c.y < top - 0.35);
+    const gh = c.gy = bridgeSnap ? top : surf.at(c.x, c.z, c.y + stepCap), sl = bridgeSnap ? topSurf : surf.last;
+    if (!bridgeSnap && top - c.y > stepCap && top > gh) {
       // a face too tall to climb: back to where we were, bounce off
       c.x = px; c.z = pz; c.impact = Math.max(c.impact || 0, hs); c.vx *= -0.25; c.vz *= -0.25;
       if (api.onImpact && hs > 7) api.onImpact(c, hs * 0.8, null);
       return;
     }
+    const g = surfaceGrad(sl, c.x, c.z, gh, _grad);
+    const gradMag = Math.hypot(g.gx, g.gz);
+    // Reject un-drivable cliffs/retaining faces (> ~30 deg, slope > 0.58) when driving uphill into them;
+    // keeps switchbacks (0.135), bridges (0.29), stunt ramps (0.36), Grand Stair (0.44), and T-045 leaves (<= 25 deg) drivable.
+    if (!bridgeSnap && sl && !sl.kicker && !sl.median && gradMag > 0.58 && gh > c.y + 0.04 && (c.vx * g.gx + c.vz * g.gz) > 0) {
+      c.x = px; c.z = pz;
+      const nx = g.gx / gradMag, nz = g.gz / gradMag, vn = c.vx * nx + c.vz * nz;
+      if (vn > 0) {
+        c.impact = Math.max(c.impact || 0, vn);
+        c.vx -= 1.25 * vn * nx; c.vz -= 1.25 * vn * nz;
+        if (api.onImpact && vn > 7) api.onImpact(c, vn * 0.8, null);
+      }
+      return;
+    }
+    const prev = c.surf;
+    const pg = surfaceGrad(prev, px, pz, c.y, _prevGrad);
+    const vySurf = c.vx * pg.gx + c.vz * pg.gz;
+    const vyNew = c.vx * g.gx + c.vz * g.gz;
     const dy = gh - c.y;
-    if (dy < -0.12 && sl !== c.surf) {
-      // the ground fell away: fly on with what the ramp gave us
-      const prev = c.surf;
-      c.air = true; c.vy = Math.max(0, c.vyRamp || 0); c.airT = 0; c.apex = c.y; c.flipA = 0;
+    // Off a ramp/deck/drawbridge edge: launch from real velocity along the surface being left (not a curb).
+    if (!bridgeSnap && dy < -0.12 && sl !== prev && !(prev && prev.median)) {
+      c.air = true;
+      c.vy = clamp(vySurf, 0, prev && prev.kicker ? 16 : 14);
+      c.vyRamp = c.vy; c.airT = 0; c.apex = c.y; c.flipA = 0;
       if (prev && prev.kicker && api.onTakeoff) api.onTakeoff(c, prev, hs);
       // a little twist off a kicker at speed: half the fun of the jump (never with reduced motion)
       if (prev && prev.kicker && !reducedMotion && hs > 14 && c.kind !== 'bike' && Math.abs(c.steerLast || 0) > 0.5) c.tvz = -Math.sign(c.steerLast) * 6.6;
-      c.surf = null;
+      c.surf = null; c.gx = 0; c.gz = 0;
       return;
     }
-    c.vyRamp = dt > 0 ? clamp(dy / dt, -30, 30) : 0;
-    c.y = gh; c.vy = 0; c.surf = sl;
-    if (sl && !sl.rect) c.tx = damp(c.tx, -Math.atan(c.vyRamp / Math.max(hs, 3)), 14, dt);
+    // Continuous convex crest at very high speed: float briefly only when the road curves down faster than gravity.
+    if (!bridgeSnap && dt > 0 && prev && !prev.median && sl === prev && vySurf > 2.0 && (vyNew - vySurf) / dt < -GRAV * 1.15) {
+      c.air = true;
+      c.vy = clamp(vySurf * 0.55, 0, 5.5);
+      c.vyRamp = c.vy; c.airT = 0; c.apex = c.y; c.flipA = 0;
+      c.surf = null; c.gx = 0; c.gz = 0;
+      return;
+    }
+    c.vyRamp = clamp(vyNew, -16, 16);
+    if (bridgeSnap) {
+      c.y = gh;
+    } else {
+      const expDy = vyNew * dt;
+      if (dy > 0) {
+        // Track smooth slopes without tire sink; damp sudden upward curb steps (0.2-0.34 m).
+        const slopeUp = Math.max(0, expDy) + 0.04;
+        if (dy <= slopeUp) c.y = gh;
+        else c.y = Math.min(gh, c.y + slopeUp + Math.min(dy - slopeUp, (4.5 + hs * 0.15) * dt));
+      } else if (dy < 0) {
+        const slopeDn = Math.min(0, expDy) - 0.04;
+        if (dy >= slopeDn) c.y = gh;
+        else c.y = Math.max(gh, c.y + slopeDn - Math.min(slopeDn - dy, (6.0 + hs * 0.15) * dt));
+      }
+    }
+    c.vy = 0; c.surf = sl;
+    c.gx = g.gx; c.gz = g.gz;
+    sampleAttitude(c, gh, g.gx, g.gz);
   }
 
   function updateCar(c, dt, user) {
     if (c.off || c.sink || onRails(c)) return;
-    // a parked car at rest: nothing to integrate until something moves it
-    if (!c.driven && !c.ai && !c.air && c.vx * c.vx + c.vz * c.vz < 0.0004 && !c.vy && Math.abs(c.spin) < 0.01 && Math.abs(c.tx) < 0.01 && Math.abs(c.tz - (c.kind === 'bike' ? 0.2 : 0)) < 0.01) { c.vx = c.vz = 0; c.impact = 0; return; }
+    // a parked car at rest: nothing to integrate until something moves it (keep resting slope attitude)
+    if (!c.driven && !c.ai && !c.air && c.vx * c.vx + c.vz * c.vz < 0.0004 && !c.vy && Math.abs(c.spin) < 0.01
+      && Math.abs(c.tx - (c.tx0 || 0)) < 0.01 && Math.abs(c.tz - (c.tz0 ?? (c.kind === 'bike' ? 0.2 : 0))) < 0.01) {
+      c.vx = c.vz = 0; c.impact = 0; return;
+    }
     const inp = c.wreck ? null : c.driven ? user : c.ai && c.ai.pursuit && !(c.ai.stun > 0) ? c.ai.inp : null;
     const perf = c.perf || 1;
     const B = c.kind === 'bike', T = c.spec || VTYPES.sedan;
     if (!c.air && c.vy > 0.5) c.air = true;                 // thrown by a blast
+    let vf = 0, vl = 0;
+    const topSp = T.top * (0.55 + 0.45 * perf);
     if (inp && !c.air) {
       let fx_ = Math.sin(c.yaw), fz = Math.cos(c.yaw);
-      let vf = c.vx * fx_ + c.vz * fz;
+      vf = c.vx * fx_ + c.vz * fz;
       const sf = clamp(Math.abs(vf) / 6, 0, 1) * (vf >= 0 ? 1 : -1);
       c.yaw += inp.steer * sf * (T.steer / (1 + Math.abs(vf) * 0.03)) * (inp.hand ? 1.4 : 1) * dt;
       c.steerLast = inp.steer;
       fx_ = Math.sin(c.yaw); fz = Math.cos(c.yaw);
       const rx = -fz, rz = fx_;
       vf = c.vx * fx_ + c.vz * fz;
-      let vl = c.vx * rx + c.vz * rz;
-      if (inp.throttle > 0) { if (!c.cut) vf += T.acc * perf * (1 - clamp(vf / (T.top * (0.55 + 0.45 * perf)), 0, 1)) * dt; }
+      vl = c.vx * rx + c.vz * rz;
+      const g = c.surf ? surfaceGrad(c.surf, c.x, c.z, c.y, _grad) : (_grad.gx = _grad.gz = 0, _grad);
+      const gm = Math.hypot(g.gx, g.gz);
+      const sinInv = gm > 1e-4 ? 1 / Math.sqrt(1 + gm * gm) : 0;
+      const agx = -GRAV * g.gx * sinInv, agz = -GRAV * g.gz * sinInv;
+      const gFwd = agx * fx_ + agz * fz, gLat = agx * rx + agz * rz;
+      if (inp.throttle > 0) { if (!c.cut) vf += T.acc * perf * (1 - clamp(vf / topSp, 0, 1)) * dt; }
       else if (inp.throttle < 0) { vf -= (vf > 0.5 ? T.brake : 14 * Math.min(1, T.acc / 20)) * dt; if (vf < -14) vf = -14; }
-      else vf -= Math.sign(vf) * Math.min(Math.abs(vf), 2.5 * dt);
+      else {
+        // Lower rolling resistance when coasting with gravity on a hill so cars genuinely gain speed downhill.
+        const rollRes = Math.abs(gFwd) > 1.2 && (vf === 0 || Math.sign(vf) === Math.sign(gFwd)) ? 1.0 : 2.5;
+        vf -= Math.sign(vf) * Math.min(Math.abs(vf), rollRes * dt);
+      }
+      if (gm > 1e-4) {
+        if (inp.hand && Math.abs(vf) < 1.5 && Math.abs(gFwd) < 12) {
+          vf = 0;
+        } else {
+          // Stunt ramps and their landing boxes were tuned before slope gravity; soften uphill drag under throttle
+          // so designed jumps stay within 10% of their original arcs.
+          const stuntUp = c.surf && c.surf.stunt && inp.throttle > 0 && gFwd < 0;
+          const gScale = stuntUp ? 0.2 : 1.0;
+          const effG = inp.throttle === 0 && Math.abs(vf) < 0.25 && Math.abs(gFwd) < 1.1 ? 0 : gFwd * gScale;
+          vf += effG * dt;
+        }
+      }
       vf *= Math.exp(-(inp.hand ? 1.3 : 0.3) * dt);
-      // lateral grip: lose it under handbrake or once already sliding => drift
+      // lateral grip: lose it under handbrake or once already sliding => drift; tire grip resists cross-slope pull
       const grip = B ? T.grip : inp.hand ? 1.1 : Math.abs(vl) > 7 ? T.grip * 0.4 : T.grip;
+      if (gm > 1e-4 && !B) {
+        const excess = Math.max(0, Math.abs(gLat) - grip * 0.6);
+        if (excess > 0) vl += Math.sign(gLat) * excess * dt;
+      }
       vl *= Math.exp(-grip * dt);
       c.vx = fx_ * vf + rx * vl; c.vz = fz * vf + rz * vl;
       c.slip = Math.abs(vl);
-      if (B) {
-        // lean into the turn; the front wheel comes up when you open the throttle from low speed
-        c.tz = damp(c.tz, -inp.steer * clamp(Math.abs(vf) / 20, 0, 1) * 0.6, 7, dt);
-        c.tx = damp(c.tx, inp.throttle > 0 && vf > 2.5 && vf < 26 && !reducedMotion ? -0.5 : 0, inp.throttle > 0 ? 4 : 9, dt);
-      } else {
-        c.tz = damp(c.tz, clamp(vl * 0.012, -0.12, 0.12), 8, dt);
-        if (!c.surf || c.surf.rect) c.tx = damp(c.tx, 0, 8, dt);
-      }
     } else {
+      // Parked / coasting without a driver: handbrake holds it on slopes instead of rolling away.
       const k = Math.exp(-(c.air ? 0.2 : 2.4) * dt);
       c.vx *= k; c.vz *= k; c.yaw += c.spin * dt; c.spin *= Math.exp(-2.2 * dt); c.slip = 0;
-      if (!c.air && c.vy <= 0 && !c.surf) { c.tx = damp(c.tx, 0, 6, dt); c.tz = damp(c.tz, B && !c.ai ? 0.2 : 0, 6, dt); }   // parked bikes rest on the stand
     }
     const px = c.x, pz = c.z;
     c.x += c.vx * dt; c.z += c.vz * dt;
     vertical(c, dt, px, pz);
+    if (!c.air) {
+      const pitchG = c.tx0 || 0, rollG = c.tz0 || 0;
+      if (inp) {
+        if (B) {
+          // lean into the turn; the front wheel comes up when you open the throttle from low speed
+          c.tz = damp(c.tz, -inp.steer * clamp(Math.abs(vf) / 20, 0, 1) * 0.6, 7, dt);
+          const wh = inp.throttle > 0 && vf > 2.5 && vf < 26 && !reducedMotion ? -0.5 : 0;
+          c.tx = damp(c.tx, pitchG + wh, inp.throttle > 0 ? 4 : 9, dt);
+        } else {
+          // Light weight transfer: nose lifts under throttle (stronger uphill), dips braking (stronger downhill).
+          let wt = 0;
+          if (!reducedMotion) {
+            if (inp.throttle > 0 && !c.cut) {
+              wt = -0.032 * clamp(1 - vf / topSp, 0.15, 1) * (1 + clamp(-pitchG * 2.5, 0, 1.2));
+            } else if ((inp.throttle < 0 && vf > 0.5) || (inp.hand && vf > 2)) {
+              wt = 0.038 * clamp(vf / 12, 0.2, 1) * (1 + clamp(pitchG * 2.5, 0, 1.2));
+            }
+          }
+          c.tx = damp(c.tx, pitchG + wt, 11, dt);
+          c.tz = damp(c.tz, rollG + clamp(vl * 0.012, -0.12, 0.12), 10, dt);
+        }
+      } else if (c.vy <= 0) {
+        c.tx = damp(c.tx, pitchG, 8, dt);
+        c.tz = damp(c.tz, rollG, 8, dt);
+      }
+    }
     const sp0 = Math.hypot(c.vx, c.vz);
     hitSolids(c, 0.35);
     if (c.impact > 0 && api.onImpact) api.onImpact(c, c.impact, null);
