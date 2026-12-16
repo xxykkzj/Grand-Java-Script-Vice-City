@@ -23,10 +23,14 @@ The lead reviews, decides and merges.
 | I-004 | Inspection: Palisade Heights (terrain, switchbacks, viaduct, night lighting, sparse spots) | — | todo | — | docs/reviews/I-004-*.md (new) | Sonnet subagent on the real GPU, per DISPATCHER.md |
 | T-033 | Sawgrass at night: boardwalk lanterns, lit tower and clearing, mid-lot and picnic lights, the clearing as a campfire place, mangrove and spring-run markers (warm, dim) | — | todo | — | src/world/parkWorld.js, src/world/sawgrassModels*.js (new pieces), lamplight park map | From I-003 findings 1, 2, 4, 6. Heavy lifting: antigravity |
 | T-034 | Airboat at night: visible hummocks (reflector stakes or a rim), gentle grounding instead of 42 hp; softer dock ring and lens halos | — | todo | — | src/vehicles/boats.js, src/world/park*.js, tests/parktest.py | From I-003 findings 3, 5. codex |
+| T-035 | Camera eases back behind the courier on foot / swimming / on deck (idle 1.5 s), pitch returns, no swing when reversing, Auto/Manual setting | — | todo | — | src/player/camera.js, settings UI, tests/camfollow.py (new) | Owner's request. Brief: docs/collab/briefs/T-035-camera-recenter.md |
+| D-002 | A landscape plan for the whole map: island causeways, satellite places, ferries, fewer forced chains (2–3 plans + map images) | — | todo | — | docs/reviews/D-002-*.md (new) | Owner's request. Brief: docs/collab/briefs/D-002-map-plan.md. Suits antigravity |
 
 ## Dispatch queue (kept by the lead; the dispatcher takes the first `todo` entries, see docs/collab/DISPATCHER.md)
 
 4. P6 → antigravity (Palisade story)
+4a. T-035 → codex (camera follow: the owner's request)
+4b. D-002 → antigravity (the map plan: the owner's request; docs only)
 5. T-025, T-026, T-027 → codex (unblocked: T-024 merged)
 5e. T-033 → antigravity, T-034 → codex (I-003)
 5d. I-004 → Sonnet subagent (inspect Palisade)
