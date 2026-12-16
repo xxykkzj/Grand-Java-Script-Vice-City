@@ -65,3 +65,15 @@
 - Map and GPS: the big map shows the viaduct, the three tiers' road ladder, Starlite Drive-In, Wave 86 Summit and South Cove; the GPS drive route follows the roads over the viaduct and through every hairpin.
 
 ## Lead's decisions
+
+*Decided 2026-12-16 by the lead.* A thorough pass: 21 close-ups and every route walked, driven, swum and boated.
+
+1. **Findings 1, 3, 4, 5 and 6 become T-048** (one systems task, codex or a Claude subagent: the dispatcher's choice):
+   - night lamps on the dark roads (target ≤ 14 m to a pool on the main roads, like T-033);
+   - the silhouette swap fades instead of popping;
+   - raise the Grand Stair ramps ~0.55 m;
+   - open gaps into the north and west overlooks;
+   - soften the villa-pool and observatory light discs.
+
+   **The overlook gaps go first, because they block T-026's photo spots.** The 1.2 km lap is a design note, not a fix; it goes into the T-044/D-003 thinking about Palisade.
+2. **Finding 2 becomes A9** (antigravity): a dressing pass and a small prop kit for the headland (lawns, villas, the drive-in edges). Brief it like T-033: name the places, the budget (≤ +3 calls and ≤ +40k triangles in any view), and real-GPU night and day shots.
