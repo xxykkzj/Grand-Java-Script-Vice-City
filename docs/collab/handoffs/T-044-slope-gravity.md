@@ -94,3 +94,12 @@ All 8/8 clean and within −1.2% to −6.4% (budget: within ±10%).
 
 ## Review (filled by the reviewer)
 -
+
+## Dispatcher verification (claude, 2026-12-17)
+
+Haiku subagent on the owner's PC, branch merged with origin/main:
+- palisadetest 27/27: sedan uphill 25.41 m/s, flat 28.62, downhill 31.51; crest maxVy 3.97, 0 airborne frames; cross-roll 0.134 rad; parked drift 0.
+- smoke 23/23, savetest 25/25, herotest 118/118, heroalloc, driverslots, carflicker swaps, cheat 24/24, beach 35/35, vaulttest 61/61, lanterntest 29/29, parktest 40/40, lagoontest 52/52, waterfronttest 59/59, bridgetest 18/18.
+- `tests/solidpairs.py` fails identically on main: its line-24 check `endsWith('/vehicles/vehicles.js')` misses Windows backslash paths; with a regex accepting `\` (scratch copy) main and T-044 both pass 4/4. A small test fix for whoever owns it.
+- viewperf vs fresh main: 28 PASS / 0 FAIL (calls +0.00 %, tris ≤ +0.10 %). **Advisory:** JS time +24–26 % on high/west-wall and high/crown (SwiftShader, busy PC); worth a real-GPU look since slope physics runs per frame.
+- Driving feel isn't covered by a test: the owner should try the Palisade switchbacks.
