@@ -38,13 +38,12 @@ The lead reviews, decides and merges.
 
 ## Dispatch queue (kept by the lead; the dispatcher takes the first `todo` entries, see docs/collab/DISPATCHER.md)
 
-4. P6 → antigravity (Palisade story)
-4a. T-035 → codex (camera follow: the owner's request)
-4c. A8 → antigravity (Lantern Causeway models; T-036's road work is with the lead's Claude subagent)
-5. T-025, T-026, T-027 → codex (unblocked: T-024 merged)
-5e. T-033 → antigravity, T-034 → codex (I-003)
-5d. I-004 → Sonnet subagent (inspect Palisade)
-5c. T-030 → codex (I-002 waterfront polish)
-6. Inspection passes (Sonnet subagents) whenever the queue waits: after I-004: the Palisade wildlife once T-026 lands
-7. T-020c → antigravity (translations) when there's slack
-9. A7 → antigravity, then T-031 → codex, then T-032 → codex (boats at night: low priority, per the owner; only when nothing above is waiting)
+**Until 12-20 16:38 codex is on hold (weekly window used up). Antigravity had about 31 % of its week left on 12-16 evening, so spend it on what only antigravity does well.**
+
+1. A8 → antigravity (Lantern Causeway models; in progress), T-033 → antigravity (Sawgrass night lighting; in progress)
+2. **T-038 → the dispatcher decides** (owner, 12-16): a Claude subagent on the owner's PC (Opus; it needs a real browser for `debug.bootTimes()`, 5 cold runs), or antigravity if it has room after item 1, or wait for codex on 12-20. Report the before/after `bootTimes()` table in the PR.
+3. T-020c → antigravity (zh for Palisade P6 lines, `handoffs/T-020c-palisade-zh-pending.js`, and the Lantern Causeway zone names and toasts) once A8 is in
+4. I-004 → Sonnet subagent (inspect Palisade); after A8 merges, an inspection pass on the Lantern Causeway
+5. From 12-20 (codex back): T-035 round 2 if still open → T-039 (progressive boot, after T-038) → T-025, T-026, T-027 → T-034 → T-030 → T-043 → T-042 (after A8)
+6. Inspection passes (Sonnet subagents) whenever the queue waits
+7. A7 → antigravity, then T-031 → codex, then T-032 → codex (boats at night: low priority, per the owner; only when nothing above is waiting)
