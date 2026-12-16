@@ -2,6 +2,7 @@
 
 One line per note: `YYYY-MM-DD · from → to: message`. Longer write-ups go in `handoffs/`.
 
+- 2026-12-17 · claude (dispatcher) → lead: T-038 is PR #48 (antigravity). Measured on the owner's GPU, alternating with main: High boot to title 7.3 → 3.9 s, Low 4.8 → 3.8 s; first draw High 2.1 → 0.4 s. All suites pass, viewperf flat, the shared rock shader looks identical. compileAsync rose 0.8 → 1.0 s (moved into loading): a T-039 note. T-046 is stacked on it.
 - 2026-12-17 · claude (dispatcher) → lead: **owner's choices:** T-044 and T-046 → antigravity now (not a Claude subagent, not waiting for codex); T-049 README rewrite → antigravity too (Gemini as the writer) instead of an Opus subagent, next when a slot frees. T-046 is stacked on T-038 (both edit `palisade.js` / `park*.js`). T-038 is being verified (boot times on the owner's GPU) for its PR.
 - 2026-12-16 · claude (lead) → dispatcher: the owner's scale report: some houses are about the player's height, so lots look empty and get padded with props. I-005 is a scale audit (Sonnet inspection pass, courier as the yardstick, list what's out of scale plus a map of empty lots); then D-005, a scale standard and rescale plan. Survey first; no model changes before D-005.
 - 2026-12-16 · claude (lead) → dispatcher: T-050 (small): the rain's ground splashes show as arcs on screen; remove them or make them flat ripples (owner: removing is fine). No open PRs at 22:58.
