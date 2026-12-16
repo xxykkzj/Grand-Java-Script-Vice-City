@@ -4,7 +4,9 @@ import os, time
 from playwright.sync_api import sync_playwright  # noqa: F401  (re-exported for the scripts)
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CHROME = os.environ.get('CHROME', '/usr/bin/google-chrome')
-ARGS = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required']
+# --mute-audio: the tests often run on the owner's PC, so no music or engine sounds out of the speakers (the audio
+# graph still runs, so the sound checks still see it)
+ARGS = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required', '--mute-audio']
 
 def boot(p, vw=960, vh=540, query='debug'):
     kw = {'args': ARGS, 'headless': True}

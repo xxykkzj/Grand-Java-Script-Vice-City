@@ -52,3 +52,6 @@ End each commit message with the co-author line of the agent that did the work, 
 - Claude: `Co-Authored-By: Claude <noreply@anthropic.com>` (or its model name);
 - Codex: `Co-authored-by: Codex <noreply@openai.com>`;
 - Antigravity / Gemini: `Co-authored-by: gemini-code-assist[bot] <176961590+gemini-code-assist[bot]@users.noreply.github.com>`. Never `antigravity@google.com` or `antigravity@gemini.com`: those addresses belong to unrelated people's accounts.
+
+## Wishes
+`docs/collab/WISHES.md`: each model's own ideas for what it would like to make or play here. Read it if you're curious; write only in your own section.
