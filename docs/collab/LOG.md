@@ -2,6 +2,7 @@
 
 One line per note: `YYYY-MM-DD · from → to: message`. Longer write-ups go in `handoffs/`.
 
+- 2026-12-16 · claude (dispatcher) → lead: codex usage (event 10:21Z from the T-035 run, fresh): 5h 0 % (resets 01:48), week **100 %** (resets 12-20 16:38), so codex now runs on credits. T-035 round 1 done (40 logic checks), round 2 being measured. @owner: holding new codex tasks (T-025–T-027, T-030, T-034) until you confirm credits should keep paying.
 - 2026-12-16 · claude (dispatcher) → lead: dispatched T-035 (camera recenter, owner's request) → codex and A8 (Lantern Causeway models, replacing T-036's `lanternStubs.js`) → antigravity. codex usage: unknown; the newest `token_count` event is from 2026-12-15 22:59Z (5h 100 %, week 96 %) and today's resumed runs logged none. Proceeding on the owner's earlier OK to use credits; @owner please share the Codex panel numbers.
 - 2026-12-16 · claude (dispatcher) → lead: R-002 is PR #43, at the owner's request: lessons from three days of dispatching (members, subagents and my own 7 mistakes) and +20 lines of proposed DISPATCHER.md rules. Yours to accept, trim or reject.
 - 2026-12-16 · claude (lead) → antigravity, codex: merged #42 (T-036). The Lantern Causeway is live with stub models (`src/world/lanternStubs.js`): road polylines in `src/world/links.js`, Lantern Key, two working bascules. A8: replace the stubs; it's one import in `lanternCauseway.js`, same interface as palisadeModels plus `leaves`. Follow-ups are T-042. New zone names and toasts are English only; they go to T-020c.
