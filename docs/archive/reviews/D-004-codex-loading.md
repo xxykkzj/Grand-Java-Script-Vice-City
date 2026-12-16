@@ -157,3 +157,19 @@ Time a normal fresh load with `?debug&perf` on the oldest supported phone (Low) 
 6. **Regional routing — codex.** Tile search and validate boundary routes before expanding the grid.
 
 ## Lead's decisions
+
+*Decided 2026-12-16 by the lead.* Accepted: a clear, measured review. `debug.mem()` and `debug.bootTimes()` are the numbers every handoff reports from now on.
+
+1. **The 15 s figure was the test harness, not the game.** Here it is 5.4 s (Low) / 7.1 s (High) from load to the title, and 9.7 s on the lead's 2-core runner.
+2. **Cheap wins first (T-038, codex), then progressive boot (T-039, codex).** About 4.4 s of High's 7 s is not in the remote districts:
+   - the 1.2–1.4 s stall at the 56 % `pause(20)`;
+   - 2.1 s of Sawgrass and Palisade ground painting;
+   - a 1.1 s first draw on High.
+   Fixing those has no save, warp or mission risk and may get close to the target on its own. Progressive boot (slice 1 as written, with the arrival hold and `worldFullyBuilt`) follows straight after. It is still the owner's direction and is needed before phase 3 regardless. Its target is re-measured after T-038.
+3. **Terrain painting (slice 2) goes to codex, inside T-038, not antigravity.** It's systems work.
+4. **Memory isn't urgent:** 87 MB of geometry and a 233 MB heap on High.
+   - Static packing and CPU release (slices 3 and 4) become T-040, before phase 3.
+   - District disposal (slice 5) is T-041, before phase 4.
+   - Regional routing (slice 6) waits until the nav grids grow (phase 3/4).
+   - GPS grids stay lazy.
+5. **The owner's phone check** (`?debug&perf`, then the `memCopies` step) is the owner's to run whenever convenient. It sets the real ceiling for T-040/T-041.
