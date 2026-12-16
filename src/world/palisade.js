@@ -355,27 +355,23 @@ export function palisadeWalkable(x, z) {
 }
 
 // Clamp a vehicle or walker inside the Palisade headland (or onto the South Cove Jetty), pushing inward off cliffs
-export function clampPalisade(o, m, w) {
+export function clampPalisade(o, m, w = 0) {
   let hit = false;
   if (onJetty(o.x, o.z, 1.2) && o.z > 142) {
-    if (o.x < JETTY.x0 + m - 0.3) {
-      if (w & 2) return false;
-      o.x = JETTY.x0 + m - 0.3; hit = true;
-    } else if (o.x > JETTY.x1 - m + 0.3) {
-      if (w & 2) return false;
-      o.x = JETTY.x1 - m + 0.3; hit = true;
-    }
-    if (o.z > JETTY.z1 - m) {
-      if (w & 2) return false;
-      o.z = JETTY.z1 - m; hit = true;
-    }
+    // South Cove Jetty has no rails: player vehicles and walkers may drive or step off its end and open sides.
+    if (w & 1) return false;
+    if (o.x < JETTY.x0 + m - 0.3) { o.x = JETTY.x0 + m - 0.3; hit = true; }
+    else if (o.x > JETTY.x1 - m + 0.3) { o.x = JETTY.x1 - m + 0.3; hit = true; }
+    if (o.z > JETTY.z1 - m) { o.z = JETTY.z1 - m; hit = true; }
     return hit;
   }
+  // Already off South Cove Jetty in the cove water: never snap a player or vehicle back onto the headland.
+  if ((w & 1) && o.z > 142 && o.x > JETTY.x0 - 20 && o.x < JETTY.x1 + 20 && headlandSD(o.x, o.z) > -0.2) return false;
   const sd = headlandSD(o.x, o.z), lim = -(m + 0.8);
   if (sd > lim) {
     // Allow vehicles and walkers across the Lumina East Viaduct landing seam (x ~ 460, z 44..62)
     if (o.x < 466 && o.z > VIADUCT.z0 + m - 0.5 && o.z < VIADUCT.z1 - m + 0.5) return false;
-    // Allow walkers onto the South Cove Jetty entrance mouth
+    // Allow vehicles and walkers onto the South Cove Jetty entrance mouth
     if (o.x > JETTY.x0 + 0.4 && o.x < JETTY.x1 - 0.4 && o.z > 136 && o.z < JETTY.z1) return false;
     const gx = headlandSD(o.x + 0.6, o.z) - headlandSD(o.x - 0.6, o.z);
     const gz = headlandSD(o.x, o.z + 0.6) - headlandSD(o.x, o.z - 0.6);
@@ -385,7 +381,6 @@ export function clampPalisade(o, m, w) {
     o.z -= (gz / gl) * push;
     hit = true;
   }
-  void w;
   return hit;
 }
 

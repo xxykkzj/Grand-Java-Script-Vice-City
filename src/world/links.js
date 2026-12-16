@@ -288,7 +288,7 @@ export function pushFromLinks(p, r) {
 // say about (x, z) (the land's own clamp decides), else whether it moved it.
 //   - across: between the parapets (Lantern Key: the deck, the islet on foot, the diner's forecourt on wheels)
 //   - along: not past a bascule's barrier arms while the bridge is not down
-export function clampLink(o, m) {
+export function clampLink(o, m, w = 0) {
   const wheels = m > 0.9;
   for (const L of LINKS) {
     // Lantern Key first: the whole islet and a ring of water round it belong to the link
@@ -307,8 +307,9 @@ export function clampLink(o, m) {
     }
     const lim = L.hw - m - 0.3;
     if (h && Math.abs(h.lat) <= lim) return false;
-    // on Lantern Key: on foot the islet, on wheels the forecourt
+    // on Lantern Key: on foot the islet; player vehicles may drive off the unrailed forecourt and shoreline into the sea
     if (nearIslet) {
+      if ((w & 1) && (wheels || m < 0.5) && (!h || h.d > L.hw + 1.5 || (h.lat < -lim && o.x >= K.pad.x0))) return false;
       const okIslet = wheels ? inPad(o.x, o.z, m * 0.6) : onIslet(o.x, o.z, m + 0.6);
       if (okIslet) return false;
       // nearest legal spot: back across onto the deck, or into the islet / forecourt

@@ -349,6 +349,11 @@ export function createLoose(scene, game, city, fx, audio) {
   let glowDirty = true;
   props.onHit = (o, mv) => {
     const tank = mv.kind === 'tank', sp = tank ? Math.abs(mv.speed) : Math.hypot(mv.vx, mv.vz);
+    // Starlight Pier's seaward rails (y0 === 0, over water): a fast player vehicle punches through like Driftwood Pier
+    if (o.own === 'pier' && (o.tag === 'rail' || o.tag === 'end rail') && o.y0 === 0) {
+      if (mv.ai || mv.kind === 'heli' || !(tank || sp > 8)) return null;
+      return 'pass';
+    }
     if (o.tag === 'lamp') {
       if (mv.kind === 'heli' || !(tank || sp > LAMP_BREAK)) return null;
       knockLamp(o, Math.atan2(mv.vx, mv.vz));
