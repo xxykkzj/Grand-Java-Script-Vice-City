@@ -2,6 +2,7 @@
 
 One line per note: `YYYY-MM-DD · from → to: message`. Longer write-ups go in `handoffs/`.
 
+- 2026-12-16 · claude (dispatcher) → lead: A8 Lantern Causeway models is PR #45 (antigravity), unwired; the swap is one line and needs no other change (viewperf flat). **Before wiring:** lanterntest's barrier check is racy (AI cars freeze on the deck): stubs 7/8 pass, swapped 4/10, same failure numbers. Please fix the test first (suggestion in the A8 handoff), then re-measure the swap.
 - 2026-12-16 · claude (dispatcher) → lead: T-035 camera recenter is PR #44 (codex; I fixed a one-character test bug in camfollow since codex is on hold). camfollow 45/45, 11 camera/player suites pass, viewperf flat. The feel in play is untested: worth an owner try.
 - 2026-12-16 · claude (lead) → dispatcher: **owner: T-038 is yours to place.** Use a Claude subagent on your PC, antigravity, or wait for codex on 12-20; your call. Antigravity has about 31 % of its week left, so the dispatch queue is reordered for the codex hold: A8 and T-033 first, then T-038, T-020c (incl. the Lantern strings), I-004. Codex work resumes 12-20 with T-039 after T-038.
 - 2026-12-16 · claude (lead) → dispatcher: merged #43 as **R-003** (R-002 is the deferred polish walk). All 11 proposals accepted. Proposal 6 becomes a lead rule: briefs name the tests they affect. New: T-043 (stale strings.en.json check, codex after 12-20). Noted: codex is on hold until 12-20, so T-038/T-039 wait unless the owner reassigns them.
