@@ -194,6 +194,67 @@ def run_checks(shots_dir=None):
                bus_climb['ok'] and bus_climb['yMax'] >= 13.8 and not bus_climb['sunk'],
                {k: bus_climb[k] for k in ('ok', 'sunk', 'airFrames', 'yMax')})
 
+            # 4b. T-044 slope gravity & crest check: 30 m/s sedan up steepest switchback (Ramp 1A),
+            # uphill vs downhill speed, parked handbrake, and body pitch/roll on grade.
+            slope_res = J("""() => {
+                const g = __neon, d = g.debug, V = g.vehicles, dt = 1 / 30;
+                const ctl0 = () => ({ move: 0, strafe: 0, sprint: false, jump: false, throttle: 0, steer: 0, hand: false, up: false, down: false });
+                const spawn = (x, z, yaw, sp = 0) => {
+                    d.leave();
+                    const v = V.cars[d.asType('sedan', x, z, yaw)];
+                    v.y = v.gy = g.L.surf.at(x, z, 99); v.surf = g.L.surf.last;
+                    v.vx = Math.sin(yaw) * sp; v.vz = Math.cos(yaw) * sp;
+                    v.vy = 0; v.air = false; v.tx = 0; v.tz = 0; v.tvx = 0; v.tvz = 0; v.spin = 0; v.vyRamp = 0;
+                    d.drive(v);
+                    return v;
+                };
+                // Sedan at 30 m/s up Ramp 1A (x = 505, z = 30 -> -88 over crest at z = -75)
+                const vc = spawn(505, 30, Math.PI, 30);
+                const ctl = ctl0();
+                let maxVyG = 0, airFrames = 0, yMax = vc.y, minTx = 0, prevY = vc.y;
+                for (let i = 0; i < 120; i++) {
+                    const vf = -vc.vz;
+                    ctl.throttle = vf < 30 ? 1 : 0;
+                    V.update(dt, ctl, g.cam, g.player);
+                    const dyDt = (vc.y - prevY) / dt; prevY = vc.y;
+                    if (vc.air) airFrames++;
+                    else maxVyG = Math.max(maxVyG, vc.vy, vc.vyRamp || 0, dyDt);
+                    yMax = Math.max(yMax, vc.y);
+                    minTx = Math.min(minTx, vc.tx);
+                }
+                // Uphill vs downhill speed from rest on Ramp 1A
+                const runGrade = (x, z, yaw) => {
+                    const v = spawn(x, z, yaw, 0);
+                    const c2 = ctl0(); c2.throttle = 1;
+                    for (let i = 0; i < 135; i++) V.update(dt, c2, g.cam, g.player);
+                    return +Math.hypot(v.vx, v.vz).toFixed(2);
+                };
+                const upSp = runGrade(505, 38, Math.PI);
+                const dnSp = runGrade(505, -70, 0);
+                // Parked sedan on Ramp 1A stays put (handbrake)
+                d.leave();
+                const pv = V.cars[d.asType('sedan', 505, -15, Math.PI)];
+                pv.y = pv.gy = g.L.surf.at(505, -15, 99); pv.surf = g.L.surf.last;
+                pv.vx = pv.vy = pv.vz = 0; pv.air = false; pv.tx = 0; pv.tz = 0;
+                const pz0 = pv.z;
+                for (let i = 0; i < 120; i++) V.update(dt, ctl0(), g.cam, g.player);
+                const parkDrift = +Math.abs(pv.z - pz0).toFixed(3);
+                // Cross-slope roll: car heading east-west across Ramp 1A (z = -15, yaw = PI/2)
+                const rv = spawn(505, -15, Math.PI / 2, 0);
+                for (let i = 0; i < 30; i++) V.update(dt, ctl0(), g.cam, g.player);
+                const crossRoll = +Math.abs(rv.tz).toFixed(3);
+                return {
+                    maxVyG: +maxVyG.toFixed(2), airFrames, yMax: +yMax.toFixed(2), minTx: +minTx.toFixed(3),
+                    upSp, dnSp, parkDrift, crossRoll,
+                };
+            }""")
+            ok('30 m/s sedan up steepest Palisade switchback stays grounded at crest (vy <= 8)',
+               slope_res['maxVyG'] <= 8.0 and slope_res['airFrames'] == 0 and slope_res['yMax'] >= 13.8 and slope_res['minTx'] < -0.08,
+               slope_res)
+            ok('slope gravity slows uphill vs downhill, parks on handbrake, rolls across grade',
+               slope_res['dnSp'] - slope_res['upSp'] >= 2.0 and slope_res['parkDrift'] < 0.05 and slope_res['crossRoll'] > 0.05,
+               slope_res)
+
             # 5. Player walks on all three tiers + Grand Stair
             J(f'{D}.leave()')
             walk_res = J("""() => {

@@ -21,7 +21,7 @@ const result = await build({
     b.onResolve({filter:/^kits:models$/}, () => ({path:'models',namespace:'kits'}));
     b.onLoad({filter:/.*/,namespace:'kits'}, () => ({contents:bakeModels(),loader:'binary'}));
     b.onResolve({filter:/core\/util\.js$/}, a => {
-      if (a.importer.endsWith('/vehicles/vehicles.js')) return {path:'selector',namespace:'checks'};
+      if (/[\\/]vehicles[\\/]vehicles\.js$/.test(a.importer)) return {path:'selector',namespace:'checks'};
     });
     b.onLoad({filter:/.*/,namespace:'checks'}, () => ({resolveDir:process.cwd(), contents:`
       export * from './src/core/util.js';
