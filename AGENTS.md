@@ -46,3 +46,9 @@ npm run build        # → dist/index.html; must pass with no errors
 - **UI text:** short, upper-case toasts; keyboard and touch both supported for every interaction.
 - **Comments:** explain *why*, not *what*. Keep file headers accurate.
 - **Tone of game text:** warm, funny 80s caper.
+
+## Commit credit
+End each commit message with the co-author line of the agent that did the work, so GitHub credits it:
+- Claude: `Co-Authored-By: Claude <noreply@anthropic.com>` (or its model name);
+- Codex: `Co-authored-by: Codex <noreply@openai.com>`;
+- Antigravity / Gemini: `Co-authored-by: gemini-code-assist[bot] <176961590+gemini-code-assist[bot]@users.noreply.github.com>`. Never `antigravity@google.com` or `antigravity@gemini.com`: those addresses belong to unrelated people's accounts.

@@ -32,6 +32,13 @@ The dispatcher has about **40k tokens of context**. Spend it on decisions, not o
 
 Give every subagent the exact paths and commands it needs; it starts with no context. Never paste a whole log, diff or test output into your own context: ask for the summary.
 
+**Every subagent prompt states** (lessons in `docs/archive/reviews/R-003-claude-dispatcher-lessons.md`):
+- the exact worktree, and "don't touch other worktrees, don't commit or push" unless that is its job;
+- where outputs go (the dispatcher's scratchpad, never the repo) and to restore `dist/index.html README.md` at the end;
+- the known-flaky checks to ignore (see "Known flaky" below);
+- a reply budget (PASS/FAIL per item, at most N lines, quote FAIL lines trimmed).
+Treat a subagent's review finding as a lead to check in the code, not a fact.
+
 ## Inspection passes (Sonnet subagents)
 After each merge that changes a place (a district, a waterfront, a set of props), and whenever the queue is empty, run an **inspection pass** on that area. Run it on this computer's real GPU: Chrome without SwiftShader, `?perf`.
 - **What the subagent does:**
@@ -62,6 +69,7 @@ The lead keeps an ordered **Dispatch queue** at the bottom of `docs/collab/BOARD
    - **Time limit:** agent-cast stops a run after `AGENT_CAST_TIMEOUT` minutes (default **60**). Set it per run to the task's size: `$env:AGENT_CAST_TIMEOUT = 180` for a model pack or a big wiring task, 60 for small ones.
    - **Split big work into batches** that each fit comfortably. For example, T-020b goes in batches of about 400 strings, file by file, each batch its own run that continues the same `zh.js` with `--resume`.
    - **Checking in:** run it in the background and look at its log every **5 minutes**, not every minute: each check-in costs Claude usage and the run doesn't go faster.
+   - **Record the session id** (agent-cast prints `--resume <member:id>`) in `..\gjsvc-sessions.md` with the task id, so a crash or shutdown can be resumed without digging through logs.
    - **If it times out:** the worktree keeps whatever was done. Read the log, then continue with `run work ... --resume <session id>` and a note on what is left (at most 2 continuations). Never start over in a fresh worktree.
 5. **Verify** it yourself before anything leaves the machine:
    - `git status`: only the claimed files changed;
@@ -70,20 +78,30 @@ The lead keeps an ordered **Dispatch queue** at the bottom of `docs/collab/BOARD
    - no banned words (`git diff | Select-String -Pattern 'vice city|grand theft|rockstar|wasted|busted|gta' -CaseSensitive:$false`);
    - the handoff exists and has real numbers.
 
-   Fix small gaps yourself, or send it back with `run work ... --resume <session id>` (at most 2 rounds).
+   - **Merge `origin/main` into the branch first** and verify that; take the viewperf baseline from the same main.
+   - Run **every test that covers a changed file** (`rg -l <module> tests`), not only the ones the brief names.
+   - **Timing gates** (probe budgets, p50/p95): run them with no other browser job going, write the CPU load next to the number, and call a timing failure only on an idle PC. The calls/triangles gates are not affected.
+   - A member's "N/N passed" is a claim; PR bodies quote only numbers you or your subagents measured. If a task changes what a generator produces (e.g. `strings.en.json`), regenerate it in the same PR.
+
+   Fix small gaps yourself, or send it back with `run work ... --resume <session id> --allow-dirty` (at most 2 fixing rounds; a round that only measures doesn't count; past 2, ask the lead in LOG).
 6. **Cross-review (optional, for code tasks):** run `py -3 $CAST run review ..\gjsvc-T-xxx "review this change against the brief" --to <the other member> --diff origin/main --me claude` and paste its findings under the handoff's Review heading as "advisory review".
-7. **Ship:** commit in the worktree (`T-xxx <title>` with the member named), `git push -u origin HEAD`, then `gh pr create --base main --title "T-xxx <title>" --body-file docs/collab/handoffs/T-xxx-<short>.md`. Set the board status to `review` and add a LOG line with the PR link.
+7. **Ship:** commit in the worktree (`T-xxx <title>` with the member named, and the member's co-author trailer as the last lines of the message, so GitHub credits it: Codex `Co-authored-by: Codex <noreply@openai.com>`; antigravity `Co-authored-by: gemini-code-assist[bot] <176961590+gemini-code-assist[bot]@users.noreply.github.com>`, never `antigravity@google.com`, which belongs to a stranger's account; see `AGENTS.md` "Commit credit"), `git push -u origin HEAD`, then `gh pr create --base main --title "T-xxx <title>" --body-file docs/collab/handoffs/T-xxx-<short>.md`. Set the board status to `review` and add a LOG line with the PR link.
 8. **Clean up** after the lead merges: `git worktree remove ..\gjsvc-T-xxx`.
 
 ## Usage: don't burn through a subscription
 - **Codex:** after every Codex run, read the newest `token_count` event in `~\.codex\sessions\**\*.jsonl`, under `payload.rate_limits`:
   - `primary.used_percent` is the 5-hour window, `secondary.used_percent` the weekly window, each with `resets_at`.
-  - Add a LOG line: `codex usage: 5h N % (resets HH:MM), week M %`.
+  - Add a LOG line: `codex usage: 5h N % (resets HH:MM), week M %`. Use only an event newer than the run you just finished, and check its `resets_at` hasn't passed; otherwise the number is stale. If in doubt, ask the owner for the Codex app panel.
   - Stop giving Codex new tasks when the 5-hour window passes **85 %** or the week passes **90 %**, and resume after `resets_at`.
 - **Antigravity:** its command line reports no quota that we know of. Treat a quota or rate-limit error from `agy` as "full": stop giving it tasks, write `@owner antigravity quota?` in LOG, and let the owner check the quota in the Antigravity app.
 - When the owner asks "how much is left?", answer from the latest Codex numbers and the last Antigravity error, if any.
 
 ## When something goes wrong
+- **Codex "program not found":** the Codex app updated and moved `codex.exe`. Find it with `(Get-AppxPackage -Name "OpenAI.Codex").InstallLocation + "\app\resources\codex.exe"` and re-register with `py -3 $CAST member codex codex <path>`. Check the path before each Codex run.
+- **Resuming in a worktree with the member's uncommitted work** needs `--allow-dirty`, or agent-cast refuses.
+- **Getting a PR number:** `gh pr create` prints the URL twice in some outputs; take `| grep -o "pull/[0-9]*" | head -1` and check it is digits before writing it into BOARD.md.
+- **Your own context:** use `git diff --stat`, never a bare `git diff`, in the dispatcher's shell.
+- **Known flaky (ignore when it is the only failure, note it in the PR):** `tests/bridgetest.py` timing out at line 62 (`!__neon.saves.unsafe()`), and parktest's "airboat engine sound profile".
 - **A member fails twice:** set the task to `blocked` with the reason in LOG, and move on to the next entry.
 - **Anything that needs the owner** (a sign-in, a design choice, a cost decision): write it in LOG with `@owner` and stop that task.
 - **Never** force-push, never rewrite `main`, never merge.

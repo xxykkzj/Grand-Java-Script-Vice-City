@@ -23,10 +23,11 @@ The lead reviews, decides and merges.
 | I-004 | Inspection: Palisade Heights (terrain, switchbacks, viaduct, night lighting, sparse spots) | — | todo | — | docs/reviews/I-004-*.md (new) | Sonnet subagent on the real GPU, per DISPATCHER.md |
 | T-033 | Sawgrass at night: boardwalk lanterns, lit tower and clearing, mid-lot and picnic lights, the clearing as a campfire place, mangrove and spring-run markers (warm, dim) | antigravity | in-progress | agent/antigravity/T-033-sawgrass-night | src/world/parkWorld.js, src/world/sawgrassModels*.js (new pieces), lamplight park map | From I-003 findings 1, 2, 4, 6. Heavy lifting: antigravity |
 | T-034 | Airboat at night: visible hummocks (reflector stakes or a rim), gentle grounding instead of 42 hp; softer dock ring and lens halos | — | todo | — | src/vehicles/boats.js, src/world/park*.js, tests/parktest.py | From I-003 findings 3, 5. codex |
-| T-035 | Camera eases back behind the courier on foot / swimming / on deck (idle 1.5 s), pitch returns, no swing when reversing, Auto/Manual setting | codex | in-progress | agent/codex/T-035-camera-recenter | src/player/camera.js, settings UI, tests/camfollow.py (new) | Owner's request. Brief: docs/collab/briefs/T-035-camera-recenter.md |
+| T-035 | Camera eases back behind the courier on foot / swimming / on deck (idle 1.5 s), pitch returns, no swing when reversing, Auto/Manual setting | codex | review ([#44](https://github.com/xxykkzj/Grand-Java-Script-Vice-City/pull/44)) | agent/codex/T-035-camera-recenter | src/player/camera.js, settings UI, tests/camfollow.py (new) | Owner's request. Brief: docs/collab/briefs/T-035-camera-recenter.md |
 | T-036 | Lantern Causeway (D-002 plan C, slice 1): a road-polyline primitive + wiring (nav, GPS, map, traffic, sea, culling, silhouette) from Palisade South Cove via Lantern Key and the Driftwood Bascule to a Sawgrass East Gate | claude (a subagent of the lead) | done (PR #42) | agent/claude/T-036-lantern-causeway | src/world/roads.js, layout.js, nav.js, bigmap.js, sea.js, districts.js, a new src/world/lanternCauseway.js (claim) | Spec: docs/archive/reviews/D-002-claude-map-plan.md (plan C, first slice) |
 | T-042 | Lantern Causeway follow-ups from T-036: swim exits (steps/ladders onto Lantern Key and both bascule piers, so swimmers aren't stranded in deep water), route the park dolphins around the deck, a channel under the temporary Lagoon bascule, visible barrier arms; zh strings go to T-020c. Deck height stays 0 unless A8 asks for ramps | — | todo (after A8) | — | src/world/lanternCauseway.js, src/world/links.js, src/actors/parkfauna.js |
-| A8 | Lantern Causeway models: causeway kit, the Driftwood Bascule (it opens for boats), Lantern Key (toll-plaza diner, lookout) | antigravity | in-progress | agent/antigravity/A8-lantern-models | src/world/lanternModels.js (new) | Spec: D-002 plan C, first slice. Interface: like palisadeModels.js ({solid, neon, colliders, glows, anchors}) |
+| T-043 | i18ntest fails when the committed `src/i18n/strings.en.json` is stale against `node tools/i18n-extract.mjs` (R-003 proposal 5) | — | todo (codex, after 12-20) | — | tests/i18ntest.py |
+| A8 | Lantern Causeway models: causeway kit, the Driftwood Bascule (it opens for boats), Lantern Key (toll-plaza diner, lookout) | antigravity | review ([#45](https://github.com/xxykkzj/Grand-Java-Script-Vice-City/pull/45)) | agent/antigravity/A8-lantern-models | src/world/lanternModels.js (new) | Spec: D-002 plan C, first slice. Interface: like palisadeModels.js ({solid, neon, colliders, glows, anchors}) |
 | D-003 | Regional growth plan: Solano Key as the CBD, satellite suburbs, growth phases, land use and density, transit corridors, a district kit for adding areas | claude (a subagent of the lead) | done (PR #40; decided, archived) | — | docs/reviews/D-003-*.md (new) | The owner's ask: plan the city's future growth, not just links between today's boxes |
 | D-004 | Loading and memory system review: `debug.mem()` + boot timings, then a progressive-boot design (start area first, the rest while playing) and memory steps — brief `briefs/D-004-loading-memory.md` | codex | done (PR #41; decided, archived) | agent/codex/D-004-loading-memory | src/main.js, src/app/{debug,boot,memory}.js, src/world/{city,keyCity,parkWorld,palisadeWorld}.js, src/vehicles/vehicles.js, tests/smoke.py, docs/reviews/D-004-codex-loading.md, docs/collab/{BOARD.md,LOG.md,handoffs/D-004.md} | [Handoff](handoffs/D-004.md) · [Review](../reviews/D-004-codex-loading.md) |
 | T-038 | Boot quick wins (D-004 decision 2): find and remove the ~1.3 s stall at the 56 % progress pause; make Sawgrass/Palisade ground painting cheaper or chunked (2.1 s on High); cut High's 1.1 s first draw. Report `debug.bootTimes()` before/after, 5 cold runs | — | todo (high) | — | src/main.js, src/world/park*.js, src/world/palisade*.js, src/app/renderer.js |
@@ -37,13 +38,12 @@ The lead reviews, decides and merges.
 
 ## Dispatch queue (kept by the lead; the dispatcher takes the first `todo` entries, see docs/collab/DISPATCHER.md)
 
-4. P6 → antigravity (Palisade story)
-4a. T-035 → codex (camera follow: the owner's request)
-4c. A8 → antigravity (Lantern Causeway models; T-036's road work is with the lead's Claude subagent)
-5. T-025, T-026, T-027 → codex (unblocked: T-024 merged)
-5e. T-033 → antigravity, T-034 → codex (I-003)
-5d. I-004 → Sonnet subagent (inspect Palisade)
-5c. T-030 → codex (I-002 waterfront polish)
-6. Inspection passes (Sonnet subagents) whenever the queue waits: after I-004: the Palisade wildlife once T-026 lands
-7. T-020c → antigravity (translations) when there's slack
-9. A7 → antigravity, then T-031 → codex, then T-032 → codex (boats at night: low priority, per the owner; only when nothing above is waiting)
+**Until 12-20 16:38 codex is on hold (weekly window used up). Antigravity had about 31 % of its week left on 12-16 evening, so spend it on what only antigravity does well.**
+
+1. A8 → antigravity (Lantern Causeway models; in progress), T-033 → antigravity (Sawgrass night lighting; in progress)
+2. **T-038 → the dispatcher decides** (owner, 12-16): a Claude subagent on the owner's PC (Opus; it needs a real browser for `debug.bootTimes()`, 5 cold runs), or antigravity if it has room after item 1, or wait for codex on 12-20. Report the before/after `bootTimes()` table in the PR.
+3. T-020c → antigravity (zh for Palisade P6 lines, `handoffs/T-020c-palisade-zh-pending.js`, and the Lantern Causeway zone names and toasts) once A8 is in
+4. I-004 → Sonnet subagent (inspect Palisade); after A8 merges, an inspection pass on the Lantern Causeway
+5. From 12-20 (codex back): T-035 round 2 if still open → T-039 (progressive boot, after T-038) → T-025, T-026, T-027 → T-034 → T-030 → T-043 → T-042 (after A8)
+6. Inspection passes (Sonnet subagents) whenever the queue waits
+7. A7 → antigravity, then T-031 → codex, then T-032 → codex (boats at night: low priority, per the owner; only when nothing above is waiting)

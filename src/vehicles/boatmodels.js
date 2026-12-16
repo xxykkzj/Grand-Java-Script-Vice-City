@@ -300,7 +300,9 @@ export const ROUTES = {
   ferry: [[-760, -218], [-420, -236], [-120, -214], [150, -226], [-120, -262], [-420, -278], [-760, -252]],
   sailA: [[-250, 300], [-60, 345], [120, 312], [-60, 282]],
   // (south of the key, clear of the Sawgrass trestle and the park: it used to cross where the park now is)
-  sailB: [[-700, 290], [-560, 335], [-420, 322], [-560, 296]],
+  // (east of the Lantern Causeway's bend by the Lagoon Bascule: its west turn used to swing across the deck at
+  // (-673, 350); now it stays 30 m clear. Tidewell Key will move it again, D-003)
+  sailB: [[-630, 282], [-520, 318], [-405, 318], [-520, 290]],
   fisher: [[-1150, -60], [-1180, 60], [-1140, 140], [-1122, 0]],
 };
 

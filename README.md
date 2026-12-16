@@ -869,6 +869,8 @@ src/
 
 ## Credits
 
+**Who built it.** The owner directs a team of AI agents (see [docs/COLLAB.md](docs/COLLAB.md)): Claude (Anthropic) as the lead and dispatcher, Codex (OpenAI) for systems, wiring and tests, and Antigravity (Google, Gemini models) for models, districts and translation.
+
 Neon Coast's town, characters, story, textures and sound are original and generated in code (recorded tracks for the Blue Pelican Lounge, if you add any, live outside the game file and are credited under [Music credits](#music-credits)). These licensed models are embedded in `dist/index.html` (baked at build time from `assets/packed/`, recoloured in places to the Neon Coast palette):
 
 | Pack | Author | Licence | Used for |
