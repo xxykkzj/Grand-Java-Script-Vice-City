@@ -88,6 +88,7 @@ export function createLoop(game, { gpu, signals, cockpit, keyCity, horizon, heat
       sinking.update(dt);
       vehicles.update(dt, ctl, cam, player);
       boats.update(dt, ctl);
+      if (game.lantern) game.lantern.update(dt);      // the Lantern Causeway's drawbridges (world/lanternCauseway.js)
       loose.update(dt);
       damage.update(dt);
       combat.update(dt);

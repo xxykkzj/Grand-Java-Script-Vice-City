@@ -12,6 +12,7 @@ import { CHANNEL_X0, CHANNEL_X1, inChannelX } from './causewaySpan.js';
 import { APIER } from './pier.js';
 import { BW_BOXES, BW_EXTENT, parkBed, parkRectDist, inParkGrid, onBridge, BRIDGE, PARK, SPRING_ROCKS, PARK_DOCK, inSpring } from './park.js';
 import { PALISADE, VIADUCT, VIADUCT_CH, JETTY, JETTY_LADDERS, inViaductChannel, onJetty, headlandSD, palisadeBed, inPalisadeGrid, palisadeRectDist } from './palisade.js';
+import { onLinkDeck, onIslet, isletBed, pushFromLinks } from './links.js';
 
 export const WL = -0.6;
 export const FLOAT_Y = WL - 1.14;        // feet-level of a swimmer treading at the surface (hips ~0.18 under)
@@ -66,6 +67,8 @@ export function bedAt(x, z) {
   if (inParkGrid(x, z)) { const p = parkBed(x, z); if (p > b || inSpring(x, z, 0.8)) b = p; }
   // Palisade Heights headland (world/palisade.js): rises above sea level so the sea never pokes through the bluffs
   if (inPalisadeGrid(x, z)) { const p = palisadeBed(x, z); if (p > b) b = p; }
+  // Lantern Key (world/links.js): the islet and its rocky shelf
+  { const p = isletBed(x, z); if (p > b) b = p; }
   return b;
 }
 const PD = PARK_DOCK.deck;
@@ -77,6 +80,7 @@ export function depthAt(x, z) {
   const C = CAUSEWAY;
   if (x < -HX && x > C.x0 - 2 && z > C.z0 - 1 && z < C.z1 + 1 && !inChannelX(x)) return 0;   // (the sea runs under the arched span)
   if (x > HX && x < VIADUCT.x1 + 2 && z > VIADUCT.z0 - 1 && z < VIADUCT.z1 + 1 && !inViaductChannel(x)) return 0; // (boat arch under Lumina East Viaduct)
+  if (onIslet(x, z) || onLinkDeck(x, z, 1)) return 0;   // the Lantern Causeway's deck and Lantern Key (not its arch or an open bascule)
   return Math.max(0, WL - bedAt(x, z));
 }
 // the water's surface height with a hint of the swell (used by splashes, floating things)
@@ -128,6 +132,9 @@ export function pushFromSolids(p, r, feetY = -2) {
       p.x += (gx / gl) * push; p.z += (gz / gl) * push; hit = true;
     }
   }
+  // the Lantern Causeway (world/links.js): its deck down to the water, Lantern Key; the arch's crown and a raised
+  // bascule's gap are open water
+  if (pushFromLinks(p, r)) hit = true;
   // the Sawgrass trestle: solid down to the water (its bents every five metres)
   if (feetY < -0.25) out(BRIDGE.x - BRIDGE.w / 2 - 0.2, BRIDGE.x + BRIDGE.w / 2 + 0.2, BRIDGE.z0, BRIDGE.z1);
   // Crystal Springs' rock pillars (the bridge arch over the run, the grotto on the bottom): solid in their height

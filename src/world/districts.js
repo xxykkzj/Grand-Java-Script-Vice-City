@@ -10,7 +10,9 @@ import { VIEW } from '../core/util.js';
 const rectDist = (x, z, x0, x1, z0, z1) => Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1));
 
 // park (world/parkWorld.js): Sawgrass Key; palisade (world/palisadeWorld.js): Palisade Heights
-export function createDistricts(horizon, L, cityGroup, keyGroup, park = null, palisade = null) {
+// more: further districts as { group, silBoxes, dist(x, z), show, hide } (detailed within `show` m, silhouette past
+// `hide`; world/lanternCauseway.js measures its distance to the causeway's centreline)
+export function createDistricts(horizon, L, cityGroup, keyGroup, park = null, palisade = null, more = []) {
   // the old town: a sand slab and its buildings; the key: its slab, buildings, the stadium, the cranes
   const A = [[-HX, HX, -HZ, HZ, 0.6, '#d9c7a8', 0]];
   for (const b of L.buildings) A.push([b.x0, b.x1, b.z0, b.z1, b.h + 1.4, b.color]);
@@ -22,9 +24,10 @@ export function createDistricts(horizon, L, cityGroup, keyGroup, park = null, pa
   for (const h of K.houses) B.push([h.x - 5, h.x + 5, h.z - 4.5, h.z + 4.5, 5, h.color, 0]);
   const silA = horizon.silhouette(A), silB = horizon.silhouette(B), silC = park ? horizon.silhouette(park.silBoxes) : null, silD = palisade ? horizon.silhouette(palisade.silBoxes) : null;
   let showA = true, showB = true, showC = true, showD = false;
+  const extra = more.map((d) => ({ d, sil: horizon.silhouette(d.silBoxes), on: true }));
   const api = {
     silA, silB,
-    silC, silD, get showA() { return showA; }, get showB() { return showB; }, get showC() { return showC; }, get showD() { return showD; },
+    silC, silD, extra, get showA() { return showA; }, get showB() { return showB; }, get showC() { return showC; }, get showD() { return showD; },
     update(cam) {
       const p = cam.position;
       const dA = rectDist(p.x, p.z, -HX, HX, -HZ, HZ + 110), dB = rectDist(p.x, p.z, KEY.x0, KEY.x1, KEY.z0, KEY.z1 + 90);
@@ -44,6 +47,11 @@ export function createDistricts(horizon, L, cityGroup, keyGroup, park = null, pa
         const dD = rectDist(p.x, p.z, PALISADE.x0, PALISADE.x1, PALISADE.z0, PALISADE.z1);
         showD = dD < (showD ? 330 : 300) * VIEW.far;
         palisade.group.visible = showD; silD.visible = !showD;
+      }
+      for (const e of extra) {
+        const d = e.d.dist(p.x, p.z);
+        e.on = d < (e.on ? e.d.hide : e.d.show) * VIEW.far;
+        e.d.group.visible = e.on; e.sil.visible = !e.on;
       }
     },
   };

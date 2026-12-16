@@ -17,8 +17,9 @@ import { onBridge, BRIDGE, BW, BW_BOXES, PARK, inParkGrid, parkFirmD } from '../
 import { depthAt, onDeck } from '../world/sea.js';
 import { inChannelX } from '../world/causewaySpan.js';
 import { PALISADE, onViaduct, inViaductChannel, palisadeWalkable } from '../world/palisade.js';
+import { onLinkRoad, onLinkDeck, onLinkLand, linkWaterGap } from '../world/links.js';
 // (the airboat's firm ground, as vehicles/boats.js airFirm has it)
-const airFirm = (x, z) => (inParkGrid(x, z) ? parkFirmD(x, z) < 0.25 : onLand(x, z) && !onDeck(x, z));
+const airFirm = (x, z) => (inParkGrid(x, z) ? parkFirmD(x, z) < 0.25 : onLand(x, z) && !onDeck(x, z) && !linkWaterGap(x, z));
 
 // the short joins between road rectangles that cars drive across (abutments, kerb gaps)
 const JOINS = [
@@ -26,13 +27,13 @@ const JOINS = [
   { x0: -893, x1: -883, z0: 306, z1: 324 },          // the park road into the car park
 ];
 const BOUNDS = {
-  drive: { x0: KEY.x0 - 12, x1: PALISADE.x1 + 20, z0: -160, z1: 392, cs: 3 },
+  drive: { x0: KEY.x0 - 12, x1: PALISADE.x1 + 20, z0: -160, z1: 462, cs: 3 },   // (south to the Lantern Causeway)
   walk: { x0: KEY.x0 - 6, x1: PALISADE.x1 + 20, z0: -156, z1: PARK.z1 + 40, cs: 2 },
   boat: { x0: -1460, x1: PALISADE.x1 + 220, z0: -660, z1: 860, cs: 4 },
 };
 BOUNDS.air = BOUNDS.boat;
 const inRect = (r, x, z, m = 0) => x > r.x0 - m && x < r.x1 + m && z > r.z0 - m && z < r.z1 + m;
-const onRoads = (x, z) => { for (const r of ROAD_RECTS) if (inRect(r, x, z)) return true; return JOINS.some((r) => inRect(r, x, z)) || onCauseway(x, z, -1); };
+const onRoads = (x, z) => { for (const r of ROAD_RECTS) if (inRect(r, x, z)) return true; return JOINS.some((r) => inRect(r, x, z)) || onCauseway(x, z, -1) || !!onLinkRoad(x, z, -0.5); };
 // the boardwalk loop and its two spurs (a 2.5 m deck over the swamp)
 const onBoardwalk = (x, z) => {
   const h = 1.6;
@@ -59,11 +60,14 @@ function makeGrid(kind, L) {
       d[k] = Math.min(d[k], d[k - 1] + 1, d[k + 1] + 1, d[k - w] + 1, d[k + w] + 1);
     }
     for (let k = 0; k < n; k++) if (cost[k]) cost[k] = 5 + Math.max(0, 3 - d[k]) * 3;
+    // the road polylines are two-lane causeways with no kerbside parking: their middle costs what a boulevard's does,
+    // or the narrow deck would price them out of every route (world/links.js)
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const k = j * w + i; if (cost[k] && onLinkRoad(cx(i), cz(j), -2.5)) cost[k] = 5; }
   } else if (kind === 'walk') {
     for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
       const x = cx(i), z = cz(j);
-      if (x > 455 && !palisadeWalkable(x, z)) continue;
-      if (onLand(x, z) || onDeck(x, z) || onBoardwalk(x, z)) cost[j * w + i] = onRoads(x, z) && !onBridge(x, z) ? 15 : 5;
+      if (x > 455 && !palisadeWalkable(x, z) && !onLinkLand(x, z)) continue;
+      if (onLand(x, z) || onDeck(x, z) || onBoardwalk(x, z)) cost[j * w + i] = onRoads(x, z) && !onBridge(x, z) && !onLinkRoad(x, z) ? 15 : 5;   // (a causeway's deck is its own footway)
     }
     // everything solid at street level: buildings, houses, stands, crates, booths (cell centres inside a box)
     for (const s of L.solids) {
@@ -76,8 +80,8 @@ function makeGrid(kind, L) {
     const air = kind === 'air';
     for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
       const x = cx(i), z = cz(j);
-      if (onDeck(x, z) || onBridge(x, z, 2.5) || (onCauseway(x, z, 2) && !inChannelX(x, 3)) || (onViaduct(x, z, 2) && !inViaductChannel(x, 3)) || seaPull(x, z).over > -12 || nearBoardwalk(x, z, 3.2)) continue;
-      const dp = depthAt(x, z);
+      if (onDeck(x, z) || onBridge(x, z, 2.5) || (onCauseway(x, z, 2) && !inChannelX(x, 3)) || (onViaduct(x, z, 2) && !inViaductChannel(x, 3)) || onLinkDeck(x, z, 2.5, true) || seaPull(x, z).over > -12 || nearBoardwalk(x, z, 3.2)) continue;
+      const dp = linkWaterGap(x, z, true) ? 9 : depthAt(x, z);       // (a bascule's gap is water: it lifts when a boat comes)
       const ok = air ? (inParkGrid(x, z) ? !airFirm(x, z) : dp > 0.3) : dp > 0.9;
       if (ok) cost[j * w + i] = 5;
     }

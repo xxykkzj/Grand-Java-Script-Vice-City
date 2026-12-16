@@ -16,6 +16,7 @@ import { groundMaterial, palmMesh, smallCopy } from './city.js';
 import { shadowTag, shadowStatic } from './shadows.js';
 import { createGlow } from './glow.js';
 import { footprint, footBox } from './layout.js';
+import { linkHit, LANTERN } from './links.js';
 import { boards, P as PAINT } from '../game/dress.js';
 import * as SM from './sawgrassModels.js';
 import * as SM2 from './sawgrassModels2.js';
@@ -433,6 +434,7 @@ export function buildPark(scene, L, renderer, ocean) {
       if (Math.hypot(x - O.x, z - O.z) < 12 || Math.hypot(x - TOWER.x, z - TOWER.z) < 7 || Math.hypot(x - CLEARING.x, z - CLEARING.z) < CLEARING.r + 2 || Math.hypot(x - PICNIC.x, z - PICNIC.z) < 12) continue;
       if (palms.some((p) => Math.hypot(p.x - x, p.z - z) < 6) || TREES.cypress.some((c) => Math.hypot(c.x - x, c.z - z) < 5)) continue;
       if (Math.abs(x - ENTRANCE.x) < 9 && Math.abs(z - ENTRANCE.z) < 4) continue;
+      if (linkHit(LANTERN, x, z, 3)) continue;                              // (the Lantern Causeway's road, world/links.js)
       palms.push({ x, z, s: 0.75 + pr() * 0.35, yaw: pr() * 6.28 });
     }
     for (const p of palms) P.circle(p.x, p.z, 0.3 * p.s, 8);
@@ -688,6 +690,7 @@ export function buildPark(scene, L, renderer, ocean) {
       if (x > BW.xW - 2.5 && x < BW.xE + 2.5 && z > BW.zN - 2.5 && z < BW.zS + 2.5 && !(x > BW.xW + 2.5 && x < BW.xE - 2.5 && z > BW.zN + 2.5 && z < BW.zS - 2.5)) return true;
       for (const sp of BW.spurs) if (Math.abs(z - sp.z) < 2.5 && (x - sp.x0) * sp.dir > -2 && (x - sp.x0) * sp.dir < 11) return true;
       for (const [mx, mz, mr] of MUDBANKS) if (Math.hypot(x - mx, z - mz) < mr * 0.9) return true;
+      if (linkHit(LANTERN, x, z, 1.5)) return true;                         // nothing grows through the causeway's deck
       return false;
     };
     const add = (sp, x, y, z, s, yaw) => {

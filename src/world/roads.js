@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { SIDE_X } from './layout.js';
 import { KH, KV, KEY_JUNCTIONS } from './key.js';
 import { PALISADE_TRAFFIC_NODES, PALISADE_TRAFFIC_LINKS } from './palisade.js';
+import { LINK_TRAFFIC } from './links.js';
 import { box, cyl, merge } from '../core/util.js';
 
 export const CYCLE = 30;
@@ -59,6 +60,12 @@ export function makeRoads() {
   for (const n of PALISADE_TRAFFIC_NODES) PN.set(n.id, node(n.x, n.z, n.hx, n.hz, false));
   link(rows[0][rows[0].length - 1], PN.get('p0'), 2.3, 9);
   for (const [a, b] of PALISADE_TRAFFIC_LINKS) link(PN.get(a), PN.get(b), 2.3, 7);
+  // the road polylines (world/links.js): the Lantern Causeway leaves Palisade's first junction down South Cove Road
+  for (const T of LINK_TRAFFIC) {
+    const ns = T.nodes.map((n) => node(n.x, n.z, 0, 0, false));
+    link(PN.get(T.from), ns[0], T.off, T.hw);
+    for (let i = 1; i < ns.length; i++) link(ns[i - 1], ns[i], T.off, T.hw);
+  }
   return { nodes, edges, lights: nodes.filter((n) => n.light), at: (x, z) => nodes.find((n) => n.x === x && n.z === z) };
 }
 

@@ -15,6 +15,7 @@ import { route as findRoute, polyLen, onRoadShare, waterShare, navGrid, navStats
 import { WL } from '../world/sea.js';
 import { spanY } from '../world/causewaySpan.js';
 import { palisadeY } from '../world/palisade.js';
+import { linkY } from '../world/links.js';
 import { BUSY } from './playerState.js';
 
 const $ = (id) => document.getElementById(id);
@@ -172,7 +173,7 @@ export function createGps(game, scene) {
       if (s > end - 0.5) break;
       at(s, _o);
       // (looking up to the arched span and Palisade switchbacks too, so the arrows climb them ahead of you)
-      const y = water ? WL + 0.12 : L.surf.at(_o.x, _o.z, Math.max(fy + 1.6, spanY(_o.x, _o.z) + 0.5, palisadeY(_o.x, _o.z) + 0.5)) + 0.07;
+      const y = water ? WL + 0.12 : L.surf.at(_o.x, _o.z, Math.max(fy + 1.6, spanY(_o.x, _o.z) + 0.5, palisadeY(_o.x, _o.z) + 0.5, (linkY(_o.x, _o.z) || 0) + 0.5)) + 0.07;
       const a = Math.min(1, (s - S.along - 2) / 5) * Math.min(1, (S.along + 62 - s) / 14) * Math.min(1, (end - s) / 4);
       if (a <= 0.01) continue;
       Q.setFromAxisAngle(UP, _o.yaw);

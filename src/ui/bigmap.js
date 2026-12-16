@@ -12,6 +12,7 @@ import { localText, t } from '../i18n/i18n.js';
 import { ROAD_RECTS, PIER, CAUSEWAY, KEY, MPIER, APIER, HX, HZ } from '../world/layout.js';
 import { PARK, BRIDGE, PROAD, PLAZA, CARPARK, OUTPOST, TOWER, SPRING, SANDBAR, ENTRANCE, BW, PARK_DOCK } from '../world/park.js';
 import { VIADUCT, JETTY, HELIPAD, LANDMARKS as P_LANDMARKS } from '../world/palisade.js';
+import { drawLinks, LINK_LABELS } from '../world/links.js';
 import { CHERRY_TREE, KH, KV } from '../world/key.js';
 import { WHEEL, CANDY } from '../world/pier.js';
 import { HOMES } from '../game/homes.js';
@@ -57,7 +58,7 @@ const AREAS = [
   ['FERNWOOD PARK', -800, 10, 1], ['SUNBOWL', -790, -100, 1], ['MANGO GROVE', -1000, -20, 1], ['GLASSWATER', -600, -80, 1], ['GALLERIA', -650, 90, 2],
   ['HOTEL ROW', -520, 100, 2], ['STARBOARD MARINA', -760, 125, 1], ['TRADEWIND DOCKS', -985, 128, 1], ['MOONLITE', -1042, -96, 2],
   ['SAWGRASS FLATS', -880, 470, 2], ['CYPRESS BOARDWALK', -956, 352, 2], ['MANGROVE CHANNEL', -1040, 420, 2], ['SAWGRASS BAY', -780, 420, 2],
-  ['THE BAY', -390, -260, 0], ['OPEN SEA', -300, 330, 0],
+  ['THE BAY', -390, -260, 0], ['OPEN SEA', -300, 560, 0], ...LINK_LABELS,
 ];
 
 export function createBigMap(game) {
@@ -211,6 +212,8 @@ export function createBigMap(game) {
     g.fillStyle = '#2d2842';
     for (const r of ROAD_RECTS) g.fillRect(r.x0, r.z0, r.x1 - r.x0, r.z1 - r.z0);
     g.fillRect(CAUSEWAY.x0, CAUSEWAY.z0, -HX - CAUSEWAY.x0, CAUSEWAY.z1 - CAUSEWAY.z0);
+    drawLinks(g, 0, 0, { fill: '#2d2842', edge: 'rgba(255,63,180,.8)', k });
+    g.fillStyle = '#2d2842';
     g.fillRect(PROAD.x0, PROAD.z0, PROAD.x1 - PROAD.x0, PROAD.z1 - PROAD.z0); g.fillRect(PLAZA.x0, PLAZA.z0, PLAZA.x1 - PLAZA.x0, PLAZA.z1 - PLAZA.z0); g.fillRect(CARPARK.x0, CARPARK.z0, CARPARK.x1 - CARPARK.x0, CARPARK.z1 - CARPARK.z0);
     g.fillStyle = '#b98a5e';
     for (const q of [PIER, MPIER, JETTY]) g.fillRect(q.x0, q.z0, q.x1 - q.x0, q.z1 - q.z0);
