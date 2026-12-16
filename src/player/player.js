@@ -214,9 +214,11 @@ export function createPlayer(scene, L) {
     sy: 0,               // how far the ground under the courier is below the floor (lowers the blob shadow)
     leap: false,         // jumping off the pier into the water: the pier edge lets go
     swimming: false,     // set by player/swim.js while it drives the courier
+    climbing: false, vault: null, // transient; wired by createSwim, never saved
     setHidden(h) { P.hidden = h; model.root.visible = !h; shadow.visible = !h; },
     update(dt, inp, camYaw, vehicles, audio) {
       if (P.hidden) return;
+      P.vault?.release(inp.jump);
       // camera-relative movement with a bit of glide: you're on skates
       const fx = Math.sin(camYaw), fz = Math.cos(camYaw);
       let dx = fx * inp.move - fz * inp.strafe, dz = fz * inp.move + fx * inp.strafe;
@@ -224,7 +226,8 @@ export function createPlayer(scene, L) {
       if (len > 0) { const k = top * Math.min(1, len) / len; dx *= k; dz *= k; }   // keys give len >= 1, the touch stick less
       const rate = P.onGround ? (len > 0 ? 5 : 1.7) : 1;
       P.vel.x = damp(P.vel.x, dx, rate, dt); P.vel.z = damp(P.vel.z, dz, rate, dt);
-      if (inp.jump && P.onGround) {
+      if (inp.jump && P.onGround && (!P.vault || P.vault.ready)) {
+        if (P.vault?.start()) return;
         P.vy = 8.4; P.onGround = false; audio.jump();
         // at the pier's edge a jump is a leap into the sea
         const px = P.pos.x, pz = P.pos.z;
@@ -235,7 +238,7 @@ export function createPlayer(scene, L) {
         // (Starlight Pier is sealed all round: no leap there, see below)
       }
       // the ground: a roof, a ramp, a deck or a container top (world/surfaces.js), else the street or the sand shelf
-      const ground = (x, z) => { const s = L.surf.at(x, z, P.pos.y + 0.6); return s > 0 ? s : P.groundAt ? P.groundAt(x, z) : 0; };
+      const ground = (x, z) => { const s = L.surf.at(x, z, P.pos.y + 0.6), v = P.vault?.floorAt(x, z) ?? -Infinity; return Math.max(v, s > 0 ? s : P.groundAt ? P.groundAt(x, z) : 0); };
       const g0 = ground(P.pos.x, P.pos.z);
       const was = P.onGround;
       P.vy -= (P.lowGravity ? 4.2 : 23) * dt;
@@ -271,7 +274,8 @@ export function createPlayer(scene, L) {
         }
       }
       if (P.pos.y < -0.25 && !P.leap) pushFromSolids(P.pos, 0.5, P.pos.y);     // below the pier deck: the sand beside the pier piles
-      clampToWorld(P.pos, 0.6, P.leap ? 3 : 1);
+      P.vault?.edgeCollision(ox, oz);
+      if (!P.vault?.onCoping()) clampToWorld(P.pos, 0.6, P.leap ? 3 : 1);
       // on Starlight Pier's deck the rails are a hard edge whatever the speed or the jump: only the arch lets you off
       if (onStar) {
         const A = APIER, M = 0.6, x = P.pos.x;
@@ -314,6 +318,17 @@ export function createPlayer(scene, L) {
       drape();
       shadow.position.set(P.pos.x, P.floor + P.sy + 0.03, P.pos.z);
       const sk = 1 / (1 + Math.max(0, P.pos.y - P.floor - P.sy) * 0.35); shadow.scale.set(sk, 1, sk);
+    },
+    // Reuse the courier's existing pivots: no meshes or draw calls for traversal.
+    poseTraversal(kind, t) {
+      const m = model, pull = Math.sin(Math.PI * t), mantle = kind === 'mantle';
+      m.root.position.copy(P.pos); m.root.rotation.set(0, P.yaw, 0);
+      m.body.position.set(0, -0.12 * pull, 0); m.body.rotation.set(0.25 * pull, 0, mantle ? 0 : -0.16 * pull);
+      m.head.rotation.set(-0.2 * pull, 0, 0);
+      m.armL.rotation.set(mantle ? -2.8 + 1.9 * t : -1.25 * pull, 0, 0.15);
+      m.armR.rotation.set(mantle ? -2.8 + 1.9 * t : -0.75 * pull, 0, -0.25);
+      m.legL.rotation.set(-1.1 * pull, 0, 0.12); m.legR.rotation.set(-0.55 * pull, 0, -0.12);
+      knees(1.25 * pull, 0.8 * pull); drape(); shadow.visible = false;
     },
     // dancing / sitting: pose the model from a pose object (see actors/moves.js); the legs pivot at the hips
     applyPose(o) {

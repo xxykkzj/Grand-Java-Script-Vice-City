@@ -18,6 +18,7 @@ export const BUSY = Object.freeze({
   DOWN: 'down',           // knocked out, caught or totalled (game/rules.js)
   JACK: 'jack',           // pulling a driver out of a car (game/rules.js)
   STAIRS: 'stairs',       // through a roof door (game/rooftops.js)
+  CLIMB: 'climb',         // a vault or mantle (player/vault.js)
   SHOP: 'shop',           // a shop / counter menu (game/places.js)
   ARCADE: 'arcade',       // at the Skate Surge cabinet or the villa's console (game/venues.js)
   FAIL: 'fail',           // JOB BLOWN: retry or drop (game/missions.js)
