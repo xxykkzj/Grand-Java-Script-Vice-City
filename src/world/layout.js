@@ -9,7 +9,7 @@ import { planBeach } from './beach.js';
 import { APIER, planPier, onAPier } from './pier.js';
 export { APIER };
 import { KEY, MPIER, makeKey, KEY_ROAD_RECTS, KEY_JUNCTIONS, inKey, onMarinaPier, keyZone } from './key.js';
-import { PARK, PARK_C, BRIDGE, PARK_ROAD_RECTS, onBridge, onParkLand, parkFirmD, inParkGrid, parkZoneName } from './park.js';
+import { PARK, PARK_C, BRIDGE, LAGOON, PARK_ROAD_RECTS, onBridge, onParkLand, parkFirmD, inParkGrid, parkZoneName } from './park.js';
 import { PALISADE, PALISADE_C, VIADUCT, PALISADE_ROAD_RECTS, onViaduct, onPalisadeLand, onJetty, clampPalisade, palisadeZoneName, registerPalisade } from './palisade.js';
 import { onLinkRoad, onLinkLand, clampLink, linkZoneName, registerLinks, LINKS } from './links.js';
 export { KEY, MPIER };
@@ -455,11 +455,12 @@ export const onLand = (x, z) => onIsland(x, z) || onLinkLand(x, z) || inKey(x, z
 export function clampToWorld(o, m, w = 0) {
   let hit = false;
   // the road polylines over the water (world/links.js: the Lantern Causeway's deck, Lantern Key, the drawbridges)
-  { const lk = clampLink(o, m); if (lk !== null) return lk; }
+  { const lk = clampLink(o, m, w); if (lk !== null) return lk; }
   const x = m > 1 ? 1.4 : 0, e = WALL + m + x, C = CAUSEWAY;   // vehicles keep their noses off the wall
   const deck = o.z > C.z0 + m - 0.4 && o.z < C.z1 - m + 0.4;
   if (o.x < -HX + e && o.x > KEY.x1 - e) {
     // between the islands: the causeway, or the seawalls either side of it
+    if (o.z > HZ + 0.5 && (w & 1)) return false;               // south of both islands: open sea
     if (!deck) {
       if (o.x < -HX - 0.5 && o.x > KEY.x1 + 0.5) { o.z = clamp(o.z, C.z0 + m - 0.4, C.z1 - m + 0.4); hit = true; }
       else if (o.x >= -HX - 0.5) { if (w & 4) edgeHit = 'wall'; else { o.x = -HX + e; hit = true; } }
@@ -471,11 +472,15 @@ export function clampToWorld(o, m, w = 0) {
   if ((o.z > KEY.z1 - 0.2 && o.z < BRIDGE.z1 + 0.5 && Math.abs(o.x - BRIDGE.x) < BRIDGE.w / 2 + 2) || (o.z > PARK.z0 - 10 && o.z < PARK.z1 + 90 && o.x > PARK.x0 - 90 && o.x < PARK.x1 + 90)) return clampPark(o, m, w);
   if (o.x <= KEY.x1 - e) return clampKeyEdge(o, m, w, e);
   // Lumina East Viaduct and Palisade Heights (world/palisade.js)
-  if (o.x >= PALISADE.x0 - e) return clampPalisade(o, m, w);
+  if (o.x >= PALISADE.x0 - e && o.z < PALISADE.z1 + 40) return clampPalisade(o, m, w);
   if (o.x > HX - e) {
+    if (o.z > HZ + 0.5 && (w & 1)) return false;               // south of the old town (e.g. off Starlight Pier's east rail): open sea
     const vdeck = o.z > VIADUCT.z0 + m - 0.4 && o.z < VIADUCT.z1 - m + 0.4;
     if (vdeck) return false;
-    if (o.x > HX + 0.5) { o.z = clamp(o.z, VIADUCT.z0 + m - 0.4, VIADUCT.z1 - m + 0.4); return true; }
+    if (o.x > HX + 0.5) {
+      if ((w & 1) && (o.z < VIADUCT.z0 - 6 || o.z > VIADUCT.z1 + 6)) return false;
+      o.z = clamp(o.z, VIADUCT.z0 + m - 0.4, VIADUCT.z1 - m + 0.4); return true;
+    }
     if (w & 4) edgeHit = 'wall'; else { o.x = HX - e; hit = true; }
   }
   if (o.z < -HZ + e) { if (w & 4) edgeHit = 'wall'; else { o.z = -HZ + e; hit = true; } }
@@ -483,18 +488,21 @@ export function clampToWorld(o, m, w = 0) {
     // two piers run out to sea: Driftwood Pier and, at the east end of the beach, Starlight Pier
     const Q = Math.abs(o.x - (APIER.x0 + APIER.x1) / 2) < Math.abs(o.x - (PIER.x0 + PIER.x1) / 2) ? APIER : PIER;
     const onPier = o.x > Q.x0 + m - 0.4 && o.x < Q.x1 - m + 0.4;
+    const pastPier = o.z > Q.z1 + 0.4 || o.x < Q.x0 - 0.4 || o.x > Q.x1 + 0.4;
+    if ((w & 1) && pastPier && (o.z > HZ + 12 || !onPier)) return false;   // already in open sea off the beach or past a pier rail
     if (!onPier) {
-      if (o.z > HZ + 12) { if ((w & 2) && Q !== APIER) edgeHit = 'pier'; else { o.x = clamp(o.x, Q.x0 + m - 0.4, Q.x1 - m + 0.4); hit = true; } }   // off the side of the pier
+      if (o.z > HZ + 12) { if (w & 2) edgeHit = 'pier'; else { o.x = clamp(o.x, Q.x0 + m - 0.4, Q.x1 - m + 0.4); hit = true; } }   // off the side of the pier
       else if (w & 1) { /* the beach runs on into the sea */ }
       else if (o.z > HZ + 0.5) { o.x = clamp(o.x, Q.x0 + m - 0.4, Q.x1 - m + 0.4); hit = true; }
       else { o.z = HZ - m; hit = true; }
-    } else if (o.z > Q.z1 - m) { if ((w & 2) && Q !== APIER) edgeHit = 'pier'; else { o.z = Q.z1 - m; hit = true; } }
+    } else if (o.z > Q.z1 - m) { if (w & 2) edgeHit = 'pier'; else { o.z = Q.z1 - m; hit = true; } }
   }
   return hit;
 }
 // Sawgrass Key and its trestle (world/park.js). On the trestle: between the guard rails. On the island, anything on
 // wheels (m >= 0.9) is kept on the firm hammocks (the road, the car park, the trails): it is pushed back up the
-// firm ground's slope when it strays onto the mud. On foot you can walk on into the marsh and wade (player/swim.js).
+// firm ground's slope when it strays onto the mud. At the unrailed Outpost dock and lagoon shore, player vehicles
+// may drive on into the water and sink. On foot you can walk on into the marsh and wade (player/swim.js).
 function clampPark(o, m, w) {
   let hit = false;
   if (o.z < BRIDGE.z1 + 0.5 && Math.abs(o.x - BRIDGE.x) < BRIDGE.w / 2 + 2) {
@@ -504,26 +512,38 @@ function clampPark(o, m, w) {
     return hit;
   }
   if (m < 0.9 || !inParkGrid(o.x, o.z)) return false;
+  if ((w & 1) && Math.hypot(o.x - LAGOON.x, o.z - LAGOON.z) < LAGOON.r + 8) return false;
   const f = parkFirmD(o.x, o.z), want = 0.45 - Math.min(m, 1.4) * 0.35;
   if (f > want && f < 12) {
     const gx = parkFirmD(o.x + 0.5, o.z) - parkFirmD(o.x - 0.5, o.z), gz = parkFirmD(o.x, o.z + 0.5) - parkFirmD(o.x, o.z - 0.5), gl = Math.hypot(gx, gz) || 1;
     o.x -= gx / gl * (f - want); o.z -= gz / gl * (f - want); hit = true;
   }
-  void w;
   return hit;
 }
 // the key: a seawall all round, the marina pier out of the south side; the trestle leaves from the end of Dockside Road
 function clampKeyEdge(o, m, w, e) {
   let hit = false;
   if (o.z > KEY.z1 - e && Math.abs(o.x - BRIDGE.x) < BRIDGE.w / 2 - 0.3) { o.x = clamp(o.x, BRIDGE.x - BRIDGE.w / 2 + 0.32 + m, BRIDGE.x + BRIDGE.w / 2 - 0.32 - m); return false; }
-  if (o.x < KEY.x0 + e) { if (w & 4) edgeHit = 'wall'; else { o.x = KEY.x0 + e; hit = true; } }
-  if (o.z < KEY.z0 + e) { if (w & 4) edgeHit = 'wall'; else { o.z = KEY.z0 + e; hit = true; } }
+  if (o.x < KEY.x0 + e) {
+    if ((w & 1) && o.x < KEY.x0 - 0.5) return false;
+    if (w & 4) edgeHit = 'wall'; else { o.x = KEY.x0 + e; hit = true; }
+  }
+  if (o.z < KEY.z0 + e) {
+    if ((w & 1) && o.z < KEY.z0 - 0.5) return false;
+    if (w & 4) edgeHit = 'wall'; else { o.z = KEY.z0 + e; hit = true; }
+  }
   if (o.z > KEY.z1 - e) {
     const onPier = o.x > MPIER.x0 + m - 0.4 && o.x < MPIER.x1 - m + 0.4;
+    const pastPier = o.z > MPIER.z1 + 0.4 || o.x < MPIER.x0 - 0.4 || o.x > MPIER.x1 + 0.4;
     if (!onPier) {
-      if (o.z > KEY.z1 + 0.5) { if (w & 2) edgeHit = 'pier'; else { o.x = clamp(o.x, MPIER.x0 + m - 0.4, MPIER.x1 - m + 0.4); hit = true; } }
-      else if (w & 4) edgeHit = 'wall'; else { o.z = KEY.z1 - e; hit = true; }
-    } else if (o.z > MPIER.z1 - m) { if (w & 2) edgeHit = 'pier'; else { o.z = MPIER.z1 - m; hit = true; } }
+      if (o.z > KEY.z1 + 0.5) {
+        if ((w & 1) && pastPier) return false;                 // already in open water off the marina pier or south seawall
+        if (w & 2) edgeHit = 'pier'; else { o.x = clamp(o.x, MPIER.x0 + m - 0.4, MPIER.x1 - m + 0.4); hit = true; }
+      } else if (w & 4) edgeHit = 'wall'; else { o.z = KEY.z1 - e; hit = true; }
+    } else if (o.z > MPIER.z1 - m) {
+      // Starboard Marina Pier's end has no rail: player vehicles leave at any speed.
+      if (w & 1) edgeHit = 'pier'; else { o.z = MPIER.z1 - m; hit = true; }
+    }
   }
   return hit;
 }
