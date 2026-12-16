@@ -25,8 +25,8 @@ import { setLampMap, lampPatch } from './lamplight.js';
 import { createBeachFx } from './beach.js';
 import {
   PARK, PARK_GRID, BRIDGE, PROAD, CARPARK, PLAZA, ENTRANCE, OUTPOST, SUNNY_AT, TOWER, PICNIC, CLEARING, LAGOON, PARK_DOCK, BW,
-  CHANNELS, MUDBANKS, RAMPS, SLALOM, MARKERS, TREES, K, parkBed, parkKind, parkFirmD, fbm, polyD, inPark,
-  SPRING, SPRING_ROCKS, SPRING_LOGS, RELIC, TUNNELS, alongChannel, SANDBAR, sandbarE, TIDEPOOLS, CRAB_HOLES, BONFIRE, DRIFTWOOD, FAUNA,
+  CHANNELS, MUDBANKS, RAMPS, SLALOM, MARKERS, TREES, K, parkBed, parkKind, parkFirmD, fbm, createFbmGrid, polyD, inPark,
+  SPRING, SPRING_ROCKS, SPRING_LOGS, RELIC, TUNNELS, alongChannel, SANDBAR, TIDEPOOLS, CRAB_HOLES, BONFIRE, DRIFTWOOD, FAUNA,
 } from './park.js';
 import { PARK_SIGNS } from '../game/parkLines.js';
 import { bedAt } from './sea.js';
@@ -52,23 +52,55 @@ function paintGround(G) {
   const PXM = 2.6, CW = Math.round(G.w * PXM), CH = Math.round(G.h * PXM), tk = texScale();
   const cv = document.createElement('canvas'); cv.width = Math.round(CW * tk); cv.height = Math.round(CH * tk);
   const g = cv.getContext('2d');
-  const W = cv.width, H = cv.height, s = W / G.w;
+  const W = cv.width, H = cv.height, s = W / G.w, invS = 1 / s;
   const img = g.createImageData(W, H), d = img.data, bed = G.bed, kind = G.kind;
-  const C = {
-    [K.FIRM]: [118, 150, 74], [K.MUD]: [104, 86, 60], [K.HUMMOCK]: [176, 164, 88], [K.MARSH]: [92, 102, 58], [K.SWAMP]: [58, 70, 46], [K.CHANNEL]: [72, 64, 46], [K.SEA]: [186, 168, 128], [K.SAND]: [236, 228, 208], [K.SPRING]: [206, 214, 196],
-  };
-  for (let py = 0; py < H; py++) for (let px = 0; px < W; px++) {
-    const x = px / s, z = py / s, i = Math.min(G.w - 1, Math.round(x)), j = Math.min(G.h - 1, Math.round(z)), o = j * G.w + i, k = kind[o], b = bed[o];
-    const wx = G.x0 + x, wz = G.z0 + z, n = fbm(wx * 0.18, wz * 0.18), n2 = fbm(wx * 0.9 + 3, wz * 0.9);
-    let c = C[k];
-    let r = c[0], gg = c[1], bb = c[2];
-    if (k === K.FIRM) { const dry = fbm(wx * 0.05 - 2, wz * 0.05 + 6); r += (dry - 0.5) * 70; gg += (dry - 0.5) * 30 + (n - 0.5) * 30; bb += (n2 - 0.5) * 16; }
-    else if (k === K.SEA) { const t = clamp((-b - 0.6) / 3, 0, 1); r -= t * 60; gg -= t * 46; bb -= t * 26; r += (n - 0.5) * 20; const sb = clamp(1.7 - sandbarE(wx, wz), 0, 1); r += sb * 40 * (1 - t); gg += sb * 44 * (1 - t); bb += sb * 52 * (1 - t); }
-    else if (k === K.SAND) { r += (n - 0.5) * 18 + (n2 - 0.5) * 10; gg += (n - 0.5) * 18; bb += (n - 0.5) * 14 - clamp((-b - 0.45) * 60, 0, 30); }
-    else if (k === K.SPRING) { const t = clamp((-b - 0.8) / 6, 0, 1); r += (n2 - 0.5) * 26 - t * 30; gg += (n2 - 0.5) * 22 - t * 6; bb += (n2 - 0.5) * 16 + t * 8; }
-    else { r += (n - 0.5) * 30; gg += (n - 0.5) * 28; bb += (n2 - 0.5) * 12; }
-    const p = (py * W + px) * 4;
-    d[p] = clamp(r, 0, 255); d[p + 1] = clamp(gg, 0, 255); d[p + 2] = clamp(bb, 0, 255); d[p + 3] = 255;
+  const cR = new Int16Array([186, 92, 118, 72, 104, 58, 176, 236, 206]);
+  const cG = new Int16Array([168, 102, 150, 64, 86, 70, 164, 228, 214]);
+  const cB = new Int16Array([128, 58, 74, 46, 60, 46, 88, 208, 196]);
+  const fN = createFbmGrid(W, G.x0, invS, G.z0, invS, 0.18, 0, 0);
+  const fN2 = createFbmGrid(W, G.x0, invS, G.z0, invS, 0.9, 3, 0);
+  const fDry = createFbmGrid(W, G.x0, invS, G.z0, invS, 0.05, -2, 6);
+  const ixTab = new Int32Array(W);
+  for (let px = 0; px < W; px++) ixTab[px] = Math.min(G.w - 1, Math.round(px * invS));
+  const sbCos = Math.cos(SANDBAR.yaw), sbSin = Math.sin(SANDBAR.yaw), sbInvRx = 1 / SANDBAR.rx, sbInvRz = 1 / SANDBAR.rz;
+  const kFirm = K.FIRM, kSea = K.SEA, kSand = K.SAND, kSpring = K.SPRING;
+  for (let py = 0; py < H; py++) {
+    const z = py * invS, wz = G.z0 + z, j = Math.min(G.h - 1, Math.round(z)), rowO = j * G.w;
+    const rN = fN.row(py), rN2 = fN2.row(py), rDry = fDry.row(py);
+    const sdz = wz - SANDBAR.z, nearSbZ = sdz > -20 && sdz < 20;
+    let p = py * W * 4;
+    for (let px = 0; px < W; px++) {
+      const o = rowO + ixTab[px], k = kind[o], b = bed[o];
+      const n = rN[px], n2 = rN2[px];
+      let r = cR[k], gg = cG[k], bb = cB[k];
+      if (k === kFirm) {
+        const dry = rDry[px] - 0.5;
+        r += dry * 70; gg += dry * 30 + (n - 0.5) * 30; bb += (n2 - 0.5) * 16;
+      } else if (k === kSea) {
+        const t = clamp((-b - 0.6) / 3, 0, 1);
+        r += -t * 60 + (n - 0.5) * 20; gg -= t * 46; bb -= t * 26;
+        if (nearSbZ) {
+          const sdx = G.x0 + px * invS - SANDBAR.x;
+          if (sdx > -62 && sdx < 62) {
+            const eu = (sdx * sbCos - sdz * sbSin) * sbInvRx, ev = (sdx * sbSin + sdz * sbCos) * sbInvRz;
+            const sb = clamp(1.7 - Math.sqrt(eu * eu + ev * ev), 0, 1);
+            if (sb > 0) { const f1 = sb * (1 - t); r += f1 * 40; gg += f1 * 44; bb += f1 * 52; }
+          }
+        }
+      } else if (k === kSand) {
+        r += (n - 0.5) * 18 + (n2 - 0.5) * 10; gg += (n - 0.5) * 18; bb += (n - 0.5) * 14 - clamp((-b - 0.45) * 60, 0, 30);
+      } else if (k === kSpring) {
+        const t = clamp((-b - 0.8) / 6, 0, 1);
+        r += (n2 - 0.5) * 26 - t * 30; gg += (n2 - 0.5) * 22 - t * 6; bb += (n2 - 0.5) * 16 + t * 8;
+      } else {
+        r += (n - 0.5) * 30; gg += (n - 0.5) * 28; bb += (n2 - 0.5) * 12;
+      }
+      d[p] = r < 0 ? 0 : r > 255 ? 255 : r;
+      d[p + 1] = gg < 0 ? 0 : gg > 255 ? 255 : gg;
+      d[p + 2] = bb < 0 ? 0 : bb > 255 ? 255 : bb;
+      d[p + 3] = 255;
+      p += 4;
+    }
   }
   g.putImageData(img, 0, 0);
   const X = (x) => (x - G.x0) * s, Z = (z) => (z - G.z0) * s;
@@ -143,18 +175,25 @@ function groundGeometry(G) {
 // the water's marsh tint for the ocean shader: r = shallow marsh water, g = grass in it, b = a lapping edge
 function waterMask(G) {
   const MW = 256, MH = Math.round(256 * G.h / G.w), data = new Uint8Array(MW * MH * 4);
-  for (let j = 0; j < MH; j++) for (let i = 0; i < MW; i++) {
-    const x = G.x0 + (i + 0.5) / MW * G.w, z = G.z0 + (j + 0.5) / MH * G.h, b = parkBed(x, z), k = parkKind(x, z), dep = Math.max(0, WL - b);
-    let sh = 1 - clamp((dep - 0.2) / 1.6, 0, 1), gr = 0;
-    if (k === K.SEA) sh *= clamp(1 - (dep - 0.6) / 1.2, 0, 1) * 0.6;
-    if (k === K.MARSH || k === K.HUMMOCK || k === K.MUD) gr = clamp(0.55 + (fbm(x * 0.08, z * 0.08) - 0.5) * 1.4, 0.15, 1) * (1 - clamp((dep - 0.25) / 0.5, 0, 1));
-    if (k === K.SWAMP) gr = 0.25;
-    const edge = dep < 0.18 ? 1 - dep / 0.18 : 0;
-    const o = (j * MW + i) * 4;
-    // a: 255 for marsh water; less where the water runs clear and turquoise (Crystal Springs, the sandbar's shallows)
-    const clear = Math.max(clamp((SPRING.r + 1 - Math.hypot(x - SPRING.x, z - SPRING.z)) / 2, 0, 1), clamp(1.9 - sandbarE(x, z), 0, 1) * 0.6);
-    if (clear > 0) { sh *= 1 - clear; }
-    data[o] = sh * 255; data[o + 1] = gr * (1 - clear) * 255; data[o + 2] = edge * 255; data[o + 3] = 255 * (1 - clear);
+  const dx = G.w / MW, dz = G.h / MH, fGr = createFbmGrid(MW, G.x0 + dx * 0.5, dx, G.z0 + dz * 0.5, dz, 0.08, 0, 0);
+  const sbCos = Math.cos(SANDBAR.yaw), sbSin = Math.sin(SANDBAR.yaw), sbInvRx = 1 / SANDBAR.rx, sbInvRz = 1 / SANDBAR.rz;
+  for (let j = 0; j < MH; j++) {
+    const z = G.z0 + (j + 0.5) * dz, rGr = fGr.row(j);
+    const sdz = z - SANDBAR.z, dsZ = z - SPRING.z;
+    for (let i = 0; i < MW; i++) {
+      const x = G.x0 + (i + 0.5) * dx, b = parkBed(x, z), k = parkKind(x, z), dep = Math.max(0, WL - b);
+      let sh = 1 - clamp((dep - 0.2) / 1.6, 0, 1), gr = 0;
+      if (k === K.SEA) sh *= clamp(1 - (dep - 0.6) / 1.2, 0, 1) * 0.6;
+      if (k === K.MARSH || k === K.HUMMOCK || k === K.MUD) gr = clamp(0.55 + (rGr[i] - 0.5) * 1.4, 0.15, 1) * (1 - clamp((dep - 0.25) / 0.5, 0, 1));
+      if (k === K.SWAMP) gr = 0.25;
+      const edge = dep < 0.18 ? 1 - dep / 0.18 : 0;
+      const o = (j * MW + i) * 4;
+      const dsX = x - SPRING.x, sdx = x - SANDBAR.x;
+      const eu = (sdx * sbCos - sdz * sbSin) * sbInvRx, ev = (sdx * sbSin + sdz * sbCos) * sbInvRz;
+      const clear = Math.max(clamp((SPRING.r + 1 - Math.sqrt(dsX * dsX + dsZ * dsZ)) / 2, 0, 1), clamp(1.9 - Math.sqrt(eu * eu + ev * ev), 0, 1) * 0.6);
+      if (clear > 0) sh *= 1 - clear;
+      data[o] = sh * 255; data[o + 1] = gr * (1 - clear) * 255; data[o + 2] = edge * 255; data[o + 3] = 255 * (1 - clear);
+    }
   }
   const t = new THREE.DataTexture(data, MW, MH); t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearFilter; t.flipY = false; t.needsUpdate = true;
   return t;
@@ -638,7 +677,7 @@ export function buildPark(scene, L, renderer, ocean) {
   partDone('treesSigns');
   // ---------------------------------------------------------------- the meshes
   const bodyMat = shadowTag(new THREE.MeshLambertMaterial({ vertexColors: true }), true, true);
-  bodyMat.customProgramCacheKey = () => 'park-body';
+  bodyMat.customProgramCacheKey = () => 'lamp-lambert';
   bodyMat.onBeforeCompile = (sh) => lampPatch(sh);          // the lamp pools at night (world/lamplight.js: the park's map)
   const body = shadowStatic(new THREE.Mesh(merge(S), bodyMat));   // casts through tiles (world/shadows.js)
   body.frustumCulled = false; group.add(body);
@@ -670,7 +709,7 @@ export function buildPark(scene, L, renderer, ocean) {
   // from the outpost or the trestle); the spring's water is a clear disc of its own (the ocean leaves a hole for it).
   const P2 = { tunnels: null, spring: null, sandbar: null };
   const rockMat = shadowTag(new THREE.MeshLambertMaterial({ vertexColors: true }), true, true);
-  rockMat.customProgramCacheKey = () => 'park-rock';
+  rockMat.customProgramCacheKey = () => 'lamp-lambert';
   rockMat.onBeforeCompile = (sh) => lampPatch(sh);          // tunnel arches catch the warm channel-lantern pools at night
   // ---- the mangrove tunnels: mangroveArch tiles every 6 m, and a dappled shade on the water under them
   {

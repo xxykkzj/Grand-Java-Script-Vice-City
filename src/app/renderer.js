@@ -169,6 +169,17 @@ export function createRenderer(canvas) {
     envLight.ambient(env.hemi, env.hemiBase);
   };
 
+  // Before boot's compile / compileAsync: match the exact render state draw() and the live loop will use on High
+  // (envLight populates scene.environment for IBL, and bloom.begin() binds the HDR target so three.js compiles
+  // programs for workingColorSpace instead of screen sRGB, avoiding a full synchronous recompile on the first draw).
+  R.prepareCompile = () => {
+    if (envLight && envLight.on) R.light(0, 0, null);
+    if (bloom.on) bloom.begin();
+  };
+  R.finishCompile = () => {
+    if (bloom.on) renderer.setRenderTarget(null);
+  };
+
   // the GPU is back: three.js re-creates its GL state and re-uploads buffers and textures on its own; refit, rebuild
   // what lived in render targets and draw one frame to prove it
   R.restore = () => {

@@ -80,10 +80,63 @@ function vnoise(x, z) {
 export const palisadeFbm = (x, z) =>
   vnoise(x, z) * 0.6 + vnoise(x * 2.07 + 3.7, z * 2.07 - 2.1) * 0.28 + vnoise(x * 4.3 - 1.5, z * 4.3 + 5.2) * 0.12;
 
+// Separable row-cached evaluator for palisadeFbm(wx * f + ox, wz * f + oz) over a regular 2D grid.
+function makeOctave(W, x0, dx, z0, dz, fx, ox, oz, w) {
+  const xMin = Math.floor(x0 * fx + ox);
+  const xMax = Math.floor((x0 + (W - 1) * dx) * fx + ox) + 1;
+  const xn = xMax - xMin + 1;
+  const sX = new Float64Array(xn), cX = new Float64Array(xn);
+  for (let i = 0; i < xn; i++) { const a = (xMin + i) * 127.1; sX[i] = Math.sin(a); cX[i] = Math.cos(a); }
+  const ix = new Int32Array(W), u = new Float32Array(W);
+  for (let px = 0; px < W; px++) {
+    const xv = (x0 + px * dx) * fx + ox, xi = Math.floor(xv), xf = xv - xi;
+    ix[px] = xi - xMin; u[px] = xf * xf * (3 - 2 * xf);
+  }
+  const h = new Float32Array(xn);
+  let r0 = new Float32Array(W), r1 = new Float32Array(W), curZi = -2147483648;
+  const fill = (dst, zi) => {
+    const sz = Math.sin(zi * 311.7), cz = Math.cos(zi * 311.7);
+    for (let i = 0; i < xn; i++) { const n = (sX[i] * cz + cX[i] * sz) * 43758.5453; h[i] = n - Math.floor(n); }
+    for (let px = 0; px < W; px++) { const k = ix[px], a = h[k]; dst[px] = (a + (h[k + 1] - a) * u[px]) * w; }
+  };
+  return {
+    r0, r1, v: 0,
+    row(py) {
+      const zv = (z0 + py * dz) * fx + oz, zi = Math.floor(zv), zf = zv - zi;
+      this.v = zf * zf * (3 - 2 * zf);
+      if (zi !== curZi) {
+        if (zi === curZi + 1) { const t = r0; r0 = r1; r1 = t; fill(r1, zi + 1); }
+        else { fill(r0, zi); fill(r1, zi + 1); }
+        curZi = zi; this.r0 = r0; this.r1 = r1;
+      }
+    },
+  };
+}
+export function createPalisadeFbmGrid(W, x0, dx, z0, dz, f, ox = 0, oz = 0) {
+  const o0 = makeOctave(W, x0, dx, z0, dz, f, ox, oz, 0.6);
+  const o1 = makeOctave(W, x0, dx, z0, dz, f * 2.07, ox * 2.07 + 3.7, oz * 2.07 - 2.1, 0.28);
+  const o2 = makeOctave(W, x0, dx, z0, dz, f * 4.3, ox * 4.3 - 1.5, oz * 4.3 + 5.2, 0.12);
+  const out = new Float32Array(W);
+  return {
+    out,
+    row(py) {
+      o0.row(py); o1.row(py); o2.row(py);
+      const a0 = o0.r0, a1 = o0.r1, v0 = o0.v;
+      const b0 = o1.r0, b1 = o1.r1, v1 = o1.v;
+      const c0 = o2.r0, c1 = o2.r1, v2 = o2.v;
+      for (let px = 0; px < W; px++) {
+        out[px] = a0[px] + (a1[px] - a0[px]) * v0 + b0[px] + (b1[px] - b0[px]) * v1 + c0[px] + (c1[px] - c0[px]) * v2;
+      }
+      return out;
+    },
+  };
+}
+
 const sdRR = (x, z, x0, x1, z0, z1, r) => {
-  const qx = Math.abs(x - (x0 + x1) / 2) - ((x1 - x0) / 2 - r);
-  const qz = Math.abs(z - (z0 + z1) / 2) - ((z1 - z0) / 2 - r);
-  return Math.hypot(Math.max(qx, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qz), 0) - r;
+  const qx = Math.abs(x - (x0 + x1) * 0.5) - ((x1 - x0) * 0.5 - r);
+  const qz = Math.abs(z - (z0 + z1) * 0.5) - ((z1 - z0) * 0.5 - r);
+  const mx = qx > 0 ? qx : 0, mz = qz > 0 ? qz : 0;
+  return Math.sqrt(mx * mx + mz * mz) + Math.min(Math.max(qx, qz), 0) - r;
 };
 
 // C1 linear ramp with 12% quadratic ease-in and ease-out at t = 0 and t = 1 so cars never hit a kink.
@@ -134,8 +187,7 @@ export function viaductSlope(x) {
 
 // ---------------------------------------------------------------- Headland outline & three-tier terrain
 // Signed distance to the dry limestone headland (negative on dry land, positive out in the sea).
-export function headlandSD(x, z) {
-  const n = (palisadeFbm(x * 0.022, z * 0.022) - 0.5) * 14 + (palisadeFbm(x * 0.065 + 4, z * 0.065 - 3) - 0.5) * 4;
+export function headlandSDWithNoise(x, z, n) {
   // Main terraced headland body
   let d = sdRR(x, z, 466, 812, -138, 152, 32) + n;
   // Ensure clean dry landing at the viaduct east abutment (x = 460, z = 36..70)
@@ -147,9 +199,13 @@ export function headlandSD(x, z) {
   d = Math.min(d, sdRR(x, z, 488, 552, 42, 144, 8));      // South Spur + Jetty Plaza
   d = Math.min(d, sdRR(x, z, 548, 768, 78, 140, 10));     // Villa terraces & Grand Stair
   // Carve South Cove so the cliff shore curves back to z ~ 144 around x = 540 and the jetty projects into open water
-  const cove = 24 - Math.hypot((x - 540) * 0.72, z - 168);
-  d = Math.max(d, cove);
-  return d;
+  const cx = (x - 540) * 0.72, cz = z - 168;
+  const cove = 24 - Math.sqrt(cx * cx + cz * cz);
+  return d > cove ? d : cove;
+}
+export function headlandSD(x, z) {
+  const n = (palisadeFbm(x * 0.022, z * 0.022) - 0.5) * 14 + (palisadeFbm(x * 0.065 + 4, z * 0.065 - 3) - 0.5) * 4;
+  return headlandSDWithNoise(x, z, n);
 }
 
 // Summit plateau gently slopes from y = 30 m (north: Observatory, Helipad, Hairpin 3) to y = 28 m (south: Villas, Overlook)

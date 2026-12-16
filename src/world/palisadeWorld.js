@@ -21,7 +21,7 @@ import { lampPatch } from './lamplight.js';
 import * as PM from './palisadeModels.js';
 import {
   PALISADE, PALISADE_GRID, VIADUCT, JETTY, JETTY_LADDERS, HELIPAD, LANDMARKS,
-  PALISADE_ROAD_RECTS, viaductY, headlandSD, palisadeTierY, palisadeY, palisadeBed, palisadeFbm,
+  PALISADE_ROAD_RECTS, viaductY, headlandSD, headlandSDWithNoise, palisadeTierY, palisadeY, palisadeBed, createPalisadeFbmGrid,
 } from './palisade.js';
 
 // ============================================================================
@@ -33,16 +33,41 @@ function paintGround(G) {
   const cv = document.createElement('canvas');
   cv.width = CW; cv.height = CH;
   const g = cv.getContext('2d');
-  const s = CW / G.w;
+  const s = CW / G.w, invS = 1 / s;
   const img = g.createImageData(CW, CH), d = img.data;
 
+  const fSd1 = createPalisadeFbmGrid(CW, G.x0, invS, G.z0, invS, 0.022, 0, 0);
+  const fSd2 = createPalisadeFbmGrid(CW, G.x0, invS, G.z0, invS, 0.065, 4, -3);
+  const fN = createPalisadeFbmGrid(CW, G.x0, invS, G.z0, invS, 0.12, 0, 0);
+  const fN2 = createPalisadeFbmGrid(CW, G.x0, invS, G.z0, invS, 0.55, 3, -2);
+
+  // When 1.5 m is an exact integer number of pixels (High: s = 2 -> step = 3), precompute palisadeTierY
+  // once per grid cell so central-difference slopes do 5 array reads instead of 5 function calls.
+  const step = Math.round(1.5 * s);
+  const useTierGrid = Math.abs(1.5 * s - step) < 1e-4 && step >= 1;
+  let tierY = null, tierStride = 0;
+  if (useTierGrid) {
+    tierStride = CW + step * 2;
+    const th = CH + step * 2;
+    tierY = new Float32Array(tierStride * th);
+    for (let ty = 0; ty < th; ty++) {
+      const wz = G.z0 + (ty - step) * invS, rowO = ty * tierStride;
+      for (let tx = 0; tx < tierStride; tx++) {
+        tierY[rowO + tx] = palisadeTierY(G.x0 + (tx - step) * invS, wz);
+      }
+    }
+  }
+
   for (let py = 0; py < CH; py++) {
-    const wz = G.z0 + py / s;
+    const wz = G.z0 + py * invS;
+    const rSd1 = fSd1.row(py), rSd2 = fSd2.row(py), rN = fN.row(py), rN2 = fN2.row(py);
+    const tRow = useTierGrid ? (py + step) * tierStride + step : 0;
+    const tDz = useTierGrid ? step * tierStride : 0;
+    let o = py * CW * 4;
     for (let px = 0; px < CW; px++) {
-      const wx = G.x0 + px / s;
-      const sd = headlandSD(wx, wz);
-      const n = palisadeFbm(wx * 0.12, wz * 0.12);
-      const n2 = palisadeFbm(wx * 0.55 + 3, wz * 0.55 - 2);
+      const wx = G.x0 + px * invS;
+      const sd = headlandSDWithNoise(wx, wz, (rSd1[px] - 0.5) * 14 + (rSd2[px] - 0.5) * 4);
+      const n = rN[px];
       let r, gg, bb;
       if (sd > 1.2) {
         // Seafloor / bluff submerged limestone
@@ -51,10 +76,19 @@ function paintGround(G) {
         gg = 198 - t * 65 + (n - 0.5) * 16;
         bb = 168 - t * 35 + (n - 0.5) * 12;
       } else {
-        const y = palisadeTierY(wx, wz);
-        const gx = palisadeTierY(wx + 1.5, wz) - palisadeTierY(wx - 1.5, wz);
-        const gz = palisadeTierY(wx, wz + 1.5) - palisadeTierY(wx, wz - 1.5);
-        const slope = Math.hypot(gx, gz) / 3;
+        const n2 = rN2[px];
+        let y, gx, gz;
+        if (useTierGrid) {
+          const ti = tRow + px;
+          y = tierY[ti];
+          gx = tierY[ti + step] - tierY[ti - step];
+          gz = tierY[ti + tDz] - tierY[ti - tDz];
+        } else {
+          y = palisadeTierY(wx, wz);
+          gx = palisadeTierY(wx + 1.5, wz) - palisadeTierY(wx - 1.5, wz);
+          gz = palisadeTierY(wx, wz + 1.5) - palisadeTierY(wx, wz - 1.5);
+        }
+        const slope = Math.sqrt(gx * gx + gz * gz) / 3;
         if (slope > 0.35 || sd > -3.2) {
           // Chalk-white & warm buff stratified limestone cliff
           const band = Math.sin(y * 1.45 + n * 2.5) * 14;
@@ -69,11 +103,11 @@ function paintGround(G) {
           bb = 104 + hi * 22 + (n2 - 0.5) * 18;
         }
       }
-      const o = (py * CW + px) * 4;
-      d[o] = clamp(r, 0, 255);
-      d[o + 1] = clamp(gg, 0, 255);
-      d[o + 2] = clamp(bb, 0, 255);
+      d[o] = r < 0 ? 0 : r > 255 ? 255 : r;
+      d[o + 1] = gg < 0 ? 0 : gg > 255 ? 255 : gg;
+      d[o + 2] = bb < 0 ? 0 : bb > 255 ? 255 : bb;
       d[o + 3] = 255;
+      o += 4;
     }
   }
   g.putImageData(img, 0, 0);
@@ -589,7 +623,7 @@ export function buildPalisade(scene, L, renderer) {
 
   partDone('ground');
   const bodyMat = shadowTag(new THREE.MeshLambertMaterial({ vertexColors: true }), true, true);
-  bodyMat.customProgramCacheKey = () => 'palisade-body';
+  bodyMat.customProgramCacheKey = () => 'lamp-lambert';
   bodyMat.onBeforeCompile = (sh) => lampPatch(sh);
   const body = shadowStatic(new THREE.Mesh(merge(S), bodyMat));
   body.frustumCulled = false;
