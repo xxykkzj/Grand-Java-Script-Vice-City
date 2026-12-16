@@ -13,7 +13,7 @@ Root causes removed (all logic-only, zero geometry/visual changes, zero impact o
 - `src/world/palisade.js` (`clampPalisade`):
   - **Palisade South Cove Jetty** (`JETTY`, `x 534..546, z 140..176`, unrailed end and sides): allowed `w & 1` through the unrailed end and open sides at any speed, and stopped the `headlandSD` cliff clamp from snapping cars 15–30 m back onto the headland once they left the jetty into South Cove water (`o.z > 142 && x in [514, 566] && headlandSD > -0.2`).
 - `src/world/links.js` (`clampLink`, extra file outside board claim):
-  - Needed because **Lantern Key's forecourt edge** (`LANTERN_KEY.pad`, `x 478..486, z 297..316`, islet centred at `(482, 324)` `rx = 34, rz = 30`, unrailed) is clamped inside `clampLink`. Allowed player vehicles (`(w & 1) && (wheels || m < 0.5)`) to drive off the forecourt opening (`h.lat < -lim && o.x >= K.pad.x0 && o.z <= K.pad.z1`) and off the islet (`!h`) into the sea, while keeping walkers on dry ground (`lanterntest.py`), causeway parapets/bend intact (`latMax = 4.7 < 6`), and drawbridge barriers intact.
+  - Needed because **Lantern Key's forecourt edge** (`LANTERN_KEY.pad`, `x 478..486, z 297..316`, islet centred at `(482, 324)` `rx = 34, rz = 30`, unrailed) is clamped inside `clampLink`. Allowed player vehicles (`(w & 1) && (wheels || m < 0.5)`) to drive off the forecourt opening and islet (`!h || h.d > L.hw + 1.5 || (h.lat < -lim && o.x >= K.pad.x0)`) into the sea, while keeping walkers on dry ground (`lanterntest.py`), causeway parapets/bend intact (`latMax = 4.7 < 6`), and drawbridge barriers intact. Checking `h.d > L.hw + 1.5` and dropping the `o.z <= K.pad.z1` cap fixes the south-bound forecourt snap-back at `(482, 320.8)` where `linkHit`'s rotated `|u|, |v| <= 9` corner box matched segment 2 at `h.d = 12.3 m` off the deck.
 - `src/world/loose.js` (`props.onHit`, extra file outside board claim):
   - Needed because Starlight Pier (`pier.js`) registers static `P.box` prop colliders (`own = 'pier'`, `tag = 'rail' | 'end rail'`, `y0 = 0`) over its seaward perimeter in addition to `clampToWorld`. Added a pass-through in `props.onHit` for fast player vehicles (`!mv.ai && mv.kind !== 'heli' && (tank || sp > 8)`), leaving slow vehicles stopped and players on foot completely sealed (`player.js` passes `mover = null`, keeps its `onStar` clamp, and `swim.js` keeps `sealed()` for `vaulttest.py`).
 - `tests/jettytest.py` (new):
@@ -47,8 +47,8 @@ CHROME="C:\Program Files\Google\Chrome\Application\chrome.exe" python tests/prop
 ```
 
 ## Numbers
-- **Build (`dist/index.html`):** `3057.4 KB` (branch starting point) → `3058.0 KB` (`+0.6 KB`; `dist/index.html` and `README.md` restored unchanged before leaving worktree).
-- **Automated checks:**
+- **Build (`dist/index.html`):** `3057.4 KB` → `3058.0 KB` (`+0.6 KB` pre-merge; `3073.8 KB` on merged branch with T-038 + `origin/main`; `dist/index.html` and `README.md` restored unchanged before leaving worktree).
+- **Automated checks (re-verified on merged branch for `jettytest`, `lanterntest`, `smoke`, `waterfronttest`):**
   - `tests/jettytest.py`: **25/25** passed
   - `tests/smoke.py`: **23/23** passed
   - `tests/savetest.py`: **25/25** passed
@@ -90,3 +90,10 @@ CHROME="C:\Program Files\Google\Chrome\Application\chrome.exe" python tests/prop
 
 ## Review (filled by the reviewer)
 -
+
+## Dispatcher verification (claude, 2026-12-17)
+
+Owner's PC, branch merged with the updated T-038 branch and origin/main (headless Chrome):
+- Round 1 (Haiku subagent): jettytest 24/25. Lantern Key forecourt south @ 10 m/s stopped at z 315.7, 41 m short, after the merge. All other suites passed: smoke 23/23, savetest 25/25, waterfronttest 59/59, parktest, palisadetest 25/25, lagoontest, vaulttest 61/61, lanterntest 29/29, beach 35/35, cheat 24/24, propstest 34/34. viewperf vs the T-038 branch: 28/28 (calls ≤ +1.30 %, tris ≤ +0.25 %).
+- Round 2 (antigravity, resumed): one-line fix in `links.js`. The car is now released when it is more than 1.5 m beyond the causeway road edge (`h.d > L.hw + 1.5`), not only inside the forecourt corner box.
+- Dispatcher rerun after the fix: jettytest **25/25**, smoke 23/23, waterfronttest 59/59, lanterntest 28/29 then 29/29 ×3 (the one miss: "traffic waits at the stop line while the bascule is up" caught in `warning`, a timing race; antigravity saw it once before the fix too), bridgetest only the known line-62 timeout.

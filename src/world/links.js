@@ -309,7 +309,7 @@ export function clampLink(o, m, w = 0) {
     if (h && Math.abs(h.lat) <= lim) return false;
     // on Lantern Key: on foot the islet; player vehicles may drive off the unrailed forecourt and shoreline into the sea
     if (nearIslet) {
-      if ((w & 1) && (wheels || m < 0.5) && (!h || (h.lat < -lim && o.x >= K.pad.x0 && o.z <= K.pad.z1))) return false;
+      if ((w & 1) && (wheels || m < 0.5) && (!h || h.d > L.hw + 1.5 || (h.lat < -lim && o.x >= K.pad.x0))) return false;
       const okIslet = wheels ? inPad(o.x, o.z, m * 0.6) : onIslet(o.x, o.z, m + 0.6);
       if (okIslet) return false;
       // nearest legal spot: back across onto the deck, or into the islet / forecourt
