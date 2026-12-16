@@ -20,6 +20,7 @@ import { linkHit, LANTERN } from './links.js';
 import { boards, P as PAINT } from '../game/dress.js';
 import * as SM from './sawgrassModels.js';
 import * as SM2 from './sawgrassModels2.js';
+import * as SM3 from './sawgrassModels3.js';
 import { setLampMap, lampPatch } from './lamplight.js';
 import { createBeachFx } from './beach.js';
 import {
@@ -82,6 +83,9 @@ function paintGround(G) {
   trail([[-870, 380], [-860, 381], [-854.4, 377]], 2.2);
   trail([[-984, 328.25], [-992, 322], [-998, 322]], 2.2);
   trail([[-990, 324], [-1004, 334], [-1012, 344], [-1024, 352], [-1030, 340], [-1020, 320], [-1004, 312]], 1.8);
+  // short spur and packed sandy earth hearth for the west clearing campfire circle
+  trail([[-1004, 334], [-1012.5, 328.5]], 1.6);
+  { const gr = g.createRadialGradient(X(-1012.5), Z(328.5), 0, X(-1012.5), Z(328.5), 4.8 * s); gr.addColorStop(0, 'rgba(176,154,116,.78)'); gr.addColorStop(0.68, 'rgba(182,162,124,.55)'); gr.addColorStop(1, 'rgba(182,162,124,0)'); g.fillStyle = gr; g.fillRect(X(-1017.5), Z(323.5), 10 * s, 10 * s); }
   g.globalAlpha = 0.5; g.strokeStyle = '#a8956c'; trail([[-900, 322], [-908, 338], [-916, 343], [-930, 340.25]], 1); g.globalAlpha = 1;
   // the clearing: a lighter, drier lawn
   { const gr = g.createRadialGradient(X(CLEARING.x), Z(CLEARING.z), 0, X(CLEARING.x), Z(CLEARING.z), CLEARING.r * s); gr.addColorStop(0, 'rgba(196,180,104,.75)'); gr.addColorStop(1, 'rgba(196,180,104,0)'); g.fillStyle = gr; g.fillRect(X(CLEARING.x - CLEARING.r), Z(CLEARING.z - CLEARING.r), CLEARING.r * 2 * s, CLEARING.r * 2 * s); }
@@ -183,8 +187,27 @@ export function buildPark(scene, L, renderer, ocean) {
   const group = new THREE.Group(); group.name = 'park';
   scene.add(group);
   const S = [], N = [], glows = [], poolLamps = [], TRESTLE_POOLS = [];
+  const nightLamps = { boardwalk: [], lot: [], picnic: [], tower: [], clearing: [], tunnel: [] };
   const stats = { tris: 0, plants: {}, drawn: {} };
   const bx = box, cy = cyl;
+  // warm, dim night-only park fixtures (shared solid/neon/glow batches and the ground/character lamp map)
+  const bollard = (x, z, cat = 'picnic', rad = 11, a = 0.38) => {
+    S.push(place(model('pboll', SM3.parkBollard), x, 0, z));
+    N.push(place(model('pbollG', SM3.parkBollardGlow), x, 0, z));
+    glows.push([x, 0.87, z, '#ffb048', 1.45, 0]);
+    poolLamps.push([x, z, rad, a]);
+    P.circle(x, z, 0.16, 1.1); footprint('park bollard', x, z, 0.14);
+    nightLamps[cat].push([+x.toFixed(1), +z.toFixed(1)]);
+  };
+  const tlantern = (x, z, yaw, cat = 'clearing', rad = 11.5, a = 0.36) => {
+    S.push(place(model('trlan', SM3.trailLantern), x, 0, z, yaw));
+    N.push(place(model('trlanG', SM3.trailLanternGlow), x, 0, z, yaw));
+    const hx = x + Math.cos(yaw) * 0.36, hz = z - Math.sin(yaw) * 0.36;
+    glows.push([hx, 1.6, hz, '#ffb048', 1.85, 0]);
+    poolLamps.push([hx, hz, rad, a]);
+    P.circle(x, z, 0.14, 2.1); footprint('park trail lantern', x, z, 0.12);
+    nightLamps[cat].push([+hx.toFixed(1), +hz.toFixed(1)]);
+  };
 
   // ---------------------------------------------------------------- the ground and the water's tint
   const gc = paintGround(G);
@@ -240,14 +263,36 @@ export function buildPark(scene, L, renderer, ocean) {
     S.push(bx(0.18, 0.18, CARPARK.z1 - CARPARK.z0 + 2.4, CARPARK.x0 - 1.2, 0.5, (CARPARK.z0 + CARPARK.z1) / 2, '#7a5a3a'));
     P.box(CARPARK.x0 - 1.2, (CARPARK.z0 + CARPARK.z1) / 2, 0.3, CARPARK.z1 - CARPARK.z0 + 2.4, 0.7);
     // lamps along the park road, on the plaza and in the car park (the trestle's design, on the ground)
-    const lamp = (x, z, yaw) => {
+    const lamp = (x, z, yaw, rad = 11, a = 0.85, cat = null) => {
       S.push(place(model('tlamp', SM.trestleLamp), x, 0, z, yaw)); N.push(place(model('tlampG', SM.trestleLampGlow), x, 0, z, yaw));
       const hx = x + Math.cos(yaw) * 0.98, hz = z - Math.sin(yaw) * 0.98;
-      glows.push([hx, 3.9, hz, '#ffcf70', 6, 0]); poolLamps.push([hx, hz, 11, 0.85]);
+      glows.push([hx, 3.9, hz, '#ffcf70', 6, 0]); poolLamps.push([hx, hz, rad, a]);
       P.circle(x, z, 0.16, 4.3); footprint('park lamp', x, z, 0.12);
+      if (cat) nightLamps[cat].push([+hx.toFixed(1), +hz.toFixed(1)]);
     };
     for (let z = 306; z < PROAD.z1; z += 22) { lamp(PROAD.x0 - 1.3, z, 0); lamp(PROAD.x1 + 1.3, z + 11, PI); }
-    lamp(PLAZA.x0 + 2, PLAZA.z1 + 1.4, PI / 2); lamp(PLAZA.x1 - 6, PLAZA.z1 + 1.4, PI / 2); lamp(CARPARK.x0 + 4, CARPARK.z0 - 2, -PI / 2); lamp(CARPARK.x1 - 4, CARPARK.z1 + 2.1, PI / 2);
+    // plaza: south edge (left, centre, right) and north edge either side of the road so the plaza centre stays lit
+    // without placing poles inside the Outpost Plaza road rectangle (z 364..377)
+    lamp(PLAZA.x0 + 2, PLAZA.z1 + 1.4, PI / 2, 13, 0.65, 'lot');
+    lamp(-881, PLAZA.z1 + 1.4, PI / 2, 13.5, 0.65, 'lot');
+    lamp(PLAZA.x1 - 6, PLAZA.z1 + 1.4, PI / 2, 13, 0.65, 'lot');
+    lamp(-891, PLAZA.z0 - 1.4, -PI / 2, 13, 0.62, 'lot');
+    lamp(-868, PLAZA.z0 - 1.4, -PI / 2, 13, 0.62, 'lot');
+    // car park: four perimeter corners plus a curbed double-arm mid-lot island lamp in the 16 m central aisle
+    lamp(CARPARK.x0 + 4, CARPARK.z0 - 2, -PI / 2, 13, 0.66, 'lot');
+    lamp(CARPARK.x1 - 4, CARPARK.z0 - 2, -PI / 2, 13, 0.66, 'lot');
+    lamp(CARPARK.x0 + 4, CARPARK.z1 + 2.1, PI / 2, 13, 0.66, 'lot');
+    lamp(CARPARK.x1 - 4, CARPARK.z1 + 2.1, PI / 2, 13, 0.66, 'lot');
+    {
+      const lx = -907, lz = 315;
+      S.push(place(model('lotlamp', SM3.parkLotLamp), lx, 0, lz));
+      N.push(place(model('lotlampG', SM3.parkLotLampGlow), lx, 0, lz));
+      glows.push([lx - 0.98, 4.02, lz, '#ffcf70', 3.8, 0], [lx + 0.98, 4.02, lz, '#ffcf70', 3.8, 0]);
+      poolLamps.push([lx, lz, 14, 0.64]);
+      const isl = P.box(lx, lz, 1.48, 1.48, 4.3); isl.tag = 'lot-island';
+      footprint('car park island lamp', lx, lz, 0.75);
+      nightLamps.lot.push([lx, lz]);
+    }
     for (let z = BRIDGE.z0 + 5; z < BRIDGE.z1; z += 20) poolLamps.push([BRIDGE.x, z, 9, 0.7]);
     // (the deck's own pools, under each lamp head, for the character / structure map only)
     for (let i = 0; i < Math.round((BRIDGE.z1 - BRIDGE.z0) / BRIDGE.seg); i += 2) { const side = (i / 2) % 2 ? 1 : -1; TRESTLE_POOLS.push([BRIDGE.x + side * 2.86, BRIDGE.z0 + (i + 0.5) * BRIDGE.seg, 8, 0.8]); }
@@ -298,8 +343,18 @@ export function buildPark(scene, L, renderer, ocean) {
     P.box(T.x, T.z, 5.6, 5.6, T.H - 0.1);
     surf.rect(T.x - 2.6, T.x + 2.6, T.z - 2.6, T.z + 2.6, T.deck, 'deck', { tower: true });
     footBox('firewatch tower', T.x - 3, T.x + 3, T.z - 3, T.z + 3);
-    // a signboard at the foot (the trail board) and a lamp for the night
-    poolLamps.push([T.x + 3, T.z + 3, 6, 0.4]);
+    // tower stair landing lanterns, catwalk lantern, base posts and approach trail light
+    const landings = [[1.1, 3.38, -1.1], [1.1, 6.68, 1.1], [-1.1, 9.98, 1.1], [-1.1, 13.28, -1.1], [-2.52, T.H + 1.26, 2.52]];
+    for (const [lx, ly, lz] of landings) {
+      S.push(place(model('bwlan', SM3.boardwalkLantern), T.x + lx, ly, T.z + lz));
+      N.push(place(model('bwlanG', SM3.boardwalkLanternGlow), T.x + lx, ly, T.z + lz));
+      glows.push([T.x + lx, ly + 0.31, T.z + lz, '#ffb44e', 1.8, 0]);
+      nightLamps.tower.push([+(T.x + lx).toFixed(1), +(T.z + lz).toFixed(1)]);
+    }
+    tlantern(T.x + 3.6, T.z + 3.4, -0.8, 'tower', 11, 0.4);
+    tlantern(T.x - 3.6, T.z - 3.4, 2.3, 'tower', 11, 0.36);
+    tlantern(-992.2, 324.4, -2.1, 'tower', 11, 0.38);
+    poolLamps.push([T.x, T.z, 9, 0.32]);
   }
 
   // ---------------------------------------------------------------- the cypress boardwalk loop
@@ -354,6 +409,27 @@ export function buildPark(scene, L, renderer, ocean) {
       for (const s of [-1, 1]) { rail(sp.x0, sp.z + s * 1.2, sp.x0 + sp.dir * 6, sp.z + s * 1.2); P.box(sx, sp.z + s * 1.2, 3, 0.16, 3.4, 0, 0.3); }
       footBox('boardwalk stairs', Math.min(sp.x0, sx + sp.dir * 1.5), Math.max(sp.x0, sx + sp.dir * 1.5), sp.z - 1.3, sp.z + 1.3);
     }
+    // warm, dim rail-post lanterns every 12 m around the 226 m loop, on both spurs and at both stair feet
+    const bwLantern = (x, z) => {
+      S.push(place(model('bwlan', SM3.boardwalkLantern), x, 2.22, z));
+      N.push(place(model('bwlanG', SM3.boardwalkLanternGlow), x, 2.22, z));
+      glows.push([x, 2.53, z, '#ffa940', 1.65, 0]);
+      poolLamps.push([x, z, 7.5, 0.42]);
+      nightLamps.boardwalk.push([+x.toFixed(1), +z.toFixed(1)]);
+    };
+    for (const run of BW.runs) {
+      for (let k = 0; k < run.n; k += 2) {
+        const a = run.a0 + (k + 0.5) * BW.S;
+        const p = a + (run.along === 'z' ? (run.x === BW.xE ? -1.5 : 1.5) : (run.z === BW.zN ? 1.5 : -1.5));
+        let s = (k / 2) % 2 ? 1 : -1;
+        // on the gap segment, keep the lantern on the closed opposite rail so it never floats over the spur opening
+        if (run.gap === k) s = -run.side;
+        if (run.along === 'z') bwLantern(run.x + s * 1.2, p); else bwLantern(p, run.z + s * 1.2);
+      }
+    }
+    for (const sp of BW.spurs) bwLantern(sp.x0 + sp.dir * 4.5, sp.z - sp.dir * 1.2);
+    tlantern(-929.4, 342.4, -2.1, 'boardwalk', 11, 0.4);
+    tlantern(-985.2, 326.0, 2.1, 'boardwalk', 11, 0.4);
   }
 
   // ---------------------------------------------------------------- the picnic area (phase 2: Gemini's picnicTable and
@@ -371,6 +447,54 @@ export function buildPark(scene, L, renderer, ocean) {
     P.box(PICNIC.x + 6, PICNIC.z - 6, 0.6, 0.6, 1);
     // two old pilings off the outpost dock: the pelicans' lookout posts
     for (const [x, z] of FAUNA.pelicanPilings) { const by = parkBed(x, z); S.push(cy(0.2, 0.24, 1.45 - by, 7, x, (1.45 + by) / 2, z, '#5c4028'), cy(0.22, 0.22, 0.06, 7, x, 1.46, z, '#e8e2d4')); }
+    // warm low bollards across the picnic lawn, the lawn to the boardwalk spur, the trail map and the outpost path
+    for (const [bx0, bz0, rad, a] of [
+      [-913.5, 350.5, 11.5, 0.4], [-921.5, 354.5, 11.5, 0.4],
+      [-917.5, 340.5, 11, 0.38], [-904.5, 336.0, 11, 0.38],
+      [-905.5, 365.5, 11, 0.38], [-926.0, 370.0, 10.5, 0.35], [-859.0, 379.5, 10.5, 0.38],
+    ]) bollard(bx0, bz0, 'picnic', rad, a);
+  }
+
+  // ---------------------------------------------------------------- the west clearing campfire place (outside the r 13
+  // panther clearing so dusk crossings and parkWorld.check() stay clean, inside the sandy loop trail)
+  const CAMPFIRE = { x: -1012.5, z: 328.5 };
+  {
+    S.push(place(model('cfring', SM3.campfireRing), CAMPFIRE.x, 0, CAMPFIRE.z));
+    N.push(place(model('cfringG', SM3.campfireGlow), CAMPFIRE.x, 0, CAMPFIRE.z));
+    P.circle(CAMPFIRE.x, CAMPFIRE.z, 1.05, 0.55);
+    poolLamps.push([CAMPFIRE.x, CAMPFIRE.z, 13.5, 0.62]);
+    nightLamps.clearing.push([CAMPFIRE.x, CAMPFIRE.z]);
+    // four split-log benches around the fire ring, each a two-person seat looking at the flames
+    for (const [dx, dz, yaw] of [[0, -2.75, 0], [2.75, 0, -PI / 2], [0, 2.75, PI], [-2.75, 0, PI / 2]]) {
+      const x = CAMPFIRE.x + dx, z = CAMPFIRE.z + dz;
+      S.push(place(model('clbench', SM3.campLogBench), x, 0, z, yaw));
+      P.box(x, z, 2.1, 0.46, 0.52, yaw);
+      const face = Math.atan2(-dx, -dz);
+      for (const o of [-0.52, 0.52]) P.seat(x + (dz ? o : 0) + Math.sin(face) * 0.06, z + (dx ? o : 0) + Math.cos(face) * 0.06, face, 0.48, 'log');
+    }
+    // firewood rack & chopping stump beside the camp, plus a ranger bench overlooking the panther clearing
+    S.push(place(model('fwstack', SM3.firewoodStack), -1016.0, 0, 324.6, 0.35));
+    P.box(-1016.0, 324.6, 2.1, 0.7, 0.9, 0.35);
+    {
+      const rx = -1005.2, rz = 332.8, ryaw = -0.25;
+      S.push(place(model('rbench', SM3.rangerBench), rx, 0, rz, ryaw));
+      P.box(rx, rz, 1.9, 0.7, 0.9, ryaw);
+      for (const o of [-0.45, 0.45]) P.seat(rx + Math.cos(ryaw) * o, rz - Math.sin(ryaw) * o, ryaw, 0.48, 'bench');
+    }
+    // rustic fallen cypress log and weathered stumps around the meadow rim (all >= 14 m from CLEARING)
+    S.push(place(model('flog', SM3.fallenLog), -1024.8, 0, 343.0, 0.55));
+    P.box(-1024.8, 343.0, 0.85, 3.2, 0.65, 0.55);
+    for (const [sx, sz, syaw] of [[-1021.0, 336.0, 0.4], [-999.2, 355.0, 1.8], [-1018.8, 357.5, 2.6], [-1006.8, 322.2, 0.9]]) {
+      S.push(place(model('tstump', SM3.treeStump), sx, 0, sz, syaw));
+      P.circle(sx, sz, 0.36, 0.55);
+    }
+    // warm dim trail lanterns framing the camp, loop trail and clearing rim
+    for (const [lx, lz, lyaw, rad, a] of [
+      [-1017.2, 332.2, -0.3, 11, 0.36], [-1001.2, 333.2, -2.5, 11, 0.35],
+      [-1027.2, 346.5, 0.1, 11.5, 0.36], [-1015.0, 359.5, 1.3, 11.5, 0.36],
+      [-998.0, 353.5, 2.6, 11.5, 0.36], [-1020.5, 317.5, -1.2, 11, 0.34],
+      [-1008.2, 310.5, -1.6, 11, 0.34],
+    ]) tlantern(lx, lz, lyaw, 'clearing', rad, a);
   }
   const lidMat = new THREE.MeshLambertMaterial({ vertexColors: true });
   const lids = new THREE.InstancedMesh(SM2.parkBin.lid(), lidMat, bins.length);
@@ -398,6 +522,21 @@ export function buildPark(scene, L, renderer, ocean) {
       else S.push(bx(0.6, 0.6, 0.08, m.x, 2.2, m.z, '#2fae5a'));
       N.push(bx(0.12, 0.12, 0.12, m.x, 2.62, m.z, m.red ? '#ff3040' : '#30ff70'));
       glows.push([m.x, 2.65, m.z, m.red ? '#ff3a4a' : '#3aff7a', 2.2, 0.15]);
+    }
+    // mangrove tunnels & spring run: low warm piling lanterns along the bank edges (outside the navigable lanes)
+    for (const [chId, t, side] of [
+      ['mangrove', 2, -1], ['mangrove', 14, -1], ['mangrove', 23, 1], ['mangrove', 34, -1],
+      ['mangrove', 45, 1], ['mangrove', 56, -1], ['mangrove', 66, 1],
+      ['springrun', 6, 1], ['springrun', 14, -1], ['springrun', 23, 1], ['springrun', 28, -1],
+    ]) {
+      const ch = CHANNELS.find((c) => c.id === chId), a = alongChannel(chId, t);
+      if (!ch || !a) continue;
+      const off = ch.w / 2 + 0.45, mx = a.x + a.uz * side * off, mz = a.z - a.ux * side * off, yaw = Math.atan2(a.ux, a.uz);
+      S.push(place(model('chlan', SM3.channelLanternPost), mx, WL, mz, yaw));
+      N.push(place(model('chlanG', SM3.channelLanternPostGlow), mx, WL, mz, yaw));
+      glows.push([mx, WL + 1.49, mz, '#ffa23c', 1.85, 0]);
+      poolLamps.push([mx, mz, 7, 0.36]);
+      nightLamps.tunnel.push([+mx.toFixed(1), +mz.toFixed(1)]);
     }
     for (const [x, z, rad] of MUDBANKS) S.push(place(model('mud', SM.mudbank), x, WL - 0.33, z, r() * 6.28, [rad / 3, 1, rad / 3]));
     // the slalom gates: a post each side of every ring (the rings themselves are their own mesh, lit by the course)
@@ -517,8 +656,12 @@ export function buildPark(scene, L, renderer, ocean) {
   stats.groundTris = groundGeo.index.count / 3;
   // the ocean's marsh tint (world/sky.js reads it inside the park's rectangle)
   if (ocean && ocean.uniforms.uPMask) { ocean.uniforms.uPMask.value = waterMask(G); ocean.uniforms.uPMaskR.value.set(G.x0, G.z0, G.w, G.h); }
-  const glow = createGlow(group, glows.length + 4);
+  const glow = createGlow(group, glows.length + 6);
   for (const gw of glows) glow.add(gw[0], gw[1], gw[2], gw[3], gw[4], gw[5]);
+  const campFire = createBeachFx(group, { fire: CAMPFIRE });
+  campFire.mesh.position.y = 0.08;
+  const campFg = glow.add(CAMPFIRE.x, 0.72, CAMPFIRE.z, '#ff9438', 0.01, 0);
+  const campState = { fire: campFire, fg: campFg, lit: -1, pos: CAMPFIRE };
   glow.commit();
 
   partDone('merge');
@@ -528,6 +671,7 @@ export function buildPark(scene, L, renderer, ocean) {
   const P2 = { tunnels: null, spring: null, sandbar: null };
   const rockMat = shadowTag(new THREE.MeshLambertMaterial({ vertexColors: true }), true, true);
   rockMat.customProgramCacheKey = () => 'park-rock';
+  rockMat.onBeforeCompile = (sh) => lampPatch(sh);          // tunnel arches catch the warm channel-lantern pools at night
   // ---- the mangrove tunnels: mangroveArch tiles every 6 m, and a dappled shade on the water under them
   {
     const g = new THREE.Group(); g.name = 'park-tunnels'; group.add(g);
@@ -823,6 +967,17 @@ export function buildPark(scene, L, renderer, ocean) {
     plantLod(cam, false);
     phase2(cam, env);
     const h = env.tod;
+    // west clearing campfire flames & warm ember halo: lit from dusk to dawn, out in rain, culled when far
+    const cNear = Math.hypot(cam.position.x - CAMPFIRE.x, cam.position.z - CAMPFIRE.z) < (quality.high ? 145 : 110);
+    const cRain = env.w ? env.w.rain || 0 : 0;
+    const ck = cNear ? (h > 18.1 || h < 5.6 ? 1 : 0) * (1 - Math.min(1, cRain * 1.5)) : 0;
+    campState.fire.mesh.material.uniforms.uK.value = ck;
+    campState.fire.mesh.visible = ck > 0.02;
+    if (Math.abs(ck - campState.lit) > 0.01) {
+      campState.lit = ck;
+      glow.set(campState.fg, CAMPFIRE.x, 0.72, CAMPFIRE.z, '#ff8e30', ck * 3.4, ck * 0.4);
+      glow.commit();
+    }
     // golden hour on the grass (evening and morning), the dawn mist (05:00 to 08:30, thinner with wind and rain)
     const gold = Math.max(clamp(1 - Math.abs(h - 18.6) / 1.3, 0, 1), clamp(1 - Math.abs(h - 6.6) / 0.9, 0, 1) * 0.7) * (1 - (env.w ? env.w.rain || 0 : 0));
     if (Math.abs(gold - lastGold) > 0.01) { goldU.value = gold; lastGold = gold; }
@@ -834,9 +989,10 @@ export function buildPark(scene, L, renderer, ocean) {
   plantLod({ position: { x: OUTPOST.x, z: OUTPOST.z } }, true);
   group.visible = true;
 
+  stats.lamps = Object.fromEntries(Object.entries(nightLamps).map(([k, v]) => [k, v.length]));
   const api = {
     env: null,             // world/environment.js (main.js sets it once it exists)
-    group, rings, rails, glow, species, stats, silBoxes, bins, setLid, lidA, P2,
+    group, rings, rails, glow, species, stats, silBoxes, bins, setLid, lidA, P2, nightLamps, poolLamps, campState,
     groundCanvas: smallCopy(gc, 256, Math.round(256 * G.h / G.w)), lampTex,
     update,
     setLights(neonK) { neonMat.color.setScalar((0.45 + neonK * 0.95) * (1 + hdr.neon * neonK * 0.6)); },
@@ -857,7 +1013,7 @@ export function buildPark(scene, L, renderer, ocean) {
       for (const sp of species) for (let i = 0; i < sp.n; i++) test(sp.id, sp.mats[i * 16 + 12], sp.mats[i * 16 + 14], 0.3);
       for (const t of [...TREES.cypress, ...TREES.mangroves]) test('tree', t.x, t.z, 1.0);
       for (const p of palms) test('palm', p.x, p.z, 0.5);
-      for (const o of P.cols) { const x = o.c ? o.x : (o.x0 + o.x1) / 2, z = o.c ? o.z : (o.z0 + o.z1) / 2; if (!inPark(x, z, 10) || o.y0 !== undefined || (o.c ? o.r : 0) > 3) continue; if ((o.c && o.r < 1) || (!o.c && o.x1 - o.x0 < 3 && o.z1 - o.z0 < 3)) { const q = circles.find((c) => Math.hypot(x - c.x, z - c.z) < c.r) || zones.find((zz) => zz.what !== 'boardwalk' && x > zz.x0 && x < zz.x1 && z > zz.z0 && z < zz.z1); if (q) bad.push({ what: 'prop', x: +x.toFixed(1), z: +z.toFixed(1), zone: q.what }); } }
+      for (const o of P.cols) { const x = o.c ? o.x : (o.x0 + o.x1) / 2, z = o.c ? o.z : (o.z0 + o.z1) / 2; if (!inPark(x, z, 10) || o.y0 !== undefined || o.tag === 'lot-island' || (o.c ? o.r : 0) > 3) continue; if ((o.c && o.r < 1) || (!o.c && o.x1 - o.x0 < 3 && o.z1 - o.z0 < 3)) { const q = circles.find((c) => Math.hypot(x - c.x, z - c.z) < c.r) || zones.find((zz) => zz.what !== 'boardwalk' && x > zz.x0 && x < zz.x1 && z > zz.z0 && z < zz.z1); if (q) bad.push({ what: 'prop', x: +x.toFixed(1), z: +z.toFixed(1), zone: q.what }); } }
       return bad;
     },
   };

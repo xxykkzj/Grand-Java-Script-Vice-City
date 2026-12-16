@@ -108,6 +108,52 @@ with sync_playwright() as p:
     J(f"{D}.foot(-905, 0, 336)"); time.sleep(6)
     pc=J(f"{D}.parkedCheck()"); ok('checks: parkedCheck', pc['bad']==[], pc)
     ok('checks: parkCheck', J(f"{D}.parkCheck()")==[], J(f"{D}.parkCheck()")[:5])
+    # --- Sawgrass at night (T-033): boardwalk, lot/picnic, tower, clearing campfire and tunnel markers
+    nl=J("""(() => {
+        const pw = __neon.parkWorld, nl = pw.nightLamps || {}, pools = pw.poolLamps || [];
+        const minD = (x, z) => pools.reduce((b, [px, pz]) => Math.min(b, Math.hypot(x - px, z - pz)), 1e9);
+        let bwMax = 0, pathMax = 0;
+        const seg = (x0, z0, x1, z1, cb) => {
+            const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 2));
+            for (let i = 0; i <= n; i++) cb(x0 + (x1 - x0) * i / n, z0 + (z1 - z0) * i / n);
+        };
+        for (const s of [[-973.5,312,-941,312],[-973.5,392.5,-941,392.5],[-941,312,-941,392.5],[-973.5,312,-973.5,392.5],[-939.75,340.25,-930.75,340.25],[-974.75,328.25,-983.75,328.25]])
+            seg(...s, (x, z) => { bwMax = Math.max(bwMax, minD(x, z)); });
+        const trails = [
+            [[-900,322],[-908,338],[-916,343],[-930,340.25]],
+            [[-916,343],[-912,360],[-896,372]],
+            [[-870,380],[-860,381],[-854.4,377]],
+            [[-984,328.25],[-992,322],[-998,322]],
+            [[-990,324],[-1004,334],[-1012,344],[-1024,352],[-1030,340],[-1020,320],[-1004,312]],
+        ];
+        const blocked = [];
+        const cols = __neon.L.props.cols.filter(o => !o.off && o.y0 === undefined);
+        const hitCol = (x, z, m) => cols.find(o => o.c ? Math.hypot(x - o.x, z - o.z) < o.r + m : x > o.x0 - m && x < o.x1 + m && z > o.z0 - m && z < o.z1 + m);
+        for (const tr of trails) for (let j = 1; j < tr.length; j++) seg(...tr[j - 1], ...tr[j], (x, z) => {
+            pathMax = Math.max(pathMax, minD(x, z));
+            const h = hitCol(x, z, 0.35);
+            if (h) blocked.push([+x.toFixed(1), +z.toFixed(1)]);
+        });
+        // tunnel markers stay outside the navigable mangrove (w 9) and spring-run (w 7) channel lanes
+        const segD = (x, z, ax, az, bx, bz) => { const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz, t = l2 ? Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)) : 0; return Math.hypot(x - ax - dx * t, z - az - dz * t); };
+        const polyD = (x, z, pts) => { let d = 1e9; for (let i = 1; i < pts.length; i++) d = Math.min(d, segD(x, z, pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1])); return d; };
+        const chM = [[-990,428],[-1022,431],[-1046,427],[-1090,424]], chS = [[-1004,428],[-1005.5,445],[-1004,463]];
+        const tunnelBad = (nl.tunnel || []).filter(([x, z]) => polyD(x, z, chM) < 4.5 || polyD(x, z, chS) < 3.5);
+        const campSeats = __neon.L.props.seats.filter(s => s.kind === 'log' && Math.hypot(s.x + 1012.5, s.z - 328.5) < 4.5).length;
+        return { counts: pw.stats.lamps || {}, bwMax: +bwMax.toFixed(1), pathMax: +pathMax.toFixed(1), blocked, tunnelBad, campSeats };
+    })()""")
+    cnt=nl['counts']
+    ok('night lamps present (boardwalk, lot, picnic, tower, clearing, tunnel)',
+       cnt.get('boardwalk',0)>=22 and cnt.get('lot',0)>=9 and cnt.get('picnic',0)>=5 and cnt.get('tower',0)>=7 and cnt.get('clearing',0)>=6 and cnt.get('tunnel',0)>=10, cnt)
+    ok('boardwalk and main paths within 14 m of a lamp pool', nl['bwMax']<=14 and nl['pathMax']<=14, {'bwMax': nl['bwMax'], 'pathMax': nl['pathMax']})
+    ok('no new props block park paths or tunnel channels', nl['blocked']==[] and nl['tunnelBad']==[], {'blocked': nl['blocked'][:6], 'tunnelBad': nl['tunnelBad']})
+    ok('west clearing campfire has log seats', nl['campSeats']>=8, {'campSeats': nl['campSeats']})
+    # clearing campfire flames: off by day, lit at night
+    J(f"{D}.foot(-1007, 0, 336); __neon.camera.position.set(-1007, 2, 336); {D}.time(12); __neon.env.update(0); __neon.parkWorld.update(__neon.camera, 0)")
+    day_fire=J("__neon.parkWorld.campState.fire.lit")
+    J(f"__neon.camera.position.set(-1007, 2, 336); {D}.time(22); __neon.env.setWeather('clear'); Object.assign(__neon.env.w, {{cloud:0.1,rain:0,fog:0}}); __neon.env.update(0); __neon.parkWorld.update(__neon.camera, 0)")
+    night_fire=J("__neon.parkWorld.campState.fire.lit")
+    ok('clearing campfire is night-only', (not day_fire) and bool(night_fire), {'day': day_fire, 'night': night_fire})
     print('errors', errs[:10])
     b.close()
 print('SUMMARY', sum(1 for r in res if r[1]), '/', len(res))
