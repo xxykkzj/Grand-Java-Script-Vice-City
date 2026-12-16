@@ -1,6 +1,7 @@
 // Builds the whole static town from the layout: ground, art-deco blocks, neon,
 // windows, signs, lamps, palms, pier and beach furniture. Everything is merged
 // or instanced, so the entire city is roughly a dozen draw calls.
+import { phases } from '../app/boot.js';
 import * as THREE from 'three';
 import { setLampMap, lampU } from './lamplight.js';
 import { headU, HEAD_GLSL } from './headlamps.js';
@@ -177,7 +178,9 @@ export function smallCopy(cv, w = 512, h = 256) {
 }
 
 export function buildGround(scene, L, renderer) {
+  const partDone = phases('buildGround');
   const canvas = paintGround(L);
+  partDone('paint');
   const lampMap = L.lampMap = createLampMap(L);
   setLampMap('old', lampMap.tex, -HX, -HZ, HX * 2, HZ * 2);
   const tex = new THREE.CanvasTexture(canvas);
@@ -191,10 +194,12 @@ export function buildGround(scene, L, renderer) {
   skirt.position.y = -1.8;                  // top 30 cm under the ground (no depth fight from high up)
   // both belong to the old town's district group (world/districts.js hides them from far away)
   L.groundMeshes = [ground, skirt];
+  partDone('lampsMeshes');
   return smallCopy(canvas);                 // the minimap only needs a small copy; the big canvas stays with its texture
 }
 
 export function buildCity(scene0, L) {
+  const partDone = phases('buildCity');
   // everything the old town draws goes in one group, so it can be swapped for a silhouette from far away
   const scene = new THREE.Group();
   scene0.add(scene);
@@ -306,10 +311,12 @@ export function buildCity(scene0, L) {
     }
   }
 
+  partDone('buildings');
   tris.buildings = Math.round(triN(solid) + triN(neon) - decoT); tris.facades = Math.round(decoT);
   let s0 = solid.length, n0 = neon.length;
   addDetails(L, solid, neon, glows, addWin, signs);
   tris.details = Math.round(triN(solid.slice(s0)) + triN(neon.slice(n0)));
+  partDone('details');
   // the inner streets and alleys; shop fascias and murals share one painted atlas and one draw call
   const streetQuads = [];
   s0 = solid.length; n0 = neon.length;
@@ -318,6 +325,7 @@ export function buildCity(scene0, L) {
   L.streetStats.tris = tris;
   const street = streetAtlasMesh(streetQuads);
   if (street) scene.add(street);
+  partDone('streetscape');
   for (const rp of L.ramps) if (rp.x > -HX) rampParts(rp, solid, neon);
   addEdges(solid, glows, signs, L, neon);
   const causeway = new THREE.Group(), spanSolid = [], spanNeon = [], spanGlows = [], spanSigns = [];
@@ -325,6 +333,7 @@ export function buildCity(scene0, L) {
   scene0.add(causeway);
   const blinkers = addCauseway(spanSolid, spanNeon, spanGlows, spanSigns, L);
 
+  partDone('edges');
   // --- pier
   const px = (PIER.x0 + PIER.x1) / 2, plen = PIER.z1 - PIER.z0, pzc = PIER.z0 + plen / 2;
   solid.push(box(12, 0.5, plen, px, -0.25, pzc, '#b98a5e'));
@@ -374,6 +383,7 @@ export function buildCity(scene0, L) {
     solid.push(box(0.08, 2, 0.08, h.x + 1.6, 5.8, h.z + 1.6, '#fbf7f0'), box(0.9, 0.5, 0.04, h.x + 2.05, 6.5, h.z + 1.6, h.accent));
   }
 
+  partDone('pierBeach');
   // --- merged meshes
   const bodyMat = shadowTag(new THREE.MeshLambertMaterial({ vertexColors: true }), true, true);
   const body = shadowStatic(new THREE.Mesh(merge(solid), bodyMat));   // casts through tiles (world/shadows.js)
@@ -384,6 +394,7 @@ export function buildCity(scene0, L) {
   causeway.add(tagWaterfront(shadowStatic(new THREE.Mesh(merge(spanSolid), bodyMat)), 'causeway', 'solid'),
     tagWaterfront(new THREE.Mesh(merge(spanNeon), neonMat), 'causeway', 'glow'));
 
+  partDone('merge');
   // --- windows: one instanced quad, lit/unlit decided in the shader from a per-instance seed
   const winU = { uLit: { value: 0 }, uGlass: { value: new THREE.Color('#2c5f7a') }, ...fogU };
   const winMat = new THREE.ShaderMaterial({
@@ -446,6 +457,7 @@ export function buildCity(scene0, L) {
     group.add(signMesh);
   }
 
+  partDone('windowsSigns');
   // --- street lamps
   const lampGeo = merge([
     cyl(0.07, 0.12, 6.2, 6, 0, 3.1, 0, '#3b3350'), box(0.1, 0.1, 1.7, 0, 6.15, 0.75, '#3b3350'),
@@ -506,6 +518,7 @@ export function buildCity(scene0, L) {
 
   const life = buildLife(scene, bodyMat);
   const beachFx = createBeachFx(scene, L.beach);
+  partDone('streetLife');
   // knocked-down lamps and (tank-)felled palms: tip the instance over about its base towards `dir`
   const tip = (mesh, i, x, z, yaw, s3, ang, dir) => {
     const qa = new THREE.Quaternion().setFromAxisAngle(v.set(Math.cos(dir), 0, -Math.sin(dir)), ang);

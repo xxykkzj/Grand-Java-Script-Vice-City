@@ -7,6 +7,7 @@
 //   - a 1-draw-call horizon silhouette swapped in by world/districts.js when far away.
 //
 // Uses P1's procedural models from src/world/palisadeModels.js ({ solid, neon, colliders, glows, anchors }).
+import { phases } from '../app/boot.js';
 import * as THREE from 'three';
 import { box, cyl, merge, rng, PI, clamp } from '../core/util.js';
 import { quality, texScale, hdr } from '../core/quality.js';
@@ -184,6 +185,7 @@ function groundGeometry(G) {
 // Main district builder
 // ============================================================================
 export function buildPalisade(scene, L, renderer) {
+  const partDone = phases('buildPalisade');
   const G = PALISADE_GRID, P = L.props;
   const group = new THREE.Group();
   group.name = 'palisade';
@@ -377,6 +379,7 @@ export function buildPalisade(scene, L, renderer) {
     P.box(496.4, zm, 0.6, 12, Math.max(y0, y1) + 1.15, 0, Math.min(y0, y1) - 0.25).tag = 'barrier';
   }
 
+  partDone('viaductWalls');
   // ---- 4. Landmarks (real P1 models from src/world/palisadeModels.js)
   // Starlite Drive-In (Tier 2, y = 14)
   {
@@ -504,6 +507,7 @@ export function buildPalisade(scene, L, renderer) {
     for (let z = -65; z <= 65; z += 38) lamp(775.5, z, -PI / 2);
   }
 
+  partDone('landmarks');
   // ---- 7. Swaying coastal palms (1 InstancedMesh draw call; thinned on Low)
   const palms = [];
   {
@@ -569,6 +573,7 @@ export function buildPalisade(scene, L, renderer) {
   const signMesh = Bd.mesh();
   if (signMesh) group.add(signMesh);
 
+  partDone('palmsSigns');
   // ---- 9. Final merged district meshes & terrain
   const gc = paintGround(G);
   const gtex = new THREE.CanvasTexture(gc);
@@ -582,6 +587,7 @@ export function buildPalisade(scene, L, renderer) {
   group.add(ground);
   stats.groundTris = Math.round(groundGeo.index.count / 3);
 
+  partDone('ground');
   const bodyMat = shadowTag(new THREE.MeshLambertMaterial({ vertexColors: true }), true, true);
   bodyMat.customProgramCacheKey = () => 'palisade-body';
   bodyMat.onBeforeCompile = (sh) => lampPatch(sh);
@@ -600,6 +606,7 @@ export function buildPalisade(scene, L, renderer) {
   for (const gw of glows) glow.add(gw[0], gw[1], gw[2], gw[3], gw[4], gw[5] || 0);
   glow.commit();
 
+  partDone('merge');
   // ---- 10. 1-draw-call distant silhouette boxes: [x0, x1, z0, z1, h, hex, win, y0]
   // Shown whenever the camera is > 300/330 m from Palisade Heights (e.g. all 7 existing viewperf cameras).
   const silBoxes = [

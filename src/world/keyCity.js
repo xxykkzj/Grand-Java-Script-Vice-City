@@ -5,6 +5,7 @@
 // costs the same as a motel), one neon mesh, the ground, two lamp meshes (the street-light glass is
 // see-through), the palms and one set of glow sprites. All of it lives in one group that
 // world/districts.js swaps for a silhouette when the camera is far away.
+import { phases } from '../app/boot.js';
 import * as THREE from 'three';
 import { BERTHS, RENTAL_SITES } from '../vehicles/boatmodels.js';
 import { box, cyl, tint, merge, rng, PI, nightU, reflU } from '../core/util.js';
@@ -177,6 +178,7 @@ function keyLampMap(K) {
 
 // ---------------------------------------------------------------- the key
 export function buildKey(scene, L, renderer, adSigns) {
+  const partDone = phases('buildKey');
   const K = L.key, r = rng(5150), P = L.props;
   const group = new THREE.Group();
   scene.add(group);
@@ -345,6 +347,7 @@ export function buildKey(scene, L, renderer, adSigns) {
     }
   }
 
+  partDone('buildings');
   // ---------------------------------------------------------------- the venues' street doors
   // Every place you can walk into on the key gets a door that reads from the street: glass double doors in a
   // frame on the façade at its ring, a lit canopy with a neon edge, a lamp either side, a step and a mat.
@@ -429,6 +432,7 @@ export function buildKey(scene, L, renderer, adSigns) {
     billboard(nextAd(), -930, 0, -143, 0, 14);
   }
 
+  partDone('doorsStadium');
   // ---------------------------------------------------------------- Fernwood Park: trees, the hill, a bandstand, benches
   for (const t of K.trees) S.push(kit(t.big ? 'treeL' : 'treeS', { scale: 8 * t.s, yaw: t.yaw, x: t.x, z: t.z, recolor: (rr, gg, bb) => (gg > 200 && rr < 170 ? (t.x > -900 ? '#3fae6a' : '#5fc27a') : null) }));
   {
@@ -557,6 +561,7 @@ export function buildKey(scene, L, renderer, adSigns) {
   // ---------------------------------------------------------------- stunt ramps (game/stunts.js)
   for (const rp of K.ramps) rampParts(rp, S, N, (g) => withWin(g));
 
+  partDone('suburbsDocks');
   // ---------------------------------------------------------------- the downtown street level (world/keyscape.js)
   // lobbies, shops, metro entrances, kiosks, carts, steam, scaffolding, water towers, street furniture, trees
   const keyQuads = [], ks0 = S.length, kn0 = N.length;
@@ -570,6 +575,7 @@ export function buildKey(scene, L, renderer, adSigns) {
   // the street trees of both districts, one instanced mesh per species (world/streettrees.js)
   L.streetTreeMeshes = createStreetTrees(scene, L.treeInstances || []);
 
+  partDone('street');
   // ---------------------------------------------------------------- the solid mesh: one material, windows from the shader
   const litU = { value: 0 }, glassU = { value: new THREE.Color('#2c5f7a') };
   const bodyMat = shadowTag(new THREE.MeshLambertMaterial({ vertexColors: true }), true, true);
@@ -606,6 +612,7 @@ export function buildKey(scene, L, renderer, adSigns) {
   neon.frustumCulled = false;
   group.add(neon);
 
+  partDone('merge');
   // ---------------------------------------------------------------- the ground
   const gc = paintKeyGround(K);
   const gtex = new THREE.CanvasTexture(gc);
@@ -621,6 +628,7 @@ export function buildKey(scene, L, renderer, adSigns) {
   skirt.position.set(KEY.x0 + W / 2, -1.8, KEY.z0 + H / 2);
   group.add(skirt);
 
+  partDone('ground');
   // ---------------------------------------------------------------- street lights (Quaternius) with see-through glass
   const LS = 6;
   const lampBody = kitGeometry('lamp1', { scale: LS, only: (f) => !(f & 2) });
@@ -665,6 +673,7 @@ export function buildKey(scene, L, renderer, adSigns) {
   K.lampMap.setNeon(neonPools(glows).concat(L.causewayPools));
   glow.commit();
 
+  partDone('lights');
   return {
     group, groundCanvas: smallCopy(gc), bodyMat,
     update(cam) { if (group.visible) lampLod(cam); if (L.streetTreeMeshes) L.streetTreeMeshes.lod(cam); cherry.update(cam); },

@@ -7,6 +7,7 @@
 // palms, the dawn mist over the flats (one instanced draw, only at dawn) and the water's marsh tint (a small mask the
 // ocean shader reads). Everything lives in one group that world/districts.js swaps for a silhouette from afar.
 // Colliders, deck surfaces, footprints and boxes for the checks are registered here too.
+import { phases } from '../app/boot.js';
 import * as THREE from 'three';
 import { box, cyl, merge, rng, PI, timeU, VIEW, clamp, fogU } from '../core/util.js';
 import { quality, texScale, hdr } from '../core/quality.js';
@@ -176,6 +177,7 @@ function plantMaterial(gold) {
 }
 
 export function buildPark(scene, L, renderer, ocean) {
+  const partDone = phases('buildPark');
   const G = PARK_GRID, P = L.props, surf = L.surf, r = rng(2026);
   const group = new THREE.Group(); group.name = 'park';
   scene.add(group);
@@ -187,6 +189,7 @@ export function buildPark(scene, L, renderer, ocean) {
   const gc = paintGround(G);
   const gtex = new THREE.CanvasTexture(gc); gtex.colorSpace = THREE.SRGBColorSpace; gtex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
 
+  partDone('ground');
   // ---------------------------------------------------------------- the trestle (Solano Key to the arrival hammock)
   {
     const B = BRIDGE, nSeg = Math.round((B.z1 - B.z0) / B.seg);
@@ -412,6 +415,7 @@ export function buildPark(scene, L, renderer, ocean) {
     rings.frustumCulled = false; group.add(rings);
   }
 
+  partDone('structures');
   // ---------------------------------------------------------------- trees: cypress, mangroves (merged), cabbage palms
   for (const t of TREES.cypress) S.push(place(model(t.b ? 'cypB' : 'cypA', t.b ? SM.cypressB : SM.cypressA), t.x, Math.min(0, parkBed(t.x, t.z)) - 0.1, t.z, t.yaw, t.s));
   for (const t of TREES.mangroves) S.push(place(model(t.b ? 'manB' : 'manA', t.b ? SM.mangroveClumpB : SM.mangroveClump), t.x, Math.max(WL - 0.5, Math.min(0, parkBed(t.x, t.z))), t.z, t.yaw, t.s));
@@ -490,6 +494,7 @@ export function buildPark(scene, L, renderer, ocean) {
   const signMesh = Bd.mesh();
   if (signMesh) group.add(signMesh);
 
+  partDone('treesSigns');
   // ---------------------------------------------------------------- the meshes
   const bodyMat = shadowTag(new THREE.MeshLambertMaterial({ vertexColors: true }), true, true);
   bodyMat.customProgramCacheKey = () => 'park-body';
@@ -514,6 +519,7 @@ export function buildPark(scene, L, renderer, ocean) {
   for (const gw of glows) glow.add(gw[0], gw[1], gw[2], gw[3], gw[4], gw[5]);
   glow.commit();
 
+  partDone('merge');
   // ================================================================ phase 2: the mangrove tunnels, Crystal Springs, Pelican Sandbar
   // Three groups of their own, each drawn only within reach of the camera (the park's own view never pays for them
   // from the outpost or the trestle); the spring's water is a clear disc of its own (the ocean leaves a hole for it).
@@ -661,6 +667,7 @@ export function buildPark(scene, L, renderer, ocean) {
     } else P2.sandbar.fire.mesh.visible = false;
   }
 
+  partDone('lagoon');
   // ---------------------------------------------------------------- the marsh plants
   const goldU = { value: 0 };
   const pmat = plantMaterial(goldU);
@@ -798,6 +805,7 @@ export function buildPark(scene, L, renderer, ocean) {
   }
   mist.frustumCulled = false; mist.visible = false; mist.renderOrder = 3; group.add(mist);
 
+  partDone('plantsMist');
   // ---------------------------------------------------------------- the far-away silhouette (world/districts.js)
   const silBoxes = [[PARK.x0 + 30, PARK.x1 - 20, PARK.z0 + 20, PARK.z1 - 25, 0.35, '#6b7a44', 0], [-935, -846, 280, 388, 0.7, '#6f9a4a', 0], [-1034, -980, 296, 366, 0.7, '#6f9a4a', 0],
     [TOWER.x - 2.5, TOWER.x + 2.5, TOWER.z - 2.5, TOWER.z + 2.5, 21, '#6e4e32', 0], [O.x - 6, O.x + 6, O.z - 4, O.z + 4, 5.2, '#b88b5a', 0], [BRIDGE.x - 4, BRIDGE.x + 4, BRIDGE.z0, BRIDGE.z1, 2.6, '#5c4028', 0],
