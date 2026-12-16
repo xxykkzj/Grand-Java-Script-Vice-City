@@ -159,7 +159,9 @@ with sync_playwright() as p:
     ok('traffic waits at the stop line while the bascule is up', tr['held']['state'] in ('open', 'opening') and tr['held']['s'] < tr['held']['gate'] - 2 and 0 <= tr['held']['speed'] < 0.3, tr)
     ok('and drives on across once it is down', tr['after']['s'] > tr['held']['gate'] + 30, tr)
     pc = J("""() => { const g = __neon, d = g.debug, br = g.lantern.debug, bz = br.state()[0]; const p = br.point(bz.s - 60);
-        const v = g.vehicles.cars[d.asType('sedan', p.x, p.z, Math.atan2(p.ux, p.uz))]; d.drive(v); br.ask('driftwood', 20); br.tick(12);
+        const v = g.vehicles.cars[d.asType('sedan', p.x, p.z, Math.atan2(p.ux, p.uz))]; d.drive(v); br.ask('driftwood', 20);
+        // let the traffic already on the leaves drive off before they lift (br.tick alone froze them there, A8 handoff)
+        for (let i = 0; i < 30 * 12; i++) { g.traffic.update(1 / 30, 300 + i / 30); g.lantern.update(1 / 30); }
         const ctl = { throttle: 1, steer: 0, hand: false }; let sMax = 0;
         for (let i = 0; i < 30 * 8; i++) { g.vehicles.update(1 / 30, ctl, g.cam, g.player); g.sinking.update(1 / 30); const h = br.hit(v.x, v.z); if (h) sMax = Math.max(sMax, h.s); }
         const r = { sMax: +sMax.toFixed(1), gate: bz.gates[0], state: br.state()[0].state, sink: !!v.sink }; br.tick(40); return r; }""")

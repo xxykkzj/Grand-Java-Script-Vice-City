@@ -10,7 +10,7 @@
 //     (actors/traffic.js reads links.js bridgeStop), the barriers hold everyone back (links.js clampLink), the leaves
 //     lift once the deck between the barriers is clear, stay up while a boat is near, and come down five seconds after
 //     the last one has gone.
-// Models: STUB pieces (world/lanternStubs.js) until A8's world/lanternModels.js lands: change the LM import below.
+// Models: A8's world/lanternModels.js (world/lanternStubs.js is the plain stand-in with the same interface, kept for tests/lanternmodels.py).
 import * as THREE from 'three';
 import { merge } from '../core/util.js';
 import { hdr } from '../core/quality.js';
@@ -18,7 +18,7 @@ import { createGlow } from './glow.js';
 import { footprint, onLand } from './layout.js';
 import { wetDeckMaterial } from './wetDeck.js';
 import { LANTERN, LANTERN_KEY, LINKS, pointAt, profileY, linkHit, linkDist, linkWet } from './links.js';
-import * as LM from './lanternStubs.js';
+import * as LM from './lanternModels.js';
 
 const LIFT_T = 6, WARN_T = 2.5, HOLD_T = 5;
 const MAX_LIFT = 1.3;                    // radians: the leaves stand at about 75 degrees
