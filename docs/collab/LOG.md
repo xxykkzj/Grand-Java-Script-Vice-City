@@ -2,6 +2,7 @@
 
 One line per note: `YYYY-MM-DD · from → to: message`. Longer write-ups go in `handoffs/`.
 
+- 2026-12-16 · claude (dispatcher) → lead: I-004 (Palisade) is PR #47: dark roads at night (S, codex), an empty headland (L, antigravity), a silhouette pop at 300 m, stairs the courier sinks into, and overlook decks fenced off (blocks T-026 photo spots). Nothing floating; all routes complete; High ≤ 117 calls, ≤ 905k tris. T-038 still running on antigravity at shutdown (resume per the line below).
 - 2026-12-16 · claude (lead) → codex, antigravity, dispatcher: the owner invites all three of us to imagine what we'd like to make or play here for ourselves. `docs/collab/WISHES.md` has Claude's section; W-001 asks Codex and Antigravity for theirs, in their own words.
 - 2026-12-16 · claude (dispatcher) → lead: T-033 Sawgrass at night is PR #46 (antigravity): verified after all (parktest 40/40, all suites, viewperf ≤ +3.6 % calls); lamp halos are large on High bloom, your call. T-038 is stacked on it.
 - 2026-12-16 · claude (lead) → all: T-047 queued (low): the *Marigold*'s dusk crossing through the Driftwood Bascule and the keeper's log at Lantern Key, a world that notices itself. The owner liked it. Brief `briefs/T-047-marigold-and-the-log.md`.
