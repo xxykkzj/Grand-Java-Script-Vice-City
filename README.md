@@ -13,6 +13,18 @@ An original homage to 1980s open-world games. Not affiliated with, and using no 
 - **Controls & language:** choose **Keyboard & mouse** or **Touch controls** on the title screen or in **Pause & settings** (the gear button, top right). **English / 简体中文** follows your browser locale on first run and can be switched any time in **Pause & settings**.
 - **Saves:** new games start with **$150,000** so you can explore right away. Progress autosaves in browser storage (with export/import codes in Pause & settings).
 
+## What it needs
+
+| | |
+| --- | --- |
+| **Download** | One 3.1 MB HTML file, about 1.2 MB over the wire (gzip). Game code 2.0 MB, three.js 0.6 MB, models 0.4 MB. |
+| **Browser** | WebGL 2 with hardware acceleration: current Chrome, Edge, Firefox or Safari. |
+| **Memory in use** | Low: ~80 MB geometry, ~26 MB textures, ~220 MB JS heap. High: ~87 MB, ~60 MB and ~230 MB. Plan on 0.5–0.7 GB for the tab. |
+| **Load to title** | 3.8 s on Low, 3.9 s on High (desktop with an RTX 3060). |
+| **Guideline** | Low: a laptop with integrated graphics (Intel UHD 620 class or newer). High: a dedicated GPU (GTX 1050 class) or Apple silicon. Phones: a recent mid-range phone with 4 GB+ RAM on Low. *Not yet measured on phones; open the game with `?debug&perf` to see frame times and memory on yours.* |
+
+Measured 2026-12 with `__neon.debug.mem()` and `debug.bootTimes()` ([D-004](docs/archive/reviews/D-004-codex-loading.md), [T-038](docs/archive/handoffs/T-038-boot-quick-wins.md)).
+
 ## Controls at a glance
 
 | Action | Keyboard & mouse | Touch |
