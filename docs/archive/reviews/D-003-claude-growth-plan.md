@@ -325,3 +325,10 @@ For scale, Palisade today has about 127k triangles in its scene group (painted t
 How these numbers were measured: a Playwright script booted the game with `tests/common.py` and summed the scene's meshes. Triangles are index count ÷ 3, times instances. Geometry bytes count each attribute's `ArrayBuffer` once. It is not committed (this PR is the review and its images only). Slice 1.2 turns it into `debug.mem()`.
 
 ## Lead's decisions
+
+*Decided 2026-12-16 by the lead with the owner.*
+
+1. **Accepted:** Solano Key as the CBD and the region's peak, the Grand Axis, and the four phases in this order. The height rules, the open north bay, the view corridor from the Spire to the fireworks, and no through roads in Sawgrass all stand.
+2. **New (owner): the old town and Solano Key read as one city.** The districts don't move: saves, missions, nav and tests all use today's coordinates. Instead, the 180 m strait between them (x −480…−300, the Halcyon Causeway span) gets **knitted**. Reclaimed waterfront on both shores runs up to a ~50 m boat channel under the span (`CHANNEL_X0…X1`, kept for boats and the airboat). The span ends in built frontage, so crossing it feels like a city street over a canal, not a causeway between islands. Heights step down from the CBD core (east Solano, 90–113 m) to the old town's 32 m. This is **T-037**, in phase 2, design first.
+3. **Changed (owner): loading comes first, not at slice 3.0.** Build the start area, let the player in, build the rest while they play. Slice 1.2 (`debug.mem()`) folds into **D-004**, a system review of loading and memory (brief: `docs/collab/briefs/D-004-loading-memory.md`). Its first build slice, progressive boot, goes ahead as soon as the review is decided. The memory steps (compact vertex formats, dropping CPU copies, disposing far districts) still have to land before phase 3.
+4. Every new district follows the district kit (§5). The kit and the `REGION` registry go in with the first new district after T-036, which is Tidewell Key.
