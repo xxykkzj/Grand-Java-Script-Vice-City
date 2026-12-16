@@ -1,4 +1,5 @@
 // Cars (one batch for everyday/hero bodies), bikes, the tank, helicopter and tank shells.
+import { phases } from '../app/boot.js';
 import * as THREE from 'three';
 import { clamp, damp, angleDelta, pushOut, nextSolidIndex, PI, reducedMotion, nightU, wetU, rng } from '../core/util.js';
 import { clampToWorld, seaPull } from '../world/layout.js';
@@ -116,6 +117,7 @@ vec3 dentOffset(vec3 p, float dmg, float hl, float ht) {
 }
 `;
 export function createVehicles(scene, L, fx, audio) {
+  const partDone = phases('createVehicles');
   const solids = L.solids, surf = L.surf;
   const glowU = { value: 0 };
   const carMat = envMaterial(shadowTag(new THREE.MeshLambertMaterial({ vertexColors: true }), true, true));
@@ -150,6 +152,7 @@ export function createVehicles(scene, L, fx, audio) {
   kit.frustumCulled = false;
   for (let i = 0; i < POLICE; i++) kit.setColorAt(i, new THREE.Color(1, 1, 1));
   scene.add(kit);
+  partDone('base');
   // Everyday cars (including the sedan) and the scooter share one BatchedMesh.
   // The base car/glass instances remain hidden for batched cars; no duplicate windows.
   // The body paint takes the instance colour (aFlag bit 1); the instance alpha chars the whole
@@ -210,6 +213,7 @@ export function createVehicles(scene, L, fx, audio) {
   scene.add(kitMesh);
   const heroes = createHeroLayer(kitMesh, templates);
   // who may have a close-up: a car on the street (not the patrol cars, whose light-bar kit fits the everyday sedan)
+  partDone('batchHeroes');
   const heroOk = (c) => !c.off && !c.sink && c.kind === 'car' && !c.police;
   const v4 = new THREE.Vector4();
   // headlight pools on the road: one additive instanced quad per car (traffic, kit vehicles, patrol, the
@@ -294,6 +298,7 @@ export function createVehicles(scene, L, fx, audio) {
     api.headStats = { sources: n, beams: nb, k: +lk.toFixed(2) };
   }
 
+  partDone('lights');
   const partMat = new THREE.MeshLambertMaterial({ vertexColors: true });
   const cars = [];
   const col = new THREE.Color();
@@ -355,6 +360,7 @@ export function createVehicles(scene, L, fx, audio) {
 
   let tank = null;
   const helis = [];
+  partDone('fleet');
   const heliNow = () => helis.find((h) => h.driven) || helis.find((h) => h.hi === 0) || helis[0] || null;
   const shells = [];
   for (let i = 0; i < 4; i++) {

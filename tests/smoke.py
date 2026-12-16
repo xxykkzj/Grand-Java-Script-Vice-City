@@ -45,6 +45,7 @@ def smoke(page, check):
     js = page.evaluate
     check('playing on foot', js('__neon.started && !__neon.paused && __neon.mode === "foot"'))
     check('scene drawn', js('__neon.debug.tris() > 0 && !__neon.renderer.getContext().isContextLost()'))
+    check('boot diagnostics', js('__neon.debug.mem().total.geometryBytes > 0 && __neon.debug.bootTimes().some(e => e.name === "titleReady" && e.ms > 0)'))
     for probe in ('footprints().bad', 'propsOnRoad()', 'doorCheck()', 'beachCheck()', 'parkedCheck().bad'):
         check(probe, js('__neon.debug.' + probe), [])
 

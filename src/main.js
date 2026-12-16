@@ -2,6 +2,7 @@
 // The frame loop and the order the systems run in are app/loop.js; drawing, the GPU context and High's post,
 // shadows and environment light app/renderer.js; the key hints app/hints.js; the audio mix app/audioMixer.js;
 // the debug API (window.__neon) app/debug.js; the player's named modes game/playerState.js.
+import { begin, timed } from './app/boot.js';
 import { perf } from './app/perf.js';
 import * as THREE from 'three';
 import { pause, createGrid, pushOutSolids } from './core/util.js';
@@ -84,72 +85,74 @@ function noWebGL() {
 function progress(p, text) {
   $('bar').firstElementChild.style.width = Math.round(p * 100) + '%';
   $('status').textContent = text;
-  return pause(20);
+  const done = begin('progress' + Math.round(p * 100));
+  return pause(20).then(done);
 }
 
 async function boot() {
-  const gpu = createRenderer(canvas);
+  const ready = begin('titleReady');
+  const gpu = timed('createRenderer', () => createRenderer(canvas));
   if (!gpu) { noWebGL(); return; }
   const { renderer, adaptive, bloom } = gpu;
-  const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(62, 1, 0.25, 2600);
-  const cockpit = createCockpit(scene);     // first-person dashboards, fixed to the vehicle
+  const scene = timed('THREE.Scene', () => new THREE.Scene());
+  const camera = timed('THREE.PerspectiveCamera', () => new THREE.PerspectiveCamera(62, 1, 0.25, 2600));
+  const cockpit = timed('createCockpit', () => createCockpit(scene));     // first-person dashboards, fixed to the vehicle
   let game = null;
   gpu.follow(camera);
 
   await progress(0.06, 'MIXING THE SUNSET…');
-  const sky = createSky(scene), ocean = createOcean(scene);
-  const L = makeLayout();
+  const sky = timed('createSky', () => createSky(scene)), ocean = timed('createOcean', () => createOcean(scene));
+  const L = timed('makeLayout', () => makeLayout());
   await progress(0.2, 'PAVING LUMINA BOULEVARD…');
-  const groundCanvas = buildGround(scene, L, renderer);
+  const groundCanvas = timed('buildGround', () => buildGround(scene, L, renderer));
   await progress(0.38, 'RAISING DECO HOTELS…');
-  const city = buildCity(scene, L);
+  const city = timed('buildCity', () => buildCity(scene, L));
   // Include the custom buildings in the silhouette and maps once the generic facade pass is over.
   L.buildings.push(...L.backRow.filter(b => !b.open));
   // Fade & Fringe's spinning barber pole on its bracket by the door (world/details.js builds the bracket)
-  { const v = L.venues.barber, pole = barberPole(); pole.position.set(v.b.cx + v.along + 2.15, 2.105, v.b.z1 + 0.36); city.group.add(pole); }
+  { const v = L.venues.barber, pole = timed('barberPole', () => barberPole()); pole.position.set(v.b.cx + v.along + 2.15, 2.105, v.b.z1 + 0.36); city.group.add(pole); }
   await progress(0.5, 'OPENING THE HALCYON CAUSEWAY…');
-  const keyCity = buildKey(scene, L, renderer, L.adSigns);
-  const ads = buildAds(scene, L.adSigns);
+  const keyCity = timed('buildKey', () => buildKey(scene, L, renderer, L.adSigns));
+  const ads = timed('buildAds', () => buildAds(scene, L.adSigns));
   await progress(0.56, 'PLANTING THE SAWGRASS…');
   // Sawgrass Key National Park, south of the key over the trestle (world/park.js, world/parkWorld.js)
-  const parkWorld = buildPark(scene, L, renderer, ocean);
+  const parkWorld = timed('buildPark', () => buildPark(scene, L, renderer, ocean));
   // Palisade Heights, east of the old town over the Lumina East Viaduct (world/palisade.js, world/palisadeWorld.js)
-  const palisadeWorld = buildPalisade(scene, L, renderer);
-  const horizon = createHorizon(scene, city.blinkers);
-  const districts = createDistricts(horizon, L, city.group, keyCity.group, parkWorld, palisadeWorld);
+  const palisadeWorld = timed('buildPalisade', () => buildPalisade(scene, L, renderer));
+  const horizon = timed('createHorizon', () => createHorizon(scene, city.blinkers));
+  const districts = timed('createDistricts', () => createDistricts(horizon, L, city.group, keyCity.group, parkWorld, palisadeWorld));
   { const set = city.setLights; city.setLights = (n, l, g) => { set(n, l, g); keyCity.setLights(n, l, g); ads.setLights(n); parkWorld.setLights(n); palisadeWorld.setLights(n); }; }
   await progress(0.62, 'PARKING THE CARS…');
-  const audio = createAudio();
-  const music = createMusic(audio);
-  const fx = createFx(scene);
-  const vehicles = createVehicles(scene, L, fx, audio);
+  const audio = timed('createAudio', () => createAudio());
+  const music = timed('createMusic', () => createMusic(audio));
+  const fx = timed('createFx', () => createFx(scene));
+  const vehicles = timed('createVehicles', () => createVehicles(scene, L, fx, audio));
   await progress(0.76, 'LACING UP THE SKATES…');
-  const player = createPlayer(scene, L);
-  const cam = createFollowCamera(camera, L.solids);
-  const env = createEnvironment(scene, sky, ocean, city, camera, audio);
+  const player = timed('createPlayer', () => createPlayer(scene, L));
+  const cam = timed('createFollowCamera', () => createFollowCamera(camera, L.solids));
+  const env = timed('createEnvironment', () => createEnvironment(scene, sky, ocean, city, camera, audio));
   parkWorld.env = env;
   // rain details: the lamps the streaks light up round, the awning edges and shelter roofs that drip
   env.lampList = [...L.lamps, ...(L.key.lamps || [])];
   env.dripSpots = [];
   for (const b of L.buildings) if (b.row === 1) env.dripSpots.push([b.cx, 2.85, b.z1 + 1.5, b.w * 0.6, 0.2]);
   for (const [x, z, yaw] of L.busStops || []) env.dripSpots.push([x + Math.sin(yaw) * 0.6, 2.5, z + Math.cos(yaw) * 0.6, 3.0, 0.2]);
-  const input = createInput(canvas);
-  const hud = createHud(L, groundCanvas, renderer, keyCity.groundCanvas, parkWorld.groundCanvas, palisadeWorld.groundCanvas);
+  const input = timed('createInput', () => createInput(canvas));
+  const hud = timed('createHud', () => createHud(L, groundCanvas, renderer, keyCity.groundCanvas, parkWorld.groundCanvas, palisadeWorld.groundCanvas));
   if (perf.on) hud.togglePerf(true);    // ?perf in the URL: the frame-time panel from the start (app/perf.js)
   // the old town's street doors: the five places' entrances (city.js builds them on the building's centre line) and
   // the shopfront doors the venues there use (layout.js VENUE_DEFS along)
   for (const k in L.places) { const p = L.places[k]; p.nx = 0; p.nz = 1; DOORS.push({ what: p.name + ' entrance', x: p.b.cx, z: p.b.z1 }); }
   for (const k in L.venues) { const p = L.venues[k]; if (p.isle !== 'key' && !p.hidden && !p.b.service) DOORS.push({ what: p.name + ' shopfront door', x: p.b.cx + p.along, z: p.b.z1 }); }
-  const motes = createMotes(scene, L, camera, env);
+  const motes = timed('createMotes', () => createMotes(scene, L, camera, env));
   // graphics quality and High's shadows / environment light (app/renderer.js)
-  gpu.lighting(scene, env, ocean, L);
-  const roads = makeRoads();
-  const signals = buildSignals(scene, roads, city.bodyMat, L.props);
-  L.props.build();
+  timed('gpu.lighting', () => gpu.lighting(scene, env, ocean, L));
+  const roads = timed('makeRoads', () => makeRoads());
+  const signals = timed('buildSignals', () => buildSignals(scene, roads, city.bodyMat, L.props));
+  timed('L.props.build', () => L.props.build());
   // dev builds: nothing may stand on a carriageway
   if (typeof __DEV__ !== 'undefined' && __DEV__) { const bad = propsOnRoad(L); if (bad.length) console.error('PROPS ON THE ROAD', bad); else console.info('prop placement OK: nothing on the carriageways'); const bb = checkBeach(L); if (bb.length) console.error('PROPS IN A BEACH EXCLUSION ZONE', bb); else console.info('beach OK: the court, paths, ramp, lifeguard spots and wet sand are clear'); }
-  const grid = createGrid(14);
+  const grid = timed('createGrid', () => createGrid(14));
 
 
   game = {
@@ -160,72 +163,72 @@ async function boot() {
   };
   gpu.onResize = () => game.hud.resize();
   await progress(0.84, 'FILLING THE STREETS…');
-  const traffic = game.traffic = createTraffic(roads, vehicles, grid, game);
-  const peds = game.peds = createPeds(scene, roads, grid, game);
-  const animals = game.animals = createAnimals(scene, game);
-  const loose = game.loose = createLoose(scene, game, city, fx, audio);
+  const traffic = game.traffic = timed('createTraffic', () => createTraffic(roads, vehicles, grid, game));
+  const peds = game.peds = timed('createPeds', () => createPeds(scene, roads, grid, game));
+  const animals = game.animals = timed('createAnimals', () => createAnimals(scene, game));
+  const loose = game.loose = timed('createLoose', () => createLoose(scene, game, city, fx, audio));
   // what survives a reload (game/saves.js): one autosave slot. game.save is the profile (outfits, story, hair,
   // blasters...), always written; the world (cash, health, where you are, the clock, the weather) only in a clean moment
-  const saves = game.saves = createSaves(game);
+  const saves = game.saves = timed('createSaves', () => createSaves(game));
   const save = game.save = saves.save;
   game.persist = () => saves.persist();
-  const cut = game.cut = createDirector(camera, game);
-  const rules = game.rules = createRules(game, scene);
-  const damage = game.damage = createDamage(game);
-  const places = game.places = createPlaces(game, scene, camera);
-  const venues = game.venues = createVenues(game);
+  const cut = game.cut = timed('createDirector', () => createDirector(camera, game));
+  const rules = game.rules = timed('createRules', () => createRules(game, scene));
+  const damage = game.damage = timed('createDamage', () => createDamage(game));
+  const places = game.places = timed('createPlaces', () => createPlaces(game, scene, camera));
+  const venues = game.venues = timed('createVenues', () => createVenues(game));
   // homes and the estate agencies (game/homes.js); the street doors and the houseboat (world/homefronts.js)
-  const homes = game.homes = createHomes(game);
-  const fronts = game.fronts = buildHomeFronts(L, city.group, keyCity.group);
-  const story = game.story = createStory(game, scene);
-  const act = game.act = createActivity(game);
-  const eat = game.eat = createEat(game);
-  const combat = game.combat = createCombat(game, scene);
-  const events = game.events = createEvents(game, scene);
-  const pursuit = game.pursuit = createPursuit(game, scene);
-  const parking = game.parking = createParking(game);
+  const homes = game.homes = timed('createHomes', () => createHomes(game));
+  const fronts = game.fronts = timed('buildHomeFronts', () => buildHomeFronts(L, city.group, keyCity.group));
+  const story = game.story = timed('createStory', () => createStory(game, scene));
+  const act = game.act = timed('createActivity', () => createActivity(game));
+  const eat = game.eat = timed('createEat', () => createEat(game));
+  const combat = game.combat = timed('createCombat', () => createCombat(game, scene));
+  const events = game.events = timed('createEvents', () => createEvents(game, scene));
+  const pursuit = game.pursuit = timed('createPursuit', () => createPursuit(game, scene));
+  const parking = game.parking = timed('createParking', () => createParking(game));
   for (const h of homes.HOMES) if (h.bay) for (let i = parking.slots.length - 1; i >= 0; i--) { const q = parking.slots[i]; if (Math.hypot(q.x - h.bay.x, q.z - h.bay.z) < 6) parking.slots.splice(i, 1); }
-  const heatHint = createHeatHint(game);
-  const roofs = game.roofs = createRooftops(game);
-  const stunts = game.stunts = createStunts(game);
-  const cine = game.cine = createCinematic(game);
+  const heatHint = timed('createHeatHint', () => createHeatHint(game));
+  const roofs = game.roofs = timed('createRooftops', () => createRooftops(game));
+  const stunts = game.stunts = timed('createStunts', () => createStunts(game));
+  const cine = game.cine = timed('createCinematic', () => createCinematic(game));
   // the Solstice Spire: the lift to its roof terrace, the guests, the bar, waiting for the sunset
-  const spire = game.spire = createSpire(game, scene);
+  const spire = game.spire = timed('createSpire', () => createSpire(game, scene));
   vehicles.onNoLand = () => spire.noLand();
   // Starlight Pier: the wheel ride, the candy stand, the pier crowd, its music
-  const pier = game.pier = createPier(game, scene);
+  const pier = game.pier = timed('createPier', () => createPier(game, scene));
   // the distant fireworks over the bay, every third night (world/fireworks.js)
-  const fireworks = game.fireworks = createFireworks(game, scene);
+  const fireworks = game.fireworks = timed('createFireworks', () => createFireworks(game, scene));
   // Marmalade, the cat on the windowsill in the midtown alley
-  const cat = game.cat = createCat(game, scene);
+  const cat = game.cat = timed('createCat', () => createCat(game, scene));
   // the Cherry Dream Tree in Fernwood Park: E by the trunk picks a pair of cherries
-  const cherry = game.cherry = createCherryTree(game);
+  const cherry = game.cherry = timed('createCherryTree', () => createCherryTree(game));
   // a second helicopter waits on the Glasswater Tower helipad downtown
   const padT = L.key.buildings.find((b) => b.name === 'Glasswater Tower');
-  vehicles.spawnHeli(padT.pad.x, padT.pad.z, Math.PI / 2, 1, padT.roofY);
+  timed('vehicles.spawnHeli', () => vehicles.spawnHeli(padT.pad.x, padT.pad.z, Math.PI / 2, 1, padT.roofY));
   // the sea: swimming, everything under the surface, sea life, sinking vehicles
-  const sea = game.sea = createUnderwater(scene, camera, sky, ocean, env, game);
-  const swim = game.swim = createSwim(game);
-  const marine = game.marine = createMarine(scene, game, sea);
-  const sinking = game.sinking = createSinking(game);
+  const sea = game.sea = timed('createUnderwater', () => createUnderwater(scene, camera, sky, ocean, env, game));
+  const swim = game.swim = timed('createSwim', () => createSwim(game));
+  const marine = game.marine = timed('createMarine', () => createMarine(scene, game, sea));
+  const sinking = game.sinking = timed('createSinking', () => createSinking(game));
   // boats and jet skis: the dealer's craft, your berths, the rentals, the bay's traffic, the wakes and spray
-  const boats = game.boats = createBoats(game, scene);
+  const boats = game.boats = timed('createBoats', () => createBoats(game, scene));
   // Sawgrass Key: the wildlife (actors/parkfauna.js), Ranger Sunny, the tower, the camera and album, the slalom (game/park.js)
-  const fauna = game.fauna = createParkFauna(scene, game, parkWorld);
-  const park = game.park = createPark(game, scene, parkWorld, fauna);
+  const fauna = game.fauna = timed('createParkFauna', () => createParkFauna(scene, game, parkWorld));
+  const park = game.park = timed('createPark', () => createPark(game, scene, parkWorld, fauna));
   // Act II's props, cast, scenes and perks (game/jobs2.js) dress systems made above
-  story.init();
+  timed('story.init', () => story.init());
   // the GPS (game/gps.js: the waypoint, the route, the chevrons, the chip) and the full-screen map (ui/bigmap.js, M)
-  const gps = game.gps = createGps(game, scene);
-  const bigmap = game.bigmap = createBigMap(game);
+  const gps = game.gps = timed('createGps', () => createGps(game, scene));
+  const bigmap = game.bigmap = timed('createBigMap', () => createBigMap(game));
   // indoors the camera renders layer 1 only: the room, the courier, the rings and the lights
   scene.traverse((o) => { if (o.isLight) o.layers.enable(1); });
   sky.mesh.layers.enable(2);                  // the villa's courtyard: only the sky behind the room
   player.model.root.traverse((o) => o.layers.enable(1)); player.shadow.layers.enable(1);
-  const cheats = createCheats(game);
+  const cheats = timed('createCheats', () => createCheats(game));
   game.cheats = cheats;
-  const touch = game.touch = createTouch(game);
-  bindSaveUI(game, saves);
+  const touch = game.touch = timed('createTouch', () => createTouch(game));
+  timed('bindSaveUI', () => bindSaveUI(game, saves));
   const me = { x: 0, z: 0, isPed: true, isPlayer: true };
   game.scene = scene;
   vehicles.eye = camera.position;
@@ -352,16 +355,16 @@ async function boot() {
   $('mapwrap').addEventListener('pointerdown', (e) => e.stopPropagation());
   syncMusicBtn();
   // the player's named mode (game/playerState.js), the key hints, the audio mix and the frame loop (app/)
-  const state = game.state = createPlayerState(game);
-  const hints = createHints(game);
-  const mixer = createAudioMixer(game, { underCover, state });
-  gpu.world({ game, player, sky, env, scene, camera });
-  const loop = createLoop(game, { gpu, signals, cockpit, keyCity, horizon, heatHint, hints, mixer, state, ctl, me, fire });
+  const state = game.state = timed('createPlayerState', () => createPlayerState(game));
+  const hints = timed('createHints', () => createHints(game));
+  const mixer = timed('createAudioMixer', () => createAudioMixer(game, { underCover, state }));
+  timed('gpu.world', () => gpu.world({ game, player, sky, env, scene, camera }));
+  const loop = timed('createLoop', () => createLoop(game, { gpu, signals, cockpit, keyCity, horizon, heatHint, hints, mixer, state, ctl, me, fire }));
   // the debug API (window.__neon, game.debug): build.mjs decides (__DEBUG_API__: 2 always, 1 with ?debug in the URL,
   // 0 left out of the bundle); the shipped dist has it for now, the automated checks use it
-  if (__DEBUG_API__ === 2 || (__DEBUG_API__ === 1 && (__DEV__ || location.search.includes('debug')))) installDebug(game, { gpu, interact, underCover, mixer, heatHint, state, sky });
+  if (__DEBUG_API__ === 2 || (__DEBUG_API__ === 1 && (__DEV__ || location.search.includes('debug')))) timed('installDebug', () => installDebug(game, { gpu, interact, underCover, mixer, heatHint, state, sky, keyCity }));
   // what casts and receives the sun's shadow on High, and the blob shadows that fade while it is on (app/renderer.js)
-  gpu.tagScene(scene);
+  timed('gpu.tagScene', () => gpu.tagScene(scene));
   // compile shaders + draw one frame behind the title card before declaring ready
   env.update(0);
   horizon.update(env);
@@ -370,14 +373,19 @@ async function boot() {
   // compile all districts and silhouettes up front (no shader hitch on the causeway or viaduct)
   city.group.visible = keyCity.group.visible = parkWorld.group.visible = palisadeWorld.group.visible = districts.silA.visible = districts.silB.visible = districts.silC.visible = districts.silD.visible = true;
   await progress(0.96, 'COMPILING THE NEON…');
-  try { if (renderer.compileAsync && renderer.extensions.has('KHR_parallel_shader_compile')) await renderer.compileAsync(scene, camera); else renderer.compile(scene, camera); }
-  catch (e) { renderer.compile(scene, camera); }
+  const parallel = renderer.compileAsync && renderer.extensions.has('KHR_parallel_shader_compile');
+  const compiled = begin(parallel ? 'compileAsync' : 'compile');
+  try {
+    if (parallel) await renderer.compileAsync(scene, camera);
+    else renderer.compile(scene, camera);
+  } catch (e) { timed('compileFallback', () => renderer.compile(scene, camera)); }
+  finally { compiled(); }
   sea.warm(false); marine.warm(false);
   districts.update(camera);
-  gpu.draw();                                 // warms the bloom shaders too
+  timed('gpu.draw', () => gpu.draw());                                 // warms the bloom shaders too
   adaptive.reset();
   await progress(1, 'READY');
-  loop.start();
+  timed('loop.start', () => loop.start());
 
   gpu.hooks.lost = () => {
     loop.stop(); input.clearKeys();
@@ -440,6 +448,7 @@ async function boot() {
   go.addEventListener('click', (e) => { e.stopPropagation(); start(); });
   title.addEventListener('click', (e) => { if (!e.target.closest('#ctlpick,#tlinks,#newg,#newconf,#sumry') && conf.hidden) start(); });
   go.focus({ preventScroll: true });
+  ready();
 }
 
 boot().catch((err) => {

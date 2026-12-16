@@ -4,6 +4,8 @@
 // keeps it for now because the checks run against dist; `node build.mjs --debug-api=query` installs it only with
 // ?debug in the URL, `--debug-api=off` leaves this module out of the bundle altogether.
 import * as THREE from 'three';
+import { bootTimes } from './boot.js';
+import { memory } from './memory.js';
 import { timeU, beatNow, BEAT_LEN, nightU, VIEW } from '../core/util.js';
 import { onRoad, propsOnRoad, zoneName, FOOTPRINTS, FOOTBOXES, DOORS, footprintsOnRoad } from '../world/layout.js';
 import { checkBeach, BEACH_ZONES } from '../world/beach.js';
@@ -149,6 +151,8 @@ export function installDebug(game, ctx) {
   window.__neon = game;                       // handy for poking around in devtools
   // debug helpers (devtools / automated checks): __neon.debug.warp('club'), .skip(), .bike()
   game.debug = {
+    bootTimes,
+    mem: () => memory(game, ctx.keyCity),
     carRecordStart: (options) => carRecorder.start(options),
     carRecordStop: () => carRecorder.stop(),
     carRecordStatus: () => carRecorder.status(),
