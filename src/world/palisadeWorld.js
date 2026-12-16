@@ -4,7 +4,7 @@
 //     Starlite Drive-In, Wave 86 FM Observatory & 26 m radio mast, three Cascada Cliffside Villas, Grand Stair,
 //     Overlook Decks, Cliff Faces, Summit Helipad and South Cove Jetty (merged into 1 solid + 1 neon draw call)
 //   - night glow sprites (1 draw call), swaying terrace palms (1 draw call), signboards (1 draw call)
-//   - a 1-draw-call horizon silhouette swapped in by world/districts.js when far away.
+//   - a 1-draw-call horizon silhouette that world/districts.js dissolves in when far away (lod, 290..350 m).
 //
 // Uses P1's procedural models from src/world/palisadeModels.js ({ solid, neon, colliders, glows, anchors }).
 import { phases } from '../app/boot.js';
@@ -21,7 +21,7 @@ import { lampPatch } from './lamplight.js';
 import * as PM from './palisadeModels.js';
 import {
   PALISADE, PALISADE_GRID, VIADUCT, JETTY, JETTY_LADDERS, HELIPAD, LANDMARKS,
-  PALISADE_ROAD_RECTS, viaductY, headlandSD, headlandSDWithNoise, palisadeTierY, palisadeY, palisadeBed, createPalisadeFbmGrid,
+  PALISADE_ROAD_RECTS, PALISADE_LAMPS, viaductY, headlandSD, headlandSDWithNoise, palisadeTierY, palisadeY, palisadeBed, createPalisadeFbmGrid,
 } from './palisade.js';
 
 // ============================================================================
@@ -215,6 +215,9 @@ function groundGeometry(G) {
   return geo;
 }
 
+// palisadeModels.js C.neonPool: the two underwater glows of each villa's infinity pool
+const POOL_GLOW = '#3ef6ff';
+
 // ============================================================================
 // Main district builder
 // ============================================================================
@@ -225,7 +228,7 @@ export function buildPalisade(scene, L, renderer) {
   group.name = 'palisade';
   scene.add(group);
 
-  const S = [], N = [], glows = [], poolLamps = [];
+  const S = [], N = [], glows = [], poolLamps = [], roadLamps = [];
   const anchors = {
     driveIn: { bays: [] },
     observatory: null,
@@ -385,22 +388,34 @@ export function buildPalisade(scene, L, renderer) {
 
   // ---- 3. Hairpin safety barriers (outer edges of curves and switchback drop-offs, strictly outside road rects)
   // P1 hairpinBarrier: +Z faces OUTWARD over cliff/sea; -Z chevrons & neon face oncoming road traffic.
+  // [x, z, length, yaw, seed]: each overlook deck gets a 6 m gap in front of its open (-Z) side so the photo spots
+  // are reachable on foot and by car (I-004 finding 5, T-048); split runs keep their original seed (same colours).
   const barriers = [
-    // Hairpin 1 north rim (z = -97.6, flat y = 14, outward = north -Z -> yaw = PI)
-    [522, -97.6, 48, PI],
+    // Hairpin 1 north rim (z = -97.6, flat y = 14, outward = north -Z -> yaw = PI), x 498..546, gap 519..525
+    [508.5, -97.6, 21, PI, 0], [535.5, -97.6, 21, PI, 0],
     // Hairpin 2 south-east rim (x = 664.8, flat y = 14, outward = east +X -> yaw = PI/2)
-    [664.8, 86, 18, PI / 2],
-    // Hairpin 3 north rim (z = -103.6, flat y = 30, outward = north -Z -> yaw = PI)
-    [682, -103.6, 36, PI], [744, -103.6, 36, PI],
-    // Summit East outer cliff rim (x = 774.8, outward = east +X -> yaw = PI/2)
-    [774.8, -55, 36, PI / 2], [774.8, -10, 36, PI / 2], [774.8, 55, 36, PI / 2],
+    [664.8, 86, 18, PI / 2, 1],
+    // Hairpin 3 north rim (z = -103.6, flat y = 30, outward = north -Z -> yaw = PI), x 664..700, gap 683..689
+    [673.5, -103.6, 19, PI, 2], [694.5, -103.6, 11, PI, 2], [744, -103.6, 36, PI, 3],
+    // Summit East outer cliff rim (x = 774.8, outward = east +X -> yaw = PI/2), z 37..73, gap 42..48
+    [774.8, -55, 36, PI / 2, 4], [774.8, -10, 36, PI / 2, 5], [774.8, 39.5, 5, PI / 2, 6], [774.8, 60.5, 25, PI / 2, 6],
     // Summit South cliff rim (z = 86.6, flat y = 28, outward = south +Z -> yaw = 0)
-    [735, 86.6, 36, 0],
+    [735, 86.6, 36, 0, 7],
   ];
-  for (let i = 0; i < barriers.length; i++) {
-    const [bx, bz, blen, byaw] = barriers[i];
+  for (const [bx, bz, blen, byaw, seed] of barriers) {
     const by = palisadeY(bx, bz);
-    placePiece(PM.hairpinBarrier(i, blen), bx, by, bz, byaw, { tag: 'barrier' });
+    placePiece(PM.hairpinBarrier(seed, blen), bx, by, bz, byaw, { tag: 'barrier' });
+  }
+  // A pair of amber-capped bollards frames the path from the North and South Summit gaps to their decks, 1.6 m
+  // past the rim (Sunset Bluff's deck starts 1 m behind its rim, so its own globe lamps frame that gap)
+  for (const [gx, gz, ax, az] of [[522, -99.2, 1, 0], [776.4, 45, 0, 1]]) {
+    for (const s of [-1, 1]) {
+      const bx = gx + ax * s * 3.35, bz = gz + az * s * 3.35, by = palisadeY(bx, bz);
+      S.push(cyl(0.16, 0.2, 0.95, 6, bx, by + 0.475, bz, '#efe5d6'));
+      N.push(cyl(0.17, 0.17, 0.16, 6, bx, by + 1.03, bz, '#ffb347'));
+      glows.push([bx, by + 1.1, bz, '#ffb347', 2.2, 0]);
+      P.circle(bx, bz, 0.2, by + 1.1, by - 0.2).tag = 'barrier';
+    }
   }
   // Slope-hugging Deco safety guardrail along climbing Ramp 1A (x = 496.4, z = -72..36) so nothing floats on the grade
   for (let z = -72; z < 36; z += 12) {
@@ -432,7 +447,8 @@ export function buildPalisade(scene, L, renderer) {
     const O = LANDMARKS.observatory, M = LANDMARKS.mast;
     anchors.observatory = placePiece(PM.observatory(3), O.x, O.y, O.z, O.yaw, { solid: true });
     anchors.mast = placePiece(PM.radioMast(4), M.x, M.y, M.z, -PI / 2, { solid: true });
-    poolLamps.push([O.x - 10, O.z, 18, 0.8, '120,230,255']);
+    // (soft: at 0.8 the summit plaza read as a flat white-blue disc at night; I-004 finding 7)
+    poolLamps.push([O.x - 10, O.z, 18, 0.55, '120,230,255']);
     poolLamps.push([HELIPAD.x, HELIPAD.z, 15, 0.65, '255,215,110']);
   }
   // Cascada Cliffside Villas (3 P1 variants: 0 = Villa Sol, 1 = Villa Cascada, 2 = Villa Horizon)
@@ -444,8 +460,12 @@ export function buildPalisade(scene, L, renderer) {
       S.push(box(17.2, 0.4, 10.4, v.x, v.y + 0.05, v.z - 1.6, '#d9cbb4'));
       S.push(box(3.8, 0.55, 2.2, v.x - 0.2, v.y + 0.275, v.z - 6.0, '#efe5d6'));
     }
+    const g0 = glows.length;
     anchors.villas[v.id] = placePiece(PM.cliffVilla(10 + v.variant, v.variant), v.x, v.y + padH, v.z, v.yaw, { solid: true });
-    poolLamps.push([v.x, v.z + 7, 14, 0.85, '40,240,235']);
+    // Softer pool light (I-004 finding 7): the teal lawn disc drops from 0.85 to 0.6, and on High (bloom) the two
+    // underwater glows shrink by a third so they no longer bloom into two big blobs
+    if (quality.high) for (let i = g0; i < glows.length; i++) if (glows[i][3] === POOL_GLOW) glows[i][4] *= 2 / 3;
+    poolLamps.push([v.x, v.z + 7, 14, 0.6, '40,240,235']);
     poolLamps.push([v.x, v.z - 8, 12, 0.65, '255,205,140']);
   }
   // Grand Stair (two coastal flights connecting Cove -> Tier 2 -> Tier 3)
@@ -532,13 +552,11 @@ export function buildPalisade(scene, L, renderer) {
       poolLamps.push([hx, hz, 12, 0.75]);
       P.circle(x, z, 0.18, y + 5.8, y - 0.2).tag = 'palisadeLamp';
       footprint('palisade lamp', x, z, 0.14);
+      roadLamps.push([x, z]);
     };
-    for (let z = -70; z <= 35; z += 35) lamp(495.5, z, PI / 2);
-    for (let z = -70; z <= 70; z += 35) lamp(531.0, z, PI / 2);
-    for (let x = 560; x <= 640; x += 35) lamp(x, 79.0, 0);
-    for (let z = -75; z <= 65; z += 35) lamp(646.5, z, PI / 2);
-    for (let x = 675; x <= 755; x += 40) lamp(x, -86.0, PI);
-    for (let z = -65; z <= 65; z += 38) lamp(775.5, z, -PI / 2);
+    // T-024's six ladders plus T-048's fill on the dark roads (palisade.js PALISADE_LAMPS): all merged into the
+    // district's one solid mesh, one glow cloud and the ground's lamp map, so they add no draw call
+    for (const [x, z, yaw] of PALISADE_LAMPS) lamp(x, z, yaw);
   }
 
   partDone('landmarks');
@@ -561,6 +579,7 @@ export function buildPalisade(scene, L, renderer) {
       if (palms.length >= maxP) break;
       if (headlandSD(x, z) > -4 || onRoad(x, z, 1.4)) continue;
       if (heroPalms.some(([hx, hz]) => Math.hypot(hx - x, hz - z) < 5)) continue;
+      if (roadLamps.some(([lx, lz]) => Math.hypot(lx - x, lz - z) < 3)) continue;
       const y = palisadeY(x, z);
       palms.push({ x, y, z, s: 0.8 + pr() * 0.35, yaw: pr() * PI * 2 });
     }
@@ -574,6 +593,7 @@ export function buildPalisade(scene, L, renderer) {
       if (Math.hypot(x - LANDMARKS.observatory.x, z - LANDMARKS.observatory.z) < 16) continue;
       if (LANDMARKS.villas.some((v) => Math.hypot(x - v.x, z - v.z) < 16)) continue;
       if (palms.some((p) => Math.hypot(p.x - x, p.z - z) < 9)) continue;
+      if (roadLamps.some(([lx, lz]) => Math.hypot(lx - x, lz - z) < 3)) continue;
       const gx = palisadeTierY(x + 1, z) - palisadeTierY(x - 1, z);
       const gz = palisadeTierY(x, z + 1) - palisadeTierY(x, z - 1);
       if (Math.hypot(gx, gz) > 0.65) continue;
@@ -641,25 +661,83 @@ export function buildPalisade(scene, L, renderer) {
   glow.commit();
 
   partDone('merge');
-  // ---- 10. 1-draw-call distant silhouette boxes: [x0, x1, z0, z1, h, hex, win, y0]
-  // Shown whenever the camera is > 300/330 m from Palisade Heights (e.g. all 7 existing viewperf cameras).
-  const silBoxes = [
-    // Lumina East Viaduct deck & arch silhouette
-    [300, 460, 44, 62, 2.5, '#d8cab8', 0, 0],
-    [360, 400, 44, 62, 8.5, '#e8dfd1', 0, 0],
-    // Stepped three-tier limestone headland
-    [462, 526, -110, 145, 2.2, '#e2d6c4', 0, 0],
-    [522, 672, -125, 146, 14, '#e6dac8', 0, 0],
-    [672, 810, -130, 146, 29, '#ebe0d0', 0, 0],
+  // ---- 10. 1-draw-call distant silhouette: [x0, x1, z0, z1, h, hex, win, y0] boxes for the viaduct, gate, landmarks
+  // and jetty (world/horizon.js builds them), plus the hull terrain below that fadeSil merges in. Every part
+  // encloses the detailed geometry it stands for, so while it dissolves in (lod) the real district shows through
+  // it instead of the real cliffs standing in front of a half-faded box.
+  const silBoxes = [];
+  // Lumina East Viaduct: 10 m steps over the deck and parapets (the arch stays solid, as before)
+  for (let x = VIADUCT.x0; x < VIADUCT.x1; x += 10) {
+    const top = Math.max(viaductY(x), viaductY(x + 10), viaductY(Math.min(x + 5, VIADUCT.x1))) + 1.3;
+    silBoxes.push([x, x + 10, VIADUCT.z0 - 0.4, VIADUCT.z1 + 0.4, top + 0.6, '#d8cab8', 0, -0.6]);
+  }
+  // Welcome gateway (two 14.3 m pylons and the sign beam)
+  for (const sz of [VIADUCT.z0 - 0.7, VIADUCT.z1 + 0.7]) silBoxes.push([457.1, 458.9, sz - 0.9, sz + 0.9, 14.4, '#f2e8da', 0, 0]);
+  silBoxes.push([457.2, 459, VIADUCT.z0 - 1.6, VIADUCT.z1 + 1.6, 1.4, '#f2e8da', 0, 12.1]);
+  silBoxes.push(
     // Landmarks at true elevations
-    [571, 599, 12, 16, 15, '#f6efe4', 1, 14],              // Starlite Drive-In screen
-    [700, 720, -50, -30, 13, '#f6efe4', 1, 30],            // Wave 86 Observatory
+    [568, 602, 8, 16, 25, '#f6efe4', 1, 14],               // Starlite Drive-In screen (and its frame)
+    [700, 720, -50, -30, 15, '#f6efe4', 1, 30],            // Wave 86 Observatory
     [720, 724, -58, -54, 26, '#ff6a8a', 0, 30],            // Wave 86 Radio Mast (reaching y = 56 m)
     [570, 590, 104, 120, 9, '#f7c5d0', 1, 14],             // Cascada Villa 0
     [622, 644, 104, 120, 9, '#b8eedc', 1, 14],             // Villa Sol
     [724, 746, 102, 118, 9, '#dfd0f7', 1, 28],             // Summit Villa
     [534, 546, 140, 176, 1.2, '#b98a5e', 0, 0],            // South Cove Jetty
-  ];
+  );
+  // Hull terrain: a 9 m grid over the ground mesh's own 3 m vertices; each hull vertex takes the highest ground
+  // vertex in the four 9 m cells around it (+0.5 m), so the hull is never under the real terrain or the cliff faces
+  // on its rim. Turf on the flat tops, limestone strata on the slopes, wet rock at the waterline.
+  const silHull = (() => {
+    const gp = groundGeo.attributes.position.array, gnx = Math.floor(G.w / 3) + 1, gnz = Math.floor(G.h / 3) + 1;
+    const NX = Math.floor((gnx - 1) / 3), NZ = Math.floor((gnz - 1) / 3), cell = new Float32Array(NX * NZ);
+    for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
+      let m = -9;
+      for (let b = 0; b <= 3; b++) for (let a = 0; a <= 3; a++) m = Math.max(m, gp[((j * 3 + b) * gnx + i * 3 + a) * 3 + 1]);
+      cell[j * NX + i] = m;
+    }
+    const VX = NX + 1, VZ = NZ + 1, vh = new Float32Array(VX * VZ);
+    for (let j = 0; j < VZ; j++) for (let i = 0; i < VX; i++) {
+      let m = -9;
+      for (const [ci, cj] of [[i - 1, j - 1], [i, j - 1], [i - 1, j], [i, j]]) if (ci >= 0 && cj >= 0 && ci < NX && cj < NZ) m = Math.max(m, cell[cj * NX + ci]);
+      vh[j * VX + i] = m > -0.5 ? m + 0.5 : -1.6;
+    }
+    const turf = new THREE.Color('#8ea36e'), turfHi = new THREE.Color('#9eb17f'), rock = new THREE.Color('#9a8d79'),
+      chalk = new THREE.Color('#d2c6b0'), wet = new THREE.Color('#7d7466'), c = new THREE.Color();
+    const pos = [], col = [];
+    const vert = (i, j) => {
+      const h = vh[j * VX + i];
+      let sl = 0;
+      for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const ii = i + di, jj = j + dj;
+        if (ii >= 0 && jj >= 0 && ii < VX && jj < VZ) sl = Math.max(sl, Math.abs(h - vh[jj * VX + ii]) / 9);
+      }
+      if (h < 1) c.copy(wet);
+      else if (sl < 0.3) c.copy(turf).lerp(turfHi, clamp(h / 30, 0, 1));
+      else c.copy(rock).lerp(chalk, clamp(h / 30, 0, 1));
+      pos.push(G.x0 + i * 9, h, G.z0 + j * 9); col.push(c.r, c.g, c.b);
+    };
+    for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
+      const a = vh[j * VX + i], b = vh[j * VX + i + 1], d = vh[(j + 1) * VX + i], e = vh[(j + 1) * VX + i + 1];
+      if (Math.max(a, b, d, e) < -1) continue;                  // open sea
+      vert(i, j); vert(i, j + 1); vert(i + 1, j); vert(i + 1, j); vert(i, j + 1); vert(i + 1, j + 1);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    g.computeVertexNormals();
+    const n = pos.length / 3;
+    g.setAttribute('aWin', new THREE.BufferAttribute(new Float32Array(n), 1));
+    g.setAttribute('aMove', new THREE.BufferAttribute(new Float32Array(n), 1));
+    return g;
+  })();
+
+  // Far LOD, called by world/districts.js with the camera's distance to the PALISADE rectangle (/ VIEW.far):
+  // the detailed group stays drawn out to SIL_HIDE, and the silhouette dissolves in from SIL_IN to SIL_OUT with an
+  // ordered 4x4 dither in its own copy of the horizon material (no blending, so no sorting against the sea), and
+  // is fully opaque before the detail is dropped. Before T-048 both swapped in one frame at 300/330 m.
+  const SIL_IN = 290, SIL_OUT = 350, SIL_HIDE = 360;
+  const fadeU = { value: 1 };
+  let shown = false;
 
   return {
     group,
@@ -667,6 +745,33 @@ export function buildPalisade(scene, L, renderer) {
     silBoxes,
     anchors,
     stats,
+    poolLamps,
+    roadLamps,
+    roads: PALISADE_ROAD_RECTS,
+    silFade: fadeU,
+    // give the silhouette mesh (horizon.silhouette(silBoxes)) a dithered copy of the shared material, sharing its
+    // uniform objects so the haze, sun and night windows still follow the horizon's updates
+    fadeSil(sil) {
+      const base = sil.material, at = base.fragmentShader.indexOf('void main(){');
+      if (at < 0) return sil;
+      const m = base.clone();
+      m.uniforms = { ...base.uniforms, uFade: fadeU };
+      sil.geometry = merge([sil.geometry, silHull]);
+      m.fragmentShader = base.fragmentShader.slice(0, at) + `uniform float uFade;
+      float bayer2(vec2 a){ a = floor(a); return fract(dot(a, vec2(0.5, a.y * 0.75))); }
+      void main(){
+        if (bayer2(gl_FragCoord.xy * 0.5) * 0.25 + bayer2(gl_FragCoord.xy) >= uFade) discard;` + base.fragmentShader.slice(at + 12);
+      sil.material = m;
+      return sil;
+    },
+    lod(d, sil) {
+      const t = clamp((d - SIL_IN) / (SIL_OUT - SIL_IN), 0, 1);
+      fadeU.value = t * t * (3 - 2 * t);
+      shown = shown ? d < SIL_HIDE + 5 : d < SIL_HIDE - 5;
+      group.visible = shown;
+      sil.visible = fadeU.value > 0.001;
+      return shown;
+    },
     setLights(neonK) {
       neonMat.color.setScalar((0.5 + neonK * 0.9) * (1 + hdr.neon * neonK));
     },

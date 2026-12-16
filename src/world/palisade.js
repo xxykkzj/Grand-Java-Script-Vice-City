@@ -68,6 +68,46 @@ export const LANDMARKS = {
   },
 };
 
+// Street lamps [pole x, pole z, yaw toward the road] (world/palisadeWorld.js builds them: merged pole + arm, a glow
+// sprite and a 12 m lamp-map pool 1.15 m out from the pole). The first 24 are T-024's ladders; the rest (T-048,
+// I-004 finding 1) light the dark roads so no point on a lane centre is more than 14 m from a pool
+// (tests/palisadetest.py probes it every 2 m). Poles stand 0.7..1.3 m off the carriageway, mostly staggered.
+const H_ = PI / 2;
+export const PALISADE_LAMPS = [
+  // T-024 ladders: Switchback Lower, Mid Boulevard, Cascada Terrace, Switchback Upper, Summit North, Summit East
+  [495.5, -70, H_], [495.5, -35, H_], [495.5, 0, H_], [495.5, 35, H_],
+  [531, -70, H_], [531, -35, H_], [531, 0, H_], [531, 35, H_], [531, 70, H_],
+  [560, 79, 0], [595, 79, 0], [630, 79, 0],
+  [646.5, -75, H_], [646.5, -40, H_], [646.5, -5, H_], [646.5, 30, H_], [646.5, 65, H_],
+  [675, -86, PI], [715, -86, PI], [755, -86, PI],
+  [775.5, -65, -H_], [775.5, -27, -H_], [775.5, 11, -H_], [775.5, 49, -H_],
+  // Palisade Entry (both kerbs) and South Cove Road, staggered
+  [478, 44.2, 0], [496.8, 44.2, 0], [466, 61.8, PI], [490, 61.8, PI], [514.2, 61.8, PI],
+  [497.2, 77, H_], [512.8, 94, -H_], [497.2, 111, H_], [512.8, 118, -H_], [497.2, 139, H_],
+  // South Cove Plaza (and the foot of the Grand Stair)
+  [520, 128.3, 0], [544, 128.3, 0], [522, 143.8, PI],
+  // Switchback Lower east kerb, the north hairpin (two lamps flank the North Overlook gap)
+  [512.8, -52.5, -H_], [512.8, -17.5, -H_], [512.8, 17.5, -H_], [495.5, -88, H_],
+  [522, -79.3, PI], [516, -96.8, 0], [528, -96.8, 0], [548.3, -84, -H_],
+  // Mid Boulevard east kerb and its Cascada corner
+  [547.7, -52.5, -H_], [547.7, -17.5, -H_], [547.7, 17.5, -H_], [547.7, 55, -H_], [547.7, 78, -H_], [531, 87.5, H_],
+  // Starlite Drive-In Lane (between the bays) and Cascada Terrace Road's villa side
+  [556, 34.3, 0], [590, 34.3, 0], [620, 34.3, 0], [573, 45.7, PI], [607, 45.7, PI],
+  [545, 95.7, PI], [577.5, 95.7, PI], [612.5, 95.7, PI], [647.5, 95.7, PI],
+  // Switchback Upper east kerb and both hairpins
+  [663.7, -85, -H_], [663.7, -57.5, -H_], [663.7, -22.5, -H_], [663.7, 12.5, -H_], [663.7, 47.5, -H_], [663.7, 80, -H_],
+  [646.5, -95, H_],
+  // Summit North Hairpin: fill the south kerb, and the rim side (one each side of the Sunset Bluff gap)
+  [695, -86, PI], [735, -86, PI], [665, -102.75, 0], [695, -102.75, 0], [725, -102.75, 0], [755, -102.75, 0],
+  // Summit East Drive: both corners, the west kerb, the crossway end
+  [775.5, -97, -H_], [775.5, -80, -H_], [775.5, 30, -H_], [775.5, 76, -H_],
+  [758.3, -46, H_], [758.3, -8, H_], [758.3, 30, H_], [758.3, 66, H_],
+  // Summit South Drive, Summit West Drive and the Observatory Crossway
+  [724, 69.7, 0], [745, 69.7, 0], [704, 86.2, PI], [735, 85.7, PI], [763, 85.8, PI],
+  [695.8, 22, H_], [695.8, 40, H_], [695.8, 64, H_], [711.8, 52, -H_],
+  [722, 13.7, 0], [748, 13.7, 0], [713, 30.3, PI], [735, 30.3, PI],
+];
+
 // ---------------------------------------------------------------- helpers
 const ss = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const h2 = (x, z) => { const n = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return n - Math.floor(n); };
@@ -211,6 +251,25 @@ export function headlandSD(x, z) {
 // Summit plateau gently slopes from y = 30 m (north: Observatory, Helipad, Hairpin 3) to y = 28 m (south: Villas, Overlook)
 const summitZ = (z) => 30 - 2 * ss(15, 70, z);
 
+// The walk line of P1's grandStair(rise 14) (palisadeModels.js: 4 landings of 2.6 m, 3 flights of 9 steps, 7.23 m
+// run each), u metres up the run from the foot -> height above the foot. Flat on the landings; on a flight it runs
+// through the middle of each tread, so feet stay within ~0.3 m of the stone. The old straight 32.1 m ramp sank the
+// courier up to 1.4 m into the upper flights and floated 0.9 m over the bottom landing (I-004 finding 4, T-048).
+const GS_FLIGHTS = 3, GS_RISE = 14 / GS_FLIGHTS, GS_RUN = GS_RISE * 1.55, GS_LAND = 2.6;
+const GS_STEPS = Math.min(Math.round(GS_RISE / 0.52), Math.floor(28 / GS_FLIGHTS));
+const GS_H = GS_RISE / GS_STEPS, GS_D = GS_RUN / GS_STEPS, GS_EASE = 0.3;
+export function grandStairRise(u) {
+  let y = 0;
+  for (let f = 0; f < GS_FLIGHTS; f++) {
+    const u0 = (f + 1) * GS_LAND + f * GS_RUN;            // foot of flight f (end of landing f)
+    if (u < u0 - GS_EASE) return y;                         // on landing f
+    if (u < u0 + GS_D / 2) return y + GS_H * (u - u0 + GS_EASE) / (GS_EASE + GS_D / 2);  // onto the first tread
+    if (u < u0 + GS_RUN - GS_D / 2) return y + GS_H + (u - u0 - GS_D / 2) * GS_H / GS_D;
+    y += GS_RISE;                                           // last half tread, then landing f + 1
+  }
+  return y;
+}
+
 // Continuous three-tier + switchback heightfield inside the headland (y >= 0).
 export function palisadeTierY(x, z) {
   const sZ = summitZ(z);
@@ -265,14 +324,14 @@ export function palisadeTierY(x, z) {
     y = y * (1 - kc);
   }
 
-  // Grand Stair flights (walkable coastal ramps matching P1 grandStair 32.1 m run for 14 m rise)
+  // Grand Stair flights (walkable coastal ramps over P1 grandStair's 32.1 m run for 14 m rise; grandStairRise)
   // Flight 1: x = 546..578.1, z = 134..140 (0 -> 14 m)
   if (x > 542 && x < 584 && z > 130 && z < 144) {
     const wz = z < 134 ? ss(130, 134, z) : z > 140 ? 1 - ss(140, 144, z) : 1;
     const wx = x < 546 ? ss(542, 546, x) : x > 578.1 ? 1 - ss(578.1, 584, x) : 1;
     const w = wx * wz;
     if (w > 0) {
-      const sy = 14 * clamp((x - 546) / 32.1, 0, 1);
+      const sy = grandStairRise(x - 546);
       y = y + (sy - y) * w;
     }
   }
@@ -282,7 +341,7 @@ export function palisadeTierY(x, z) {
     const wx = x < 656 ? ss(652, 656, x) : x > 688.1 ? 1 - ss(688.1, 694, x) : 1;
     const w = wx * wz;
     if (w > 0) {
-      const sy = 14 + 14 * clamp((x - 656) / 32.1, 0, 1);
+      const sy = 14 + grandStairRise(x - 656);
       y = y + (sy - y) * w;
     }
   }
@@ -349,6 +408,8 @@ export function palisadeRectDist(x, z) {
 export function palisadeWalkable(x, z) {
   if (onViaduct(x, z, -0.4) || onJetty(x, z, -0.3)) return true;
   if (!inPalisade(x, z, 10) || headlandSD(x, z) > -1.5) return false;
+  // the Grand Stair flights are steeper than the lawn limit (0.65) but are stairs: walkable between the cheek walls
+  for (const st of LANDMARKS.stairs) if (x > st.x0 - 1 && x < st.x1 + 1 && Math.abs(z - st.z) < 2.2) return true;
   const gx = palisadeTierY(x + 1, z) - palisadeTierY(x - 1, z);
   const gz = palisadeTierY(x, z + 1) - palisadeTierY(x, z - 1);
   return Math.hypot(gx, gz) * 0.5 < 0.52;
