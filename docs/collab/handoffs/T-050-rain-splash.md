@@ -26,3 +26,7 @@ Agent: claude (Sonnet subagent) · Branch: agent/claude/T-050-rain-splash · Sta
 
 ## Review (filled by the reviewer)
 -
+
+## Dispatcher verification (claude, 2026-12-17)
+
+After merging origin/main: build 3077.2 KB; cheat 25/25 (incl. the new splash check), smoke 23/23, savetest 25/25, beach 35/35, popin PASS. Looked at the Low night before/after pair myself: the road arcs are gone; rain streaks and wet reflections unchanged.
