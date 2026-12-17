@@ -100,45 +100,34 @@ export function createEnvironment(scene, sky, ocean, city, camera, audio) {
   rain.frustumCulled = false; rain.visible = false; rain.renderOrder = 6;
   scene.add(rain);
 
-  // splashes on the ground round the camera and drips off the awnings and bus shelters: one point cloud,
-  // animated in the vertex shader (the splashes wrap round the camera like the rain; the drips' spots are
-  // picked on the CPU twice a second from the shopfronts nearby). Street level only, never over the sea.
-  const NS = 220, ND = 64, sp = new Float32Array((NS + ND) * 3), sk = new Float32Array(NS + ND), ss = new Float32Array(NS + ND);
-  for (let i = 0; i < NS + ND; i++) { sp[i * 3] = Math.random() * 26; sp[i * 3 + 1] = 0; sp[i * 3 + 2] = Math.random() * 26; sk[i] = i < NS ? 0 : 1; ss[i] = Math.random(); }
+  // drips off the awnings and bus shelters (T-050: the ground splashes are gone; as screen-space point sprites
+  // they read as rows of arcs): one point cloud animated in the vertex shader, the drips' spots picked on the
+  // CPU twice a second from the shopfronts nearby. Street level only.
+  const ND = 64, sp = new Float32Array(ND * 3), ss = new Float32Array(ND);
+  for (let i = 0; i < ND; i++) { sp[i * 3] = Math.random() * 26; sp[i * 3 + 1] = 0; sp[i * 3 + 2] = Math.random() * 26; ss[i] = Math.random(); }
   const sgeo = new THREE.BufferGeometry();
-  sgeo.setAttribute('position', new THREE.BufferAttribute(sp, 3)); sgeo.setAttribute('aKind', new THREE.BufferAttribute(sk, 1)); sgeo.setAttribute('aSeed', new THREE.BufferAttribute(ss, 1));
-  const splU = { uTime: timeU, uCam: rainU_.uCam, uAmt: { value: 0 }, uScale: pointScaleU, uNight: nightU,
-    uIsle: { value: new THREE.Vector4(HX, HZ, (KEY.x0 + KEY.x1) / 2, (KEY.x1 - KEY.x0) / 2) }, uKeyZ: { value: (KEY.z1 - KEY.z0) / 2 } };
+  sgeo.setAttribute('position', new THREE.BufferAttribute(sp, 3)); sgeo.setAttribute('aSeed', new THREE.BufferAttribute(ss, 1));
+  const splU = { uTime: timeU, uAmt: { value: 0 }, uScale: pointScaleU, uNight: nightU };
   const splash = new THREE.Points(sgeo, new THREE.ShaderMaterial({
     uniforms: splU, transparent: true, depthWrite: false, fog: false,
     vertexShader: /* glsl */`
-      attribute float aKind, aSeed; uniform float uTime, uAmt, uScale, uKeyZ; uniform vec3 uCam; uniform vec4 uIsle;
-      varying float vA; varying float vK; varying float vLife;
+      attribute float aSeed; uniform float uTime, uAmt, uScale;
+      varying float vA;
       void main(){
-        vec3 p = position; float life;
-        if (aKind < 0.5) {
-          float cyc = uTime * (1.6 + aSeed) + aSeed * 13.0, n = floor(cyc); life = fract(cyc);
-          vec2 o = fract(vec2(sin(n * 12.9 + aSeed * 78.2), sin(n * 39.3 + aSeed * 11.7)) * 43758.5) * 26.0;
-          p.xz = uCam.xz - 13.0 + o; p.y = 0.03;
-          bool land = (abs(p.x) < uIsle.x - 1.0 && abs(p.z) < uIsle.y - 0.5) || (abs(p.x - uIsle.z) < uIsle.w - 1.0 && abs(p.z) < uKeyZ - 1.0);
-          vA = land ? (1.0 - life) * step(aSeed, uAmt * 1.1) : 0.0;
-        } else {
-          float cyc = uTime / (0.8 + aSeed * 0.9) + aSeed * 7.0; life = fract(cyc);
-          p.y = position.y * (1.0 - life * life);
-          vA = position.y > 0.5 ? smoothstep(0.0, 0.08, life) * (0.6 + 0.4 * step(0.3, uAmt)) : 0.0;
-        }
-        vK = aKind; vLife = life;
+        float cyc = uTime / (0.8 + aSeed * 0.9) + aSeed * 7.0, life = fract(cyc);
+        vec3 p = position; p.y = position.y * (1.0 - life * life);
+        vA = position.y > 0.5 ? smoothstep(0.0, 0.08, life) * (0.6 + 0.4 * step(0.3, uAmt)) : 0.0;
         vec4 mv = viewMatrix * vec4(p, 1.0);
         float dist = -mv.z;
         vA *= smoothstep(26.0, 8.0, dist) * step(0.5, dist);
         gl_Position = projectionMatrix * mv;
-        gl_PointSize = aKind < 0.5 ? (0.12 + life * 0.3) * uScale / max(dist, 0.5) : 0.09 * uScale / max(dist, 0.5);
+        gl_PointSize = 0.09 * uScale / max(dist, 0.5);
       }`,
     fragmentShader: /* glsl */`
-      uniform float uNight; varying float vA; varying float vK; varying float vLife;
+      uniform float uNight; varying float vA;
       void main(){
-        vec2 q = gl_PointCoord - 0.5; float r = length(q);
-        float a = vK < 0.5 ? smoothstep(0.5, 0.38, r) * smoothstep(0.18, 0.34, r) * 0.6 : smoothstep(0.5, 0.15, length(q * vec2(2.2, 0.7)));
+        vec2 q = gl_PointCoord - 0.5;
+        float a = smoothstep(0.5, 0.15, length(q * vec2(2.2, 0.7)));
         gl_FragColor = vec4(mix(vec3(0.75, 0.8, 0.9), vec3(0.95, 0.9, 0.8), uNight * 0.5), a * vA * 0.55);
       }`,
   }));
@@ -151,7 +140,7 @@ export function createEnvironment(scene, sky, ocean, city, camera, audio) {
     const near = (env.dripSpots || []).filter((d) => Math.abs(d[0] - c.x) < 22 && Math.abs(d[2] - c.z) < 22);
     near.sort((a, b) => Math.hypot(a[0] - c.x, a[2] - c.z) - Math.hypot(b[0] - c.x, b[2] - c.z));
     for (let i = 0; i < ND; i++) {
-      const d = near[i % Math.max(1, Math.min(near.length, 12))], o = (NS + i) * 3;
+      const d = near[i % Math.max(1, Math.min(near.length, 12))], o = i * 3;
       if (!d) { sp[o + 1] = 0; continue; }
       sp[o] = d[0] + (Math.random() - 0.5) * d[3]; sp[o + 1] = d[1]; sp[o + 2] = d[2] + (Math.random() - 0.5) * d[4];
     }
