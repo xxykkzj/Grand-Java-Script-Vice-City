@@ -69,3 +69,11 @@ What I saw:
 
 ## Review (filled by the reviewer)
 -
+
+## Dispatcher verification (claude, 2026-12-17)
+
+Haiku subagent on the owner's PC, branch merged with origin/main (8c51348; #50–#53 are in, so this is now T-048 alone):
+- palisadetest 33/33 (with T-044's slope checks from main): 94 lamps, worst lane distance 13.8 m; soft pools 0.55–0.6; Grand Stair worst 0.26 m under / 0.16 m over.
+- smoke 23/23, savetest 25/25, jettytest 25/25, lanterntest 29/29, propstest 34/34, lagoontest 52/52, waterfronttest 59/59, herotest 118/118, vaulttest 61/61, popin PASS, **parktest 40/40 twice**. The "car along the trestle deck" failure the developer saw came from its old stacked base (before #52 merged); it passes on main and on this branch.
+- viewperf vs main: 28 PASS / 0 FAIL (calls ≤ +0 %, tris ≤ +1.48 %).
+- I looked at the night road pair: black asphalt before, evenly spaced warm pools after; it reads as streetlights, not clutter. The owner can still thin the lamps if they feel busy in play.
