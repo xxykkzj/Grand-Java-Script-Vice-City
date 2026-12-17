@@ -38,6 +38,9 @@ def cheat(page, check):
                           ('CLEARSKIES', 'clear')]:
         check(f'{code} sets {weather}', js('c => __neon.debug.cheat(c) && __neon.env.weather', code), weather)
 
+    # T-050: rain has awning drips only; the ground-splash point sprites (they read as rows of arcs) are gone
+    check('rain has no ground splashes', js("() => { const g = __neon.env.splash.geometry; return [g.attributes.position.count, !!g.attributes.aKind]; }"), [64, False])
+
     check('night then dusk', js("""() => {
         const {debug:d, env} = __neon;
         d.time(12);
