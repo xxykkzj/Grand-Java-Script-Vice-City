@@ -11,7 +11,7 @@ import { HERO, HERO_N, createHeroLayer, heroTemplate } from './heroCars.js';
 import { mid } from './heroCarMid.js';
 import { spanY } from '../world/causewaySpan.js';
 import { onViaduct, viaductY } from '../world/palisade.js';
-import { linkY } from '../world/links.js';
+import { linkY, BASCULE_MAX_LIFT, BASCULE_RAMP_MAX } from '../world/links.js';
 import { quality } from '../core/quality.js';
 import { lampPatch } from '../world/lamplight.js';
 import { shadowTag, shadowMoving } from '../world/shadows.js';
@@ -428,6 +428,7 @@ export function createVehicles(scene, L, fx, audio) {
   // True surface gradient (dy/dx, dy/dz) at (x, z) without edge-drop artifacts.
   function surfaceGrad(sl, x, z, h0, out) {
     if (!sl || sl.rect) { out.gx = 0; out.gz = 0; return out; }
+    if (sl.grad) return sl.grad(x, z, out);
     if (!sl.curve) { out.gx = sl.fx * sl.slope; out.gz = sl.fz * sl.slope; return out; }
     const d = 0.5;
     const xp = surf.heightOn(sl, x + d, z), xm = surf.heightOn(sl, x - d, z);
@@ -509,19 +510,23 @@ export function createVehicles(scene, L, fx, audio) {
     if (!bridgeSnap && top - c.y > stepCap && top > gh) {
       // a face too tall to climb: back to where we were, bounce off
       c.x = px; c.z = pz; c.impact = Math.max(c.impact || 0, hs); c.vx *= -0.25; c.vz *= -0.25;
+      if (hs > 4 && (c.driven || !c.ai)) audio.thud(clamp(hs / 25, 0.2, 0.8));
       if (api.onImpact && hs > 7) api.onImpact(c, hs * 0.8, null);
       return;
     }
     const g = surfaceGrad(sl, c.x, c.z, gh, _grad);
     const gradMag = Math.hypot(g.gx, g.gz);
-    // Reject un-drivable cliffs/retaining faces (> ~30 deg, slope > 0.58) when driving uphill into them;
+    // Reject un-drivable cliffs/retaining faces (> ~30 deg, slope > 0.58) and bascule leaves steeper than ~25 deg;
     // keeps switchbacks (0.135), bridges (0.29), stunt ramps (0.36), Grand Stair (0.44), and T-045 leaves (<= 25 deg) drivable.
-    if (!bridgeSnap && sl && !sl.kicker && !sl.median && gradMag > 0.58 && gh > c.y + 0.04 && (c.vx * g.gx + c.vz * g.gz) > 0) {
+    const steepBascule = !!(sl && sl.bascule && sl.bascule.lift * BASCULE_MAX_LIFT > BASCULE_RAMP_MAX && !(c.surf && c.surf.bascule === sl.bascule && c.y > 0.5));
+    const cliff = !!(sl && !sl.kicker && !sl.median && gradMag > 0.58 && gh > c.y + 0.04);
+    if (!bridgeSnap && sl && (steepBascule || cliff) && (c.vx * g.gx + c.vz * g.gz) > 0) {
       c.x = px; c.z = pz;
-      const nx = g.gx / gradMag, nz = g.gz / gradMag, vn = c.vx * nx + c.vz * nz;
+      const nx = g.gx / (gradMag || 1), nz = g.gz / (gradMag || 1), vn = c.vx * nx + c.vz * nz;
       if (vn > 0) {
         c.impact = Math.max(c.impact || 0, vn);
         c.vx -= 1.25 * vn * nx; c.vz -= 1.25 * vn * nz;
+        if (vn > 4 && (c.driven || !c.ai)) audio.thud(clamp(vn / 25, 0.2, 0.8));
         if (api.onImpact && vn > 7) api.onImpact(c, vn * 0.8, null);
       }
       return;
@@ -532,13 +537,15 @@ export function createVehicles(scene, L, fx, audio) {
     const vyNew = c.vx * g.gx + c.vz * g.gz;
     const dy = gh - c.y;
     // Off a ramp/deck/drawbridge edge: launch from real velocity along the surface being left (not a curb).
-    if (!bridgeSnap && dy < -0.12 && sl !== prev && !(prev && prev.median)) {
+    const basculeStep = !!(prev && prev.bascule && sl && sl.bascule === prev.bascule && sl !== prev && vySurf > 2.0);
+    if (!bridgeSnap && sl !== prev && !(prev && prev.median) && (dy < -0.12 || basculeStep)) {
       c.air = true;
       c.vy = clamp(vySurf, 0, prev && prev.kicker ? 16 : 14);
       c.vyRamp = c.vy; c.airT = 0; c.apex = c.y; c.flipA = 0;
-      if (prev && prev.kicker && api.onTakeoff) api.onTakeoff(c, prev, hs);
+      const kickUp = !!(prev && prev.kicker && (!prev.bascule || vySurf > 0.5));
+      if (kickUp && api.onTakeoff) api.onTakeoff(c, prev, hs);
       // a little twist off a kicker at speed: half the fun of the jump (never with reduced motion)
-      if (prev && prev.kicker && !reducedMotion && hs > 14 && c.kind !== 'bike' && Math.abs(c.steerLast || 0) > 0.5) c.tvz = -Math.sign(c.steerLast) * 6.6;
+      if (kickUp && !reducedMotion && hs > 14 && c.kind !== 'bike' && Math.abs(c.steerLast || 0) > 0.5) c.tvz = -Math.sign(c.steerLast) * 6.6;
       c.surf = null; c.gx = 0; c.gz = 0;
       return;
     }

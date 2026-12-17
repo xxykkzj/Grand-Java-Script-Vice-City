@@ -45,6 +45,11 @@ export const LANTERN_KEY = {
   lighthouse: { x: 500, z: 334 },                                  // (world/horizon.js draws it)
 };
 
+// Bascule leaf lift limits (shared with world/lanternCauseway.js, vehicles/vehicles.js and game/stunts.js).
+export const BASCULE_MAX_LIFT = 1.3;       // radians (~74.5 deg) fully raised
+export const BASCULE_RAMP_MAX = 0.44;      // radians (~25.2 deg): drivable ramp up to here, steeper is a wall
+export const BASCULE_STUNT_MIN = 0.14;     // radians (~8 deg): minimum lift angle for a bascule stunt leap
+
 // ---------------------------------------------------------------- geometry of a link
 function prepare(L) {
   const segs = [];
@@ -180,6 +185,37 @@ export function onLinkRoad(x, z, r = 0) {
 // is this bascule's gap a hole right now (the leaves are not down)
 const gapOpen = (b) => b.state === 'opening' || b.state === 'open' || b.state === 'closing';
 const inGap = (L, s) => { for (const b of L.bascules) if (s > b.s0 && s < b.s1) return b; return null; };
+// Height of one bascule leaf (dir +1 from s0 toward +s, dir -1 from s1 toward -s), or -Infinity off the leaf.
+export function basculeLeafY(b, dir, s) {
+  const ang = b.lift * BASCULE_MAX_LIFT;
+  if (ang <= 0.01) return -Infinity;
+  const len = b.gap * 0.5 - 0.08;
+  const proj = len * Math.cos(ang);
+  const u = dir > 0 ? s - b.s0 : b.s1 - s;
+  if (u < 0 || u > proj) return -Infinity;
+  return u * Math.tan(ang);
+}
+// Water under a lifting/open bascule gap for sinking vehicles and swimmers: keep the low heel (leaf y <= 0.9 m)
+// dry while rising so a car climbing the ramp does not trigger sinking.js before clearing 0.8 m.
+function basculeWaterGap(b, s) {
+  if (!gapOpen(b) || b.lift <= 0.01) return false;
+  const ang = b.lift * BASCULE_MAX_LIFT;
+  const len = b.gap * 0.5 - 0.08;
+  const m = b.lift > 0.92 ? 3.5 : Math.min(len * Math.cos(ang), Math.max(3.5, 0.9 / Math.tan(ang)));
+  return s > b.s0 + m && s < b.s1 - m;
+}
+// Did a vehicle that launched off bascule `b`'s leaf `dir` land cleanly on the far leaf or far deck?
+export function basculeLanded(b, dir, c, surface) {
+  if (!b || !c || c.sink || c.wreck) return false;
+  if (surface && surface.bascule === b && surface.dir === -dir) return true;
+  for (const L of LINKS) {
+    if (!L.bascules.includes(b)) continue;
+    const h = linkHit(L, c.x, c.z, 2);
+    if (!h || Math.abs(h.lat) > L.hw + 1) return false;
+    return dir > 0 ? h.s >= b.s1 - 0.5 : h.s <= b.s0 + 0.5;
+  }
+  return false;
+}
 // dry footing: the deck (not the drawbridge's gap while it is up), Lantern Key, the diner's forecourt
 export function onLinkLand(x, z) {
   if (onIslet(x, z) || inPad(x, z)) return true;
@@ -208,6 +244,7 @@ export function onLinkDeck(x, z, m = 0, always = false) {
     const h = linkHit(L, x, z, m);
     if (!h || Math.abs(h.lat) > L.hw + m || !linkWet(L, h.s)) continue;
     if (linkOpening(L, h.s, always)) return false;
+    if (!always && L.bascules.some((b) => basculeWaterGap(b, h.s))) return false;
     return true;
   }
   return false;
@@ -290,14 +327,15 @@ export function pushFromLinks(p, r) {
 //   - along: not past a bascule's barrier arms while the bridge is not down
 export function clampLink(o, m, w = 0) {
   const wheels = m > 0.9;
+  const playerVehicle = !!(w & 1) && (wheels || m < 0.5);
   for (const L of LINKS) {
     // Lantern Key first: the whole islet and a ring of water round it belong to the link
     const e = isletE(o.x, o.z), nearIslet = e < 1.35;
     const h = linkHit(L, o.x, o.z, 3);
     const onDeckLine = h && linkWet(L, h.s);
     if (!onDeckLine && !nearIslet) continue;
-    // along: the drawbridges
-    if (h) for (const b of L.bascules) {
+    // along: the drawbridges (walkers and AI traffic are held at the barriers; player vehicles drive through and break the arms)
+    if (!playerVehicle && h) for (const b of L.bascules) {
       if (b.state === 'closed' || b.state === 'warning') continue;
       const [g0, g1] = b.gates;
       if (h.s > g0 - m && h.s < g1 + m && Math.abs(h.lat) < L.hw + 1) {
@@ -309,7 +347,7 @@ export function clampLink(o, m, w = 0) {
     if (h && Math.abs(h.lat) <= lim) return false;
     // on Lantern Key: on foot the islet; player vehicles may drive off the unrailed forecourt and shoreline into the sea
     if (nearIslet) {
-      if ((w & 1) && (wheels || m < 0.5) && (!h || h.d > L.hw + 1.5 || (h.lat < -lim && o.x >= K.pad.x0))) return false;
+      if (playerVehicle && (!h || h.d > L.hw + 1.5 || (h.lat < -lim && o.x >= K.pad.x0))) return false;
       const okIslet = wheels ? inPad(o.x, o.z, m * 0.6) : onIslet(o.x, o.z, m + 0.6);
       if (okIslet) return false;
       // nearest legal spot: back across onto the deck, or into the islet / forecourt
@@ -391,14 +429,35 @@ export function linkDist(L, x, z) {
   for (const g of L.segs) { const dx = x - g.ax, dz = z - g.az, u = clamp(dx * g.ux + dz * g.uz, 0, g.len); d = Math.min(d, Math.hypot(dx - g.ux * u, dz - g.uz * u)); }
   return d;
 }
-// the deck's surfaces (world/surfaces.js): only where it leaves y = 0, the arches' humps (the flat deck is the ground's
-// own height, like the Halcyon Causeway's stubs)
+// the deck's surfaces (world/surfaces.js): the arches' humps and the raising bascule leaves (the flat deck is the
+// ground's own height, like the Halcyon Causeway's stubs)
 export function registerLinks(surf) {
-  for (const L of LINKS) for (const a of L.arches) {
-    const p0 = pointAt(L, a.s0), p1 = pointAt(L, a.s1), m = L.hw + 1;
-    surf.curve(Math.min(p0.x, p1.x) - m, Math.max(p0.x, p1.x) + m, Math.min(p0.z, p1.z) - m, Math.max(p0.z, p1.z) + m, (x, z) => {
-      const h = linkHit(L, x, z, 0.4);
-      return h && h.s > a.s0 && h.s < a.s1 && Math.abs(h.lat) < L.hw + 0.4 ? profileY(L, h.s) : -Infinity;
-    }, 'bridge', { link: L.id, arch: a.id });
+  for (const L of LINKS) {
+    for (const a of L.arches) {
+      const p0 = pointAt(L, a.s0), p1 = pointAt(L, a.s1), m = L.hw + 1;
+      surf.curve(Math.min(p0.x, p1.x) - m, Math.max(p0.x, p1.x) + m, Math.min(p0.z, p1.z) - m, Math.max(p0.z, p1.z) + m, (x, z) => {
+        const h = linkHit(L, x, z, 0.4);
+        return h && h.s > a.s0 && h.s < a.s1 && Math.abs(h.lat) < L.hw + 0.4 ? profileY(L, h.s) : -Infinity;
+      }, 'bridge', { link: L.id, arch: a.id });
+    }
+    // Separate curves per leaf keep gradients and takeoff detection clean across the gap.
+    for (const b of L.bascules) {
+      const p0 = pointAt(L, b.s0), p1 = pointAt(L, b.s1), m = L.hw + 2;
+      const x0 = Math.min(p0.x, p1.x, b.x) - m, x1 = Math.max(p0.x, p1.x, b.x) + m;
+      const z0 = Math.min(p0.z, p1.z, b.z) - m, z1 = Math.max(p0.z, p1.z, b.z) + m;
+      for (const dir of [1, -1]) {
+        const grad = (x, z, out) => {
+          const ang = b.lift * BASCULE_MAX_LIFT, h = linkHit(L, x, z, 1);
+          if (ang <= 0.01 || !h) { out.gx = 0; out.gz = 0; return out; }
+          const g = L.segs[h.seg], slope = Math.tan(ang) * dir;
+          out.gx = g.ux * slope; out.gz = g.uz * slope;
+          return out;
+        };
+        surf.curve(x0, x1, z0, z1, (x, z) => {
+          const h = linkHit(L, x, z, 0.4);
+          return h && Math.abs(h.lat) < L.hw + 0.4 ? basculeLeafY(b, dir, h.s) : -Infinity;
+        }, 'bridge', { link: L.id, bascule: b, dir, grad, kicker: true, basculeStunt: b.id === 'driftwood' });
+      }
+    }
   }
 }
