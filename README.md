@@ -21,8 +21,8 @@ An original homage to 1980s open-world games. Not affiliated with, and using no 
 | **Browser** | WebGL 2 with hardware acceleration: current Chrome, Edge, Firefox or Safari. |
 | **Memory in use** | Low: ~80 MB geometry, ~26 MB textures, ~220 MB JS heap. High: ~87 MB, ~60 MB and ~230 MB. Plan on 0.5–0.7 GB for the tab. |
 | **Load to title** | 3.8 s on Low, 3.9 s on High (desktop with an RTX 3060). |
-| **Guideline** | Low: a laptop with integrated graphics (Intel UHD 620 class or newer). High: a dedicated GPU (GTX 1050 class) or Apple silicon. Phones: a recent mid-range phone with 4 GB+ RAM on Low. |
-| **Measured on a phone** | An Android phone in Chrome, Low, at night in Sawgrass: **65 fps** (15.8 ms a frame, JS 7.4 ms), 70 draw calls, 635k triangles, 228 MB JS heap, **6.5 s** to the title over 5G, including the download. Open [`dist/index.html?perf`](https://xxykkzj.github.io/Grand-Java-Script-Vice-City/dist/index.html?perf) to see the same panel on yours. |
+| **Guideline** | Low: a laptop with integrated graphics (Intel UHD 620 class or newer). High: a dedicated GPU (GTX 1050 class) or Apple silicon. Phones: a recent flagship runs High at 60 fps; a mid-range phone with 4 GB+ RAM should manage Low (not yet measured). |
+| **Measured on a phone** | OnePlus 13 in Chrome, at night in Sawgrass. **Low:** 65 fps (15.8 ms a frame, JS 7.4 ms), 70 draw calls, 635k triangles, 228 MB JS heap, 6.5 s to the title over 5G. **High** (HDR bloom, full resolution): **60 fps** (16.1 ms, JS 7.5 ms), 76 calls, 695k triangles, 215 MB, 4.0 s to the title. Open [`dist/index.html?perf`](https://xxykkzj.github.io/Grand-Java-Script-Vice-City/dist/index.html?perf) to see the same panel on yours. |
 
 Measured 2026-12 with `__neon.debug.mem()` and `debug.bootTimes()` ([D-004](docs/archive/reviews/D-004-codex-loading.md), [T-038](docs/archive/handoffs/T-038-boot-quick-wins.md)).
 
