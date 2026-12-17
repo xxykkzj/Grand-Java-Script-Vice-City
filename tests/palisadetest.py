@@ -1,6 +1,8 @@
 """Palisade Heights (T-024) checks: driving over viaduct & switchbacks, walking all tiers,
 boat under arch & stopped by bluffs, jetty swim exit, summit helipad, GPS routing, district
-culling, placement checks, plus optional --viewperf (Palisade Low/High stats) and --shots."""
+culling, placement checks, plus optional --viewperf (Palisade Low/High stats) and --shots.
+T-048: overlook gaps reachable on foot (and the north one by car), the Grand Stair walk surface against
+the real treads, the 14 m night lamp-pool probe on the lanes, softer pools, the silhouette fade band."""
 import argparse
 import json
 import os
@@ -277,6 +279,111 @@ def run_checks(shots_dir=None):
             ok('player walks Tier 2 (y 14) and Tier 3 (y 30) dry',
                walk_res['t2ok'] and abs(walk_res['t2yMin'] - 14) < 0.2 and walk_res['t2wet'] == 0
                and walk_res['t3ok'] and abs(walk_res['t3yMin'] - 30) < 0.2 and walk_res['t3wet'] == 0, walk_res)
+
+            # 5b. T-048: the overlook decks are reachable on foot from the road through their rim gaps (I-004 finding 5)
+            ov = J("""() => {
+                const g = __neon, d = g.debug, A = g.palisadeWorld.anchors.overlooks, out = {};
+                d.leave();
+                const legs = { north: [522, -88], west: [686, -95], summit: [766, 45] };
+                for (const [id, [sx, sz]] of Object.entries(legs)) {
+                    const a = A[id];
+                    d.foot(sx, g.L.surf.at(sx, sz, 99) + 0.05, sz);
+                    const w = d.walkOut([[a.entry.x, a.entry.z, 'entry'], [a.photoSpot.x, a.photoSpot.z, 'photo']], { maxT: 20 });
+                    out[id] = { ok: w.out.every(o => o.ok), at: w.out.map(o => o.at), wet: w.wetFrames };
+                }
+                return out;
+            }""")
+            ok('overlook decks reachable on foot from the road (north, west, summit gaps)',
+               all(v['ok'] and v['wet'] == 0 for v in ov.values()), ov)
+            gap_car = J(DRIVE_ROUTE, ['sedan', [505, -88], 1.5708, [[522, -89, 'hairpin'], [522, -106, 'north-deck']]])
+            ok('a car drives through the North Overlook gap to its deck',
+               gap_car['ok'] and not gap_car['sunk'], {k: gap_car[k] for k in ('ok', 'sunk', 'reached')})
+            J(f'{D}.leave()')
+
+            # 5c. T-048: the Grand Stair walk surface follows the real treads (was up to 1.5 m under them)
+            stair = J("""() => {
+                const g = __neon, pw = g.palisadeWorld;
+                const body = pw.group.children.find(m => m.isMesh && m.material.customProgramCacheKey && m.material.customProgramCacheKey() === 'lamp-lambert');
+                const pos = body.geometry.attributes.position, idx = body.geometry.index;
+                const n = idx ? idx.count : pos.count, vi = (k) => idx ? idx.getX(k) : k;
+                const res = {};
+                for (const st of [{ id: 'lower', x0: 546, z: 137 }, { id: 'upper', x0: 656, z: 130 }]) {
+                    // up-facing triangles over this flight's tread lane (1.2 m off the centre divider)
+                    const zl = st.z + 1.2, tris = [];
+                    for (let k = 0; k < n; k += 3) {
+                        const a = vi(k), b = vi(k + 1), c = vi(k + 2);
+                        const ax = pos.getX(a), az = pos.getZ(a), bx = pos.getX(b), bz = pos.getZ(b), cx = pos.getX(c), cz = pos.getZ(c);
+                        if (Math.max(ax, bx, cx) < st.x0 - 1 || Math.min(ax, bx, cx) > st.x0 + 33.5) continue;
+                        if (Math.max(az, bz, cz) < zl || Math.min(az, bz, cz) > zl) continue;
+                        const ay = pos.getY(a), by = pos.getY(b), cy = pos.getY(c);
+                        const ny = (bz - az) * (cx - ax) - (bx - ax) * (cz - az);
+                        if (ny <= 0) continue;
+                        tris.push([ax, ay, az, bx, by, bz, cx, cy, cz]);
+                    }
+                    let sink = 0, float = 0, worst = null, samples = 0;
+                    for (let u = 0.15; u < 32.0; u += 0.2) {
+                        const x = st.x0 + u, z = zl;
+                        let top = -1e9;
+                        for (const [ax, ay, az, bx, by, bz, cx, cy, cz] of tris) {
+                            const d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
+                            const l1 = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / d, l2 = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / d, l3 = 1 - l1 - l2;
+                            if (l1 < -1e-4 || l2 < -1e-4 || l3 < -1e-4) continue;
+                            top = Math.max(top, l1 * ay + l2 * by + l3 * cy);
+                        }
+                        if (top < -1e8) continue;
+                        samples++;
+                        const walk = g.L.surf.at(x, z, top + 1.0);
+                        if (top - walk > sink) { sink = top - walk; worst = [+x.toFixed(2), +walk.toFixed(2), +top.toFixed(2)]; }
+                        float = Math.max(float, walk - top);
+                    }
+                    res[st.id] = { samples, sink: +sink.toFixed(2), float: +float.toFixed(2), worst };
+                }
+                return res;
+            }""")
+            ok('Grand Stair walk surface within 0.35 m under / 0.45 m over the treads (both flights)',
+               all(v['samples'] > 120 and v['sink'] <= 0.35 and v['float'] <= 0.45 for v in stair.values()), stair)
+
+            # 5d. T-048: night lamps on the Palisade roads: every 2 m along each lane centre within 14 m of a lamp pool
+            lamps = J("""() => {
+                const pw = __neon.palisadeWorld, pools = pw.poolLamps;
+                const minD = (x, z) => pools.reduce((b, [px, pz]) => Math.min(b, Math.hypot(x - px, z - pz)), 1e9);
+                let worst = 0, at = null, full = 0;
+                for (const r of pw.roads) {
+                    if (r.x1 <= 462) continue;                      // the viaduct has its own deck lamps every 20 m
+                    const w = r.x1 - r.x0, h = r.z1 - r.z0, along = w > h, W = along ? h : w, n = Math.ceil(Math.max(w, h) / 2);
+                    for (const o of [-W / 4, W / 4]) for (let i = 0; i <= n; i++) {
+                        const x = along ? r.x0 + w * i / n : (r.x0 + r.x1) / 2 + o, z = along ? (r.z0 + r.z1) / 2 + o : r.z0 + h * i / n;
+                        const d = minD(x, z);
+                        if (d > worst) { worst = d; at = [r.name, +x.toFixed(1), +z.toFixed(1)]; }
+                    }
+                    for (let x = r.x0 + 0.5; x <= r.x1 - 0.5; x += 2) for (let z = r.z0 + 0.5; z <= r.z1 - 0.5; z += 2) full = Math.max(full, minD(x, z));
+                }
+                // the lamps stand clear of every other collider (barriers, rails, walls, palms, landmarks)
+                const cols = __neon.L.props.cols.filter(o => !o.off && o.tag !== 'palisadeLamp');
+                const hit = pw.roadLamps.filter(([x, z]) => cols.some(o => o.c ? Math.hypot(x - o.x, z - o.z) < o.r + 0.25 : x > o.x0 - 0.25 && x < o.x1 + 0.25 && z > o.z0 - 0.25 && z < o.z1 + 0.25));
+                const soft = pools.filter(p => p[4] === '40,240,235' || p[4] === '120,230,255').map(p => p[3]);
+                return { lamps: pw.roadLamps.length, worst: +worst.toFixed(1), at, fullWidth: +full.toFixed(1), hit, soft };
+            }""")
+            ok('Palisade road lanes within 14 m of a lamp pool at night (2 m probe)', lamps['worst'] <= 14 and lamps['lamps'] >= 90, lamps)
+            ok('Palisade lamps clear of other colliders; villa and observatory pools softened (<= 0.6)',
+               lamps['hit'] == [] and len(lamps['soft']) == 4 and max(lamps['soft']) <= 0.6, {k: lamps[k] for k in ('hit', 'soft')})
+
+            # 5e. T-048: the far silhouette dissolves in over 290..350 m while the detail is still drawn (no pop)
+            fade = J("""() => {
+                const g = __neon, c = g.camera, out = {};
+                for (const d of [250, 320, 345, 420]) {
+                    c.position.set(620, 20, -150 - d);
+                    g.districts.update(c);
+                    out[d] = { group: g.palisadeWorld.group.visible, sil: g.districts.silD.visible, fade: +g.palisadeWorld.silFade.value.toFixed(2) };
+                }
+                c.position.set(-10, 2.5, 67); g.districts.update(c);
+                return out;
+            }""")
+            ok('silhouette fades in across 290..350 m with the district still drawn, then replaces it',
+               fade['250']['group'] and not fade['250']['sil']
+               and fade['320']['group'] and fade['320']['sil'] and 0.1 < fade['320']['fade'] < 0.9
+               and fade['345']['group'] and fade['345']['fade'] > fade['320']['fade']
+               and not fade['420']['group'] and fade['420']['sil'] and fade['420']['fade'] == 1, fade)
 
             # 6. Boat under viaduct arch and stopped by approaches + limestone bluffs
             boat_res = J("""() => {
