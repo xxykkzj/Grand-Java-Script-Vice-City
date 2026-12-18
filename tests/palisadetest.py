@@ -2,7 +2,8 @@
 boat under arch & stopped by bluffs, jetty swim exit, summit helipad, GPS routing, district
 culling, placement checks, plus optional --viewperf (Palisade Low/High stats) and --shots.
 T-048: overlook gaps reachable on foot (and the north one by car), the Grand Stair walk surface against
-the real treads, the 14 m night lamp-pool probe on the lanes, softer pools, the silhouette fade band."""
+the real treads, the 14 m night lamp-pool probe on the lanes, softer pools, the silhouette fade band.
+A9: headland dressing props grounded, dry, clear of roads/rims/overlook gaps/lamps/helipad/stairs."""
 import argparse
 import json
 import os
@@ -384,6 +385,62 @@ def run_checks(shots_dir=None):
                and fade['320']['group'] and fade['320']['sil'] and 0.1 < fade['320']['fade'] < 0.9
                and fade['345']['group'] and fade['345']['fade'] > fade['320']['fade']
                and not fade['420']['group'] and fade['420']['sil'] and fade['420']['fade'] == 1, fade)
+
+            # 5f. A9: headland dressing props grounded, dry, clear of roads/rims/overlook gaps/lamps/helipad/stairs
+            dress = J("""() => {
+                const g = __neon, pw = g.palisadeWorld, props = pw.dressing || [];
+                const groups = [...new Set(props.map(p => p.group))].sort();
+                const badGround = [], badRoad = [], badRim = [], badGap = [], badLamp = [], badHeli = [], badStair = [];
+                const gaps = [
+                    { name: 'north', x0: 515, x1: 529, z0: -116, z1: -95 },
+                    { name: 'west', x0: 679, x1: 693, z0: -116, z1: -101 },
+                    { name: 'summit', x0: 773, x1: 796, z0: 36, z1: 54 },
+                ];
+                const stairs = [
+                    { x0: 544, x1: 580, z0: 133, z1: 141 },
+                    { x0: 654, x1: 690, z0: 126, z1: 134 },
+                ];
+                for (const p of props) {
+                    const gy = g.L.surf.at(p.x, p.z, 99);
+                    if (p.allowSlope) {
+                        const toeY = g.L.surf.at(p.x - 4, p.z, 99);
+                        if (Math.abs(p.y - toeY) > 1.2 || p.y < -0.25) badGround.push({ ...p, gy, toeY });
+                    } else if (Math.abs(p.y - gy) > 0.15) {
+                        badGround.push({ ...p, gy });
+                    }
+                    // Clear of all Palisade road rectangles (with 0.6 m verge clearance)
+                    if (pw.roads.some(r => p.x >= r.x0 - 0.6 && p.x <= r.x1 + 0.6 && p.z >= r.z0 - 0.6 && p.z <= r.z1 + 0.6)) {
+                        badRoad.push(p);
+                    }
+                    // Dry & safely inland of the cliff rim drop-off
+                    if (g.debug.seaFn(p.x, p.z).depth > 0) badRim.push({ ...p, why: 'wet' });
+                    else if (!p.allowSlope) {
+                        for (const [dx, dz] of [[1.5, 0], [-1.5, 0], [0, 1.5], [0, -1.5]]) {
+                            if (g.debug.seaFn(p.x + dx, p.z + dz).depth > 0 || g.L.surf.at(p.x + dx, p.z + dz, 99) < p.y - 1.5) {
+                                badRim.push({ ...p, why: 'rimDrop', dx, dz });
+                                break;
+                            }
+                        }
+                    }
+                    // Clear of overlook gaps & decks
+                    if (gaps.some(gp => p.x >= gp.x0 && p.x <= gp.x1 && p.z >= gp.z0 && p.z <= gp.z1)) badGap.push(p);
+                    // Clear of T-048 lamp poles (>= 1.8 m)
+                    if (pw.roadLamps.some(([lx, lz]) => Math.hypot(p.x - lx, p.z - lz) < 1.8)) badLamp.push(p);
+                    // Clear of Summit Helipad rotor zone (r = 14 m around 735, -15)
+                    if (Math.hypot(p.x - 735, p.z + 15) < 14) badHeli.push(p);
+                    // Clear of Grand Stair flights
+                    if (stairs.some(st => p.x >= st.x0 && p.x <= st.x1 && p.z >= st.z0 && p.z <= st.z1)) badStair.push(p);
+                }
+                return {
+                    count: props.length, groups,
+                    badGround, badRoad, badRim, badGap, badLamp, badHeli, badStair,
+                };
+            }""")
+            ok('A9 headland dressing covers all 7 places and sits grounded, dry, clear of roads/rims/gaps/lamps/helipad/stairs',
+               dress['count'] >= 80 and len(dress['groups']) == 7
+               and dress['badGround'] == [] and dress['badRoad'] == [] and dress['badRim'] == []
+               and dress['badGap'] == [] and dress['badLamp'] == [] and dress['badHeli'] == []
+               and dress['badStair'] == [], dress)
 
             # 6. Boat under viaduct arch and stopped by approaches + limestone bluffs
             boat_res = J("""() => {

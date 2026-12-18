@@ -19,6 +19,7 @@ import { onRoad, footprint } from './layout.js';
 import { boards, P as PAINT } from '../game/dress.js';
 import { lampPatch } from './lamplight.js';
 import * as PM from './palisadeModels.js';
+import * as PD from './palisadeModelsDressing.js';
 import {
   PALISADE, PALISADE_GRID, VIADUCT, JETTY, JETTY_LADDERS, HELIPAD, LANDMARKS,
   PALISADE_ROAD_RECTS, PALISADE_LAMPS, viaductY, headlandSD, headlandSDWithNoise, palisadeTierY, palisadeY, palisadeBed, createPalisadeFbmGrid,
@@ -122,6 +123,31 @@ function paintGround(G) {
 
   // Grand Stair limestone paths
   for (const st of LANDMARKS.stairs) rect(st.x0 - 2, st.z - 3.6, st.x1 + 2, st.z + 3.6, '#ece2d2');
+
+  // A9 headland dressing paths & garden aprons (zero draw calls, painted into ground texture)
+  // 1. Summit loop interior cross-walks & central terrace court
+  rect(733.2, 30.2, 736.8, 69.8, '#e8decb');
+  rect(712.2, 48.2, 757.8, 51.8, '#e8decb');
+  rect(728, 43, 742, 57, '#ece2d2');
+  // 2. West lawn coastal promenade & Belvedere Gazebo apron
+  rect(477.7, -58, 480.3, 43.8, '#e8decb');
+  rect(474.5, -17, 483.5, -7, '#ece2d2');
+  // 4. Tier 2 north garden cross-paths & central square
+  rect(548.2, -33.6, 634, -30.4, '#e8decb');
+  rect(590.4, -78.8, 593.6, 9.5, '#e8decb');
+  rect(584, -38, 600, -26, '#ece2d2');
+  // 4b. Villas-to-Grand-Stair promenade (Tier 2 & Tier 3)
+  rect(576.5, 122, 579.5, 138, '#e8decb');
+  rect(576.5, 128.5, 656, 131.5, '#e8decb');
+  rect(630.5, 122, 633.5, 131.5, '#e8decb');
+  rect(688, 128.5, 736.5, 131.5, '#e8decb');
+  rect(733.5, 120, 736.5, 131.5, '#e8decb');
+  // 5. South apron rim promenade & viewing alcove terrace
+  rect(481.0, 62.2, 483.6, 128, '#e8decb');
+  rect(481.0, 94.7, 496.8, 97.3, '#e8decb');
+  rect(474.8, 91.5, 483.6, 100.5, '#ece2d2');
+  // 6. Drive-In bus-stop apron
+  rect(568, 70, 595, 79.8, '#e8decb');
 
   // Switchback roads: kerbs, dark asphalt, double-yellow centrelines
   for (const rd of PALISADE_ROAD_RECTS) {
@@ -228,7 +254,7 @@ export function buildPalisade(scene, L, renderer) {
   group.name = 'palisade';
   scene.add(group);
 
-  const S = [], N = [], glows = [], poolLamps = [], roadLamps = [];
+  const S = [], N = [], glows = [], poolLamps = [], roadLamps = [], dressing = [];
   const anchors = {
     driveIn: { bays: [] },
     observatory: null,
@@ -377,13 +403,46 @@ export function buildPalisade(scene, L, renderer) {
 
   // ---- 2. Retaining walls along the terraced cliffs (between Tier 1/2 and Tier 2/3)
   // P1 retainingWall: +Z faces outward/downhill -> yaw = -PI/2 faces west (-X) toward the lower terrace.
+  // A9: break the 100 m repeats at selected bays (Wall 1: z = -26, 14; Wall 2: z = -34, 26) with
+  // architectural limestone step sections flanked by shorter wall runs, plus terraced planters.
+  const placeDress = (groupId, kind, piece, x, z, yaw = 0, opts = {}) => {
+    const y = opts.y !== undefined ? opts.y : palisadeY(x, z);
+    const out = placePiece(piece, x, y, z, yaw, { tag: opts.tag || 'palisadeDress', ...opts });
+    dressing.push({
+      group: groupId,
+      kind,
+      x: +x.toFixed(2),
+      y: +y.toFixed(2),
+      z: +z.toFixed(2),
+      yaw: +yaw.toFixed(3),
+      r: opts.r || 1.6,
+      allowSlope: !!opts.allowSlope,
+      allowRim: !!opts.allowRim,
+    });
+    return out;
+  };
   for (let z = -66; z <= 38; z += 20) {
     const wy = palisadeTierY(518, z);
-    placePiece(PM.retainingWall(z, 20, Math.max(2.5, 14 - wy)), 522, wy, z, -PI / 2, { tag: 'retaining' });
+    const h = Math.max(2.5, 14 - wy);
+    if (z === -26 || z === 14) {
+      placePiece(PM.retainingWall(z - 6, 6.8, Math.max(2.5, 14 - palisadeTierY(518, z - 6.6))), 522, palisadeTierY(518, z - 6.6), z - 6.6, -PI / 2, { tag: 'retaining' });
+      placePiece(PM.retainingWall(z + 6, 6.8, Math.max(2.5, 14 - palisadeTierY(518, z + 6.6))), 522, palisadeTierY(518, z + 6.6), z + 6.6, -PI / 2, { tag: 'retaining' });
+      placeDress('retainingBreaks', 'stepSection', PD.stepSection(z, Math.min(12, h), 6.4), 522, z, -PI / 2, { y: wy, tag: 'retaining', r: 3.4, allowSlope: true });
+    } else {
+      placePiece(PM.retainingWall(z, 20, h), 522, wy, z, -PI / 2, { tag: 'retaining' });
+    }
   }
   for (let z = -74; z <= 70; z += 20) {
     const wy = palisadeTierY(667, z);
-    placePiece(PM.retainingWall(z + 50, 20, Math.max(2.5, 30 - wy)), 673, wy, z, -PI / 2, { tag: 'retaining' });
+    const topY = palisadeTierY(680, z);
+    const h = Math.max(2.5, topY - wy);
+    if (z === -34 || z === 26) {
+      placePiece(PM.retainingWall(z + 44, 6.8, Math.max(2.5, palisadeTierY(680, z - 6.6) - palisadeTierY(667, z - 6.6))), 673, palisadeTierY(667, z - 6.6), z - 6.6, -PI / 2, { tag: 'retaining' });
+      placePiece(PM.retainingWall(z + 56, 6.8, Math.max(2.5, palisadeTierY(680, z + 6.6) - palisadeTierY(667, z + 6.6))), 673, palisadeTierY(667, z + 6.6), z + 6.6, -PI / 2, { tag: 'retaining' });
+      placeDress('retainingBreaks', 'stepSection', PD.stepSection(z + 70, Math.min(12, h), 6.4), 673, z, -PI / 2, { y: wy, tag: 'retaining', r: 3.4, allowSlope: true });
+    } else {
+      placePiece(PM.retainingWall(z + 50, 20, Math.max(2.5, 30 - wy)), 673, wy, z, -PI / 2, { tag: 'retaining' });
+    }
   }
 
   // ---- 3. Hairpin safety barriers (outer edges of curves and switchback drop-offs, strictly outside road rects)
@@ -560,6 +619,135 @@ export function buildPalisade(scene, L, renderer) {
   }
 
   partDone('landmarks');
+  // ---- 6b. A9 Headland dressing pass (7 areas, merged into body/neon/glows -> +0 main draw calls)
+  {
+    // 1. Summit loop interior (x 711..759, z 29..71): terrace gardens, low hedges in blocks, picnic/viewing court
+    const slBeds = [[722, 38.5], [747, 38.5], [722, 60.5], [747, 60.5]];
+    slBeds.forEach(([x, z], i) => placeDress('summitLoop', 'gardenBed', PD.gardenBed(11 + i, 5.6, 3.4), x, z, 0, { r: 3.0 }));
+    const slHedges = [
+      [722, 33.5, 7.5, 0], [747, 33.5, 7.5, 0],
+      [722, 65.5, 7.5, 0], [747, 65.5, 7.5, 0],
+      [716.2, 41.0, 6.2, PI / 2], [716.2, 59.0, 6.2, PI / 2],
+      [753.2, 41.0, 6.2, PI / 2], [753.2, 59.0, 6.2, PI / 2],
+    ];
+    slHedges.forEach(([x, z, len, yaw], i) => placeDress('summitLoop', 'hedgeBlock', PD.hedgeBlock(101 + i, len, 1.05, 1.25), x, z, yaw, { r: len * 0.45 }));
+    placeDress('summitLoop', 'picnicSet', PD.picnicSet(111), 731.5, 46.2, 0, { r: 2.0 });
+    placeDress('summitLoop', 'picnicSet', PD.picnicSet(112), 738.5, 53.8, PI, { r: 2.0 });
+    placeDress('summitLoop', 'parkBench', PD.parkBench(113), 739.5, 46.2, -PI / 4, { r: 1.3 });
+    placeDress('summitLoop', 'parkBench', PD.parkBench(114), 730.5, 53.8, 3 * PI / 4, { r: 1.3 });
+    placeDress('summitLoop', 'planter', PD.planter(115, 1), 730.5, 34.0, 0, { r: 1.3 });
+    placeDress('summitLoop', 'planter', PD.planter(116, 1), 739.5, 65.0, 0, { r: 1.3 });
+    poolLamps.push([735, 50, 14, 0.45, '255,210,150']);
+
+    // 2. West lawn (x 462..533, z -80..45): Belvedere Gazebo, coastal promenade, hedges, garden beds, benches
+    placeDress('westLawn', 'gazebo', PD.gazebo(201), 479.0, -12.0, 0, { r: 4.2 });
+    const wlHedges = [
+      [483.0, -36.0, 7.0], [483.0, -23.0, 6.0], [483.0, 2.0, 6.5], [483.0, 18.0, 7.0],
+    ];
+    wlHedges.forEach(([x, z, len], i) => placeDress('westLawn', 'hedgeBlock', PD.hedgeBlock(210 + i, len, 1.15, 1.25), x, z, PI / 2, { r: len * 0.45 }));
+    placeDress('westLawn', 'gardenBed', PD.gardenBed(221, 3.8, 2.4), 475.8, -32.0, PI / 2, { r: 2.2 });
+    placeDress('westLawn', 'gardenBed', PD.gardenBed(222, 3.8, 2.4), 476.0, 10.0, PI / 2, { r: 2.2 });
+    for (const [i, z] of [-44.0, -22.5, 1.5, 24.0].entries()) {
+      placeDress('westLawn', 'parkBench', PD.parkBench(230 + i), 476.4, z, -PI / 2, { r: 1.3 });
+    }
+    placeDress('westLawn', 'planter', PD.planter(241, 1), 475.2, 31.5, 0, { r: 1.3 });
+    placeDress('westLawn', 'planter', PD.planter(242, 1), 482.8, 31.5, 0, { r: 1.3 });
+    placeDress('westLawn', 'planter', PD.planter(243, 1), 479.0, -52.0, 0, { r: 1.3 });
+    poolLamps.push([479, -12, 13, 0.50, '255,205,140']);
+
+    // 3. East strip beyond the summit (x 776..820, z -90..90): rock outcrops & coastal scrub (overlook z 36..54 clear)
+    const eastRocks = [
+      [792, -80, 1.25, 0.4], [786, -68, 0.95, 1.8], [796, -54, 1.40, 2.5], [789, -40, 1.05, 0.9],
+      [793, -32, 0.85, 2.9], [797, -26, 1.35, 3.8], [786, -13, 0.90, 5.1], [795, -2, 1.30, 1.2],
+      [789, 12, 1.00, 4.4], [796, 24, 1.20, 2.1],
+      [794, 59, 1.25, 0.7], [787, 68, 0.95, 3.2], [796, 77, 1.35, 5.0], [787, 84, 1.05, 1.6],
+    ];
+    eastRocks.forEach(([x, z, sc, yaw], i) => {
+      placeDress('eastStrip', 'rockOutcrop', PD.rockOutcrop(301 + i, sc), x, z, yaw, { r: 2.0 * sc, allowRim: true });
+    });
+    const eastScrubs = [
+      [783, -82], [796, -73], [783, -60], [792, -47], [784, -34], [791, -22], [797, -11], [783, -5],
+      [791, 4], [797, 15], [784, 22], [790, 29], [782, 31],
+      [783, 58], [791, 64], [797, 68], [783, 76], [792, 82], [784, 87], [795, -62], [782, -44], [795, -36],
+    ];
+    eastScrubs.forEach(([x, z], i) => {
+      placeDress('eastStrip', 'coastalScrub', PD.coastalScrub(330 + i), x, z, (i * 1.37) % (PI * 2), { r: 1.2, allowRim: true });
+    });
+    placeDress('eastStrip', 'parkBench', PD.parkBench(361), 782.5, -48.0, PI / 2, { r: 1.3 });
+    placeDress('eastStrip', 'parkBench', PD.parkBench(362), 782.5, 65.0, PI / 2, { r: 1.3 });
+
+    // 4. Tier 2 north (x 545..650, z -80..30): garden blocks, hedges, picnic square, benches + villas-to-stair walk
+    const t2Beds = [[574, -50], [610, -50], [574, -14], [610, -14]];
+    t2Beds.forEach(([x, z], i) => placeDress('tier2North', 'gardenBed', PD.gardenBed(401 + i, 6.2, 3.6), x, z, 0, { r: 3.3 }));
+    const t2Hedges = [
+      [564, -39, 8.0], [620, -39, 8.0], [564, -25, 8.0], [620, -25, 8.0],
+      [574, -64, 7.5], [610, -64, 7.5],
+    ];
+    t2Hedges.forEach(([x, z, len], i) => placeDress('tier2North', 'hedgeBlock', PD.hedgeBlock(410 + i, len, 1.15, 1.3), x, z, 0, { r: len * 0.45 }));
+    placeDress('tier2North', 'picnicSet', PD.picnicSet(421), 586.5, -32.0, 0, { r: 2.0 });
+    placeDress('tier2North', 'picnicSet', PD.picnicSet(422), 597.5, -32.0, PI, { r: 2.0 });
+    const t2Benches = [[583, -50, -PI / 2], [601, -50, PI / 2], [583, -14, -PI / 2], [601, -14, PI / 2]];
+    t2Benches.forEach(([x, z, yaw], i) => placeDress('tier2North', 'parkBench', PD.parkBench(430 + i), x, z, yaw, { r: 1.3 }));
+    placeDress('tier2North', 'planter', PD.planter(441, 0), 574, 4.5, 0, { r: 2.0 });
+    placeDress('tier2North', 'planter', PD.planter(442, 0), 610, 4.5, 0, { r: 2.0 });
+    poolLamps.push([592, -32, 16, 0.45, '255,210,150']);
+
+    // 4b. Villas-to-Grand-Stair promenade dressing (Tier 2 y=14 & Tier 3 y=28)
+    placeDress('tier2North', 'planter', PD.planter(451, 0), 594, 126.2, 0, { r: 2.0 });
+    placeDress('tier2North', 'planter', PD.planter(452, 0), 620, 126.2, 0, { r: 2.0 });
+    placeDress('tier2North', 'planter', PD.planter(453, 1), 644, 126.2, 0, { r: 1.3 });
+    placeDress('tier2North', 'parkBench', PD.parkBench(454), 605, 132.5, 0, { r: 1.3 });
+    placeDress('tier2North', 'parkBench', PD.parkBench(455), 642, 133.0, 0, { r: 1.3 });
+    placeDress('tier2North', 'hedgeBlock', PD.hedgeBlock(456, 6.5, 1.15, 1.25), 606, 114, PI / 2, { r: 3.2 });
+    placeDress('tier2North', 'planter', PD.planter(457, 0), 702, 126.2, 0, { r: 2.0 });
+    placeDress('tier2North', 'parkBench', PD.parkBench(458), 714, 132.5, 0, { r: 1.3 });
+    placeDress('tier2North', 'planter', PD.planter(459, 1), 724, 126.2, 0, { r: 1.3 });
+
+    // 5. South apron (x 462..540, z 60..140): rim viewing spot, planters, hedges, benches
+    placeDress('southApron', 'viewingSpot', PD.viewingSpot(501), 477.5, 96.0, -PI / 2, { r: 3.4 });
+    placeDress('southApron', 'planter', PD.planter(511, 0), 486.0, 74.0, PI / 2, { r: 2.0 });
+    placeDress('southApron', 'planter', PD.planter(512, 1), 486.0, 88.0, 0, { r: 1.3 });
+    placeDress('southApron', 'planter', PD.planter(513, 1), 486.0, 104.0, 0, { r: 1.3 });
+    placeDress('southApron', 'planter', PD.planter(514, 0), 486.0, 118.0, PI / 2, { r: 2.0 });
+    placeDress('southApron', 'planter', PD.planter(515, 0), 526.0, 124.0, 0, { r: 2.0 });
+    placeDress('southApron', 'hedgeBlock', PD.hedgeBlock(521, 6.0, 1.1, 1.25), 492.5, 80.5, PI / 2, { r: 3.0 });
+    placeDress('southApron', 'hedgeBlock', PD.hedgeBlock(522, 6.0, 1.1, 1.25), 492.5, 108.0, PI / 2, { r: 3.0 });
+    placeDress('southApron', 'parkBench', PD.parkBench(531), 478.0, 76.0, -PI / 2, { r: 1.3 });
+    placeDress('southApron', 'parkBench', PD.parkBench(532), 478.0, 118.0, -PI / 2, { r: 1.3 });
+    poolLamps.push([478, 96, 13, 0.50, '255,205,140']);
+
+    // 6. Drive-In & Summit bus shelters and benches (helipad rotor zone kept clear)
+    placeDress('transitStops', 'busShelter', PD.busShelter(601), 577.0, 76.2, 0, { r: 3.0 });
+    placeDress('transitStops', 'parkBench', PD.parkBench(602), 584.5, 75.6, 0, { r: 1.3 });
+    placeDress('transitStops', 'parkBench', PD.parkBench(603), 590.0, 75.6, 0, { r: 1.3 });
+    placeDress('transitStops', 'parkBench', PD.parkBench(604), 600.0, 66.0, PI, { r: 1.3 });
+    placeDress('transitStops', 'planter', PD.planter(605, 1), 570.5, 75.5, 0, { r: 1.3 });
+    placeDress('transitStops', 'planter', PD.planter(606, 1), 604.0, 74.0, 0, { r: 1.3 });
+    poolLamps.push([577, 77, 11, 0.48, '255,210,145']);
+
+    placeDress('transitStops', 'busShelter', PD.busShelter(611), 734.0, 9.6, 0, { r: 3.0 });
+    placeDress('transitStops', 'parkBench', PD.parkBench(612), 726.0, 9.8, 0, { r: 1.3 });
+    placeDress('transitStops', 'parkBench', PD.parkBench(613), 741.5, 9.8, 0, { r: 1.3 });
+    placeDress('transitStops', 'parkBench', PD.parkBench(614), 693.5, -24.0, -PI / 2, { r: 1.3 });
+    placeDress('transitStops', 'parkBench', PD.parkBench(615), 693.5, -10.0, -PI / 2, { r: 1.3 });
+    placeDress('transitStops', 'planter', PD.planter(616, 1), 718.0, 9.2, 0, { r: 1.3 });
+    placeDress('transitStops', 'planter', PD.planter(617, 1), 744.5, 10.2, 0, { r: 1.3 });
+    poolLamps.push([734, 10.5, 11, 0.48, '255,210,145']);
+
+    // 7. Retaining-wall planters & west-embankment step breaks (step bays at Wall 1 & Wall 2 placed in section 2)
+    for (const [i, z] of [-56, -6, 34].entries()) {
+      placeDress('retainingBreaks', 'planter', PD.planter(701 + i, 2), 519.6, z, -PI / 2, { y: palisadeTierY(518, z), r: 2.3, allowSlope: true });
+    }
+    for (const [i, z] of [-46, -6, 24].entries()) {
+      placeDress('retainingBreaks', 'planter', PD.planter(711 + i, 0), 526.2, z, -PI / 2, { y: 14, r: 2.0 });
+    }
+    for (const [i, z] of [-54, -14, 6, 56].entries()) {
+      placeDress('retainingBreaks', 'planter', PD.planter(721 + i, 2), 670.6, z, -PI / 2, { y: palisadeTierY(667, z), r: 2.3, allowSlope: true });
+    }
+    placeDress('retainingBreaks', 'stepSection', PD.stepSection(731, 3.2, 5.2), 486.8, -20.0, -PI / 2, { y: 0, r: 2.8, allowSlope: true });
+    placeDress('retainingBreaks', 'stepSection', PD.stepSection(732, 2.4, 5.2), 486.8, 6.0, -PI / 2, { y: 0, r: 2.8, allowSlope: true });
+  }
+
   // ---- 7. Swaying coastal palms (1 InstancedMesh draw call; thinned on Low)
   const palms = [];
   {
@@ -594,6 +782,7 @@ export function buildPalisade(scene, L, renderer) {
       if (LANDMARKS.villas.some((v) => Math.hypot(x - v.x, z - v.z) < 16)) continue;
       if (palms.some((p) => Math.hypot(p.x - x, p.z - z) < 9)) continue;
       if (roadLamps.some(([lx, lz]) => Math.hypot(lx - x, lz - z) < 3)) continue;
+      if (dressing.some((dp) => Math.hypot(dp.x - x, dp.z - z) < dp.r + 2.8)) continue;
       const gx = palisadeTierY(x + 1, z) - palisadeTierY(x - 1, z);
       const gz = palisadeTierY(x, z + 1) - palisadeTierY(x, z - 1);
       if (Math.hypot(gx, gz) > 0.65) continue;
@@ -747,6 +936,7 @@ export function buildPalisade(scene, L, renderer) {
     stats,
     poolLamps,
     roadLamps,
+    dressing,
     roads: PALISADE_ROAD_RECTS,
     silFade: fadeU,
     // give the silhouette mesh (horizon.silhouette(silBoxes)) a dithered copy of the shared material, sharing its
