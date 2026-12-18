@@ -50,6 +50,7 @@ import { createParking } from './game/parking.js';
 import { createHeatHint } from './ui/heathint.js';
 import { createRooftops } from './game/rooftops.js';
 import { createStunts } from './game/stunts.js';
+import { createPalisade } from './game/palisade.js';
 import { createSwim } from './player/swim.js';
 import { createUnderwater } from './world/underwater.js';
 import { createMarine } from './actors/marine.js';
@@ -260,6 +261,7 @@ async function boot() {
   const fauna = game.fauna = timed('createParkFauna', () => createParkFauna(scene, game, parkWorld));
   game.palisadeFauna = timed('createPalisadeFauna', () => createPalisadeFauna(scene, game, palisadeWorld));
   const park = game.park = timed('createPark', () => createPark(game, scene, parkWorld, fauna));
+  game.palisade = timed('createPalisade', () => createPalisade(game));
   // Act II's props, cast, scenes and perks (game/jobs2.js) dress systems made above
   timed('story.init', () => story.init());
   // the GPS (game/gps.js: the waypoint, the route, the chevrons, the chip) and the full-screen map (ui/bigmap.js, M)

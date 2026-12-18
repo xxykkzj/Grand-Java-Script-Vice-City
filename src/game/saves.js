@@ -15,6 +15,7 @@ import { WEATHER } from '../world/environment.js';
 import { STORY_LINE, OUTFITS, SIDE_JOBS, PERKS } from './story.js';
 import { DEFAULT_HAIR, fixHair } from './salon.js';
 import { HOMES, HOME_IDS } from './homes.js';
+import { COURSES, TRIAL_LIMIT } from './palisade.js';
 import { START_CASH } from './rules.js';
 import { BOAT_IDS } from '../vehicles/boatmodels.js';
 import { BUSY } from './playerState.js';
@@ -29,7 +30,9 @@ const OLD_KEY = 'neon-coast-save-1';
 // Schema 6 adds Sawgrass Key (park): the album pages photographed, the best slalom time, airboat rentals, badges and
 // photo filters; a schema-2 to -5 slot loads with an empty park profile (nothing photographed yet). The album's
 // snapshots are kept in their own key (game/park.js ALBUM_KEY), not in the slot or the export code
-const VERSION = 6, CODE_TAG = 'NEONCOAST2', OK_V = (v) => v === 2 || v === 3 || v === 4 || v === 5 || v === 6;
+// Schema 7 adds Palisade trial bests in seconds and Drive-In visits. Schemas 2–6 start with neither.
+// Villa Sol reuses homes, garage and lastHome. Stunt discoveries still use stunts.
+const VERSION = 7, CODE_TAG = 'NEONCOAST2', OK_V = (v) => Number.isInteger(v) && v >= 2 && v <= VERSION;
 const AUTOSAVE_S = 50, MIN_GAP = 3000;
 export const START = { x: -10, z: 67, yaw: Math.PI / 2 };
 const $ = (id) => document.getElementById(id);
@@ -37,7 +40,7 @@ const fin = (v) => typeof v === 'number' && Number.isFinite(v);
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 export const parkDefaults = () => ({ album: {}, best: {}, rents: 0, badges: [], filters: [], filter: null, visits: 0, shown: 0, done: 0, relic: 0 });
-export const profileDefaults = () => ({ outfit: 'classic', owned: [], story: 0, gift: {}, arms: {}, armsIntro: 0, vest: 0, motel: null, arcade: 0, hair: { ...DEFAULT_HAIR }, cap: 1, stunts: [], homes: [], garage: {}, lastHome: null, bankroll: 1, boats: [], side: [], perks: [], park: parkDefaults(), wp: null });
+export const profileDefaults = () => ({ outfit: 'classic', owned: [], story: 0, gift: {}, arms: {}, armsIntro: 0, vest: 0, motel: null, arcade: 0, hair: { ...DEFAULT_HAIR }, cap: 1, stunts: [], homes: [], garage: {}, lastHome: null, bankroll: 1, boats: [], side: [], perks: [], park: parkDefaults(), palisade: { best: {}, driveInVisits: 0 }, wp: null });
 const PROFILE_KEYS = Object.keys(profileDefaults());
 
 // FNV-1a over the JSON text: catches a code that got cut short or edited
@@ -97,7 +100,7 @@ export function cleanSlot(raw) {
   if (Array.isArray(raw.owned)) s.owned = [...new Set(raw.owned.filter((id) => typeof id === 'string' && OUTFITS.some((o) => o.id === id)))];
   s.story = clamp(Math.floor(+raw.story || 0), 0, STORY_LINE.length);
   if (Array.isArray(raw.side)) s.side = [...new Set(raw.side.filter((k) => SIDE_JOBS.some((m) => m.id === k)))];
-  if (Array.isArray(raw.perks)) s.perks = [...new Set(raw.perks.filter((k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(PERKS, k)))];
+  if (Array.isArray(raw.perks)) s.perks = [...new Set(raw.perks.filter((k) => typeof k === 'string' && (k === 'villasol15' || Object.prototype.hasOwnProperty.call(PERKS, k))))];
   if (raw.gift && typeof raw.gift === 'object') for (const k in raw.gift) if (raw.gift[k] === true && /^[a-z0-9_-]{1,24}$/i.test(k)) s.gift[k] = true;
   if (raw.arms && typeof raw.arms === 'object' && !Array.isArray(raw.arms)) {
     const a = raw.arms, o = {}, m = {};
@@ -121,6 +124,14 @@ export function cleanSlot(raw) {
   s.lastHome = HOME_IDS.includes(raw.lastHome) && s.homes.includes(raw.lastHome) ? raw.lastHome : null;
   if (raw.motel && fin(raw.motel.cash) && fin(raw.motel.tod)) s.motel = { cash: raw.motel.cash, tod: raw.motel.tod, at: fin(raw.motel.at) ? raw.motel.at : 0 };
   s.park = cleanPark(raw.park);
+  if (raw.v >= 7 && raw.palisade) {
+    const { best, driveInVisits } = raw.palisade;
+    if (fin(driveInVisits)) s.palisade.driveInVisits = clamp(Math.floor(driveInVisits), 0, 1e6);
+    for (const { id } of COURSES) {
+      const time = best?.[id];
+      if (fin(time) && time >= 0.01 && time <= TRIAL_LIMIT) s.palisade.best[id] = +time.toFixed(2);
+    }
+  }
   // the GPS waypoint (game/gps.js): a point on the map and its label
   { const w = raw.wp; if (w && fin(w.x) && fin(w.z) && Math.abs(w.x) < 4000 && Math.abs(w.z) < 4000) s.wp = { x: +w.x.toFixed(1), z: +w.z.toFixed(1), label: typeof w.label === 'string' ? w.label.slice(0, 40) : 'WAYPOINT', obj: w.obj ? 1 : 0 }; }
   return {
@@ -324,6 +335,7 @@ export function createSaves(game) {
     Object.assign(save, profileDefaults());
     const g = game;
     if (g.combat) g.combat.reset();
+    if (g.palisade) g.palisade.reset();
     if (g.player) { g.player.model.setOutfit(OUTFITS.find((o) => o.id === 'classic') || OUTFITS[0]); g.player.model.setHair(save.hair, true); }
   }
   function newGame() {

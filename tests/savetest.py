@@ -34,7 +34,7 @@ def saves(page, check):
         return g.saves.manual().ok;
     }"""))
     slot = js("JSON.parse(localStorage.getItem('neon-coast-save-2'))")
-    check('current schema and chapter', [slot['v'], slot['story']], [6, 1])
+    check('current schema and chapter', [slot['v'], slot['story']], [7, 1])
     check('world snapshot', [slot['world'][k] for k in ('cash', 'health', 'day', 'tod', 'weather')],
           [43210, 72, 4, 9.5, 'rain'])
     check('summary shows saved cash and clock', js('__neon.saves.summary().startsWith("$43,210 · 09:30")'))
@@ -102,6 +102,34 @@ def saves(page, check):
     check('Continue restores world and profile', js("""[__neon.money, __neon.health, __neon.env.day,
         __neon.env.weather, __neon.save.story, __neon.save.homes]"""), [43210, 72, 4, 'rain', 1, ['villa']])
 
+    # Load a real v6 slot, then verify the next write upgrades it in place.
+    page.add_init_script("""(() => {
+        if (sessionStorage.getItem('six-seeded')) return;
+        sessionStorage.setItem('six-seeded', '1');
+        const key = 'neon-coast-save-2', slot = JSON.parse(localStorage.getItem(key));
+        slot.v = 6;
+        delete slot.palisade;
+        slot.park.best.slalom = 47.25;
+        localStorage.setItem(key, JSON.stringify(slot));
+    })()""")
+    page.reload(timeout=180000)
+    title()
+    check('schema 6 loads with empty trials and visits', js('__neon.save.palisade'),
+          {'best': {}, 'driveInVisits': 0})
+    resume()
+    check('schema 7 retains old records, home and car', js("""() => {
+        __neon.saves.write();
+        const s = JSON.parse(localStorage.getItem('neon-coast-save-2'));
+        return [s.v, s.palisade.best, s.park.best.slalom, s.homes, s.world.vehicle.type];
+    }"""), [7, {}, 47.25, ['villa'], 'sedan'])
+    check('export keeps cinema visits and unique stunt IDs', js("""() => {
+        const g = __neon;
+        g.save.palisade.driveInVisits = 3;
+        g.save.stunts.push('driftwood', 'driftwood');
+        const { profile } = g.saves.parseImport(g.saves.exportFile()).slot;
+        return [profile.palisade.driveInVisits, profile.stunts];
+    }"""), [3, ['driftwood']])
+
     # Seed after the outgoing page's final save, before the next game's load().
     # Only the first reload gets the legacy fixture.
     page.add_init_script("""(() => {
@@ -118,7 +146,7 @@ def saves(page, check):
         const slot = JSON.parse(localStorage.getItem('neon-coast-save-2'));
         return [__neon.saves.stats.migrated, localStorage.getItem('neon-coast-save-1'),
                 slot.v, slot.world.cash, slot.world.tod, slot.story, slot.arcade];
-    }"""), [True, None, 6, 250, 8, 2, 1234])
+    }"""), [True, None, 7, 250, 8, 2, 1234])
     resume()
     check('old bankroll topped up', js('[__neon.money, __neon.save.bankroll]'), [150000, 1])
     page.wait_for_function('!__neon.saves.unsafe()')

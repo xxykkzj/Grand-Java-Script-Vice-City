@@ -1,14 +1,15 @@
-// Homes: four places of your own, bought at the two estate agencies (rooms in game/homerooms.js, street doors
-// in world/homefronts.js). Buying puts a house on the minimap, lights the door ring and lets you in; until
+// Homes: five places of your own, bought at the two estate agencies (rooms in game/homerooms.js, street doors
+// in world/homefronts.js and the terrace entrance below). Buying lights the door ring and lets you in; until
 // then the door says FOR SALE. Inside, E at things: the TV (fake channels painted on its screen), the bed
 // (sleep to morning / evening / night, a little health and a manual save), the shower or the tub (REFRESHED,
 // longer in better homes), the wardrobe (outfits you own), the fridge / galley / espresso / bar cart (a free
 // snack, then it needs a minute), the radio or the record player (any of the game's themes), F to sit or lie
 // down and, where there is a view, wait for the sunset or the night. The villa's pool takes a swim, its den a
-// console game; the houseboat's stern takes a fishing rod. The villa and the penthouse have a parking bay in
+// console game; the houseboat's stern takes a fishing rod. The villas and the penthouse have a parking bay in
 // the street: leave a car in it and it is there next time (kept with the save). Walking into your home with
 // stars on you and no patrol close by works as a safehouse: a star drops every few seconds.
-import { clamp, lerp, PI, timeU, reducedMotion, VIEW, angleDelta } from '../core/util.js';
+import * as THREE from 'three';
+import { box, merge, clamp, lerp, PI, timeU, reducedMotion, VIEW, angleDelta } from '../core/util.js';
 import { OY } from './interiors.js';
 import { OUTFITS } from './story.js';
 import { TV } from './roomPrimitives.js';
@@ -17,9 +18,16 @@ import { quality } from '../core/quality.js';
 import { POSES, applyPose } from '../player/swim.js';
 import { resetDamage } from '../vehicles/vehicles.js';
 import { BUSY } from './playerState.js';
+import { makeMarker } from './cutscene.js';
+import { DOORS } from '../world/layout.js';
+import { LANDMARKS } from '../world/palisade.js';
+import { HOME_BUILD } from './homerooms.js';
+import { P } from './dress.js';
+import { t } from '../i18n/i18n.js';
 
 const $ = (id) => document.getElementById(id);
-// the four homes (prices against the economy: a story job pays $300-1000, Dee's odd jobs $300-750, a stunt
+const sol = LANDMARKS.villas.find((v) => v.id === 'villaSol');
+// the homes (prices against the economy: a story job pays $300-1000, Dee's odd jobs $300-750, a stunt
 // jump $200-800; the studio is a first-evening buy, the penthouse a long-term goal)
 export const HOMES = [
   { id: 'studio', name: 'SEAFRONT STUDIO 2B', district: 'OLD TOWN · LUMINA BOULEVARD', agency: 'realty', tier: 'STARTER', price: 1800, refresh: 30, heal: 0,
@@ -30,6 +38,9 @@ export const HOMES = [
     features: 'Art-deco courtyard villa: a pool to swim in, a curved stair to the gallery, big TV and a games console, a clawfoot tub, a bar cart, a garage bay.' },
   { id: 'penthouse', name: 'THE SKYLINE PENTHOUSE', district: 'SOLANO KEY · GLASSWATER, FLOOR 27', agency: 'estates', tier: 'LUXURY', price: 45000, refresh: 90, heal: 15, bay: { x: -555.2, z: -125, yaw: PI },
     features: 'The whole corner of the top floor: glass to the floor on two sides, a double-height living room with a sunken lounge, a chef\'s kitchen, a bar, a fireplace, a grand piano, a primary suite with a spa bath, a terrace with a hot tub, a private parking bay.' },
+  { id: 'villasol', name: 'VILLA SOL', district: 'PALISADE HEIGHTS · CASCADA TERRACE', agency: 'realty', tier: 'LUXURY', price: 28000, refresh: 75, heal: 10,
+    bay: { x: sol.x - 6.2, y: sol.y, z: sol.z - 11, yaw: PI },
+    features: 'Cliffside villa with a courtyard pool, upstairs bedroom, wardrobe and a private bay by the carport.' },
 ];
 export const HOME_IDS = HOMES.map((h) => h.id);
 const H = Object.fromEntries(HOMES.map((h) => [h.id, h]));
@@ -38,6 +49,19 @@ const CHANNELS = {
   studio: ['weather', 'aerobics', 'test'],
   villa: ['weather', 'aerobics', 'cartoon', 'sitcom', 'music', 'test'],
   penthouse: ['weather', 'aerobics', 'cartoon', 'sitcom', 'music', 'test'],
+};
+CHANNELS.villasol = CHANNELS.villa;
+// Same courtyard floor plan, with a sunset palette and its own den sign. The sign is
+// the first tile of buildVilla's board atlas (1.6 × 1.4 m at 110 px/m).
+HOME_BUILD.villasol = (r) => {
+  HOME_BUILD.villa(r);
+  r.ambCol = '#ffe0b8';
+  r.rim = '#60405c';
+  const c = r.boards.ctx;
+  c.save(); c.beginPath(); c.rect(0, 0, 176, 154); c.clip();
+  c.clearRect(0, 0, 176, 154);
+  P.neon(c, 176, 154, t('VILLA SOL'), '#ffd447', { size: 0.22 });
+  c.restore();
 };
 const CH_NAME = { weather: 'CH 4 · COASTAL WEATHER', aerobics: 'CH 7 · SUNRISE STRETCH', cartoon: 'CH 9 · CAPTAIN CRAB', sitcom: 'CH 11 · BOARDWALK BUDDIES', music: 'CH 22 · NEON VIDEO HOUR', test: 'CH 86 · TEST CARD' };
 const FOOD = {
@@ -66,15 +90,55 @@ const FISH = [['SPECKLED SNAPPER', 24], ['NEON TETRA (LOST?)', 5], ['SILVER MULL
 const SUNSET = 19.5, NIGHT = 22;
 
 export function createHomes(game) {
-  // Act II perks take a share off (game/jobs2.js homeDiscount: the penthouse 20%, the houseboat and the villa 15%)
-  const priceOf = (h) => Math.round(h.price * (1 - (game.story && game.story.homeDiscount ? game.story.homeDiscount(h.id) : 0)) / 50) * 50;
   const { player, hud, audio, save, env, camera, cut } = game;
+  // The Palisade perk is independent of the Act II discounts in jobs2.js.
+  const priceOf = (h) => {
+    const off = h.id === 'villasol' && save.perks.includes('villasol15') ? 0.15 : game.story?.homeDiscount?.(h.id) || 0;
+    return Math.round(h.price * (1 - off) / 50) * 50;
+  };
   const stats = { bought: 0, tours: 0, sleeps: 0, showers: 0, snacks: 0, tv: 0, songs: 0, waits: 0, casts: 0, catches: 0, safe: 0, stored: 0, restored: 0, swims: 0, soaks: 0, outfits: 0 };
   const owned = (k) => save.homes.includes(k);
   const S = { act: null, tv: {}, music: {}, cool: {}, touring: false, safeT: 0, wait: null, camK: 0, swim: false, boost: false, lastCar: null, soakT: 0, soakCd: 0, bays: {}, started: false, msgN: 0, chT: 0, sndT: 0, rock: 0 };
   let menuKind = null, menuMode = 'top', menuSel = 0, cur = null, sitWas = false;
   const room = () => game.inside && game.inside.room;
   const homeKey = () => (game.inside && H[game.inside.key] ? game.inside.key : null);
+
+  // The street rings in places.js only admit visitors below 2 m. Register this one
+  // after the street list is built, keeping the same room cache, tours and save path.
+  const { door } = game.palisadeWorld.anchors.villas.villaSol;
+  const group = game.palisadeWorld.group, color = '#ffd447', bay = H.villasol.bay;
+  const gate = game.L.venues.villasol = {
+    key: 'villasol', title: H.villasol.name, name: sol.name, home: true, venue: true, color,
+    b: { cx: sol.x, cz: sol.z }, nx: 0, nz: -1, x: door.x, y: sol.y, z: door.z - 2.3,
+    mark: makeMarker(group, color), armed: true,
+  };
+  DOORS.push({ what: gate.name, x: door.x, z: door.z });
+  gate.mark.position.set(gate.x, gate.y, gate.z);
+  const lines = [-1, 1].map((s) => box(0.16, 0.04, 6, bay.x + s * 1.8, bay.y + 0.04, bay.z, color));
+  lines.push(box(3.76, 0.04, 0.16, bay.x, bay.y + 0.04, bay.z + 3, color));
+  group.add(new THREE.Mesh(merge(lines), new THREE.MeshBasicMaterial({ vertexColors: true })));
+  // places.leave supplies only X/Z. Keep its walk-out and camera on this terrace.
+  const walkOut = game.rules.walkOut;
+  game.rules.walkOut = (x, z, x1, z1, yaw, opts) =>
+    walkOut(x, z, x1, z1, yaw, x === gate.x && z === gate.z ? { ...opts, y: gate.y } : opts);
+  function terraceDoor() {
+    const mine = owned(gate.key), p = player.pos;
+    gate.mark.visible = mine && !game.inside && !game.busy;
+    if (game.inside) return;
+    if (mine) game.rules.blips.push({ x: gate.x, z: gate.z, color, house: true });
+    const d = Math.hypot(p.x - gate.x, p.z - gate.z);
+    if (d > 3) gate.armed = true;
+    if (!gate.armed || game.vehicle || game.busy || d >= 1.7 || Math.abs(p.y - gate.y) > 1.5) return;
+    gate.armed = false;
+    if (!mine) { api.forSale(gate); return; }
+    game.act.reset();
+    cut.run([{ dur: 0.3, start() { cut.fade(true); } }], () => {
+      const r = game.places.roomOf(gate);
+      game.places.enterRoom(gate.key, ...r.spawn);
+      cut.fade(false);
+      hud.toast(gate.title, api.bark(gate.key));
+    }, false);
+  }
 
   // ---- the listings photo in the shop panel ----------------------------------------------------------------
   let ph = null;
@@ -100,8 +164,8 @@ export function createHomes(game) {
       c.fillStyle = '#f6f1e7'; c.fillRect(40, 88, 190, 18); c.fillStyle = '#ff8a6a'; c.fillRect(40, 86, 190, 4); c.fillStyle = '#a5e6cf'; c.fillRect(60, 56, 110, 32); c.fillStyle = '#fff6ec'; c.fillRect(56, 52, 118, 6);
       c.fillStyle = '#ffd9a0'; for (const x of [76, 110, 144]) { c.beginPath(); c.arc(x, 72, 7, 0, 6.3); c.fill(); }
       c.fillStyle = '#ffe14a'; for (let i = 0; i < 8; i++) c.fillRect(176 + i * 7, 60 + Math.sin(i / 7 * PI) * 6, 3, 3);
-    } else if (id === 'villa') {
-      sky('#7fd0ff', '#ffe0f0'); c.fillStyle = '#ffe0d0'; c.fillRect(20, 30, 280, 120); c.fillStyle = '#ff9ad5'; c.fillRect(20, 30, 280, 8);
+    } else if (id === 'villa' || id === 'villasol') {
+      sky(id === 'villasol' ? '#ff9862' : '#7fd0ff', '#ffe0f0'); c.fillStyle = '#ffe0d0'; c.fillRect(20, 30, 280, 120); c.fillStyle = id === 'villasol' ? color : '#ff9ad5'; c.fillRect(20, 30, 280, 8);
       c.fillStyle = '#e8a07a'; c.fillRect(20, 110, 280, 40); c.fillStyle = '#3fb8d8'; c.fillRect(80, 118, 150, 24); c.fillStyle = 'rgba(255,255,255,.5)'; for (let i = 0; i < 5; i++) c.fillRect(90 + i * 28, 124 + (i % 2) * 6, 16, 2);
       c.fillStyle = '#fff6ec'; for (const x of [60, 120, 180, 240]) c.fillRect(x, 60, 8, 50); c.fillStyle = '#2a3a5a'; c.fillRect(30, 46, 260, 10);
       c.strokeStyle = '#ffd166'; c.lineWidth = 3; c.beginPath(); c.arc(270, 110, 40, PI, PI * 1.5); c.stroke(); c.fillStyle = '#2f9f6a'; c.beginPath(); c.arc(40, 104, 14, 0, 6.3); c.fill();
@@ -111,8 +175,8 @@ export function createHomes(game) {
       c.fillStyle = '#2a3a6a'; c.fillRect(110, 10, 100, 140); c.fillStyle = '#ffd36a'; c.fillRect(110, 10, 100, 26); c.fillStyle = '#fff0c0'; for (let y = 44; y < Hh; y += 10) for (let x = 116; x < 206; x += 12) if ((x + y) % 3) c.fillRect(x, y, 6, 4);
       c.fillStyle = '#7fe0ff'; c.fillRect(0, 140, W, 10); c.fillStyle = '#ff9ad5'; c.fillRect(110, 34, 100, 2);
     }
-    c.fillStyle = 'rgba(10,6,24,.72)'; c.fillRect(0, Hh - 22, W, 22); c.fillStyle = '#ffe14a'; c.font = 'bold 13px monospace'; c.textAlign = 'left'; c.fillText(H[id].name, 8, Hh - 7);
-    c.textAlign = 'right'; c.fillStyle = owned(id) ? '#8dff5a' : '#fff'; c.fillText(owned(id) ? 'YOURS' : '$' + priceOf(H[id]).toLocaleString('en-US'), W - 8, Hh - 7);
+    c.fillStyle = 'rgba(10,6,24,.72)'; c.fillRect(0, Hh - 22, W, 22); c.fillStyle = '#ffe14a'; c.font = 'bold 13px monospace'; c.textAlign = 'left'; c.fillText(t(H[id].name), 8, Hh - 7);
+    c.textAlign = 'right'; c.fillStyle = owned(id) ? '#8dff5a' : '#fff'; c.fillText(owned(id) ? t('YOURS') : '$' + priceOf(H[id]).toLocaleString('en-US'), W - 8, Hh - 7);
   }
   const showPhoto = (on) => { const e = photoEl(); e.style.display = on ? 'block' : 'none'; };
 
@@ -126,7 +190,7 @@ export function createHomes(game) {
       get mode() { return menuMode; },
       open() { menuMode = 'top'; cur = null; showPhoto(true); paint(listOf(ag)[0].id); },
       close() { showPhoto(false); menuMode = 'top'; cur = null; },
-      greet: () => say(ag, ag === 'realty' ? 'Four homes on the books, sugar, two of them mine to brag about. Pick one and I will walk you through.' : 'Four residences currently available. The two on Solano Key are, naturally, ours.'),
+      greet: () => say(ag, ag === 'realty' ? 'Five homes on the books, sugar. Pick one and I will walk you through.' : 'Five residences available. The two on Solano Key are, naturally, ours.'),
       items() {
         if (menuMode === 'top') return listOf(ag).map((h) => ({ name: h.name, note: `${h.district} · ${h.tier}${h.agency === ag ? ' · OUR LISTING' : ''} · ${h.features}`, tag: owned(h.id) ? 'YOURS' : '$' + priceOf(h).toLocaleString('en-US'), home: h }));
         return [{ name: 'VIEW', note: 'A short tour of the place (X skips). Back here afterwards.', tag: 'TOUR', act: 'view' },
@@ -147,6 +211,7 @@ export function createHomes(game) {
     };
   }
   const PITCH = {
+    villasol: 'A pool above the picture show. Forget the popcorn and you can skate down for more.',
     studio: 'Small, sweet, and the balcony looks straight at the Wheel. The shower has moods.',
     houseboat: 'It floats, it rocks, it has a fishing deck. The sunsets are included at no extra charge.',
     villa: 'A pool in the courtyard, a stair that curves like a compliment, a garage for the car.',
@@ -436,14 +501,14 @@ export function createHomes(game) {
     hud.toast(w === 'sunset' ? 'SUNSET FROM HOME' : 'NIGHT FALLS', `${clock()} · NOT A BAD VIEW`);
   }
 
-  // ---- the parking bays (villa, penthouse) --------------------------------------------------------------------
+  // ---- the parking bays (villas, penthouse) --------------------------------------------------------------------
   const bayHome = (v) => HOMES.find((h) => h.bay && owned(h.id) && Math.hypot(v.x - h.bay.x, v.z - h.bay.z) < 5);
   function spawnAtBay(h, sv) {
     const { vehicles } = game, T = vehicles.VTYPES[sv.type], type = T && T.kind === 'car' ? sv.type : 'sedan';
     const c = vehicles.cars.find((k) => k.spare && k.kind === 'car' && k.off && !k.driven) || vehicles.cars.find((k) => k.spare && k.kind === 'car' && !k.driven && !k.homeCar && Math.hypot(k.x - player.pos.x, k.z - player.pos.z) > 60);
     if (!c) return null;
     vehicles.setType(c, type, sv.color);
-    Object.assign(c, { off: false, x: h.bay.x, z: h.bay.z, y: 0, yaw: h.bay.yaw, vx: 0, vy: 0, vz: 0, spin: 0, tvx: 0, tvz: 0, air: false, park: { x: h.bay.x, z: h.bay.z, yaw: h.bay.yaw }, wreck: false, burn: 0, homeCar: h.id });
+    Object.assign(c, { off: false, ...h.bay, y: h.bay.y || 0, gy: h.bay.y || 0, vx: 0, vy: 0, vz: 0, spin: 0, tvx: 0, tvz: 0, air: false, park: { ...h.bay }, wreck: false, burn: 0, homeCar: h.id });
     resetDamage(c); vehicles.retint(c); stats.restored++;
     return c;
   }
@@ -458,7 +523,7 @@ export function createHomes(game) {
       const h = bayHome(c);
       if (h && !c.wreck && !(c.burn > 0) && !c.sink) {
         for (const o of game.vehicles.cars) if (o !== c && o.homeCar === h.id) o.homeCar = null;
-        Object.assign(c, { x: h.bay.x, z: h.bay.z, yaw: h.bay.yaw, vx: 0, vz: 0, park: { x: h.bay.x, z: h.bay.z, yaw: h.bay.yaw }, homeCar: h.id });
+        Object.assign(c, { ...h.bay, gy: h.bay.y || 0, vx: 0, vz: 0, park: { ...h.bay }, homeCar: h.id });
         save.garage[h.id] = { type: c.type || 'sedan', color: typeof c.color === 'string' ? c.color : '#ff4fa3' }; stats.stored++; game.persist();
         hud.toast(h.id === 'villa' ? 'PARKED IN THE VILLA\'S GARAGE BAY' : 'PARKED IN YOUR PRIVATE BAY', 'IT WILL BE HERE NEXT TIME · KEPT WITH THE SAVE');
       }
@@ -479,11 +544,12 @@ export function createHomes(game) {
     if (!H[key]) return undefined;
     if (S.music[key] !== undefined) return S.music[key];
     if (S.tv[key] === 'music') return 'wear';
+    if (key === 'villasol') return H.villa.id;
     return undefined;
   }
 
   const api = {
-    HOMES, stats, S,
+    HOMES, stats, S, priceOf,
     owned,
     get touring() { return S.touring; },
     get act() { return S.act; },
@@ -574,6 +640,7 @@ export function createHomes(game) {
     update(dt) {
       if (!game.started) return;
       bays(dt);
+      terraceDoor();
       const k = homeKey(), r = room();
       if (game.fronts && game.fronts.boat) game.fronts.boat.visible = k !== 'houseboat';
       // the penthouse sees further: a view boost like the Solstice Terrace's while inside
@@ -582,7 +649,8 @@ export function createHomes(game) {
       if (!k || S.touring) { if (S.act && S.act.kind !== 'sleep') S.act = null; S.safeT = 0; if (fishEl && !fishEl.hidden) fishUI(false); S.swim = false; return; }
       // the TV: a fresh picture about 12 times a second, a sound now and then
       const ch = S.tv[k];
-      if (game.busy === BUSY.ARCADE && k === 'villa' && game.venues.canvas) { TV.ctx.drawImage(game.venues.canvas, 0, 0, 256, 176); TV.tex.needsUpdate = true; if (r.tv && !r.tv.material.map) r.tv.userData.on(true); }
+      const villa = k === 'villa' || k === 'villasol';
+      if (game.busy === BUSY.ARCADE && villa && game.venues.canvas) { TV.ctx.drawImage(game.venues.canvas, 0, 0, 256, 176); TV.tex.needsUpdate = true; if (r.tv && !r.tv.material.map) r.tv.userData.on(true); }
       else if (ch) { if (r.tv && !r.tv.material.map) r.tv.userData.on(true); S.chT -= dt; if (S.chT <= 0) { S.chT = 1 / 12; drawTv(ch, timeU.value); } S.sndT -= dt; if (S.sndT <= 0) { S.sndT = 0.7 + Math.random() * 0.6; tvSound(ch, timeU.value); } }
       else if (r.tv && r.tv.material.map) r.tv.userData.on(false);
       // the stored car shows in the villa's garage
@@ -590,9 +658,9 @@ export function createHomes(game) {
       // a soak in the tub or the hot tub: steam, and after five seconds the reward (once a minute)
       const s = seatRef(), tub = !!(s && s.tub);
       if (k === 'penthouse') for (const key of ['steam2', 'steam3']) if (r[key]) r[key].userData.on(tub && (s.steam || 'steam2') === key ? 0.8 : 0);
-      if (k === 'villa' && r.steam && !S.act) r.steam.userData.on(tub ? 0.8 : 0);
+      if (villa && r.steam && !S.act) r.steam.userData.on(tub ? 0.8 : 0);
       S.soakCd = Math.max(0, S.soakCd - dt);
-      if (tub) { S.soakT += dt; if (S.soakT > 5 && S.soakCd <= 0) { S.soakCd = 60; stats.soaks++; refresh(k, k === 'villa' ? ' · A LONG SOAK' : ' · THE BUBBLES DID IT'); } } else S.soakT = 0;
+      if (tub) { S.soakT += dt; if (S.soakT > 5 && S.soakCd <= 0) { S.soakCd = 60; stats.soaks++; refresh(k, villa ? ' · A LONG SOAK' : ' · THE BUBBLES DID IT'); } } else S.soakT = 0;
       // waiting with a view
       const sv = seatedView();
       if (!sv) { if (S.wait) endWait(false); S.camK = 0; } else if (S.wait && env.target === null) endWait(true);
