@@ -26,11 +26,11 @@ Agent: codex · Branch: agent/codex/T-026-palisade-wildlife · Status: review
 ## Numbers
 - Per-instance triangles: osprey 552, falcon 480, iguana 636, tortoise 476, monarch 252, swallow 216, dolphin 308. Nest 384.
 - Maximum geometry submitted if every instance is visible: 12,444 triangles across eight calls including the nest. Small species have a 65 m range, others 220 m, nest 180 m; dusk gates swallows; hidden district submits none. These are structural ceilings, not measured per-view deltas.
-- Low/High before/after viewperf: NOT MEASURED. The <= +10% per-view budget is not yet verified and must gate acceptance.
+- Dispatcher viewperf versus main after round 2: 28/28 passed, calls +0.00%, triangles <= +0.01%. Round 3 changes only tests/documentation, so it adds no rendering cost.
 - Dispatcher round 1 build: 3107.3 KB (successful). Round 2 bundle size/growth is unmeasured because the local build cannot read the parent directory in this sandbox.
 
 ## Not done / risky
-- Dispatcher verified the round 1 build and regression suites (see round 2 record below). Round 2 browser retest, visual animation/occlusion and per-view performance remain pending.
+- Dispatcher verified the round 2 build, regression suites, Chinese UI, pop-in and performance (see round 3 record below). The corrected round 3 browser test still needs a host rerun; visual on-foot checks below remain separate.
 - Observatory balcony is a model anchor at y=33.2; its stairs/walkable deck reachability needs an on-foot check. If the existing model steps do not support it, the world/surface owner must add the walking surface; palisadeWorld.js is explicitly excluded from this task.
 - The iguana escape lowers it beside the existing terrace wall. Bush cover at those exact spots needs visual confirmation; no new vegetation was added in the world owner's files.
 - Browser fauna safety checks cover normal beam targeting and proximity response, not every vehicle or explosive scenario. No fauna enter any damage target collection.
@@ -49,5 +49,14 @@ Agent: codex · Branch: agent/codex/T-026-palisade-wildlife · Status: review
 - Local build attempt still fails on esbuild parent-directory access. The same offline build escalation request failed approval. No browser suite was run against an old bundle, no packages installed and no network accessed.
 - Pending host validation: rebuild, rerun palisadefauna.py (44 checks) and i18ntest.py (desktop/touch), then viewperf as already required. No BOARD.md or README edits, commits, pushes, publication, or delegation in round 2.
 
+## Round 3: the falcon needs time for the lens to zoom
+- Dispatcher baseline after merging main: palisadefauna 40/44 (only stoop page/reward and dependent chapter completion/reload failed); i18ntest passes with 2372/2372 coverage; smoke 23/23, savetest 25/25, parktest 40/40, palisadetest 33/33, popin passed; viewperf 28/28 with calls +0.00% and triangles <= +0.01% versus main.
+- Root cause is the apparent-size gate, not projection or solid occlusion. `debug.zoom(8)` sets only the scope target. `camUpdate` clamps handheld zoom to 12 degrees, then damps camera.fov from the default 62 degrees. `debug.aim` advances only 1/30 second, and the test pauses subsequent rendering/camera updates.
+- Reproduced from the unchanged north deck fixture at (522, 14, -108), with real production camUpdate/frame functions, makeLayout solids and the Palisade solid:true model colliders transformed as in buildPalisade: projected x/y approximately (0, 0), distance 52.9399 m, actual FOV 47.8266 degrees, apparent size 0.031950 (< 0.045), segBlocked false. The north approach barrier and deck rails are props, not entries in the frame function's L.solids query.
+- `tests/palisadefauna.py`: requests the real handheld minimum (12 degrees, equivalent to the previous clamped 8) and advances 30 production camUpdate steps of 1/30 second before the stoop snap. The fauna clock stays paused; no fabricated tags, page grants, camera-matrix overrides or direct FOV writes are used in the browser test. Added a check that zoom has settled and the actual frame recognizes pal_stoop. Suite now has 45 checks.
+- After those steps: FOV 12.001627 degrees, apparent size 0.134772, frame page pal_stoop. This models waiting one second for the zoom in normal play. No animal model/path, game camera behaviour, photo gate, map, world, translations or other page fixture changed.
+- Local validation: 14/14 offline checks passed (failure diagnosis, settled zoom, and all 12 production frame page recognitions with layout/Palisade solids); Python AST syntax passed; git diff --check passed. This harness uses real Three.js camera math and behaviour, not a browser renderer; browser rewards/badge/reload remain for the host suite.
+- No build needed for this test/documentation-only round. No fresh browser run, dependency installation, network access, BOARD.md edits, commits, pushes, publication or delegation. Current bundle growth: zero; rendering calls and triangles: unchanged.
+
 ## Review (filled by the reviewer)
-- Pending round 2 browser retest.
+- Pending round 3 palisadefauna.py host rerun (45 checks).

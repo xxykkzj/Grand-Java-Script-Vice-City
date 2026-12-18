@@ -42,11 +42,17 @@ with sync_playwright() as p:
           f.seek(q.sp,q.t); const a=f.animals.find(a=>a.species===q.sp);
           if(q.sp==='tortoise') {g.player.pos.set(a.x,a.y,a.z); g.camera.position.copy(g.player.pos); f.update(0.01);}
           g.player.pos.set(...q.pos); g.player.vel.set(0,0,0); g.swim.wet=false;
-          d.key('KeyB'); d.zoom(8); d.aim(a.x,a.y+0.2,a.z);
+          d.key('KeyB'); d.zoom(12); d.aim(a.x,a.y+0.2,a.z);
+          // Zoom is damped from 62 degrees; a paused loop must still advance the lens.
+          // The distant falcon is too small after only aim()'s single 1/30 s update.
+          if(q.id==='stoop') for(let i=0;i<30;i++) g.park.camUpdate(1/30);
+          const framed=d.frame().page, fov=g.camera.fov;
           const before=g.money; d.snap(); const after=g.money; d.snap();
-          return {got:!!g.save.park.album['pal_'+q.id],once:g.money===after && after>before};
+          return {got:!!g.save.park.album['pal_'+q.id],once:g.money===after && after>before,framed,fov};
         }''', {'id': ident, 'sp': sp, 't': t, 'hour': hour, 'pos': pos})
         check('page '+ident, result['got']); check('reward once '+ident, result['once'])
+        if ident == 'stoop':
+            check('stoop framed at normal camera zoom', result['framed'] == 'pal_stoop' and 12 <= result['fov'] < 12.01)
     vistas = [
         ('sunset',18.5,(701.8,33.2,-40),(300,32,-40)),
         ('cinema',22,(686,30,-108),(585,22,14)),
