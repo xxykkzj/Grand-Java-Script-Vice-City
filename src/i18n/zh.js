@@ -428,6 +428,7 @@ export const zh={
 "DRAG TO LOOK · WHEEL OR W/S TO ZOOM · SPACE SNAPS · E BACK":"拖动瞄准 · 滚轮或 W/S 变焦 · 空格拍照 · E 退出",
 "DRIFT":"漂移",
 "DRIFTWOOD BASCULE":"浮木开合桥",
+"DRIFTWOOD LEAP":"浮木飞跃",
 "DRIFTWOOD PIER":"浮木栈桥",
 "DRIFTWOOD PIER KIOSK":"浮木栈桥小卖部",
 "DROP":"放弃",
