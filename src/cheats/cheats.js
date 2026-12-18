@@ -46,16 +46,18 @@ export function createCheats(game) {
     const p = { x: f.x + Math.sin(yaw) * dist - Math.cos(yaw) * side, z: f.z + Math.cos(yaw) * dist + Math.sin(yaw) * side };
     for (let i = 0; i < 3; i++) for (const b of L.solids) pushOut(p, radius + 0.5, b);
     clampToWorld(p, radius + 0.5);
-    return { ...p, yaw };
+    // the ground there (a Palisade hillside, a deck): never y = 0, or the delivery lands inside the hill, unseen
+    const y0 = Math.max(f.y || 0, player.pos.y || 0);
+    return { ...p, yaw, y: L.surf.at(p.x, p.z, y0 + 4) };
   }
 
   const run = {
-    HEAVYMETAL() { const s = spotAhead(10, 0, 3); vehicles.spawnTank(s.x, s.z, s.yaw); return 'DISCO TANK DELIVERED'; },
-    ROTORWASH() { const s = spotAhead(11, vehicles.tank ? 9 : 0, 3); vehicles.spawnHeli(s.x, s.z, s.yaw); return 'CHOPPER ON THE DECK'; },
+    HEAVYMETAL() { const s = spotAhead(10, 0, 3); vehicles.spawnTank(s.x, s.z, s.yaw, s.y); return 'DISCO TANK DELIVERED'; },
+    ROTORWASH() { const s = spotAhead(11, vehicles.tank ? 9 : 0, 3); vehicles.spawnHeli(s.x, s.z, s.yaw, 0, s.y); return 'CHOPPER ON THE DECK'; },
     TWOWHEELS() {
       const b = vehicles.cars.find((c) => c.kind === 'bike' && !c.ai && !c.driven), s = spotAhead(4, 0, 1);
       if (!b) return 'NO COMET TO SPARE';
-      Object.assign(b, { x: s.x, z: s.z, yaw: s.yaw, y: 0, vx: 0, vy: 0, vz: 0, spin: 0 });
+      Object.assign(b, { x: s.x, z: s.z, yaw: s.yaw, y: s.y, gy: s.y, air: false, surf: null, vx: 0, vy: 0, vz: 0, spin: 0 });
       return 'ONE COMET, KEYS IN';
     },
     REWIND() {

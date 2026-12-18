@@ -700,8 +700,11 @@ export function createVehicles(scene, L, fx, audio) {
     if (hitSolids(t, 0)) t.speed *= Math.exp(-4 * dt);
     if (t.impact > 0 && api.onImpact) api.onImpact(t, t.impact, null);
     clampToWorld(t, 2.8, 1 | (Math.abs(t.speed) > 6 ? 2 : 0));
+    // ride the ground (Palisade's hills, decks): tracks climb up to 1.6 m a step, anything taller stops it
+    const gh = surf.at(t.x, t.z, (t.y || 0) + 1.6);
+    if (gh > (t.y || 0) - 3) t.y = t.gy = gh; else { t.x -= t.vx * dt; t.z -= t.vz * dt; t.speed *= 0.5; }
     t.cool -= dt; t.recoil = damp(t.recoil, 0, 9, dt);
-    t.group.position.set(t.x, 0, t.z); t.group.rotation.y = t.yaw;
+    t.group.position.set(t.x, t.y || 0, t.z); t.group.rotation.y = t.yaw;
     t.turret.rotation.y = t.turretYaw; t.barrel.rotation.x = -t.elev; t.barrel.position.z = 1.2 - t.recoil;
   }
 
@@ -856,7 +859,7 @@ export function createVehicles(scene, L, fx, audio) {
       }
       return best;
     },
-    spawnTank(x, z, yaw) {
+    spawnTank(x, z, yaw, y = 0) {
       if (!tank) {
         const g = tankGeometry(), mat = partMat.clone();
         const group = new THREE.Group(), turret = new THREE.Group();
@@ -868,7 +871,8 @@ export function createVehicles(scene, L, fx, audio) {
         turret.add(barrel); group.add(turret); scene.add(group);
         tank = { kind: 'tank', label: 'tank', group, turret, barrel, mat, x, y: 0, z, yaw, vx: 0, vz: 0, vy: 0, speed: 0, radius: 3.0, mass: 14, driven: false, turretYaw: 0, elev: 0.1, cool: 0, recoil: 0 };
       }
-      Object.assign(tank, { x, z, yaw, speed: 0 });
+      Object.assign(tank, { x, z, yaw, y, gy: y, speed: 0 });
+      tank.group.position.set(x, y, z);
       if (tank.wreck || !tank.maxHp || tank.hp < tank.maxHp) { resetDamage(tank); api.retint(tank); }
       return tank;
     },
