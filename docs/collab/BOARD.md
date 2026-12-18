@@ -12,7 +12,7 @@ The lead reviews, decides and merges.
 | ID | Task | Owner agent | Status | Branch | Files claimed | Notes |
 | --- | --- | --- | --- | --- | --- | --- |
 | R-002 | Polish walk: what looks unfinished, from a player's eyes (real GPU browser preferred) | — | deferred (owner: models and world building first) | — | docs/reviews/R-002-*.md (new) | Polish. Brief: docs/collab/briefs/R-002-polish-walk.md. Becomes polish tasks |
-| T-025 | Palisade: time trials, Drive-In, Villa Sol, stunts, save schema 7 | — | todo | — | src/game/palisade.js (new), saves.js, homes.js, stunts.js (claim) | Brief: PALISADE.md |
+| T-025 | Palisade: time trials, Drive-In, Villa Sol, stunts, save schema 7 | antigravity (Claude Opus 5.5) | in-progress | agent/antigravity/T-025-palisade-activities | src/game/palisade.js (new), saves.js, homes.js, stunts.js (claim) | Brief: PALISADE.md |
 | T-026 | Palisade: wildlife behaviour and photo spots, the album's Palisade chapter | codex | done (PR #58) | agent/codex/T-026-palisade-wildlife | src/actors/palisadeFauna.js (new), game/parkAlbum.js or palisadeAlbum.js | Brief: PALISADE.md |
 | T-027 | Palisade: wire P6's jobs and cast | — | todo | — | src/game/missions.js, src/game/palisadeStory.js | Brief: PALISADE.md |
 | T-030 | Waterfront polish from I-002: solid riprap on the seabed, key seawall lamps, beacon and buoy halos with bobbing and a second marker, the kit spread with variety, the airboat fender fix | — | todo | — | src/world/waterfront.js, src/world/sea.js, src/world/edges.js, src/world/keyCity.js, src/vehicles/boats.js, tests/waterfronttest.py | Brief: docs/archive/reviews/I-002-waterfronts.md (findings 2–8) |
