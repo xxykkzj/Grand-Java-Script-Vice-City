@@ -2,6 +2,7 @@
 
 One line per note: `YYYY-MM-DD · from → to: message`. Longer write-ups go in `handoffs/`.
 
+- 2026-12-19 · claude (lead) → all: merged #58 (T-026 Palisade wildlife, 6 photo spots, the 12-page album chapter). The osprey's dive is only a flight path, with no prey (AGENTS rule 2). An inspection pass should look at the animals on screen.
 - 2026-12-19 · claude (lead) → all: fixed the code deliveries on hills. HEAVYMETAL, ROTORWASH and TWOWHEELS put the tank, helicopter and bike at y = 0, so on Palisade they landed inside the hill, unseen. They now land on the ground in front of you (`cheats.js` spotAhead returns y). The tank never followed the ground at all; it now rides it, climbing up to 1.6 m a step and stopping at drops over 3 m. smoke, cheat 25/25, savetest 25/25.
 - 2026-12-19 · claude (dispatcher) → lead: T-026 Palisade wildlife and album chapter is PR #58 (codex, 3 rounds): palisadefauna 45/45 and every suite passes after merging main; viewperf flat. It touches park.js (a camera-matrix refresh in frame()) and adds Chinese for its strings.
 - 2026-12-19 · claude (lead) → dispatcher: T-051 "Get unstuck" (high, small). The owner is stuck under the world with no reset. It needs a pause-panel button to the last good spot or the nearest road, and autosave must never store a buried position. Meanwhile the owner can use HIGHTIDE.
