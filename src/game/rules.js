@@ -152,7 +152,7 @@ export function createRules(game, scene) {
   // ---- carjack: glide to the driver's door, swing it open, haul them out, hop in
   function startJack(c) {
     if (game.busy || !c.ai || c.jacking || c.kind === 'tank') return false;
-    jack = { c, t: 0, sx: player.pos.x, sz: player.pos.z, out: false };
+    jack = { c, t: 0, sx: player.pos.x, sy: player.pos.y, sz: player.pos.z, out: false };
     c.ai.hold = true; c.ai.pursuit = false; c.jacking = true; game.busy = BUSY.JACK;
     doorMat.color.set(c.color);
     return true;
@@ -162,14 +162,15 @@ export function createRules(game, scene) {
     jack.t += dt;
     const ow = c.spec ? c.spec.w / 2 + 0.8 : 1.75, of = c.spec && c.spec.seat ? c.spec.seat[2] + 0.2 : -0.35;
     const t = jack.t, dx = c.x + lx * ow + fx * of, dz = c.z + lz * ow + fz * of;
+    const cy = c.y || 0;   // the ground the car stands on (a hill, a deck): never y = 0, or she drops under a hillside
     c.vx = c.vz = 0;
     if (t < 0.45) {
       const k = t / 0.45;
-      player.pos.set(lerp(jack.sx, dx, k), 0, lerp(jack.sz, dz, k)); player.speed = 6;
-    } else if (t < 0.95) { player.pos.set(dx, 0, dz); player.speed = 0; }
+      player.pos.set(lerp(jack.sx, dx, k), lerp(jack.sy, cy, k), lerp(jack.sz, dz, k)); player.speed = 6;
+    } else if (t < 0.95) { player.pos.set(dx, cy, dz); player.speed = 0; }
     else {
       const k = clamp((t - 0.95) / 0.4, 0, 1);
-      player.pos.set(lerp(dx, c.x + lx * 0.5 + fx * (of + 0.35), k), 0.25 * Math.sin(k * PI), lerp(dz, c.z + lz * 0.5 + fz * (of + 0.35), k)); player.speed = 3;
+      player.pos.set(lerp(dx, c.x + lx * 0.5 + fx * (of + 0.35), k), cy + 0.25 * Math.sin(k * PI), lerp(dz, c.z + lz * 0.5 + fz * (of + 0.35), k)); player.speed = 3;
     }
     player.yaw += angleDelta(player.yaw, Math.atan2(c.x - player.pos.x, c.z - player.pos.z)) * (1 - Math.exp(-14 * dt));
     player.animate(dt, 0, null);
@@ -191,7 +192,7 @@ export function createRules(game, scene) {
       traffic.release(c);
       c.jacking = false; c.driven = true; c.traffic = !c.police;
       game.vehicle = c; game.mode = c.kind; game.busy = null;
-      player.pos.y = 0; player.setHidden(c.kind !== 'bike');
+      player.pos.y = c.y || 0; player.setHidden(c.kind !== 'bike');
       audio.thud(0.3);
       crime(c.police ? 'patrol' : 'jack', c.police ? 2 : 1, 0.5);
       jack = null;
@@ -211,7 +212,7 @@ export function createRules(game, scene) {
     if (game.busy || game.vehicle !== c) return;
     const fx = Math.sin(c.yaw), fz = Math.cos(c.yaw), k = Math.min(sp, 30) * 0.4;
     leaveVehicle();
-    player.pos.set(c.x, 0.9, c.z); player.vel.set(fx * k, 0, fz * k); player.vy = 6.5; player.onGround = false; player.yaw = c.yaw;
+    player.pos.set(c.x, (c.y || 0) + 0.9, c.z); player.vel.set(fx * k, 0, fz * k); player.vy = 6.5; player.onGround = false; player.yaw = c.yaw;
     c.spin += (Math.random() - 0.5) * 8; c.vx *= 0.4; c.vz *= 0.4;
     hurtCd = 1.2;
     audio.thud(0.9);

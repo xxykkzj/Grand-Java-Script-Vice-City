@@ -514,9 +514,10 @@ export function createVehicles(scene, L, fx, audio) {
     }
     const g = surfaceGrad(sl, c.x, c.z, gh, _grad);
     const gradMag = Math.hypot(g.gx, g.gz);
-    // Reject un-drivable cliffs/retaining faces (> ~30 deg, slope > 0.58) when driving uphill into them;
-    // keeps switchbacks (0.135), bridges (0.29), stunt ramps (0.36), Grand Stair (0.44), and T-045 leaves (<= 25 deg) drivable.
-    if (!bridgeSnap && sl && !sl.kicker && !sl.median && gradMag > 0.58 && gh > c.y + 0.04 && (c.vx * g.gx + c.vz * g.gz) > 0) {
+    // Only near-sheer faces (> ~55 deg, slope > 1.4: retaining walls) stop a car. A steep hillside is not a wall:
+    // the car drives onto it, loses traction (see the drive step) and gravity rolls it back down, as it would
+    // for real (the owner, 12-18: "too steep means not enough power, it slides back").
+    if (!bridgeSnap && sl && !sl.kicker && !sl.median && gradMag > 1.4 && gh > c.y + 0.04 && (c.vx * g.gx + c.vz * g.gz) > 0) {
       c.x = px; c.z = pz;
       const nx = g.gx / gradMag, nz = g.gz / gradMag, vn = c.vx * nx + c.vz * nz;
       if (vn > 0) {
@@ -599,7 +600,9 @@ export function createVehicles(scene, L, fx, audio) {
       const sinInv = gm > 1e-4 ? 1 / Math.sqrt(1 + gm * gm) : 0;
       const agx = -GRAV * g.gx * sinInv, agz = -GRAV * g.gz * sinInv;
       const gFwd = agx * fx_ + agz * fz, gLat = agx * rx + agz * rz;
-      if (inp.throttle > 0) { if (!c.cut) vf += T.acc * perf * (1 - clamp(vf / topSp, 0, 1)) * dt; }
+      // steep ground (> ~30 deg): the tyres lose their bite, so throttle can't beat gravity and the car slides back
+      const bite = gm > 0.58 ? clamp(1 - (gm - 0.58) / 0.45, 0.2, 1) : 1;
+      if (inp.throttle > 0) { if (!c.cut) vf += T.acc * perf * bite * (1 - clamp(vf / topSp, 0, 1)) * dt; }
       else if (inp.throttle < 0) { vf -= (vf > 0.5 ? T.brake : 14 * Math.min(1, T.acc / 20)) * dt; if (vf < -14) vf = -14; }
       else {
         // Lower rolling resistance when coasting with gravity on a hill so cars genuinely gain speed downhill.
@@ -620,7 +623,7 @@ export function createVehicles(scene, L, fx, audio) {
       }
       vf *= Math.exp(-(inp.hand ? 1.3 : 0.3) * dt);
       // lateral grip: lose it under handbrake or once already sliding => drift; tire grip resists cross-slope pull
-      const grip = B ? T.grip : inp.hand ? 1.1 : Math.abs(vl) > 7 ? T.grip * 0.4 : T.grip;
+      const grip = (B ? T.grip : inp.hand ? 1.1 : Math.abs(vl) > 7 ? T.grip * 0.4 : T.grip) * (B ? 1 : bite);
       if (gm > 1e-4 && !B) {
         const excess = Math.max(0, Math.abs(gLat) - grip * 0.6);
         if (excess > 0) vl += Math.sign(gLat) * excess * dt;
@@ -667,6 +670,12 @@ export function createVehicles(scene, L, fx, audio) {
     if (c.impact > 0 && api.onImpact) api.onImpact(c, c.impact, null);
     if (B && c.driven && sp0 - Math.hypot(c.vx, c.vz) > 11 && api.onThrow) api.onThrow(c, sp0);
     clampShape(c);
+    // a push-out (a retaining wall, the world's edge) must never leave the car buried in a bank higher than it
+    // stands, out of reach of its own climb check (the owner, 12-18: stuck inside a Palisade hillside); go back
+    // to where this frame started instead
+    if (!c.air && surf.at(c.x, c.z, c.y + 40) - c.y > 0.75 && surf.at(px, pz, c.y + 40) - c.y <= 0.75) {
+      c.x = px; c.z = pz; c.vx *= -0.3; c.vz *= -0.3;
+    }
   }
 
   function updateTank(t, dt, inp, camYaw, camPitch) {
