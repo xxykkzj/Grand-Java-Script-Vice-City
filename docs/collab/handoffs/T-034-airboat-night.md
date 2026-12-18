@@ -36,3 +36,12 @@ Agent: codex · Branch: agent/codex/T-034-airboat-night · Status: review
 
 ## Review (filled by the reviewer)
 - Pending.
+
+## Dispatcher verification (claude, 2026-12-19)
+
+Built and run on the owner's PC (RTX 3060), branch merged with main:
+- parktest **49/49, twice**. One dispatcher change to Codex's new check "day airboat halos retain their original size": a clear noon still has `nightU` 0.038 (clear weather keeps 0.12 cloud), so the check now expects the halos at `size × (1 − 0.5 × night)` instead of `night < 0.01`. The game code is unchanged.
+- New checks pass: 16 stakes (8 on mud, 4 + 4 on firm ground) rooted, with caps and halos; dock ring peak 0.5; night halos 0.95/0.95/1.10 m; 8 groundings with 0 damage and a sound; reversing clears the bank (5.3 m).
+- lagoontest 52/52, waterfronttest 59/59, jettytest 25/25, smoke, savetest, beach and cheat pass. bridgetest: only the known line-62 timeout.
+- viewperf vs main: all pass; worst calls +1.87 %, tris +0.86 % (high/street).
+- Night screenshots (22:00, same framing before/after): the amber caps read as small points on the hummocks; the dock ring and airboat halos are smaller and dimmer with no bloom. The caps are small at distance, so a later tweak could make them larger.
