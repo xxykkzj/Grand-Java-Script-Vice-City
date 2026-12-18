@@ -212,6 +212,7 @@ export function installDebug(game, ctx) {
     parkWorld: () => ({ ...game.parkWorld.stats, shown: districts.showC, plantsDrawn: { ...game.parkWorld.stats.drawn } }),
     parkCheck: () => game.parkWorld.check(),
     fauna: () => game.fauna.state(),
+    palisadeFauna: () => game.palisadeFauna.state(),
     faunaPanther: () => game.fauna.panther(),
     faunaPantherState: () => game.fauna.pantherState(),
     parkSeaFn: (x, z) => ({ bed: +bedAt(x, z).toFixed(2), depth: +depthAt(x, z).toFixed(2), zone: zoneName(x, z) }),

@@ -110,6 +110,7 @@ export function createLoop(game, { gpu, signals, cockpit, keyCity, horizon, heat
       animals.update(dt);
       if (game.started) spire.update(dt);
       game.fauna.update(dt);
+      game.palisadeFauna.update(dt);
       pier.update(dt);
       cat.update(dt);
       if (game.cherry) game.cherry.update(dt);

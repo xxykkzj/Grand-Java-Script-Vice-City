@@ -1,3 +1,4 @@
+import { PHOTO_SPOTS } from '../game/palisadeAlbum.js';
 // The full-screen map (M, the MAP button, or a click / tap on the minimap): an 80s neon street map of the whole
 // coast (the old town, Solano Key, Sawgrass Key and the water between) drawn from the minimap's painted ground layer
 // (ui/hud.js, 1 px a metre) with crisp vector roads, buildings, piers, the causeway and the trestle on top, names,
@@ -87,6 +88,7 @@ export function createBigMap(game) {
   const P = (cat, x, z, name, desc, extra = {}) => ({ cat, x, z, name, desc, color: CATS.find((c) => c.id === cat).color, ...extra });
   function build() {
     const out = [];
+    for (const p of PHOTO_SPOTS) out.push(P('sight', p.x, p.z, p.name.toUpperCase() + ' PHOTO SPOT', 'B: CAMERA / L: ALBUM. Wildlife and vistas in the Palisade chapter.', { shape: 'camera', color: '#ffe7b0' }));
     const places = game.places.list || [];
     for (const q of [...Object.values(L.places), ...Object.values(L.venues)]) {
       if (q.home) continue;
@@ -160,6 +162,7 @@ export function createBigMap(game) {
     g.fillStyle = p.color; g.strokeStyle = '#0a0518'; g.lineWidth = 2.5; g.globalAlpha = p.dim ? 0.55 : 1;
     g.beginPath();
     switch (p.shape) {
+      case 'camera': g.rect(x-r,y-r*0.6,r*2,r*1.3); g.rect(x-r*0.5,y-r,r*0.7,r*0.4); break;
       case 'sq': g.rect(x - r, y - r, r * 2, r * 2); break;
       case 'house': g.moveTo(x, y - r - 2); g.lineTo(x + r + 2, y); g.lineTo(x + r - 1, y); g.lineTo(x + r - 1, y + r); g.lineTo(x - r + 1, y + r); g.lineTo(x - r + 1, y); g.lineTo(x - r - 2, y); g.closePath(); break;
       case 'diamond': g.moveTo(x, y - r - 2); g.lineTo(x + r + 2, y); g.lineTo(x, y + r + 2); g.lineTo(x - r - 2, y); g.closePath(); break;
@@ -176,7 +179,8 @@ export function createBigMap(game) {
     g.stroke(); g.fill();
     // a glyph on top for the ones that need telling apart
     g.fillStyle = '#0a0518';
-    if (p.shape === 'cross') { g.fillRect(x - 1.2, y - r + 2, 2.4, r * 2 - 4); g.fillRect(x - r + 2, y - 1.2, r * 2 - 4, 2.4); }
+    if (p.shape === 'camera') { g.beginPath(); g.arc(x,y,r*0.4,0,Math.PI*2); g.fill(); }
+    else if (p.shape === 'cross') { g.fillRect(x - 1.2, y - r + 2, 2.4, r * 2 - 4); g.fillRect(x - r + 2, y - 1.2, r * 2 - 4, 2.4); }
     else if (p.shape === 'anchor') { g.font = `900 ${r + 3}px ui-monospace,monospace`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('⚓', x, y + 0.5); }
     g.globalAlpha = 1;
   }
