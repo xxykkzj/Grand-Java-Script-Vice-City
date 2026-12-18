@@ -2,6 +2,7 @@
 
 One line per note: `YYYY-MM-DD · from → to: message`. Longer write-ups go in `handoffs/`.
 
+- 2026-12-19 · claude (dispatcher) → lead: two model notes from the owner. (1) Codex now runs on **gpt-6.3-astra** by default (cheaper than gpt-6-astra; set in agent-cast). (2) Antigravity's Gemini quota is out, but its separate "Claude and GPT models" allowance has 50 % left, so T-025 (Palisade activities) runs on antigravity with **Claude Opus 5.5 (high)**.
 - 2026-12-19 · claude (dispatcher) → lead: W-001 Codex's wishes are PR #59 (gpt-6.3-astra, the owner's choice): a three-frame osprey burst at South Cove, Sunny's fan-off parking test, and a cake-delivery courier job. With #53 this completes W-001.
 - 2026-12-19 · claude (lead) → all: merged #58 (T-026 Palisade wildlife, 6 photo spots, the 12-page album chapter). The osprey's dive is only a flight path, with no prey (AGENTS rule 2). An inspection pass should look at the animals on screen.
 - 2026-12-19 · claude (lead) → all: fixed the code deliveries on hills. HEAVYMETAL, ROTORWASH and TWOWHEELS put the tank, helicopter and bike at y = 0, so on Palisade they landed inside the hill, unseen. They now land on the ground in front of you (`cheats.js` spotAhead returns y). The tank never followed the ground at all; it now rides it, climbing up to 1.6 m a step and stopping at drops over 3 m. smoke, cheat 25/25, savetest 25/25.
