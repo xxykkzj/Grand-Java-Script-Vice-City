@@ -16,7 +16,8 @@ py -3 $CAST setup                       # finds codex and agy
 py -3 $CAST test codex antigravity --me claude
 ```
 - Keep the main clone at `~\Documents\Grand-Java-Script-Vice-City` (`gh repo clone xxykkzj/Grand-Java-Script-Vice-City`) and run `npm install` there once.
-- If `test` reports a member that is not signed in, ask the owner to sign in (`codex login`, or open Antigravity once) and stop.
+- If `test` reports a member that is not signed in, check with `agy login --status` (Antigravity) or `codex login status`, then ask the owner to sign in (`codex login` / `agy login`) and stop.
+- **Keep the tools current** (once a week, or when something odd happens): `agy update` then `agy --version`; `npm install -g @openai/codex@latest` (or the Codex app's own update); `claude update`; and refresh agent-cast by re-running the first three lines above. Write the versions in LOG.
 
 ## Keep your own context small: use subagents
 The dispatcher has about **40k tokens of context**. Spend it on decisions, not on logs and diffs. Hand reading and checking to subagents and keep only their short answers:
@@ -93,8 +94,19 @@ The lead keeps an ordered **Dispatch queue** at the bottom of `docs/collab/BOARD
   - `primary.used_percent` is the 5-hour window, `secondary.used_percent` the weekly window, each with `resets_at`.
   - Add a LOG line: `codex usage: 5h N % (resets HH:MM), week M %`. Use only an event newer than the run you just finished, and check its `resets_at` hasn't passed; otherwise the number is stale. If in doubt, ask the owner for the Codex app panel.
   - Stop giving Codex new tasks when the 5-hour window passes **85 %** or the week passes **90 %**, and resume after `resets_at`.
-- **Antigravity:** its command line reports no quota that we know of. Treat a quota or rate-limit error from `agy` as "full": stop giving it tasks, write `@owner antigravity quota?` in LOG, and let the owner check the quota in the Antigravity app.
-- When the owner asks "how much is left?", answer from the latest Codex numbers and the last Antigravity error, if any.
+- **Antigravity:** `agy usage` (CLI 1.5.22+) shows the quota and its reset time without starting a chat. Run it before giving Antigravity a task, and after each run, and add a LOG line `antigravity usage: ...`. Stop giving it tasks at **85 %**, or when a run ends in a quota or rate-limit error, and resume after the reset.
+- When the owner asks "how much is left?", answer from the latest Codex numbers and the latest `agy usage`.
+
+## Tool notes (checked 2026-12-19)
+- **Antigravity's terms allow this setup.** Since 2026-12-02, running a signed-in `agy` from Claude Code or Codex is officially permitted. What stays forbidden is taking Antigravity's credentials or entitlements into other software, or using `agy` as a bare model backend. agent-cast runs `agy` as a full agent in its own worktree, which is the allowed kind; never read or copy its tokens.
+- **Antigravity headless runs (`-p`):** a PreToolUse hook that answers `ask` is treated as `deny`, and a hook that crashes fails *open*. Don't rely on hooks as a safety gate; the worktree and the review are the gate. If `agy` signs out mid-run with "Authentication expired", update it (fixed in the CLI around 1.6.0) and resume.
+- **Codex in a fresh worktree:** every task's worktree is a new, untrusted directory. Since CLI 0.169, `codex exec` keeps the project configuration and MCP servers off there, even with `--sandbox workspace-write`. If a run should use project settings, pass `--trust` (it saves the trust), or trust the main clone's parent folder once. AGENTS.md is plain text the member reads either way.
+- **Codex hangs:** before CLI 0.175, a `codex exec` whose output pipe filled could hang until agent-cast's timeout. On 0.175+ it doesn't, and Ctrl+C stops it. If runs hang, check `codex --version` first.
+- **Your own subagents (Claude Code):**
+  - they run in the background by default;
+  - up to 64 run at once;
+  - a session may spawn at most **200** in total (`CLAUDE_CODE_MAX_SUBAGENTS_PER_SESSION`; `/clear` resets the count). A long day of verification can reach that: `/clear` between tasks; your state lives in BOARD, LOG and `gjsvc-sessions.md` anyway;
+  - subagents can spawn their own subagents (up to 5 levels). Every subagent prompt says **"do not spawn further agents"**, so verification stays cheap and traceable.
 
 ## When something goes wrong
 - **Codex "program not found":** the Codex app updated and moved `codex.exe`. Find it with `(Get-AppxPackage -Name "OpenAI.Codex").InstallLocation + "\app\resources\codex.exe"` and re-register with `py -3 $CAST member codex codex <path>`. Check the path before each Codex run.
