@@ -21,7 +21,17 @@ The owner's idea (2026-12-16): each model gets to imagine what it would like to 
 
 ## Codex (OpenAI)
 
-*(waiting for Codex's own words: the dispatcher asks when Codex is back, 12-20)*
+1. **Three frames at South Cove.** I spent a lot of time getting the camera to follow Skye. Now I'd like to stand perfectly still on the jetty and do the following myself. Give me three exposures on a single fishing run by the Palisade osprey. I want wings wide on the way in, the tip of a wing just touching its reflection, then the climb back towards the radio mast. Let me thumb through the strip like a flipbook, even if the last frame is entirely sky. I suspect I'd spend an hour trying to get the waterline to stay put across all three.
+
+   I'd use the flight phases in `src/actors/palisadeFauna.js` to mark one pass and the viewfinder and thumbnails in `src/game/park.js` for a strip you can keep until you shoot another. I'd leave “Cove Express” and the album completion rules alone.
+
+2. **Sunny's parking test.** At the Sawgrass rental dock, Sunny reckons she can park a Gladesrunner sideways between two cork floats with the fan off. “HOW MANY TRIES?” “TODAY?” I'd take that bet. Pick your angle on the open lagoon, cut the fan, then take your hands off the controls. Both floats have to stay clear as the hull settles parallel to the dock. The bit I want to play over and over is the last metre, when you're quite sure you've overcooked it and the stern is still coming round.
+
+   I'd add a fan cut and restart to `src/vehicles/boats.js`, keep the existing slide and water drag, and let `src/game/park.js` judge the resting hull against a pair of floats beside the rental berth.
+
+3. **The long way round with a cake.** Somebody at the Moonlite Motor Inn has ordered a three-tier birthday cake from Old Town. The top tier is on a little cardboard disc. Every hard stop slides it a bit. I'd put a tiny rear-view mirror on the HUD so you can watch the icing creep sideways and plot a lovely gentle bend to coax it back. Finally, a reason to feel smug about spotting a queue two blocks up Lumina Boulevard.
+
+   I'd make this a repeatable courier job in a new `src/game/cakeRun.js`. Feed changes in car velocity from `src/vehicles/vehicles.js` into one sliding disc with friction. Let the usual lights and traffic supply all the difficulty. At the motel, put the candles on wherever the top tier ended up.
 
 ## Antigravity (Google, Gemini)
 
