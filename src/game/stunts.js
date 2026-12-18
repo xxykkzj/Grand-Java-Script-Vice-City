@@ -3,24 +3,32 @@
 // height and flips, cash, and the jump goes on your list (kept with the save; the pause panel shows
 // "stunts found x/8"). The vertical physics are in vehicles/vehicles.js (onTakeoff / onLand).
 import { reducedMotion, damp, clamp } from '../core/util.js';
+import { BASCULE_MAX_LIFT, BASCULE_STUNT_MIN, basculeLanded } from '../world/links.js';
 import * as THREE from 'three';
 
 const $ = (id) => document.getElementById(id);
+// Dynamic drawbridge stunt (T-045): kept here so i18n-extract picks up the English name for T-020c.
+const DRIFTWOOD_STUNT = { id: 'driftwood', name: 'DRIFTWOOD LEAP', vmin: 14 };
 
 export function createStunts(game) {
   const { vehicles, hud, audio, L, camera } = game;
   const save = game.save;
   if (!Array.isArray(save.stunts)) save.stunts = [];
-  const ramps = L.ramps, total = ramps.length;
+  const ramps = L.ramps, total = ramps.length + 1;
   const stats = { jumps: 0, clean: 0, last: null };
   const banner = $('airtime');
   let jump = null, slow = 0, bannerT = 0, camOn = false;
   const camPos = new THREE.Vector3(), look = new THREE.Vector3();
 
   vehicles.onTakeoff = (c, surface, speed) => {
-    if (c !== game.vehicle || !surface.stunt) return;
-    const r = surface.stunt;
-    jump = { r, c, x: c.x, z: c.z, y0: c.y, speed, fast: speed >= r.vmin, t: 0, high: 0 };
+    if (c !== game.vehicle) return;
+    let r = surface.stunt;
+    if (!r && surface.basculeStunt) {
+      if (surface.bascule.lift * BASCULE_MAX_LIFT < BASCULE_STUNT_MIN) return;
+      r = DRIFTWOOD_STUNT;
+    }
+    if (!r) return;
+    jump = { r, c, x: c.x, z: c.z, y0: c.y, speed, fast: speed >= r.vmin, t: 0, high: 0, bascule: surface.bascule || null, dir: surface.dir || 0 };
     stats.jumps++;
     if (jump.fast) {
       slow = 1.6;
@@ -32,12 +40,14 @@ export function createStunts(game) {
       }
     }
   };
-  vehicles.onLand = (c, impact, surface, flipA) => land(c, flipA);
-  function land(c, flipA) {
+  vehicles.onLand = (c, impact, surface, flipA) => land(c, flipA, surface);
+  function land(c, flipA, surface = null) {
     if (!jump || c !== jump.c) return;
     const r = jump.r, L2 = r.land;
     const dist = Math.hypot(c.x - jump.x, c.z - jump.z), height = Math.max(0, jump.high), flips = Math.floor((flipA + 0.9) / (Math.PI * 2));
-    const inZone = c.x > L2.x0 && c.x < L2.x1 && c.z > L2.z0 && c.z < L2.z1;
+    const inZone = jump.bascule
+      ? basculeLanded(jump.bascule, jump.dir, c, surface)
+      : (c.x > L2.x0 && c.x < L2.x1 && c.z > L2.z0 && c.z < L2.z1);
     const clean = jump.fast && inZone && !c.wreck;
     stats.last = { id: r.id, clean, dist: +dist.toFixed(1), height: +height.toFixed(1), flips, fast: jump.fast, inZone, speed: +jump.speed.toFixed(1) };
     jump = null;

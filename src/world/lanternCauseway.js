@@ -17,11 +17,11 @@ import { hdr } from '../core/quality.js';
 import { createGlow } from './glow.js';
 import { footprint, onLand } from './layout.js';
 import { wetDeckMaterial } from './wetDeck.js';
-import { LANTERN, LANTERN_KEY, LINKS, pointAt, profileY, linkHit, linkDist, linkWet } from './links.js';
+import { LANTERN, LANTERN_KEY, LINKS, BASCULE_MAX_LIFT, pointAt, profileY, linkHit, linkDist, linkWet } from './links.js';
 import * as LM from './lanternModels.js';
 
 const LIFT_T = 6, WARN_T = 2.5, HOLD_T = 5;
-const MAX_LIFT = 1.3;                    // radians: the leaves stand at about 75 degrees
+const GATE_T = 1.1, GATE_UP = 1.40;      // barrier arm lowering/raising time (s) and upright angle (~80 deg)
 
 export function buildLantern(scene, L) {
   let game = null;                       // (attach() hands it over once the boats and the cars exist)
@@ -71,18 +71,37 @@ export function buildLantern(scene, L) {
     const p = pointAt(C, a.s), len = a.s1 - a.s0;
     place(LM.archSpan(1, len, (z) => profileY(C, a.s + z), a.open), p.x, 0, p.z, yawOf(p), chunkOf(a.s));
   }
-  // ---- the bascules: fixed parts in the chunk, a mesh per leaf that turns about its heel
+  // ---- the bascules: fixed parts in the chunk, a mesh per leaf that turns about its heel, and instanced animated
+  // barrier arms (lower on warning, break/swing away when a player vehicle drives through them)
   const leafMat = wetDeckMaterial('lantern-leaf', null);
+  let barSolidGeo = null, barNeonGeo = null;
+  const barrierArms = [];
   for (const b of C.bascules) {
     // (at a bend the two runs' headings average: the leaves line up with both within half a metre)
     const pa = pointAt(C, b.s0), pb = pointAt(C, b.s1), yaw = Math.atan2(pa.ux + pb.ux, pa.uz + pb.uz);
-    const piece = place(LM.bascule(1, b.gap), b.x, 0, b.z, yaw, chunkOf(b.s0 - 1));
+    const piece = place(LM.bascule(1, b.gap, { staticBarriers: false }), b.x, 0, b.z, yaw, chunkOf(b.s0 - 1));
+    const c = Math.cos(yaw), sn = Math.sin(yaw);
     b.leaves = piece.leaves.map((lf) => {
-      const pivot = new THREE.Group(), c = Math.cos(yaw), sn = Math.sin(yaw), [px, py, pz] = lf.pivot;
+      const pivot = new THREE.Group(), [px, py, pz] = lf.pivot;
       pivot.position.set(b.x + px * c + pz * sn, py, b.z - px * sn + pz * c); pivot.rotation.order = 'YXZ'; pivot.rotation.y = yaw;
       const mesh = new THREE.Mesh(lf.solid, leafMat); pivot.add(mesh); group.add(pivot);
       stats.tris += lf.solid.attributes.position.count / 3;
       return { pivot, dir: lf.dir };
+    });
+    b.gate = 0;
+    b.barriers = (piece.barriers || []).map((br) => {
+      if (!barSolidGeo && br.side > 0) { barSolidGeo = br.solid; barNeonGeo = br.neon; }
+      else { br.solid.dispose(); br.neon.dispose(); }
+      const [px, py, pz] = br.pivot;
+      const arm = {
+        idx: barrierArms.length,
+        wx: b.x + px * c + pz * sn, wy: py, wz: b.z - px * sn + pz * c,
+        baseYaw: yaw + (br.side < 0 ? Math.PI : 0),
+        side: br.side, end: br.end, gateS: br.end < 0 ? b.gates[0] : b.gates[1],
+        broken: false, breakT: 0, swing: 0, swingDir: 1, droop: 0,
+      };
+      barrierArms.push(arm);
+      return arm;
     });
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
       const p = pointAt(C, b.s + sz * (b.gap / 2 + 2));
@@ -125,6 +144,26 @@ export function buildLantern(scene, L) {
       stats.tris += g.attributes.position.count / 3;
       group.add(new THREE.Mesh(g, mat));
     }
+  }
+  let barSolidMesh = null, barNeonMesh = null;
+  const _bm = new THREE.Matrix4(), _bp = new THREE.Vector3(), _bq = new THREE.Quaternion(), _be = new THREE.Euler(0, 0, 0, 'YXZ'), _bs = new THREE.Vector3(1, 1, 1);
+  const setBarMatrix = (arm, gate) => {
+    if (!barSolidMesh) return;
+    const ry = arm.broken ? arm.baseYaw + arm.swingDir * arm.swing : arm.baseYaw;
+    const rz = arm.broken ? arm.droop : -(1 - gate) * GATE_UP;
+    _be.set(0, ry, rz); _bq.setFromEuler(_be);
+    _bm.compose(_bp.set(arm.wx, arm.wy, arm.wz), _bq, _bs);
+    barSolidMesh.setMatrixAt(arm.idx, _bm);
+    barNeonMesh.setMatrixAt(arm.idx, _bm);
+  };
+  if (barSolidGeo && barrierArms.length) {
+    barSolidMesh = new THREE.InstancedMesh(barSolidGeo, solidMat, barrierArms.length);
+    barNeonMesh = new THREE.InstancedMesh(barNeonGeo, neonMat, barrierArms.length);
+    barSolidMesh.frustumCulled = barNeonMesh.frustumCulled = false;
+    for (const arm of barrierArms) setBarMatrix(arm, 0);
+    barSolidMesh.instanceMatrix.needsUpdate = barNeonMesh.instanceMatrix.needsUpdate = true;
+    group.add(barSolidMesh, barNeonMesh);
+    stats.tris += (barSolidGeo.attributes.position.count + barNeonGeo.attributes.position.count) / 3 * barrierArms.length;
   }
   stats.tris = Math.round(stats.tris);
   const glow = createGlow(group, glows.length + 4);
@@ -199,7 +238,52 @@ export function buildLantern(scene, L) {
         if (b.lift <= 0) { to('closed'); b.cool = 3; }
         break;
     }
-    for (const lf of b.leaves) lf.pivot.rotation.x = -lf.dir * b.lift * MAX_LIFT;
+    for (const lf of b.leaves) lf.pivot.rotation.x = -lf.dir * b.lift * BASCULE_MAX_LIFT;
+    // Animate barrier arms (lower on warning/open, raise when closed) and break them when a player vehicle drives through.
+    const gateWant = b.state === 'closed' ? 0 : 1;
+    b.gate = b.gate || 0;
+    if (b.gate < gateWant) b.gate = Math.min(gateWant, b.gate + dt / GATE_T);
+    else if (b.gate > gateWant) b.gate = Math.max(gateWant, b.gate - dt / GATE_T);
+    if (b.barriers && b.barriers.length) {
+      if (b.state === 'closed' && b.gate < 0.05) {
+        for (const arm of b.barriers) if (arm.broken) { arm.broken = false; arm.breakT = 0; arm.swing = 0; arm.droop = 0; }
+      }
+      if (b.gate > 0.35 && game && game.vehicles) {
+        for (const c of game.vehicles.all()) {
+          if (c.off || c.ai || c.sink || c.kind === 'heli' || (c.y || 0) > 2.2) continue;
+          const sp = c.kind === 'tank' ? Math.abs(c.speed || 0) : Math.hypot(c.vx || 0, c.vz || 0);
+          if (sp < 1.5) continue;
+          const h = linkHit(C, c.x, c.z, 2);
+          if (!h || Math.abs(h.lat) > C.hw) continue;
+          const hl = (c.len || 4.4) * 0.5, g = C.segs[h.seg];
+          const vs = (c.vx || 0) * g.ux + (c.vz || 0) * g.uz;
+          const travelDir = vs >= 0 ? 1 : -1;
+          let hit = false;
+          for (const arm of b.barriers) {
+            if (arm.broken || Math.abs(h.s - arm.gateS) > hl + 0.6 || arm.side * (-h.lat) <= -1.8) continue;
+            arm.broken = true; arm.breakT = 0; arm.swing = 0; arm.droop = 0; arm.swingDir = arm.side * travelDir;
+            stats.barriersBroken = (stats.barriersBroken || 0) + 1;
+            if (!hit) {
+              hit = true;
+              if (game.audio) game.audio.thud(Math.min(0.75, Math.max(0.25, sp / 25)));
+              if (game.fx) game.fx.sparks(arm.wx, 1.1, arm.wz, 12, '#ffd166');
+              if (game.damage) game.damage.hit(c, 2, 'world');
+              if (c.kind !== 'tank') { c.vx *= 0.96; c.vz *= 0.96; }
+            }
+          }
+        }
+      }
+      for (const arm of b.barriers) {
+        if (arm.broken) {
+          arm.breakT += dt;
+          const k = Math.min(1, arm.breakT / 0.28);
+          arm.swing = (1 - Math.pow(1 - k, 3)) * 1.72 + Math.sin(k * Math.PI) * 0.18;
+          arm.droop = Math.min(0.28, arm.breakT * 1.2);
+        }
+        setBarMatrix(arm, b.gate);
+      }
+      if (barSolidMesh) barSolidMesh.instanceMatrix.needsUpdate = barNeonMesh.instanceMatrix.needsUpdate = true;
+    }
   }
   // a boat's horn near a bascule asks for it (vehicles/boats.js calls onHorn: the airboat has one)
   const horn = (bt) => { for (const b of C.bascules) if (Math.hypot(bt.x - b.x, bt.z - b.z) < 90) { b.req = 8; stats.horns = (stats.horns || 0) + 1; } };
@@ -218,7 +302,13 @@ export function buildLantern(scene, L) {
     },
     setLights(neonK) { neonMat.color.setScalar((0.5 + neonK * 0.9) * (1 + hdr.neon * neonK)); },
     debug: {
-      state: () => C.bascules.map((b) => ({ id: b.id, state: b.state, lift: +b.lift.toFixed(2), x: +b.x.toFixed(1), z: +b.z.toFixed(1), s: +b.s.toFixed(1), gates: b.gates.map((v) => +v.toFixed(1)) })),
+      state: () => C.bascules.map((b) => ({
+        id: b.id, state: b.state, lift: +b.lift.toFixed(2),
+        angleDeg: +(b.lift * BASCULE_MAX_LIFT * 180 / Math.PI).toFixed(1),
+        gate: +(b.gate || 0).toFixed(2),
+        broken: (b.barriers || []).filter((a) => a.broken).length,
+        x: +b.x.toFixed(1), z: +b.z.toFixed(1), s: +b.s.toFixed(1), gates: b.gates.map((v) => +v.toFixed(1)),
+      })),
       // ask a bascule to open (as a horn would) for sec seconds
       ask(id, sec = 8) { const b = C.bascules.find((q) => q.id === id); if (b) b.force = sec; return !!b; },
       // run the drawbridges' logic for sec seconds of game time (the checks: software GL runs at a few fps)

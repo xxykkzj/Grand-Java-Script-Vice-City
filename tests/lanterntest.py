@@ -158,14 +158,154 @@ with sync_playwright() as p:
         c.evtCar = false; return { held, after: { s: +sAt.toFixed(1), state: br.state()[0].state } }; }""")
     ok('traffic waits at the stop line while the bascule is up', tr['held']['state'] in ('open', 'opening') and tr['held']['s'] < tr['held']['gate'] - 2 and 0 <= tr['held']['speed'] < 0.3, tr)
     ok('and drives on across once it is down', tr['after']['s'] > tr['held']['gate'] + 30, tr)
-    pc = J("""() => { const g = __neon, d = g.debug, br = g.lantern.debug, bz = br.state()[0]; const p = br.point(bz.s - 60);
-        const v = g.vehicles.cars[d.asType('sedan', p.x, p.z, Math.atan2(p.ux, p.uz))]; d.drive(v); br.ask('driftwood', 20);
-        // let the traffic already on the leaves drive off before they lift (br.tick alone froze them there, A8 handoff)
-        for (let i = 0; i < 30 * 12; i++) { g.traffic.update(1 / 30, 300 + i / 30); g.lantern.update(1 / 30); }
-        const ctl = { throttle: 1, steer: 0, hand: false }; let sMax = 0;
-        for (let i = 0; i < 30 * 8; i++) { g.vehicles.update(1 / 30, ctl, g.cam, g.player); g.sinking.update(1 / 30); const h = br.hit(v.x, v.z); if (h) sMax = Math.max(sMax, h.s); }
-        const r = { sMax: +sMax.toFixed(1), gate: bz.gates[0], state: br.state()[0].state, sink: !!v.sink }; br.tick(40); return r; }""")
-    ok('a driven car is held at the barrier while the bascule is up', pc['state'] == 'open' and pc['sMax'] < pc['gate'] + 0.5 and not pc['sink'], pc)
+    # ---- T-045: jump the opening drawbridge, break the barriers, slow drop & bail, steep leaf wall, walker held
+    jump = J("""() => {
+        const g = __neon, d = g.debug, br = g.lantern.debug, dt = 1 / 30;
+        const wasPaused = g.paused; g.paused = true;
+        d.leave(); g.swim.sleep(g.cam); br.tick(40);
+        // keep stray AI traffic off the bascule so clearOf(b) opens cleanly
+        const b0 = br.state()[0], s0 = b0.s - 13, s1 = b0.s + 13;
+        for (const c of g.vehicles.cars) {
+            if (c.off) continue;
+            const h = br.hit(c.x, c.z);
+            if (h && h.s > b0.gates[0] - 40 && h.s < b0.gates[1] + 40) c.off = true;
+        }
+        br.ask('driftwood', 20);
+        for (let i = 0; i < 30 * 6; i++) {
+            g.lantern.update(dt);
+            const st = br.state()[0];
+            if (st.state === 'opening' && st.lift >= 0.10) break;
+        }
+        const p = br.point(b0.s - 34), yaw = Math.atan2(p.ux, p.uz);
+        const v = g.vehicles.cars[d.asType('sedan', p.x, p.z, yaw)];
+        v.y = v.gy = 0; v.vx = p.ux * 25; v.vz = p.uz * 25; v.air = false; v.surf = null; v.sink = null;
+        d.drive(v);
+        const hp0 = v.hp, ctl = { throttle: 1, steer: 0, hand: false };
+        let takeoff = null, airT = 0, apex = 0, sMax = 0, landed = null;
+        for (let i = 0; i < 30 * 4; i++) {
+            const wasAir = !!v.air, prevSp = Math.hypot(v.vx, v.vz);
+            g.vehicles.update(dt, ctl, g.cam, g.player);
+            g.sinking.update(dt);
+            g.lantern.update(dt);
+            g.stunts.update(dt);
+            const h = br.hit(v.x, v.z);
+            if (h) sMax = Math.max(sMax, h.s);
+            if (!wasAir && v.air && !takeoff) {
+                const st = br.state()[0];
+                takeoff = { speed: +prevSp.toFixed(1), vy: +v.vy.toFixed(2), angleDeg: st.angleDeg, y: +v.y.toFixed(2), s: h ? +h.s.toFixed(1) : null };
+            }
+            if (v.air) { airT += dt; apex = Math.max(apex, v.y); }
+            else if (takeoff && !landed) { landed = { s: h ? +h.s.toFixed(1) : null, y: +v.y.toFixed(2), t: +(i * dt).toFixed(2) }; }
+        }
+        const stAfter = br.state()[0], stLast = g.stunts.stats.last;
+        const out = {
+            takeoff, landed, airT: +airT.toFixed(2), apex: +apex.toFixed(2), sMax: +sMax.toFixed(1), s1: +s1.toFixed(1),
+            sink: !!v.sink, hpLost: +(hp0 - v.hp).toFixed(1), broken: stAfter.broken,
+            stunt: stLast, saved: g.save.stunts.includes('driftwood'),
+            card: document.getElementById('airn')?.textContent || '',
+        };
+        br.tick(40); d.leave(); g.paused = wasPaused;
+        return out;
+    }""")
+    ok('fast car breaks barrier and clears the opening Driftwood Bascule',
+       bool(jump['takeoff']) and bool(jump['landed']) and jump['sMax'] > jump['s1'] + 2 and not jump['sink'] and jump['broken'] >= 1, jump)
+    ok('DRIFTWOOD LEAP stunt fires and records in save',
+       bool(jump['stunt']) and jump['stunt']['id'] == 'driftwood' and jump['stunt']['clean'] and jump['saved'] and jump['card'] == 'DRIFTWOOD LEAP', jump)
+
+    slow = J("""() => {
+        const g = __neon, d = g.debug, br = g.lantern.debug, dt = 1 / 30;
+        const wasPaused = g.paused; g.paused = true;
+        d.leave(); g.swim.sleep(g.cam); br.tick(40);
+        const b0 = br.state()[0], s0 = b0.s - 13;
+        for (const c of g.vehicles.cars) {
+            if (c.off) continue;
+            const h = br.hit(c.x, c.z);
+            if (h && h.s > b0.gates[0] - 40 && h.s < b0.gates[1] + 40) c.off = true;
+        }
+        br.ask('driftwood', 25);
+        for (let i = 0; i < 30 * 6; i++) {
+            g.lantern.update(dt);
+            const st = br.state()[0];
+            if (st.state === 'opening' && st.lift >= 0.30) break;
+        }
+        const p = br.point(s0 - 8), yaw = Math.atan2(p.ux, p.uz);
+        const v = g.vehicles.cars[d.asType('sedan', p.x, p.z, yaw)];
+        v.y = v.gy = 0; v.vx = p.ux * 5.2; v.vz = p.uz * 5.2; v.air = false; v.surf = null; v.sink = null;
+        d.drive(v); g.cam.yaw = yaw;
+        const ctl = { throttle: 0, steer: 0, hand: false };
+        const swCtl = { move: 0, strafe: 0, sprint: false, down: false, up: false };
+        let bailed = false, swimFrames = 0, broken = 0;
+        for (let i = 0; i < 30 * 7; i++) {
+            if (g.vehicle === v && !v.sink && !v.air) {
+                const sp = Math.hypot(v.vx, v.vz);
+                if (sp < 5.0 || sp > 5.4) { v.vx = p.ux * 5.2; v.vz = p.uz * 5.2; }
+            }
+            g.vehicles.update(dt, ctl, g.cam, g.player);
+            g.sinking.update(dt);
+            // keep the leaves right at ~24 deg so we test the slow drop across the ramped gap
+            g.lantern.update(0.0001);
+            broken = Math.max(broken, br.state()[0].broken);
+            if (v.sink && g.vehicle !== v) bailed = true;
+            if (g.vehicle !== v) {
+                g.swim.update(dt, swCtl, g.cam);
+                if (g.swim.wet && g.swim.mode === 'swim') swimFrames++;
+            }
+        }
+        const sw = g.swim.state();
+        const out = { sink: !!v.sink, bailed, swimFrames, broken, angleDeg: br.state()[0].angleDeg, swim: { wet: sw.wet, mode: sw.mode, depth: sw.depth } };
+        v.sink = null; br.tick(40); d.leave(); g.swim.sleep(g.cam); g.paused = wasPaused;
+        return out;
+    }""")
+    ok('slow car breaks barrier, drops into the gap, sinks and driver bails to swim',
+       slow['sink'] and slow['bailed'] and slow['swim']['wet'] and slow['swimFrames'] > 0 and slow['broken'] >= 1, slow)
+
+    wall = J("""() => {
+        const g = __neon, d = g.debug, br = g.lantern.debug, dt = 1 / 30;
+        const wasPaused = g.paused; g.paused = true;
+        d.leave(); g.swim.sleep(g.cam); br.tick(40);
+        const b0 = br.state()[0], s0 = b0.s - 13;
+        for (const c of g.vehicles.cars) {
+            if (c.off) continue;
+            const h = br.hit(c.x, c.z);
+            if (h && h.s > b0.gates[0] - 40 && h.s < b0.gates[1] + 40) c.off = true;
+        }
+        br.ask('driftwood', 25);
+        for (let i = 0; i < 30 * 15; i++) {
+            g.lantern.update(dt);
+            if (br.state()[0].state === 'open') break;
+        }
+        const p = br.point(b0.s - 40), yaw = Math.atan2(p.ux, p.uz);
+        const v = g.vehicles.cars[d.asType('sedan', p.x, p.z, yaw)];
+        v.y = v.gy = 0; v.vx = p.ux * 22; v.vz = p.uz * 22; v.air = false; v.surf = null; v.sink = null;
+        d.drive(v);
+        const hp0 = v.hp, ctl = { throttle: 1, steer: 0, hand: false };
+        let sMax = 0, yMax = 0;
+        for (let i = 0; i < 30 * 3; i++) {
+            g.vehicles.update(dt, ctl, g.cam, g.player);
+            g.sinking.update(dt);
+            g.lantern.update(dt);
+            const h = br.hit(v.x, v.z);
+            if (h) sMax = Math.max(sMax, h.s);
+            yMax = Math.max(yMax, v.y);
+        }
+        // also check a walker stays held at the barrier while the bascule is up
+        d.leave();
+        const pw = br.point(b0.gates[0] - 4), pf = br.point(b0.s);
+        d.foot(pw.x, 0, pw.z);
+        const wk = d.walkOut([[pf.x, pf.z, 'into-gap']], { maxT: 3, blind: true });
+        const wh = br.hit(wk.out[0].at[0], wk.out[0].at[2]);
+        const out = {
+            state: br.state()[0].state, angleDeg: br.state()[0].angleDeg, broken: br.state()[0].broken,
+            sMax: +sMax.toFixed(1), s0: +s0.toFixed(1), yMax: +yMax.toFixed(2), hpLost: +(hp0 - v.hp).toFixed(1), sink: !!v.sink,
+            walkerS: wh ? +wh.s.toFixed(1) : null, gate: b0.gates[0], walkerWet: wk.wetFrames,
+        };
+        br.tick(40); g.paused = wasPaused;
+        return out;
+    }""")
+    ok('fully raised bascule (>25 deg) is a wall crash, not a launch',
+       wall['state'] == 'open' and wall['broken'] >= 1 and wall['sMax'] < wall['s0'] + 1.5 and wall['yMax'] < 1.0 and wall['hpLost'] > 5 and not wall['sink'], wall)
+    ok('people on foot stay held at the barrier while the bascule is up',
+       wall['walkerS'] is not None and wall['walkerS'] < wall['gate'] + 0.5 and wall['walkerWet'] == 0, wall)
 
     ok('checks still clean after the run', J(f"{D}.footprints().bad") == [] and J(f"{D}.propsOnRoad()") == [])
     ok('no page errors', errs == [], errs[:2])
