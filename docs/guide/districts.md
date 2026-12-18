@@ -129,7 +129,9 @@ Drive, ride, or skate east from the end of Lumina Boulevard across the **Lumina 
 - **Tier 3 (28–30 m summit):** The **Wave 86 FM Observatory** and its 26 m radio mast, **Summit Helipad** (open for helicopter landings), **Villa Horizon**, **Sunset Bluff Overlook**, and **South Summit Overlook**.
 - **Grand Stair:** Lower and upper limestone stair flights linking the three tiers on foot, alongside full road, traffic, GPS, and street-map integration.
 
-> **Work in progress:** Palisade Heights' terrain, roads, landmarks, and navigation are playable today. Its dedicated activities (time trials, interactive Drive-In, buyable Villa Sol home, headland stunts, Palisade wildlife/album chapter, and story jobs) are scheduled in upcoming tasks (`T-025`–`T-027` on `docs/collab/BOARD.md`).
+Six camera icons mark Palisade photo spots. Use `B` / **Camera** and `L` / **Album** for its 12-page chapter: eight wildlife moments and four vistas. Completing the chapter awards $1,500, the **Palisade Naturalist** badge and the **Polaroid** filter, independently of the Sawgrass album.
+
+> **Work in progress:** Palisade Heights' terrain, roads, landmarks, and navigation are playable today. Its dedicated activities (time trials, interactive Drive-In, buyable Villa Sol home, headland stunts, and story jobs) are scheduled in upcoming tasks (`T-025`–`T-027` on `docs/collab/BOARD.md`).
 
 ---
 

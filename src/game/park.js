@@ -22,7 +22,10 @@ import { OUTFITS } from './story.js';
 import { makeCastNPC, addLook } from './interiors.js';
 import { CAST_ROW, hairPieces } from '../actors/blocky.js';
 import { SUNNY_LINES, SUNNY_LOOK } from './parkLines.js';
-import { ALBUM, ALBUM_COMPLETE_REWARD } from './parkAlbum.js';
+import { ALBUM as SAWGRASS_ALBUM, ALBUM_COMPLETE_REWARD } from './parkAlbum.js';
+import { PALISADE_ALBUM, PALISADE_REWARD, palisadeVistas } from './palisadeAlbum.js';
+import { inPalisade } from '../world/palisade.js';
+const ALBUM = [...SAWGRASS_ALBUM, ...PALISADE_ALBUM];
 import { parkDefaults } from './saves.js';
 import { OUTPOST, SUNNY_AT, TOWER, SLALOM, inPark, onBridge, PARK_ZONES, inIdleZone, RELIC, parkBed } from '../world/park.js';
 
@@ -31,6 +34,7 @@ const WL = -0.6;
 export const ALBUM_KEY = 'neon-coast-album';
 // what the wildlife can be seen doing (actors/parkfauna.js); an entry asking for anything else stays a silhouette
 export const KNOWN = {
+  ...Object.fromEntries(PALISADE_ALBUM.map(e => [e.subject, PALISADE_ALBUM.filter(p => p.subject === e.subject).map(p => p.action)])),
   gator: ['idle', 'basking', 'sliding', 'swim'], spoonbill: ['idle', 'feeding', 'takeoff', 'flying', 'group'], heron: ['idle', 'feeding', 'takeoff', 'flying'],
   pelican: ['flying', 'dive', 'swim', 'idle', 'feeding', 'takeoff'], manatee: ['swim', 'roll', 'idle'], panther: ['silhouette', 'idle'], raccoon: ['idle', 'feeding'],
   // phase 2
@@ -103,7 +107,7 @@ export function createPark(game, scene, parkWorld, fauna) {
   const nearSunny = () => !game.vehicle && Math.abs(player.pos.y - OUTPOST.floor) < 0.6 && Math.hypot(player.pos.x - CX, player.pos.z - CZ) < 1.9;
   function talk() {
     stats.talks++;
-    const n = Object.keys(PK.album).length, total = ALBUM.length;
+    const n = SAWGRASS_ALBUM.filter(e => PK.album[e.id]).length, total = SAWGRASS_ALBUM.length;
     let line = null;
     if (total && n >= total && !PK.done) { PK.done = 1; line = pick(SUNNY_LINES.albumDone); game.persist(); }
     else if (n > (PK.shown || 0)) { PK.shown = n; line = pick(SUNNY_LINES.photoGood); game.persist(); }
@@ -260,7 +264,9 @@ export function createPark(game, scene, parkWorld, fauna) {
   };
   // the framed animals (in the yellow box, big enough, not hidden behind a building) and the best album page among them
   function frame() {
-    const list = fauna.sightable(), when = nowWhen(), cam = camera.position, inBox = [];
+    // A snap can follow an aim before the renderer updates the camera (including while paused).
+    camera.updateMatrixWorld();
+    const list = [...fauna.sightable(), ...(game.palisadeFauna?.sightable() || []), ...palisadeVistas(game)], when = nowWhen(), cam = camera.position, inBox = [];
     const th = Math.tan(camera.fov * PI / 360);
     for (const o of list) {
       _v.set(o.x, o.y, o.z).project(camera);
@@ -276,7 +282,7 @@ export function createPark(game, scene, parkWorld, fauna) {
     const pages = ALBUM.filter((e) => e).sort((a, b) => (NEEDS[b.id] ? 1 : 0) - (NEEDS[a.id] ? 1 : 0));
     // (the biggest animal in the frame with a page still to be had wins)
     scan: for (const o of inBox) for (const e of pages) {
-      if (!e || e.subject !== o.species) continue;
+      if (!e || e.subject !== o.species || (o.chapter || null) !== (e.chapter || null)) continue;
       if (NEEDS[e.id] && !o.tags.includes(NEEDS[e.id])) continue;
       const okA = !e.action || o.tags.includes(e.action), okW = !e.where || e.where === 'any' || e.where === o.where || (e.where === 'bay' && !inPark(o.x, o.z, -10)), okT = !e.when || when.has(e.when);
       if (okA && okW && okT) { if (!PK.album[e.id] || !page) { page = { e, o }; if (!PK.album[e.id]) break scan; } }
@@ -314,7 +320,11 @@ export function createPark(game, scene, parkWorld, fauna) {
     const reward = grant(e.reward);
     hud.toast('NEW ALBUM PAGE: ' + String(e.title).toUpperCase(), reward + ' · ' + Object.keys(PK.album).length + ' / ' + ALBUM.length);
     audio.pickup();
-    if (ALBUM.length && ALBUM.every((q) => PK.album[q.id])) setTimeout(albumComplete, 2600);
+    if (SAWGRASS_ALBUM.every(q => PK.album[q.id])) setTimeout(albumComplete, 2600);
+    if (PALISADE_ALBUM.every(q => PK.album[q.id]) && !PK.badges.includes(PALISADE_REWARD.badge)) {
+      const prize = grant(PALISADE_REWARD);
+      hud.toast('PALISADE CHAPTER COMPLETE', prize);
+    }
     game.persist();
     if (api.onPage) api.onPage(e);
   }
@@ -377,7 +387,7 @@ export function createPark(game, scene, parkWorld, fauna) {
     const total = ALBUM.length, have = ALBUM.filter((e) => e && PK.album[e.id]).length;
     const head = alEl.querySelector('.ah'), grid = alEl.querySelector('.ag'), info = alEl.querySelector('.ai');
     head.textContent = '';
-    const t = document.createElement('b'); t.textContent = 'SAWGRASS KEY · WILDLIFE ALBUM';
+    const t = document.createElement('b'); t.textContent = 'SAWGRASS KEY + PALISADE PHOTO ALBUM';
     const n = document.createElement('span'); n.textContent = `${have} / ${total} PAGES`;
     const fl = document.createElement('span'); fl.className = 'af'; fl.textContent = 'FILTER: ' + (PK.filter ? PK.filter.toUpperCase() : 'NONE') + (PK.filters.length ? ' (F)' : '');
     const bd = document.createElement('span'); bd.className = 'ab'; bd.textContent = PK.badges.filter((x) => !x.startsWith('outfit:')).map((x) => '★ ' + x.toUpperCase()).join('  ') || 'NO BADGES YET';
@@ -389,7 +399,7 @@ export function createPark(game, scene, parkWorld, fauna) {
       const im = document.createElement('img'); im.alt = got ? e.title : 'Not photographed yet';
       im.src = got && thumbs[e.id] ? thumbs[e.id] : sil[e.subject] || (sil[e.subject] = silhouette(e.subject));
       if (got) im.style.filter = filterCss(PK.filter);
-      const cap = document.createElement('b'); cap.textContent = got ? e.title : '???';
+      const cap = document.createElement('b'); cap.textContent = (e.chapter ? 'PALISADE / ' : '') + (got ? e.title : '???');
       const rar = document.createElement('i'); rar.textContent = '★'.repeat(clamp(e.rarity | 0, 1, 3));
       card.append(im, cap, rar);
       card.addEventListener('click', () => { alSel = i; renderAlbum(); });
@@ -585,7 +595,7 @@ export function createPark(game, scene, parkWorld, fauna) {
     return null;
   }
   // extra hint keys on foot anywhere in the park (appended by app/hints.js)
-  const parkKeys = () => (S.inPark && (!game.vehicle || game.vehicle.boat) ? [['B', 'camera'], ['L', 'album']] : []);
+  const parkKeys = () => ((S.inPark || inPalisade(player.pos.x, player.pos.z, 20)) && (!game.vehicle || game.vehicle.boat) ? [['B', 'camera'], ['L', 'album']] : []);
   function touchButtons() {
     if (game.busy === BUSY.SCOPE) return [['Space', 'SNAP'], ['KeyW', 'ZOOM +'], ['KeyS', 'ZOOM −'], ['KeyL', 'ALBUM'], ['Escape', 'BACK']];
     if (game.busy === BUSY.ALBUM) return [['KeyF', 'FILTER'], ['Escape', 'CLOSE']];
@@ -594,7 +604,7 @@ export function createPark(game, scene, parkWorld, fauna) {
     if (e) return [['Space', 'JUMP'], ['KeyE', e], ['KeyB', 'CAMERA']];
     return null;
   }
-  const extraButtons = () => (S.inPark && (!game.vehicle || game.vehicle.boat) && !game.busy ? [['KeyB', 'CAMERA'], ['KeyL', 'ALBUM']] : []);
+  const extraButtons = () => ((S.inPark || inPalisade(player.pos.x, player.pos.z, 20)) && (!game.vehicle || game.vehicle.boat) && !game.busy ? [['KeyB', 'CAMERA'], ['KeyL', 'ALBUM']] : []);
   function blips(out) {
     if (game.inside) return;
     out.push({ x: OUTPOST.x, z: OUTPOST.z, color: '#ffd166', near: true, sq: true });

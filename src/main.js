@@ -55,6 +55,7 @@ import { createUnderwater } from './world/underwater.js';
 import { createMarine } from './actors/marine.js';
 import { createSinking } from './vehicles/sinking.js';
 import { createBoats } from './vehicles/boats.js';
+import { createPalisadeFauna } from './actors/palisadeFauna.js';
 import { createParkFauna } from './actors/parkfauna.js';
 import { createPark } from './game/park.js';
 import { quality } from './core/quality.js';
@@ -257,6 +258,7 @@ async function boot() {
   lantern.attach(game);
   // Sawgrass Key: the wildlife (actors/parkfauna.js), Ranger Sunny, the tower, the camera and album, the slalom (game/park.js)
   const fauna = game.fauna = timed('createParkFauna', () => createParkFauna(scene, game, parkWorld));
+  game.palisadeFauna = timed('createPalisadeFauna', () => createPalisadeFauna(scene, game, palisadeWorld));
   const park = game.park = timed('createPark', () => createPark(game, scene, parkWorld, fauna));
   // Act II's props, cast, scenes and perks (game/jobs2.js) dress systems made above
   timed('story.init', () => story.init());
