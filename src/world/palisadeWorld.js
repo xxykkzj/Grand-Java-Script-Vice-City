@@ -405,6 +405,17 @@ export function buildPalisade(scene, L, renderer) {
   // P1 retainingWall: +Z faces outward/downhill -> yaw = -PI/2 faces west (-X) toward the lower terrace.
   // A9: break the 100 m repeats at selected bays (Wall 1: z = -26, 14; Wall 2: z = -34, 26) with
   // architectural limestone step sections flanked by shorter wall runs, plus terraced planters.
+  // Lowest walkable ground under a footprint (hx by hz half-extents, rotated by yaw): props that sit on the sloped
+  // wall aprons take this as their base so no corner floats; the skirt/footing of the piece buries the rest.
+  const groundMin = (x, z, hx, hz, yaw = 0) => {
+    const cs = Math.cos(yaw), sn = Math.sin(yaw);
+    let lo = Infinity;
+    for (const ax of [-1, -0.5, 0, 0.5, 1]) for (const az of [-1, -0.5, 0, 0.5, 1]) {
+      const lx = ax * hx, lz = az * hz;
+      lo = Math.min(lo, L.surf.at(x + lx * cs + lz * sn, z - lx * sn + lz * cs, 99));
+    }
+    return lo;
+  };
   const placeDress = (groupId, kind, piece, x, z, yaw = 0, opts = {}) => {
     const y = opts.y !== undefined ? opts.y : palisadeY(x, z);
     const out = placePiece(piece, x, y, z, yaw, { tag: opts.tag || 'palisadeDress', ...opts });
@@ -425,9 +436,10 @@ export function buildPalisade(scene, L, renderer) {
     const wy = palisadeTierY(518, z);
     const h = Math.max(2.5, 14 - wy);
     if (z === -26 || z === 14) {
+      const sy = Math.min(wy, groundMin(522, z, 3.2, 3.0, -PI / 2));
       placePiece(PM.retainingWall(z - 6, 6.8, Math.max(2.5, 14 - palisadeTierY(518, z - 6.6))), 522, palisadeTierY(518, z - 6.6), z - 6.6, -PI / 2, { tag: 'retaining' });
       placePiece(PM.retainingWall(z + 6, 6.8, Math.max(2.5, 14 - palisadeTierY(518, z + 6.6))), 522, palisadeTierY(518, z + 6.6), z + 6.6, -PI / 2, { tag: 'retaining' });
-      placeDress('retainingBreaks', 'stepSection', PD.stepSection(z, Math.min(12, h), 6.4), 522, z, -PI / 2, { y: wy, tag: 'retaining', r: 3.4, allowSlope: true });
+      placeDress('retainingBreaks', 'stepSection', PD.stepSection(z, Math.min(12, 14 - sy), 6.4), 522, z, -PI / 2, { y: sy, tag: 'retaining', r: 3.4, allowSlope: true });
     } else {
       placePiece(PM.retainingWall(z, 20, h), 522, wy, z, -PI / 2, { tag: 'retaining' });
     }
@@ -437,9 +449,10 @@ export function buildPalisade(scene, L, renderer) {
     const topY = palisadeTierY(680, z);
     const h = Math.max(2.5, topY - wy);
     if (z === -34 || z === 26) {
+      const sy = Math.min(wy, groundMin(673, z, 3.2, 3.0, -PI / 2));
       placePiece(PM.retainingWall(z + 44, 6.8, Math.max(2.5, palisadeTierY(680, z - 6.6) - palisadeTierY(667, z - 6.6))), 673, palisadeTierY(667, z - 6.6), z - 6.6, -PI / 2, { tag: 'retaining' });
       placePiece(PM.retainingWall(z + 56, 6.8, Math.max(2.5, palisadeTierY(680, z + 6.6) - palisadeTierY(667, z + 6.6))), 673, palisadeTierY(667, z + 6.6), z + 6.6, -PI / 2, { tag: 'retaining' });
-      placeDress('retainingBreaks', 'stepSection', PD.stepSection(z + 70, Math.min(12, h), 6.4), 673, z, -PI / 2, { y: wy, tag: 'retaining', r: 3.4, allowSlope: true });
+      placeDress('retainingBreaks', 'stepSection', PD.stepSection(z + 70, Math.min(12, topY - sy), 6.4), 673, z, -PI / 2, { y: sy, tag: 'retaining', r: 3.4, allowSlope: true });
     } else {
       placePiece(PM.retainingWall(z + 50, 20, Math.max(2.5, 30 - wy)), 673, wy, z, -PI / 2, { tag: 'retaining' });
     }
@@ -734,18 +747,20 @@ export function buildPalisade(scene, L, renderer) {
     placeDress('transitStops', 'planter', PD.planter(617, 1), 744.5, 10.2, 0, { r: 1.3 });
     poolLamps.push([734, 10.5, 11, 0.48, '255,210,145']);
 
-    // 7. Retaining-wall planters & west-embankment step breaks (step bays at Wall 1 & Wall 2 placed in section 2)
-    for (const [i, z] of [-56, -6, 34].entries()) {
-      placeDress('retainingBreaks', 'planter', PD.planter(701 + i, 2), 519.6, z, -PI / 2, { y: palisadeTierY(518, z), r: 2.3, allowSlope: true });
+    // 7. Retaining-wall planters & west-embankment step breaks (step bays at Wall 1 & Wall 2 placed in section 2).
+    // Toe planters sit on the sloped apron (y = lowest ground under the footprint, skirt buries the rest);
+    // the crest planters stand on the flat Tier 2 lawn behind the wall coping (x >= 528.5, y = 14).
+    for (const [i, z] of [-54, -40, -8].entries()) {
+      placeDress('retainingBreaks', 'planter', PD.planter(701 + i, 2), 519.9, z, -PI / 2, { y: groundMin(519.9, z, 2.2, 0.95, -PI / 2) - 0.08, r: 2.3, allowSlope: true });
     }
     for (const [i, z] of [-46, -6, 24].entries()) {
-      placeDress('retainingBreaks', 'planter', PD.planter(711 + i, 0), 526.2, z, -PI / 2, { y: 14, r: 2.0 });
+      placeDress('retainingBreaks', 'planter', PD.planter(711 + i, 0), 530.0, z, -PI / 2, { y: 14, r: 2.0 });
     }
-    for (const [i, z] of [-54, -14, 6, 56].entries()) {
-      placeDress('retainingBreaks', 'planter', PD.planter(721 + i, 2), 670.6, z, -PI / 2, { y: palisadeTierY(667, z), r: 2.3, allowSlope: true });
+    for (const [i, z] of [-54, -14, 6].entries()) {
+      placeDress('retainingBreaks', 'planter', PD.planter(721 + i, 2), 670.8, z, -PI / 2, { y: groundMin(670.8, z, 2.2, 0.95, -PI / 2) - 0.08, r: 2.3, allowSlope: true });
     }
-    placeDress('retainingBreaks', 'stepSection', PD.stepSection(731, 3.2, 5.2), 486.8, -20.0, -PI / 2, { y: 0, r: 2.8, allowSlope: true });
-    placeDress('retainingBreaks', 'stepSection', PD.stepSection(732, 2.4, 5.2), 486.8, 6.0, -PI / 2, { y: 0, r: 2.8, allowSlope: true });
+    placeDress('retainingBreaks', 'stepSection', PD.stepSection(731, 3.2, 5.2), 486.8, -20.0, -PI / 2, { y: groundMin(486.8, -20.0, 2.6, 2.4, -PI / 2), r: 2.8, allowSlope: true });
+    placeDress('retainingBreaks', 'stepSection', PD.stepSection(732, 2.4, 5.2), 486.8, 6.0, -PI / 2, { y: groundMin(486.8, 6.0, 2.6, 2.4, -PI / 2), r: 2.8, allowSlope: true });
   }
 
   // ---- 7. Swaying coastal palms (1 InstancedMesh draw call; thinned on Low)
