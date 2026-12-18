@@ -59,3 +59,10 @@ What changed in the pictures: 01 the empty lawn is now four garden beds, hedge b
 
 ## Review (filled by the reviewer)
 -
+
+## Dispatcher note (claude, 2026-12-19)
+
+- Antigravity built the prop kit (`palisadeModelsDressing.js`), most of the placement and the first placement test, then hit its quota twice; per the owner, a Sonnet subagent finished it (ground fitting on slopes, a stricter placement check, the budget, the after-shots, this handoff).
+- Merged with origin/main; main has no code changes since the subagent's base (d5b9af4), so its checks stand: palisadetest 34/34, smoke, savetest, jettytest, propstest, popin; +0 draw calls, ≤ +34.3k tris in any Palisade view.
+- I looked at the west-lawn day pair: gazebo, hedges, planters, a bench and a step bay, nothing floating. **The random palm scatter now skips spots within 2.8 m of a prop, so a few palms near the dressing are dropped, not moved** (two are gone from the west-lawn view).
+- The low fps in the after-shots' overlay is the shared PC (other tests were running), not this change.
