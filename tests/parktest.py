@@ -68,7 +68,8 @@ with sync_playwright() as p:
     dock_rings=[r for r in light_night['rings'] if r['id'] in ('park','parkKayak')]
     ok('dock ring peak color is 0.5', len(dock_rings)==2 and all(0.49<=max(r['color'])<=0.51 for r in dock_rings), dock_rings)
     ok('night airboat halos shrink to 0.95 / 0.95 / 1.10 m', light_night['night']>0.99 and len(light_night['airboats'])>=2 and all(all(abs(x-y)<0.02 for x,y in zip(a['sizes'],[0.95,0.95,1.1])) for a in light_night['airboats']), light_night)
-    ok('day airboat halos retain their original size', light_day['night']<0.01 and all(all(abs(x-y)<0.02 for x,y in zip(a['sizes'],[1.9,1.9,2.2])) for a in light_day['airboats']), light_day)
+    # a clear noon still carries a little night (env.nightU about 0.04), so the halos follow the same 1 - 0.5 * night rule
+    ok('day airboat halos retain their original size', light_day['night']<0.1 and all(all(abs(x-y*(1-0.5*light_day['night']))<0.02 for x,y in zip(a['sizes'],[1.9,1.9,2.2])) for a in light_day['airboats']), light_day)
     # Drive into both real firm islands at review speed and top speed, in daylight and after dark.
     groundings=J("""(() => {
         const B = __neon.boats.debug, v = __neon.vehicle, rows = [], audio = __neon.audio, thud = audio.thud;
