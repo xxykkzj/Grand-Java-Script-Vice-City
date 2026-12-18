@@ -12,6 +12,33 @@ with sync_playwright() as p:
     ok('checks: doorCheck', J(f"{D}.doorCheck()")==[], J(f"{D}.doorCheck()"))
     ok('checks: beachCheck (+park)', J(f"{D}.beachCheck()")==[], J(f"{D}.beachCheck()")[:6])
     print('park world', J(f"{D}.parkWorld()"))
+    # T-034: inspect the rendered batches as well as placement data, so missing geometry cannot pass.
+    stakes=J("""(() => {
+        const pw = __neon.parkWorld, stakes = pw.bankStakes || [], a = pw.glow.points.geometry.attributes;
+        const body = pw.group.getObjectByName('park-structures'), caps = pw.group.getObjectByName('park-emissive');
+        const hasVertex = (mesh, x, y, z, r) => {
+            if (!mesh) return false;
+            const p = mesh.geometry.attributes.position;
+            for (let i = 0; i < p.count; i++) if (Math.abs(p.getX(i)-x)<r && Math.abs(p.getY(i)-y)<r && Math.abs(p.getZ(i)-z)<r) return true;
+            return false;
+        };
+        const mud = [[-846,412,3.4],[-873,449,3.2],[-912,452,3],[-905,488,3.3],[-831,475,3.1],[-946,444,2.9],[-812,494,3],[-870,418,2.8]];
+        const firm = [[-880,472,8,7],[-960,486,7,6]];
+        const bad = stakes.filter(s => {
+            const b = (s.kind === 'mud' ? mud : firm)[s.bank];
+            if (!b) return true;
+            const onBank = Math.hypot((s.x-b[0])/b[2], (s.z-b[1])/(b[3] || b[2])) <= 1.01;
+            const y = __neon.debug.parkSeaFn(s.x,s.z).bed, i = s.glowIndex;
+            return !onBank || y < -0.58 || Math.abs(y-s.y)>0.02 ||
+                !hasVertex(body,s.x,s.y-0.05,s.z,0.065) || !hasVertex(caps,s.x,s.y+1.02,s.z,0.115) ||
+                Math.abs(a.position.getX(i)-s.x)>0.001 || Math.abs(a.position.getY(i)-s.y-1.02)>0.001 || Math.abs(a.position.getZ(i)-s.z)>0.001 ||
+                a.aSize.getX(i)<1 || a.aSize.getX(i)>1.2 || a.aColor.getX(i)<0.4 || a.aColor.getX(i)>0.5 || a.aBase.getX(i)!==0;
+        });
+        return { count: stakes.length, mud: mud.map((_,i)=>stakes.filter(s=>s.kind==='mud'&&s.bank===i).length),
+            firm: firm.map((_,i)=>stakes.filter(s=>s.kind==='firm'&&s.bank===i).length), bad };
+    })()""")
+    ok('amber stakes mark all eight mudbanks and both firm hummocks', stakes['count']==16 and stakes['mud']==[1]*8 and stakes['firm']==[4]*2, stakes)
+    ok('stakes are rooted on banks with rendered caps and dim night halos', stakes['count']==16 and stakes['bad']==[], stakes['bad'])
     # --- drive across the trestle: up the key's abutment, along the deck, down onto the park road (software GL is
     # slow: the car is placed at each stage and driven with W held for a few seconds of game time)
     car=J(f"{D}.asType('sedan', -880, 132, 0)"); J(f"{D}.drive(__neon.vehicles.cars[{car}])"); J(f"{D}.camYaw(0)")
@@ -34,7 +61,39 @@ with sync_playwright() as p:
     # --- the airboat: rent at the outpost dock, open water, the flats, a mudbank, firm ground refused, a ramp hop
     B='__neon.boats.debug'
     r=J(f"{B}.rent(3)"); ok('rent an airboat at the park dock', r and r['on']=='airboat' and r['role']=='rent', r and r['b'])
+    J(f"{D}.time(12); __neon.env.setWeather('clear'); Object.assign(__neon.env.w, {{cloud:0,rain:0,fog:0}}); __neon.env.update(0); {B}.sim(1/30)")
+    light_day=J(f"{B}.lighting()")
+    J(f"{D}.time(22); __neon.env.update(0); {B}.sim(1/30)")
+    light_night=J(f"{B}.lighting()")
+    dock_rings=[r for r in light_night['rings'] if r['id'] in ('park','parkKayak')]
+    ok('dock ring peak color is 0.5', len(dock_rings)==2 and all(0.49<=max(r['color'])<=0.51 for r in dock_rings), dock_rings)
+    ok('night airboat halos shrink to 0.95 / 0.95 / 1.10 m', light_night['night']>0.99 and len(light_night['airboats'])>=2 and all(all(abs(x-y)<0.02 for x,y in zip(a['sizes'],[0.95,0.95,1.1])) for a in light_night['airboats']), light_night)
+    ok('day airboat halos retain their original size', light_day['night']<0.01 and all(all(abs(x-y)<0.02 for x,y in zip(a['sizes'],[1.9,1.9,2.2])) for a in light_day['airboats']), light_day)
+    # Drive into both real firm islands at review speed and top speed, in daylight and after dark.
+    groundings=J("""(() => {
+        const B = __neon.boats.debug, v = __neon.vehicle, rows = [], audio = __neon.audio, thud = audio.thud;
+        let sounds = 0; audio.thud = (...args) => { sounds++; return thud.apply(audio,args); };
+        try {
+            for (const hour of [12,22]) for (const speed of [10,31]) for (const [x,z] of [[-880,484],[-960,497]]) {
+                __neon.debug.time(hour); __neon.env.update(0); B.put(x,z,Math.PI);
+                v.vz = -speed; v.groundCd = 0;
+                const hp = v.hp, before = B.state().stats.groundings || 0, s0 = sounds;
+                let hit = false;
+                for (let i=0;i<90;i++) { B.sim(1/30,1); if ((B.state().stats.groundings || 0)>before) { hit = true; break; } }
+                const after = Math.hypot(v.vx,v.vz), contactZ = v.z;
+                B.sim(2,1); const heldLoss = hp-v.hp;
+                B.sim(2,-1);
+                rows.push({hour,speed,x,hit,after,loss:hp-v.hp,heldLoss,sound:sounds>s0,backed:v.z-contactZ,down:!!v.down});
+            }
+        } finally { audio.thud = thud; }
+        return rows;
+    })()""")
+    ok('eight fast groundings slow to <= 15% with zero damage and a sound', len(groundings)==8 and all(q['hit'] and q['after']<=q['speed']*0.15 and q['loss']<=0 and q['heldLoss']<=0 and q['sound'] and not q['down'] for q in groundings), groundings)
+    ok('airboat can reverse clear after grounding', all(q['backed']>2 for q in groundings), groundings)
     J(f"{B}.put(-830, 368, Math.PI/2)"); s1=J(f"{B}.sim(4, 1, 0)"); ok('airboat on open water (fast)', s1['b']['speed']>20, s1['b'])
+    wake_night=J(f"{B}.lighting()")
+    ok('night airboat wake strength is capped at 0.5 and lamp at 0.4', any(0.3<a['wake']<=0.501 for a in wake_night['airboats']) and 0.39<=wake_night['wakeLamp']<=0.41, wake_night)
+    J(f"{D}.time(10); __neon.env.update(0)")
     J(f"{B}.put(-866, 415, 0)"); s2=J(f"{B}.sim(1.5, 1, 0)"); ok('airboat over the marsh flats', s2['b']['z']>418 and not s2['b']['down'], [s2['b'], J(f"{D}.parkSeaFn({s2['b']['x']},{s2['b']['z']})")])
     J(f"{B}.put(-846, 404, 0)"); s3=J(f"{B}.sim(1.2, 0.7, 0)"); ok('airboat slides over mud', s3['b']['y']>-0.45, s3['b'])
     J(f"{B}.put(-900, 398, Math.PI)"); s4=J(f"{B}.sim(3, 1, 0)"); fd=J(f"__neon.boats.debug.state().b"); ok('airboat refuses firm ground', fd['z']>385 and J(f"{D}.parkSeaFn({fd['x']},{fd['z']-3}).depth")>=0, [fd, J("document.getElementById('toast').textContent")])
@@ -154,6 +213,8 @@ with sync_playwright() as p:
     J(f"__neon.camera.position.set(-1007, 2, 336); {D}.time(22); __neon.env.setWeather('clear'); Object.assign(__neon.env.w, {{cloud:0.1,rain:0,fog:0}}); __neon.env.update(0); __neon.parkWorld.update(__neon.camera, 0)")
     night_fire=J("__neon.parkWorld.campState.fire.lit")
     ok('clearing campfire is night-only', (not day_fire) and bool(night_fire), {'day': day_fire, 'night': night_fire})
+    ok('no page errors', not errs, errs[:10])
     print('errors', errs[:10])
     b.close()
 print('SUMMARY', sum(1 for r in res if r[1]), '/', len(res))
+sys.exit(0 if all(passed for _,passed in res) else 1)

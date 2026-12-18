@@ -25,7 +25,7 @@ import { setLampMap, lampPatch } from './lamplight.js';
 import { createBeachFx } from './beach.js';
 import {
   PARK, PARK_GRID, BRIDGE, PROAD, CARPARK, PLAZA, ENTRANCE, OUTPOST, SUNNY_AT, TOWER, PICNIC, CLEARING, LAGOON, PARK_DOCK, BW,
-  CHANNELS, MUDBANKS, RAMPS, SLALOM, MARKERS, TREES, K, parkBed, parkKind, parkFirmD, fbm, createFbmGrid, polyD, inPark,
+  CHANNELS, MUDBANKS, HUMMOCKS, RAMPS, SLALOM, MARKERS, TREES, K, parkBed, parkKind, parkFirmD, fbm, createFbmGrid, polyD, inPark,
   SPRING, SPRING_ROCKS, SPRING_LOGS, RELIC, TUNNELS, alongChannel, SANDBAR, TIDEPOOLS, CRAB_HOLES, BONFIRE, DRIFTWOOD, FAUNA,
 } from './park.js';
 import { PARK_SIGNS } from '../game/parkLines.js';
@@ -227,6 +227,7 @@ export function buildPark(scene, L, renderer, ocean) {
   scene.add(group);
   const S = [], N = [], glows = [], poolLamps = [], TRESTLE_POOLS = [];
   const nightLamps = { boardwalk: [], lot: [], picnic: [], tower: [], clearing: [], tunnel: [] };
+  const bankStakes = [];
   const stats = { tris: 0, plants: {}, drawn: {} };
   const bx = box, cy = cyl;
   // warm, dim night-only park fixtures (shared solid/neon/glow batches and the ground/character lamp map)
@@ -578,6 +579,24 @@ export function buildPark(scene, L, renderer, ocean) {
       nightLamps.tunnel.push([+mx.toFixed(1), +mz.toFixed(1)]);
     }
     for (const [x, z, rad] of MUDBANKS) S.push(place(model('mud', SM.mudbank), x, WL - 0.33, z, r() * 6.28, [rad / 3, 1, rad / 3]));
+    // Amber caps mark dry edges without lighting the marsh or adding collision obstacles.
+    // All geometry and halos join the existing batches; four sides make the firm islands readable on approach.
+    const stake = (x, z, kind, bank) => {
+      const y = parkBed(x, z), glowIndex = glows.length;
+      S.push(bx(0.12, 1.15, 0.12, x, y + 0.525, z, '#69563c'));
+      N.push(bx(0.22, 0.22, 0.22, x, y + 1.02, z, '#b88a40'));
+      glows.push([x, y + 1.02, z, new THREE.Color('#ffba55').multiplyScalar(0.45), 1.15, 0]);
+      bankStakes.push({ x, y, z, kind, bank, glowIndex });
+    };
+    MUDBANKS.forEach(([x, z, rad], i) => stake(x, z - rad * 0.45, 'mud', i));
+    HUMMOCKS.forEach(([cx, cz, rx, rz], i) => {
+      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        let k = 1;
+        // Stay inside the actual noisy firm contour, not the ideal ellipse or a channel.
+        while (k > 0.2 && parkFirmD(cx + dx * rx * k, cz + dz * rz * k) > -0.6) k -= 0.05;
+        stake(cx + dx * rx * k, cz + dz * rz * k, 'firm', i);
+      }
+    });
     // the slalom gates: a post each side of every ring (the rings themselves are their own mesh, lit by the course)
     SLALOM.pts.forEach(([x, z], i) => {
       const [nx, nz] = SLALOM.pts[Math.min(i + 1, SLALOM.pts.length - 1)], [px, pz] = SLALOM.pts[Math.max(i - 1, 0)], ux = nx - px, uz = nz - pz, ul = Math.hypot(ux, uz) || 1;
@@ -680,9 +699,9 @@ export function buildPark(scene, L, renderer, ocean) {
   bodyMat.customProgramCacheKey = () => 'lamp-lambert';
   bodyMat.onBeforeCompile = (sh) => lampPatch(sh);          // the lamp pools at night (world/lamplight.js: the park's map)
   const body = shadowStatic(new THREE.Mesh(merge(S), bodyMat));   // casts through tiles (world/shadows.js)
-  body.frustumCulled = false; group.add(body);
+  body.name = 'park-structures'; body.frustumCulled = false; group.add(body);
   const neonMat = new THREE.MeshBasicMaterial({ vertexColors: true });
-  const neon = new THREE.Mesh(merge(N), neonMat); neon.frustumCulled = false; group.add(neon);
+  const neon = new THREE.Mesh(merge(N), neonMat); neon.name = 'park-emissive'; neon.frustumCulled = false; group.add(neon);
   stats.tris = Math.round((body.geometry.attributes.position.count + neon.geometry.attributes.position.count) / 3);
   const lampTex = lampMap(G, poolLamps);
   // the same pools for people, cars and the park's own structures (the trestle deck, the porch): one more map for
@@ -1031,7 +1050,7 @@ export function buildPark(scene, L, renderer, ocean) {
   stats.lamps = Object.fromEntries(Object.entries(nightLamps).map(([k, v]) => [k, v.length]));
   const api = {
     env: null,             // world/environment.js (main.js sets it once it exists)
-    group, rings, rails, glow, species, stats, silBoxes, bins, setLid, lidA, P2, nightLamps, poolLamps, campState,
+    group, rings, rails, glow, species, stats, silBoxes, bins, setLid, lidA, P2, nightLamps, poolLamps, campState, bankStakes,
     groundCanvas: smallCopy(gc, 256, Math.round(256 * G.h / G.w)), lampTex,
     update,
     setLights(neonK) { neonMat.color.setScalar((0.45 + neonK * 0.95) * (1 + hdr.neon * neonK * 0.6)); },
@@ -1050,6 +1069,7 @@ export function buildPark(scene, L, renderer, ocean) {
       const ramp = (x, z) => RAMPS.find((rp) => { const dx = x - rp.x, dz = z - rp.z, a = dx * Math.sin(rp.yaw) + dz * Math.cos(rp.yaw), b = dx * Math.cos(rp.yaw) - dz * Math.sin(rp.yaw); return Math.abs(b) < 2.2 && a > -16 && a < 18; });
       const test = (what, x, z, r) => { const q = inZone(x, z, r); if (q) bad.push({ what, x: +x.toFixed(1), z: +z.toFixed(1), zone: q.what }); else if (ramp(x, z)) bad.push({ what, x: +x.toFixed(1), z: +z.toFixed(1), zone: 'ramp run-up' }); };
       for (const sp of species) for (let i = 0; i < sp.n; i++) test(sp.id, sp.mats[i * 16 + 12], sp.mats[i * 16 + 14], 0.3);
+      for (const s of bankStakes) test('bank stake', s.x, s.z, 0.12);
       for (const t of [...TREES.cypress, ...TREES.mangroves]) test('tree', t.x, t.z, 1.0);
       for (const p of palms) test('palm', p.x, p.z, 0.5);
       for (const o of P.cols) { const x = o.c ? o.x : (o.x0 + o.x1) / 2, z = o.c ? o.z : (o.z0 + o.z1) / 2; if (!inPark(x, z, 10) || o.y0 !== undefined || o.tag === 'lot-island' || (o.c ? o.r : 0) > 3) continue; if ((o.c && o.r < 1) || (!o.c && o.x1 - o.x0 < 3 && o.z1 - o.z0 < 3)) { const q = circles.find((c) => Math.hypot(x - c.x, z - c.z) < c.r) || zones.find((zz) => zz.what !== 'boardwalk' && x > zz.x0 && x < zz.x1 && z > zz.z0 && z < zz.z1); if (q) bad.push({ what: 'prop', x: +x.toFixed(1), z: +z.toFixed(1), zone: q.what }); } }

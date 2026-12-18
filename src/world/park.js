@@ -147,6 +147,8 @@ export const BONFIRE = (() => { const [x, z] = sbPt(0.08, 0.3); return { x, z };
 export const DRIFTWOOD = [[...sbPt(-0.32, 0.38), 0.4, 2.6], [...sbPt(0.22, -0.4), -0.3, 3.1], [...sbPt(0.5, 0.36), 1.2, 2.0], [...sbPt(-0.05, 0.45), 0.1, 1.8], [...sbPt(-0.75, -0.2), 2.0, 2.4]];
 // mudbanks: [x, z, radius] (gators bask on them; the airboat slides over them)
 export const MUDBANKS = [[-846, 412, 3.4], [-873, 449, 3.2], [-912, 452, 3.0], [-905, 488, 3.3], [-831, 475, 3.1], [-946, 444, 2.9], [-812, 494, 3.0], [-870, 418, 2.8]];
+// The two firm tree islands in the flats, also used to place their warning stakes.
+export const HUMMOCKS = [[-880, 472, 8, 7], [-960, 486, 7, 6]];
 // dock ramps for airboat jumps: centre, yaw (the way up the ramp, +z of the model), on open water
 export const RAMPS = [
   { x: -866, z: 437, yaw: 0, len: 6, w: 3.4, h: 1.15 },
@@ -278,7 +280,7 @@ function ensure() {
       let f = Math.min(core1, sdRR(x, z, -942, -846, 279, 392, 22) + fn);
       f = Math.min(f, core2, sdRR(x, z, -1040, -978, 290, 372, 20) + fn);
       if (inBridgeZ && Math.abs(x - BRIDGE.x) < 10) f = Math.min(f, z - 279.5);
-      f = Math.min(f, sdE(x, z, -880, 472, 8, 7) + fn * 0.25, sdE(x, z, -960, 486, 7, 6) + fn * 0.25);
+      for (const h of HUMMOCKS) f = Math.min(f, sdE(x, z, ...h) + fn * 0.25);
       const dxS = x - SPRING.x, dzS = z - SPRING.z, dS2 = dxS * dxS + dzS * dzS, dS = Math.sqrt(dS2);
       {
         const ring = Math.max(dS - SPRING.bank - fn * 0.6, SPRING.r + 0.6 - dS);
