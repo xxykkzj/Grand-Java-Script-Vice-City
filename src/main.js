@@ -303,10 +303,14 @@ async function boot() {
       v.driven = false;
       // step out beside it, on whatever it stands on (a roof, a deck); if that side is off the edge, try the other
       const side = (v.spec && v.kind === 'car' ? Math.max(v.radius, v.spec.w / 2 + 0.55) : v.radius) + 1.1;
+      // (ground beside it: up to 2.6 m above the car's floor, so an uphill side on a hillside counts as ground
+      // instead of dropping her through the hill to whatever lies below; a side more than 1.8 m below is an edge)
+      const at = (x, z) => L.surf.at(x, z, floor > 0.3 ? floor + 2.6 : 1.2);
+      const bad = (x, z) => floor > 0.3 && at(x, z) < floor - 1.8;
       let px = v.x + Math.cos(v.yaw) * side, pz = v.z - Math.sin(v.yaw) * side;
-      if (floor > 0.3 && Math.abs(L.surf.at(px, pz, floor + 0.5) - floor) > 0.4) { px = v.x - Math.cos(v.yaw) * side; pz = v.z + Math.sin(v.yaw) * side; }
-      if (floor > 0.3 && Math.abs(L.surf.at(px, pz, floor + 0.5) - floor) > 0.4) { const bk = Math.max(v.radius, (v.len || 0) / 2) + 1.6; px = v.x - Math.sin(v.yaw) * bk; pz = v.z - Math.cos(v.yaw) * bk; }
-      player.pos.set(px, floor > 0.3 ? L.surf.at(px, pz, floor + 0.5) : 0, pz);
+      if (bad(px, pz)) { px = v.x - Math.cos(v.yaw) * side; pz = v.z + Math.sin(v.yaw) * side; }
+      if (bad(px, pz)) { const bk = Math.max(v.radius, (v.len || 0) / 2) + 1.6; px = v.x - Math.sin(v.yaw) * bk; pz = v.z - Math.cos(v.yaw) * bk; }
+      player.pos.set(px, at(px, pz), pz);
       if (player.pos.y < 0.3) pushOutSolids(player.pos, 0.6, L.solids, 2);   // (core/util.js: only the boxes near her)
       clampToWorld(player.pos, 0.6);
       player.vel.set(0, 0, 0); player.vy = 0; player.yaw = v.yaw; player.fallFrom = player.pos.y;

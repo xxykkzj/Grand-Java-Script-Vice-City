@@ -22,7 +22,7 @@ export function createDistricts(horizon, L, cityGroup, keyGroup, park = null, pa
   B.push([st.x0, st.x1, st.z0, st.z0 + 13, 15, '#e9d8c4', 0], [st.x0, st.x1, st.z1 - 13, st.z1, 15, '#e9d8c4', 0], [st.x0, st.x0 + 13, st.z0, st.z1, 13, '#e9d8c4', 0], [st.x1 - 13, st.x1, st.z0, st.z1, 13, '#e9d8c4', 0]);
   for (const c of K.docks.cranes) B.push([c.x - 1, c.x + 1, c.z - 26, c.z + 18, 28, '#ffb000', 0]);
   for (const h of K.houses) B.push([h.x - 5, h.x + 5, h.z - 4.5, h.z + 4.5, 5, h.color, 0]);
-  const silA = horizon.silhouette(A), silB = horizon.silhouette(B), silC = park ? horizon.silhouette(park.silBoxes) : null, silD = palisade ? horizon.silhouette(palisade.silBoxes) : null;
+  const silA = horizon.silhouette(A), silB = horizon.silhouette(B), silC = park ? horizon.silhouette(park.silBoxes) : null, silD = palisade ? palisade.fadeSil(horizon.silhouette(palisade.silBoxes)) : null;
   let showA = true, showB = true, showC = true, showD = false;
   const extra = more.map((d) => ({ d, sil: horizon.silhouette(d.silBoxes), on: true }));
   const api = {
@@ -44,9 +44,8 @@ export function createDistricts(horizon, L, cityGroup, keyGroup, park = null, pa
         park.group.visible = showC; silC.visible = !showC;
       }
       if (palisade) {
-        const dD = rectDist(p.x, p.z, PALISADE.x0, PALISADE.x1, PALISADE.z0, PALISADE.z1);
-        showD = dD < (showD ? 330 : 300) * VIEW.far;
-        palisade.group.visible = showD; silD.visible = !showD;
+        // (palisadeWorld.lod: drawn out to 360 m, the silhouette dissolving in over 290..350 m instead of a swap)
+        showD = palisade.lod(rectDist(p.x, p.z, PALISADE.x0, PALISADE.x1, PALISADE.z0, PALISADE.z1) / VIEW.far, silD);
       }
       for (const e of extra) {
         const d = e.d.dist(p.x, p.z);
