@@ -93,3 +93,12 @@ In-game: drive onto Lantern Causeway as a boat lifts Driftwood Bascule (or trigg
 
 ## Review (filled by the reviewer)
 -
+
+## Dispatcher verification (claude, 2026-12-19)
+
+- Merged with origin/main (600e69d), which carried the lead's hillside fix. One conflict in `src/vehicles/vehicles.js` (the wall rule), resolved by keeping both: faces steeper than ~55° (slope > 1.4) and bascule leaves past ~25° are walls; steeper hills otherwise slide the car back.
+- Added `DRIFTWOOD LEAP` → 浮木飞跃 to `zh.js` (matches 浮木栈桥) and regenerated `strings.en.json`.
+- Haiku subagent on the owner's PC: **lanterntest 33/33 ×3** (no flakes): fast car takes off at 24.5 m/s and 23.6°, lands at s = 672.6, DRIFTWOOD LEAP fires; slow car breaks 2 arms, sinks and bails; a fully raised leaf is a wall.
+- palisadetest 33/33, jettytest 25/25, smoke 23/23, savetest 25/25, cheat 25/25, lanternmodels 12/12, i18ntest 2366/2366, herotest 118/118, heroalloc, carflicker swaps 4/4, driverslots, beach 35/35, vaulttest 61/61, parktest 40/40; bridgetest only its known line-62 timeout.
+- viewperf vs main: 28/28 (calls ≤ +2.8 %, tris ≤ +0.15 %).
+- Not tested by feel: the ~1.2 s jump window while the leaf passes 10–25°.
