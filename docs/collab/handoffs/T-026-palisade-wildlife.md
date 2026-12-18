@@ -60,3 +60,11 @@ Agent: codex · Branch: agent/codex/T-026-palisade-wildlife · Status: review
 
 ## Review (filled by the reviewer)
 - Pending round 3 palisadefauna.py host rerun (45 checks).
+
+## Dispatcher verification (claude, 2026-12-19)
+
+Codex's sandbox can't build or run a browser, so every round was tested on the owner's PC:
+- Round 1: species checks 21/21, album pages 1/12. Diagnosed by capturing `hud.toast` in the test's setup: `frame()` projected with stale camera matrices while the loop was paused.
+- Round 2 (codex): `camera.updateMatrixWorld()` in `frame()`, Chinese for the new strings, the README note moved to `docs/guide/districts.md`. Result: 40/44, only the falcon stoop left. viewperf vs main 28/28 (calls +0.00 %, tris ≤ +0.01 %).
+- Round 3 (codex): the test now lets the camera zoom settle before the falcon shot (the zoom eases in, and it never converged while paused).
+- Final, merged with main (T-045 and A9 in; `strings.en.json` regenerated, 2373 keys): **palisadefauna 45/45**, i18ntest pass, smoke 23/23, savetest 25/25, parktest 40/40, palisadetest 34/34, lanterntest 33/33, propstest 34/34.
