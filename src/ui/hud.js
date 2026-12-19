@@ -119,7 +119,16 @@ export function createHud(L, groundCanvas, renderer, keyCanvas, parkCanvas, pali
     touch: false,
     toast(title, sub = '') {
       el.toast.replaceChildren(localText(title));
-      if (sub) { const s = document.createElement('small'); s.append(localText(sub)); el.toast.appendChild(s); }
+      if (sub) {
+        const s = document.createElement('small');
+        // Translate reward parts on their own so a pattern can't capture the whole list.
+        const parts = Array.isArray(sub) ? sub : [sub];
+        for (const [i, part] of parts.entries()) {
+          if (i) s.append(' · ');
+          s.append(localText(part));
+        }
+        el.toast.appendChild(s);
+      }
       el.toast.classList.add('on');
       clearTimeout(toastT);
       toastT = setTimeout(() => el.toast.classList.remove('on'), 2800);

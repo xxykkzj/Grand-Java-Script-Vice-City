@@ -16,6 +16,7 @@ def coverage():
     table = json.loads(subprocess.check_output(['node', '--input-type=module', '-e', script], cwd=folder))
     translated = sum(bool(table.get(k, '').strip()) for k in index)
     print(f'{catalog} coverage {translated}/{len(index)} ({translated / len(index):.1%})', flush=True)
+    assert translated == len(index)
     for k in ['ABOARD THE {0}', 'CHECKPOINT {0}/{1}', 'STUNTS FOUND {0}/{1}']:
         assert index[k].endswith('[pattern]'), k
     for k in ['FIZZ RUN', 'PAUSED', 'HAIRSTYLE', 'PLACES', 'Skye! Tell me those wheels are warmed up.']:
@@ -82,6 +83,15 @@ def check(browser, phone, shots):
     assert '$1,234' in chinese('#toast')
     js("""() => __neon.hud.toast('FUTURE ENGLISH KEY 987', '$1,234 / 09:30')""")
     assert js('document.querySelector("#toast").textContent') == 'FUTURE ENGLISH KEY 987$1,234 / 09:30'
+    js("""() => __neon.hud.toast('PALISADE CHAPTER COMPLETE', [
+        '+$1,500', 'PHOTO FILTER: INSTANT (F IN THE ALBUM)', 'BADGE: PALISADE NATURALIST'
+    ])""")
+    assert page.locator('#toast small').inner_text() == (
+        '+$1,500 · 照片滤镜：即显（在图鉴中按 F 切换） · 徽章：Palisade 高地博物家'
+    )
+    js("""() => __neon.hud.toast('TURN LEFT IN 80 M', 'KEEP THIS IN THE ALBUM')""")
+    assert '80 M' in chinese('#toast') and '转弯' in chinese('#toast')
+    assert page.locator('#toast small').inner_text() == 'KEEP THIS IN THE ALBUM'
     click('#bmap')
     page.wait_for_function('__neon.bigmap.open')
     chinese('#bmhead')
@@ -124,8 +134,22 @@ def check(browser, phone, shots):
     }""")
     chinese('#psay span')
     fits('#psay')
-    js("__neon.debug.park.key('KeyL')")
+    js("""() => {
+        const { park } = __neon.save;
+        park.filters.push('instant');
+        park.filter = 'instant';
+        __neon.debug.park.key('KeyL');
+    }""")
     chinese('#palbum .ah b')
+    assert page.locator('#palbum .af').inner_text() == '滤镜：即显 (F)'
+    assert js("""() => {
+        const count = document.querySelectorAll('#palbum .ac').length;
+        for (let i = 0; i < count; i++) {
+            if (document.querySelector('#palbum .ar').textContent === '奖励：滤镜（即显）') return true;
+            __neon.debug.park.key('ArrowRight');
+        }
+        return false;
+    }""")
     fits('#palbum, #palbum .ah')
     js("__neon.debug.park.key('Escape')")
     click('#bgear')

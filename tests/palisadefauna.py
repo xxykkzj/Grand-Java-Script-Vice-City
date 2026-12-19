@@ -59,12 +59,30 @@ with sync_playwright() as p:
         ('bridge',12,(522,14,-108),(380,8,53)),
         ('skyline',12,(786,29,45),(400,45,20)),
     ]
-    for ident, hour, pos, aim in vistas:
-        result = J('''q => {const g=__neon,d=g.park.debug; g.park.drop();g.busy=null;
+    def shoot_vista(vista):
+        ident, hour, pos, aim = vista
+        return J('''q => {const g=__neon,d=g.park.debug; g.park.drop();g.busy=null;
           g.env.tod=q.hour;g.player.pos.set(...q.pos);d.key('KeyB');d.zoom(30);d.aim(...q.aim);
           d.snap();return !!g.save.park.album['pal_'+q.id];}''', dict(id=ident,hour=hour,pos=pos,aim=aim))
-        check('vista '+ident,result)
+    for vista in vistas:
+        check('vista '+vista[0], shoot_vista(vista))
     check('chapter badge', J("__neon.save.park.badges.includes('Palisade Naturalist')"))
+    check('chapter unlocks and announces Instant', J("""() =>
+        __neon.save.park.filters.includes('instant') &&
+        document.querySelector('#toast small').textContent.includes('PHOTO FILTER: INSTANT (F IN THE ALBUM)')
+    """))
+    # Retake the last page with the filter already unlocked, as after the Sawgrass reward.
+    J("""() => {
+        const park = __neon.save.park;
+        delete park.album.pal_skyline;
+        park.badges.splice(park.badges.indexOf('Palisade Naturalist'), 1);
+    }""")
+    check('chapter can finish with Instant already unlocked', shoot_vista(vistas[-1]))
+    check('chapter still pays and skips duplicate filter copy', J("""() => {
+        const park = __neon.save.park, prize = document.querySelector('#toast small').textContent;
+        return park.filters.filter(id => id === 'instant').length === 1 &&
+            park.badges.includes('Palisade Naturalist') && prize === '+$1,500 · BADGE: PALISADE NATURALIST';
+    }"""))
     J('__neon.persist()')
     page.reload(); page.wait_for_function('window.__neon && window.__neon.debug', timeout=180000)
     check('chapter survives reload', J("Object.keys(__neon.save.park.album).filter(k=>k.startsWith('pal_')).length===12"))
