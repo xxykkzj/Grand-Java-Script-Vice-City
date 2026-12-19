@@ -38,6 +38,7 @@ npm run build        # → dist/index.html; must pass with no errors
 - **Model lab:** `tools/model-lab/` renders model modules with triangle counts.
 - **Z-fighting scan:** `tools/zfight-scan.py` checks interiors for flickering faces.
 - **Headless checks:** `tests/` (see `tests/README.md`): the regression set is `smoke`, `beach`, `cheat`, `savetest`, `parktest`, plus the feature checks listed there.
+- **i18n** — After English UI changes, run `node tools/i18n-extract.mjs` to refresh `src/i18n/strings.en.json`. `tests/i18ntest.py` runs the extractor with `--check` before measuring coverage.
 - **Every check in `tests/` should pass**; there are no known expected failures.
 
 ## House style

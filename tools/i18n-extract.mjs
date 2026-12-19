@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Rebuild the translator's index from source, not the minified bundle. First use wins.
+// Rebuild the translator's index from source or verify it with --check. First use wins.
 // Static candidates include authored data as well as the sites that display it. Review
 // dynamic patterns before translating: arbitrary runtime expressions become {0}, {1}, ...
 import fs from 'node:fs';
@@ -119,5 +119,22 @@ function walk(dir) {
 }
 walk('src');
 const out = path.join(root, 'src/i18n/strings.en.json');
-fs.writeFileSync(out, JSON.stringify(Object.fromEntries([...keys.keys()].sort().map(k => [k, keys.get(k)])), null, 2) + '\n');
-console.log(keys.size + ' keys, ' + [...keys.values()].filter(v => v.endsWith('[pattern]')).length + ' patterns');
+const isPattern = value => value.endsWith('[pattern]');
+if (process.argv.includes('--check')) {
+  // Source locations guide translators, but moving a string doesn't change coverage.
+  const committed = JSON.parse(fs.readFileSync(out, 'utf8'));
+  function report(issue, key) {
+    console.error(issue, key);
+    process.exitCode = 2; // Let i18ntest distinguish a stale index from an extractor error.
+  }
+  for (const [key, value] of keys) {
+    if (!Object.hasOwn(committed, key)) report('Missing key:', key);
+    else if (isPattern(committed[key]) !== isPattern(value)) report('Pattern mismatch:', key);
+  }
+  for (const key of Object.keys(committed)) {
+    if (!keys.has(key)) report('Extra key:', key);
+  }
+} else {
+  fs.writeFileSync(out, JSON.stringify(Object.fromEntries([...keys.keys()].sort().map(k => [k, keys.get(k)])), null, 2) + '\n');
+}
+console.log(keys.size + ' keys, ' + [...keys.values()].filter(isPattern).length + ' patterns');

@@ -17,3 +17,15 @@ may need a manual check. Coverage counts nonempty dictionary entries for those k
 The build uses the single exported object in `src/i18n/zh.js` when present. Until then
 it bundles only `starter.js`, a small sample for testing. Missing entries show English.
 No dictionary fetch or font download is needed.
+
+## CI
+
+GitHub Actions builds the game and runs each headless regression check in its own
+job on every pull request targeting `main`. The owner's PC is no longer needed
+for the regression run. A failed check uploads its log and any screenshots it
+wrote. The bridge check remains visible and can fail without blocking the run
+because it can time out on slow runners.
+
+Open **Actions → Headless tests**. Select an existing run and choose **Re-run
+jobs**, or choose **Run workflow** and select a branch for a fresh run once the
+workflow is on the default branch.

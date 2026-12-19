@@ -119,7 +119,12 @@ Agents don't read the archive unless their task links to it.
 
 1. Read the handoff and diff; check that only the claimed files changed.
 2. Merge `main` into the branch, or rebase it. Resolve shared-file hooks.
-3. `npm run build`, then the full checks: smoke, beach, cheat, savetest, parktest, plus the feature's own checks. Then the placement checks and the perf numbers.
+3. **Trust the verified numbers; don't repeat them** (owner, 12-20). The member's own run, the dispatcher's spot-check on the branch merged with main, and the CI run on the PR (`.github/workflows/tests.yml`) are the checks. The lead runs tests itself only when:
+   - it resolved a conflict by hand: `npm run build` plus smoke and the tests of the files it touched;
+   - the reported numbers disagree with each other or with CI;
+   - something the owner reported is being fixed.
+
+   Otherwise it reads the PR body and CI status, then merges.
 4. Merge to `main`, rebuild and commit `dist/index.html`, push (GitHub Pages deploys).
    Then delete the merged branch. The repo setting "Automatically delete head branches" does this for PR merges. An agent whose tools can't delete branches (the lead's cloud proxy can't) lists them in LOG.md for the owner.
 5. Set the board line to `merged`, add a LOG line with anything the next agent must know, and add a line to `docs/archive/CHANGELOG.md`. Once the task is reviewed, archive it (§8b).
