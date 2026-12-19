@@ -12,12 +12,12 @@
 //     the last one has gone.
 // Models: A8's world/lanternModels.js (world/lanternStubs.js is the plain stand-in with the same interface, kept for tests/lanternmodels.py).
 import * as THREE from 'three';
-import { merge, nightU, glareU, VIEW } from '../core/util.js';
+import { box, merge, nightU, glareU, VIEW } from '../core/util.js';
 import { hdr } from '../core/quality.js';
 import { createGlow } from './glow.js';
 import { footprint, onLand } from './layout.js';
 import { wetDeckMaterial } from './wetDeck.js';
-import { LANTERN, LANTERN_KEY, LINKS, BASCULE_MAX_LIFT, BASCULE_STUNT_MIN, BASCULE_RAMP_MAX, pointAt, profileY, linkHit, linkDist, linkWet } from './links.js';
+import { LANTERN, LANTERN_KEY, LANTERN_LADDERS, LINKS, BASCULE_MAX_LIFT, BASCULE_STUNT_MIN, BASCULE_RAMP_MAX, pointAt, profileY, linkHit, linkDist, linkWet } from './links.js';
 import * as LM from './lanternModels.js';
 
 const LIFT_T = 6, WARN_T = 2.5, HOLD_T = 5, HORN_T = 8, BOAT_RANGE = 70;
@@ -180,6 +180,20 @@ export function buildLantern(scene, L) {
       footprint('bascule tower', p.x - p.uz * sx * (C.hw + 1.7), p.z + p.ux * sx * (C.hw + 1.7), 1.3);
     }
   }
+  // Amber handholds stay visible from sea level at night. Merge into the existing
+  // solid and neon batches, with short landing platforms over the Key's rocky lip.
+  for (const l of LANTERN_LADDERS) {
+    const top = l.y + l.rail, solid = [], neon = [];
+    if (!l.rail) solid.push(box(1.6, 0.22, 4.6, 0, -0.1, -2.4, '#b58a65'));
+    for (const x of [-0.47, 0.47]) {
+      solid.push(box(0.09, top + 2.5, 0.09, x, top / 2 - 0.55, 0, '#ffb63e'));
+      neon.push(box(0.11, 0.58, 0.11, x, top + 0.45, 0, '#ffcf55'));
+      solid.push(box(0.09, 0.1, 0.65, x, top, -0.28, '#ffb63e'));
+    }
+    for (let y = top - 0.15; y > -1.8; y -= 0.34)
+      solid.push(box(0.9, 0.07, 0.13, 0, y, 0, '#ffe1a2'));
+    place({ solid: merge(solid), neon: merge(neon) }, l.x, 0, l.z, Math.atan2(l.nx, l.nz), chunkOf(l.s ?? 0));
+  }
   // ---- the Sawgrass East Gate
   for (const sp of C.spans.filter((q) => q.kind === 'gate')) {
     const p = pointAt(C, sp.s);
@@ -291,7 +305,8 @@ export function buildLantern(scene, L) {
   const clearOf = (b) => {
     const zone = (x, z, margin = 2) => { const h = linkHit(C, x, z, 2); return h && h.s > b.gates[0] - margin && h.s < b.gates[1] + margin; };
     if (game) {
-      if (!game.vehicle && zone(game.player.pos.x, game.player.pos.z)) return false;
+      // A swimmer beside a pier is within the traffic buffer but below the deck.
+      if (!game.vehicle && game.player.pos.y > -0.3 && zone(game.player.pos.x, game.player.pos.z)) return false;
       for (const c of game.vehicles.cars) {
         if (c.off) continue;
         // A driver can pull right up to the gate, still six metres short of the hinge.
@@ -466,6 +481,7 @@ export function buildLantern(scene, L) {
       spans: () => C.spans.map((sp) => ({ id: sp.id, kind: sp.kind, s: +sp.s.toFixed(1), x: +sp.x.toFixed(1), z: +sp.z.toFixed(1), ux: +sp.ux.toFixed(3), uz: +sp.uz.toFixed(3), s0: sp.s0 && +sp.s0.toFixed(1), s1: sp.s1 && +sp.s1.toFixed(1) })),
       point: (s) => { const p = pointAt(C, s); return { x: +p.x.toFixed(2), z: +p.z.toFixed(2), ux: p.ux, uz: p.uz, y: profileY(C, s) }; },
       len: () => C.len,
+      ladders: () => LANTERN_LADDERS.map(l => ({ ...l })),
       hit: (x, z) => { const h = linkHit(C, x, z, 4); return h && { s: +h.s.toFixed(2), lat: +h.lat.toFixed(2) }; },
       wet: (s) => linkWet(C, s),
       onLand: (x, z) => onLand(x, z),

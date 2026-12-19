@@ -118,6 +118,13 @@ export function linkHit(L, x, z, reach = 0) {
 prepare(LANTERN);
 export const LINKS = [LANTERN];
 
+// Include the water at the bends and across the moving leaves, even when the deck is open.
+export function lanternShelter(x, z) {
+  const B = LANTERN.box;
+  if (x < B.x0 || x > B.x1 || z < B.z0 || z > B.z1) return false;
+  return linkDist(LANTERN, x, z) <= LANTERN.hw + 40 + 1e-6 || onIslet(x, z, -10);
+}
+
 // ---------------------------------------------------------------- the height profile
 // deck height s metres along a link (0 on the flat, the arches' humps)
 export function profileY(L, s) {
@@ -174,6 +181,37 @@ const K = LANTERN_KEY;
 export const isletE = (x, z) => Math.hypot((x - K.x) / K.rx, (z - K.z) / K.rz);       // < 1 on the islet
 export const onIslet = (x, z, m = 0) => isletE(x, z) < 1 - m / Math.min(K.rx, K.rz);
 const inPad = (x, z, m = 0) => x > K.pad.x0 + m && x < K.pad.x1 - m && z > K.pad.z0 + m && z < K.pad.z1 - m;
+
+// Shared by the mesh and the climb. The normal points out to sea. Keep the landings
+// on the fixed walkways, outside the gates and clear of the arch's fenders.
+function lanternLadders(L) {
+  const a = L.arches[0], ladders = [];
+  const stations = [60, 140, a.s - a.open - 6, a.s + a.open + 6, 410, 540, 810, 945, 1080, 1210, 1457];
+  for (const b of L.bascules) stations.push(b.gates[0] - 5, b.gates[1] + 5);
+  for (const s of stations) {
+    const p = pointAt(L, s);
+    for (const side of [-1, 1]) {
+      const nx = -p.uz * side, nz = p.ux * side;
+      ladders.push({ s, x: p.x + nx * (L.hw + 0.7), z: p.z + nz * (L.hw + 0.7), nx, nz, y: profileY(L, s), rail: 1.08 });
+    }
+  }
+  // The Key's shallow shelf is wading depth at the foot of the ladders.
+  for (const i of [1, 9, -11]) {
+    const angle = i * Math.PI / 16;
+    const nx = Math.cos(angle), nz = Math.sin(angle);
+    ladders.push({ x: K.x + nx * (K.rx + 2), z: K.z + nz * (K.rz + 2), nx, nz, y: 0, rail: 0, inset: 4 });
+  }
+  return ladders;
+}
+export const LANTERN_LADDERS = lanternLadders(LANTERN);
+
+export function lanternLadderAt(x, z) {
+  for (const l of LANTERN_LADDERS) {
+    const dx = x - l.x, dz = z - l.z;
+    if (dx * dx + dz * dz < 3 * 3 && (!l.rail || dx * l.nx + dz * l.nz > 0)) return l;
+  }
+  return null;
+}
 
 // ---------------------------------------------------------------- queries for layout, the sea, nav
 // on a link's carriageway (with a margin r): the placement checks keep everything off it. Returns the link (it has
@@ -253,6 +291,20 @@ export function onLinkDeck(x, z, m = 0, always = false) {
 export function linkWaterGap(x, z, always = false) {
   for (const L of LINKS) { const h = linkHit(L, x, z, 0); if (h && Math.abs(h.lat) <= L.hw + 1 && linkOpening(L, h.s, always)) return true; }
   return false;
+}
+
+// depthAt treats the first metre outside the parapet as dry too. Keep swimmers
+// beyond that apron, including when a leaf closes over them between frames.
+// Boats still use the narrower hull collision and can pass through the channels.
+export function clearSwimmer(p, dropping = false) {
+  const L = LANTERN;
+  for (let i = 0; i < 3; i++) {
+    const h = linkHit(L, p.x, p.z, 1.1);
+    if (!h || !linkWet(L, h.s) || onIslet(p.x, p.z)) return;
+    if (!dropping && linkOpening(L, h.s)) return;
+    const g = L.segs[h.seg], dl = (h.lat < 0 ? -1 : 1) * (L.hw + 1.12) - h.lat;
+    p.x -= g.uz * dl; p.z += g.ux * dl;
+  }
 }
 // the bed round Lantern Key: dry inside, a rocky shelf round it (sea.js takes the higher of this and the sea's own)
 export function isletBed(x, z) {

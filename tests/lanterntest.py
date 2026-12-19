@@ -2,7 +2,7 @@
 Drives the whole causeway both ways and walks it, routes Palisade <-> Sawgrass over it (nav and GPS), takes a boat
 through the open Driftwood Bascule and under the Lantern Arch, checks a boat is stopped by the deck elsewhere, that
 traffic and a driven car stop at the open bascule, driver calls, jump lights, deck lighting, the silhouette
-transition, the placement checks and the page errors.
+transition, swim exits, the dolphin patrol, the placement checks and the page errors.
     python3 tests/lanterntest.py        (after npm run build)"""
 import json, math, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -66,8 +66,84 @@ NEAR_LINE = """const passes = (line, x0, z0) => line.some(([x, z], i) => { if (!
 BOAT = """([x, z, yaw, sec, thr]) => { const g = __neon, B = g.boats.debug;
     if (x !== null) { B.put(x, z, yaw); try { g.debug.repair(g.vehicle); } catch (e) {} }
     const ctl = { throttle: thr, steer: 0, up: false, move: 0, strafe: 0, jump: false, sprint: false }, states = new Set();
-    for (let i = 0; i < sec * 30; i++) { g.boats.update(1 / 30, ctl); g.lantern.update(1 / 30); for (const s of g.lantern.debug.state()) states.add(s.id + ':' + s.state); }
+    // Let cars already between the arms clear the deck during the warning.
+    // Advancing only the boats and bridge freezes a random car across the gap.
+    for (let i = 0; i < sec * 30; i++) {
+        g.boats.update(1 / 30, ctl);
+        g.traffic.update(1 / 30, i / 30);
+        g.lantern.update(1 / 30);
+        for (const s of g.lantern.debug.state()) states.add(s.id + ':' + s.state);
+    }
     const v = g.vehicle || { x: NaN, z: NaN }; return { gone: !g.vehicle, x: +v.x.toFixed(1), z: +v.z.toFixed(1), states: [...states], br: g.lantern.debug.state() }; }"""
+
+SWIM = """() => {
+    const g = __neon, d = g.debug, br = g.lantern.debug, sw = g.swim, p = g.player.pos;
+    const dt = 1/30, step = (move = 0) => sw.update(dt, {move, strafe:0}, g.cam);
+    const drop = (x,z) => { sw.sleep(g.cam); sw.drop(x,z); };
+    const ladders = br.ladders(), misses = [], uncovered = [], badDrops = [];
+    d.leave();
+    drop(40, 425);
+    for (let i = 0; i < 180; i++) step();
+    const drift = sw.state();
+    const dry = br.point(7.5);
+    drop(dry.x,dry.z);
+    if (br.onLand(p.x,p.z) && p.y < 0) badDrops.push(['landfall', p.y]);
+    // Ladder centres sit 0.7 m outside the parapet. Use their unrounded normals
+    // to check the exact 40 m boundary on each side of the long offshore runs.
+    for (const l of ladders.filter(l => l.s >= 410 && l.s <= 1210)) {
+        const x = l.x+l.nx*39.3, z = l.z+l.nz*39.3;
+        drop(x,z);
+        step();
+        if (sw.S.current || Math.hypot(p.x-x,p.z-z)>0.1) badDrops.push([l.s,sw.state()]);
+    }
+    // Check both sides, including the outside of bends and the approaches to land.
+    for (let s = 0; s < br.len(); s += 5) {
+        const q = br.point(s);
+        for (const lat of [-45,-12,12,45]) {
+            const x = q.x-q.uz*lat, z = q.z+q.ux*lat;
+            if (d.seaFn(x,z).depth > 0.04 && !ladders.some(l => Math.hypot(l.x-x,l.z-z) <= 150))
+                uncovered.push([s,lat]);
+        }
+    }
+    for (const s of [60, br.spans()[0].s, 540, ...br.state().map(b=>b.s), 1007, 1440]) {
+        const q = br.point(s);
+        drop(q.x,q.z);
+        const at = br.hit(p.x,p.z);
+        for (let i = 0; i < 45; i++) step();
+        if (!at || Math.abs(at.lat) < 7 || !sw.wet || br.onLand(p.x,p.z)) badDrops.push([s,at,sw.state()]);
+    }
+    // Swim from the reported gap to a pier, then approach the other exits head-on.
+    const pier = ladders.find(l => Math.abs(l.s-br.state()[0].gates[0]) < 9 && l.nz < 0);
+    for (const l of ladders) {
+        const distance = l.rail ? 19 : 7;
+        if (l === pier) drop(40,425);
+        else drop(l.x+l.nx*distance, l.z+l.nz*distance);
+        g.cam.yaw = Math.atan2(l.x-p.x,l.z-p.z);
+        let under = false;
+        for (let i = 0; i < 330 && !sw.S.ladder; i++) {
+            step(1);
+            under ||= br.onLand(p.x,p.z) && p.y < g.L.surf.at(p.x,p.z,99)-0.1;
+        }
+        const start = sw.state(), touch = sw.touchButtons().some(([key]) => key === 'KeyE');
+        const climbed = sw.interact() && sw.mode === 'climb';
+        for (let i = 0; i < 330 && sw.mode === 'climb'; i++) {
+            step();
+            under ||= br.onLand(p.x,p.z) && p.y < g.L.surf.at(p.x,p.z,99)-0.1;
+        }
+        step();
+        const h = br.hit(p.x,p.z);
+        if (!touch || !climbed || under || sw.wet || !g.player.onGround || !br.onLand(p.x,p.z) ||
+            Math.abs(g.L.surf.at(p.x,p.z,99)-p.y) > 0.05 ||
+            (l.rail && (!h || Math.abs(h.s-l.s)>0.1 || Math.abs(h.lat) < 5 || Math.abs(h.lat) >= 6)))
+            misses.push({l,start,under,end:sw.state()});
+        else {
+            const walk = d.walkOut([[p.x-l.nx,p.z-l.nz,'inland']], {maxT:1});
+            if (walk.wetFrames || walk.maxDrop > 0.25 || !walk.out[0].ok) misses.push({l,walk});
+        }
+    }
+    const piers = !!pier && br.state().every(b => b.gates.every(s => ladders.filter(l => Math.abs(l.s-s)<9).length === 2));
+    return {drift, misses, uncovered, badDrops, piers, count:ladders.length, key:ladders.filter(l=>!l.rail).length};
+}"""
 
 DRIVER = """() => {
     const g = __neon, d = g.debug, l = g.lantern, br = l.debug, input = g.input, dt = 1 / 30;
@@ -109,9 +185,12 @@ DRIVER = """() => {
                 park(stop); input.touchMode = !!side;
                 press(side ? 'Space' : 'KeyB');
                 let open = false, other = false, closing = false, colors = lights.length === 8 * 36 + 8, phases = new Set();
+                let lowering = false, held = false;
                 for (let frame = 1; frame <= 600; frame++) {
                     const states = br.state(), st = states[idx], a = st.angleDeg;
                     open ||= st.state === 'open';
+                    lowering ||= st.state === 'warning' && st.gate > 0 && st.gate < 1;
+                    held ||= st.state === 'open' && st.gate === 1;
                     if (frame === 570) closing = st.state === 'closing' && st.lift > 0;
                     other ||= states[1 - idx].state !== 'closed';
                     // Allow for the debug angle's rounding and the shared 0.14 / 0.44 rad limits.
@@ -123,9 +202,10 @@ DRIVER = """() => {
                     }
                     if (frame < 600) l.update(dt);
                 }
-                runs.push({ id:b.id, side, outside, open, other, closing, down:br.state()[idx].state,
+                runs.push({ id:b.id, side, outside, open, other, closing, down:br.state()[idx].state, lowering, held,
                             colors, phases:[...phases], lights:lights.length });
                 br.tick(4);
+                runs.at(-1).raised = br.state()[idx].gate === 0;
             }
         }
         // A waiting boat can still open the bridge itself. The driver must add no request on that frame.
@@ -241,8 +321,18 @@ with sync_playwright() as p:
     r4 = J(BOAT, [a['x'] + nx * 35, a['z'] + nz * 35, math.atan2(-nx, -nz), 10, 0.8])
     cross = (r4['x'] - a['x']) * nx + (r4['z'] - a['z']) * nz
     ok('a boat passes under the Lantern Arch', cross < -10, [r4['x'], r4['z'], round(cross, 1)])
-    horn = J("""() => { const g = __neon; g.boats.onHorn({ x: -650, z: 330 }); g.lantern.debug.tick(12); return g.lantern.debug.state()[1]; }""")
+    horn = J("""() => {
+        const g = __neon;
+        g.boats.onHorn({ x: -650, z: 330 });
+        for (let i = 0; i < 12 * 30; i++) {
+            g.traffic.update(1 / 30, 80 + i / 30);
+            g.lantern.update(1 / 30);
+        }
+        return g.lantern.debug.state()[1];
+    }""")
     ok('a horn near the Lagoon Bascule lifts it', horn['state'] in ('open', 'opening') and horn['lift'] > 0.5, horn)
+    lagoon = J(BOAT, [-662, 387, math.atan2(0.406, -0.914), 8, 0.5])
+    ok('a boat crosses the open Lagoon channel', not lagoon['gone'] and lagoon['z'] < 347, lagoon)
     J("__neon.lantern.debug.tick(30)")
 
     # ---- the cars stop at the open bridge
@@ -412,11 +502,33 @@ with sync_playwright() as p:
     driver = J(DRIVER)
     for r in driver['runs']:
         tag = f"{r['id']} stop {r['side'] + 1}"
+        ok(tag + ' arms lower, hold and rise', r['lowering'] and r['held'] and r['raised'], r)
         ok(tag + ' horn lifts just this bridge and it is down by 20 s',
            r['outside'] == 'closed' and r['open'] and not r['other'] and r['closing'] and r['down'] == 'closed', r)
         ok(tag + ' tower and gate lights green only in both jump windows',
            r['colors'] and set(r['phases']) == {'low', 'opening', 'high', 'closing'}, r)
     ok('a waiting boat keeps priority with no driver request', driver['priority'])
+    swim = J(SWIM)
+    drift = swim['drift']
+    ok('Driftwood drop stays in sheltered water for six seconds',
+       drift['wet'] and not drift['current'] and math.hypot(drift['x']-40, drift['z']-425) < 1, drift)
+    ok('all sampled water within 150 m of an exit', not swim['uncovered'], swim['uncovered'][:5])
+    ok('drops clear the deck, arch and closed leaves', not swim['badDrops'], swim['badDrops'])
+    ok('swim to each ladder and climb onto a dry walkway or the Key',
+       swim['piers'] and swim['key'] and not swim['misses'], [swim['count'], swim['misses'][:3]])
+    patrol = J("""() => {
+        const g = __neon, br = g.lantern.debug, pod = g.fauna.pod;
+        let east = -Infinity;
+        for (let i = 0; i < 2700; i++) {
+            g.fauna.update(0.1);
+            for (const m of pod.members) {
+                if (br.hit(m.x,m.z)) return {collision:[m.x,m.z]};
+                east = Math.max(east,m.x);
+            }
+        }
+        return {east};
+    }""")
+    ok('park dolphins turn along the deck without crossing it', patrol.get('east', -999) > -710, patrol)
     light = J(LIGHTING)
     ok('both edges and centre of the deck are within 20 m of a pool', light['pools'] and light['worst'] <= 20,
        [light['pools'], light['worst']])
