@@ -49,3 +49,10 @@ The pools and signals add zero drawables. During overlap the silhouette adds one
 
 ## Review (filled by the reviewer)
 -
+
+## Dispatcher verification (claude, 2026-12-20)
+
+Built and run on the owner's PC, merged with main, first round:
+- **lanterntest 44/44** (the new horn, tower-lamp, lamp-pool and fade checks included), jettytest 25/25, smoke 23/23, savetest 29/29, i18ntest pass, herotest 118/118.
+- bridgetest: only the known line-62 `wait_for_function` timeout (twice), as on main.
+- viewperf vs a fresh main build, 14 views: worst calls +0.96 % (low/bridge), worst tris +0.35 % (high/rain).
