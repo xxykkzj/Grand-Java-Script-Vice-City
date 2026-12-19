@@ -20,6 +20,7 @@ def saves(page, check):
         page.wait_for_function('__neon.started && __neon.saves.stats.restored')
 
     page.wait_for_function('!__neon.debug.saveState().unsafe')
+    current_version = js('JSON.parse(__neon.saves.exportFile()).save.v')
     check('new game bankroll', js('__neon.money'), 150000)
     check('save available', js('__neon.saves.storage'))
     check('manual save on foot', js("""() => {
@@ -34,7 +35,7 @@ def saves(page, check):
         return g.saves.manual().ok;
     }"""))
     slot = js("JSON.parse(localStorage.getItem('neon-coast-save-2'))")
-    check('current schema and chapter', [slot['v'], slot['story']], [7, 1])
+    check('current schema and chapter', [slot['v'], slot['story']], [current_version, 1])
     check('world snapshot', [slot['world'][k] for k in ('cash', 'health', 'day', 'tod', 'weather')],
           [43210, 72, 4, 9.5, 'rain'])
     check('summary shows saved cash and clock', js('__neon.saves.summary().startsWith("$43,210 · 09:30")'))
@@ -117,11 +118,11 @@ def saves(page, check):
     check('schema 6 loads with empty trials and visits', js('__neon.save.palisade'),
           {'best': {}, 'driveInVisits': 0})
     resume()
-    check('schema 7 retains old records, home and car', js("""() => {
+    check('schema upgrade retains old records, home and car', js("""() => {
         __neon.saves.write();
         const s = JSON.parse(localStorage.getItem('neon-coast-save-2'));
         return [s.v, s.palisade.best, s.park.best.slalom, s.homes, s.world.vehicle.type];
-    }"""), [7, {}, 47.25, ['villa'], 'sedan'])
+    }"""), [current_version, {}, 47.25, ['villa'], 'sedan'])
     check('export keeps cinema visits and unique stunt IDs', js("""() => {
         const g = __neon;
         g.save.palisade.driveInVisits = 3;
@@ -146,7 +147,7 @@ def saves(page, check):
         const slot = JSON.parse(localStorage.getItem('neon-coast-save-2'));
         return [__neon.saves.stats.migrated, localStorage.getItem('neon-coast-save-1'),
                 slot.v, slot.world.cash, slot.world.tod, slot.story, slot.arcade];
-    }"""), [True, None, 7, 250, 8, 2, 1234])
+    }"""), [True, None, current_version, 250, 8, 2, 1234])
     resume()
     check('old bankroll topped up', js('[__neon.money, __neon.save.bankroll]'), [150000, 1])
     page.wait_for_function('!__neon.saves.unsafe()')
