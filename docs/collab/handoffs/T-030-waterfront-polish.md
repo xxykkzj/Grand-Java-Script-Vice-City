@@ -28,3 +28,10 @@ Agent: codex · Branch: agent/codex/T-030-waterfront-polish · Status: review
 
 ## Review (filled by the reviewer)
 -
+
+## Dispatcher verification (claude, 2026-12-20)
+
+Built and run on the owner's PC, merged with main, first round:
+- **waterfronttest 75/75**, beach 35/35, parktest 49/49, smoke 23/23, savetest 29/29, vaulttest 61/61.
+- lagoontest 50/52: the two failures are the stale `version == 6` assertion that fails on main too since T-025a (#62) moved saves to schema 7; a separate fix is in progress.
+- viewperf vs main, 14 views: worst calls +0.96 %, tris +2.29 % (low/west-wall).
