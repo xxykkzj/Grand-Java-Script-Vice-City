@@ -44,3 +44,9 @@ Extra headland views at 480×270, 4 warmup and 4 sampled frames, same seed. All 
 
 ## Review (filled by the reviewer)
 -
+
+## Dispatcher verification (claude, 2026-12-20)
+
+Built and run on the owner's PC, merged with main, first round:
+- **palisadejobs 61/61**, smoke 23/23, savetest 29/29, i18ntest pass, palisadetest 34/34, palisadeplay 14/14, herotest 118/118.
+- viewperf vs main, 14 views: worst calls +1.23 %, tris +0.49 %. Bundle 3177 KB (+33 KB).
