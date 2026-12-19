@@ -15,7 +15,7 @@
 // On deck (stopped or not) you walk about on the moving deck, sit (F), wait for the sunset or the night on a lounger
 // (1 / 2), dive off (Space) and climb back up the ladder (E), sleep in the cabin (a manual save) and mix a drink.
 import * as THREE from 'three';
-import { clamp, damp, angleDelta, PI, timeU, reducedMotion, unseen, pushOut } from '../core/util.js';
+import { clamp, damp, angleDelta, PI, timeU, nightU, reducedMotion, unseen, pushOut } from '../core/util.js';
 import { WL, depthAt, pushFromSolids, onDeck, bedAt } from '../world/sea.js';
 import { onLand, seaPull, MPIER } from '../world/layout.js';
 import { inChannelX } from '../world/causewaySpan.js';
@@ -46,7 +46,7 @@ const BAR = [{ id: 'negroni', name: 'FLYBRIDGE NEGRONI', note: 'Stirred over one
 const SUNSET = 19.5, NIGHT = 22;
 
 // ---- the airboat's ground: open water, the marsh (grass in shallow water, mud and hummocks it slides over), a dock
-// ramp, or firm ground (which it will not go onto). Returns the height it rides at and what it is on.
+// ramp, or firm ground (a gentle, damage-free grounding). Returns the height it rides at and what it is on.
 const AIRG = { y: WL, kind: 'water', ramp: null, slope: 0 };
 export function rampAt(x, z) {
   for (const rp of PARK_RAMPS) {
@@ -118,7 +118,12 @@ export function createBoats(game, scene) {
   // ---------------------------------------------------------------- the marina dressing: the rental stands, berth plates
   const rings = {};
   for (const id in BERTHS) { const r = BERTHS[id].ring; rings[id] = makeMarker(scene, '#7fe0ff', 0.85, 3.2); rings[id].position.set(r.x, 0, r.z); rings[id].visible = false; }
-  const siteRings = RENTAL_SITES.map((s) => { const m = makeMarker(scene, siteType(s) === 'airboat' ? '#ffd166' : siteType(s) === 'kayak' ? '#ff8a3d' : '#ff9ad5', 0.85, 3.2); m.position.set(s.ring.x, s.built ? 0.5 : 0, s.ring.z); return m; });
+  const siteRings = RENTAL_SITES.map((s) => {
+    const m = makeMarker(scene, siteType(s) === 'airboat' ? '#ffd166' : siteType(s) === 'kayak' ? '#ff8a3d' : '#ff9ad5', 0.85, 3.2);
+    // makeMarker's third argument is radius, not intensity. Keep the interaction footprint readable.
+    if (s.id === 'park' || s.id === 'parkKayak') m.material.uniforms.uCol.value.multiplyScalar(0.5);
+    m.position.set(s.ring.x, s.built ? 0.5 : 0, s.ring.z); return m;
+  });
   {
     const Sg = [], N = [], Bd = boards(512);
     for (const s of RENTAL_SITES) {
@@ -242,14 +247,22 @@ export function createBoats(game, scene) {
     const bowX = b.x + fx * T.L * 0.45, bowZ = b.z + fz * T.L * 0.45, dBow = depthAt(bowX, bowZ), dMid = depthAt(b.x, b.z);
     let ground = 0;
     if (air) {
-      // firm ground ahead (a hammock, the road, either island's shore): she stops dead at the bank, never climbs it
+      // Soil absorbs a grounding; walls and other boats still use the ordinary collision response.
       const bx2 = b.x + fx * T.L * 0.5, bz2 = b.z + fz * T.L * 0.5;
-      if (airFirm(bx2, bz2) || airFirm(b.x, b.z)) {
-        const fwd = b.vx * fx + b.vz * fz;
+      const fwd = b.vx * fx + b.vz * fz;
+      if (b.groundCd > 0) b.groundCd -= dt;
+      // A bow still touching the bank must not prevent backing into the water.
+      if ((fwd > 0 && airFirm(bx2, bz2)) || airFirm(b.x, b.z)) {
+        const speed = Math.hypot(b.vx, b.vz);
         b.x = px; b.z = pz;
         if (airFirm(b.x, b.z)) { b.x -= fx * 0.3 * Math.sign(fwd || 1); b.z -= fz * 0.3 * Math.sign(fwd || 1); }
-        b.vx -= fx * fwd * 1.3; b.vz -= fz * fwd * 1.3; b.yawRate *= 0.5;
-        if (Math.abs(fwd) > 4) hit(b, Math.abs(fwd) * 0.6, bx2, bz2);
+        b.vx *= 0.12; b.vz *= 0.12; b.yawRate *= 0.5;
+        if (speed > 1 && !(b.groundCd > 0)) {
+          b.groundCd = 1.2; stats.groundings = (stats.groundings || 0) + 1;
+          b.tx -= 0.06; b.heave += 0.04;
+          if (b.driven || near < 40) audio.thud(0.22);
+          if (b.driven && !reducedMotion) game.fx.shake = Math.max(game.fx.shake, 0.06);
+        }
         if (b.driven && Math.abs(fwd) > 0.5 && !(b.dryT > 0)) { b.dryT = 3; hud.toast('TOO DRY FOR AN AIRBOAT', 'WATER, MARSH, MUD AND GRASS ONLY · BACK OFF WITH S'); }
       }
       if (b.dryT > 0) b.dryT -= dt;
@@ -860,7 +873,7 @@ export function createBoats(game, scene) {
     for (const m of siteRings) m.visible = show;
     // your boat's lamps light its wake at night; the lights on every hull
     const mine = v && v.boat ? v : S.aboard ? S.aboard.boat : null;
-    if (mine) water.lamp.value.set(mine.x - Math.sin(mine.yaw) * mine.spec.L * 0.45, mine.z - Math.cos(mine.yaw) * mine.spec.L * 0.45, 7 + mine.spec.L * 0.4, 0.9); else water.lamp.value.w = 0;
+    if (mine) water.lamp.value.set(mine.x - Math.sin(mine.yaw) * mine.spec.L * 0.45, mine.z - Math.cos(mine.yaw) * mine.spec.L * 0.45, 7 + mine.spec.L * 0.4, mine.spec.kind === 'airboat' ? 0.9 - 0.5 * nightU.value : 0.9); else water.lamp.value.w = 0;
     water.update(dt, game.sea && game.sea.under);
     sound(dt, v);
     for (const b of boats) draw(b);
@@ -878,7 +891,9 @@ export function createBoats(game, scene) {
       if (Math.hypot(wx - b.emit.x, wz - b.emit.z) > step) {
         b.emit.x = wx; b.emit.z = wz;
         const vf = Math.max(0, b.vx * fx + b.vz * fz);
-        water.emit(b.wk, wx, wz, rx, rz, vf, T.B * 0.8, clamp(0.3 + vf / (T.top || T.speed * 2) * 0.95, 0, 1.1) * (b.role === 'ai' ? T.wake : 1));
+        const foamCap = T.kind === 'airboat' ? 1.1 - 0.6 * nightU.value : 1.1;
+        b.wakeStrength = clamp(0.3 + vf / (T.top || T.speed * 2) * 0.95, 0, foamCap) * (b.role === 'ai' ? T.wake : 1);
+        water.emit(b.wk, wx, wz, rx, rz, vf, T.B * 0.8, b.wakeStrength);
       }
     } else if (sp < 0.6) b.wk.last = null;
     if (near > 160) return;
@@ -922,9 +937,10 @@ export function createBoats(game, scene) {
     if (b.parts && b.parts.paddle) b.parts.paddle.visible = Math.hypot(b.x - camera.position.x, b.z - camera.position.z) < 45;
     // nav lights: red to port, green to starboard, a white stern / masthead light; a warm deck light on the yachts
     const T = b.spec, hw = T.B * 0.45, l = T.light || [0, T.L * 0.12 + 2, -T.L * 0.2];
-    const pr = toWorld(b, hw, (T.L > 8 ? 1.6 : 0.6), T.L * 0.25, {}); glow.set(b.g, pr.x, pr.y, pr.z, '#ff2a3a', 1.6 + T.L * 0.06, 0);
-    const st = toWorld(b, -hw, (T.L > 8 ? 1.6 : 0.6), T.L * 0.25, {}); glow.set(b.g + 1, st.x, st.y, st.z, '#3aff7a', 1.6 + T.L * 0.06, 0);
-    const mh = toWorld(b, l[0], l[1], l[2], {}); glow.set(b.g + 2, mh.x, mh.y, mh.z, '#fff6e0', 1.8 + T.L * 0.08, 0);
+    const haloK = T.kind === 'airboat' ? 1 - 0.5 * nightU.value : 1;
+    const pr = toWorld(b, hw, (T.L > 8 ? 1.6 : 0.6), T.L * 0.25, {}); glow.set(b.g, pr.x, pr.y, pr.z, '#ff2a3a', (1.6 + T.L * 0.06) * haloK, 0);
+    const st = toWorld(b, -hw, (T.L > 8 ? 1.6 : 0.6), T.L * 0.25, {}); glow.set(b.g + 1, st.x, st.y, st.z, '#3aff7a', (1.6 + T.L * 0.06) * haloK, 0);
+    const mh = toWorld(b, l[0], l[1], l[2], {}); glow.set(b.g + 2, mh.x, mh.y, mh.z, '#fff6e0', (1.8 + T.L * 0.08) * haloK, 0);
     if (T.L > 8) { const dk = toWorld(b, 0, (T.deck ? T.deck[0].y : 1) + 1.6, -T.L * 0.3, {}); glow.set(b.g + 3, dk.x, dk.y, dk.z, '#ffd9a0', 4 + T.L * 0.3, 0); } else glow.hide(b.g + 3);
   }
   // engine (app/audioMixer.js passes the profile and revs), the water rushing past, the slap of the waves, lapping when still
@@ -1105,6 +1121,11 @@ export function createBoats(game, scene) {
     reset() { for (const id in own) { scene.remove(own[id].mesh); boats.splice(boats.indexOf(own[id]), 1); delete own[id]; } S.aboard = null; },
     // ---- automated checks: everything is driven from script (software GL runs at ~2 fps)
     debug: {
+      lighting() {
+        const a = glow.points.geometry.attributes;
+        return { night: nightU.value, rings: siteRings.map((m, i) => ({ id: RENTAL_SITES[i].id, color: m.material.uniforms.uCol.value.toArray() })),
+          airboats: boats.filter((b) => b.spec.kind === 'airboat' && !b.off).map((b) => ({ sizes: [0, 1, 2].map((i) => a.aSize.getX(b.g + i)), wake: b.wakeStrength ?? 0 })), wakeLamp: water.lamp.value.w };
+      },
       state() {
         const v = game.vehicle, b = v && v.boat ? v : S.aboard ? S.aboard.boat : null;
         return { owned: [...(save.boats || [])], driving: !!(v && v.boat), aboard: !!S.aboard, on: b ? b.type : null, role: b ? b.role : null,
