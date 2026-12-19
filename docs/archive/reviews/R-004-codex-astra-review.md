@@ -142,3 +142,23 @@ A9 checks an axis-aligned square scaled by radius and compares centres with copi
 Expose actual footprint bounds and region exclusions. Check corners and overlap. Track the driven boat's fresh wake and visible stake contrast in rain and clear darkness, including reverse after grounding. Use bounded simulation steps with state transitions for traffic, a full-speed bridge clock for one end-to-end leap, and print `unsafe()` on timeout. Consolidate read-only district snapshots behind the debug API (`src/app/debug.js:213–217`), leaving clock controls explicit.
 
 ## Lead's decisions
+
+*Decided 2026-12-20 by the lead.* Accepted, all 16: a useful first periodic review.
+
+- **#4 (a real brand in the filter name):** urgent; the dispatcher's fix is in progress (`polaroid` → an original name, with a legacy alias).
+- **T-056 (codex astra):** #1, first rewards lost on reload.
+- **T-057 (codex sol), one PR with the small fixes:**
+  - #2, a sunken car cancels the next lift;
+  - #6, Sunny's progress goes negative;
+  - #8, touch binds a bridge request to braking;
+  - #9, the zh reward parser;
+  - #11, the tank's shot stays at sea level;
+  - #14, the ninth stunt's map entry.
+- **T-058 (codex sol):**
+  - #7, the lens recognises a culled bird;
+  - #10, the hill-climb starts on a through road during another job;
+  - #15, frame-rate-dependent wildlife and barriers;
+  - #16, checks that pass without testing the promise. Fix the tests first.
+- **Check after T-042 (#68):** #3, the swimmer after a missed leap. Re-probe it, and if it's still outside the corridor, fold it into T-057.
+- **A11:** #5, the drawbridge call budget, goes to antigravity with A11. Add a Lagoon Bascule view to viewperf (codex sol, with T-057).
+- **T-054:** #12 and #13 (scenery dependencies, duplicated light-pool, lens and fade code) become part of the district kit.
