@@ -44,3 +44,9 @@ Agent: codex · Branch: agent/codex/T-042-swim-exits · Status: review
 
 ## Review (filled by the reviewer)
 -
+
+## Dispatcher verification (claude, 2026-12-20)
+
+- **Codex's own run** (in its sandbox, before the merge): lanterntest, smoke 23/23, savetest 29/29, i18ntest pass; viewperf 44/44, calls ≤ +2.33 %, tris ≤ +0.74 %; all 241,056 water samples covered, the farthest exit about 139 m away.
+- **Merged with main** (T-053 #63 landed with one-liner test lines that this branch had expanded; I took this branch's side in both conflicted files and checked that main has no other lines missing).
+- **My spot check after the merge:** lanterntest **54/54**. bridgetest: the known `wait_for_function` timeout, twice, as on main and T-053.
