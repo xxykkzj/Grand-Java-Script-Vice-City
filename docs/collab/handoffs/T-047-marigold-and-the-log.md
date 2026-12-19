@@ -36,3 +36,9 @@ Seeded SwiftShader `viewperf` samples at 480 × 270, with 10 warm-up frames and 
 | High, Driftwood | 127 → 128 | 735,358 → 735,658 |
 | High, anchorage | 97 → 97 | 819,968 → 819,692 |
 | High, lookout | 110 → 110 | 835,043 → 834,947 |
+
+## Dispatcher verification (claude, 2026-12-20)
+
+- Codex's own run: marigold 16/16 (en and zh), lanterntest 54/54, smoke 23/23, savetest 29/29, i18ntest 2/2, 12 render-budget checks pass.
+- Merged with main after T-042 was squash-merged (#68): `lanternCauseway.js` on T-042's branch is identical to main's, so this branch's side was taken; `strings.en.json` regenerated, `--check` clean.
+- My spot check after the merge: marigold **16/16**, lanterntest **54/54**, i18ntest pass.
