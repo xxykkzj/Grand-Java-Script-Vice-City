@@ -183,3 +183,12 @@ Suggested IDs. S is a focused change, M one feature, L a cross-system integratio
 4. **Lead · Registry and cost.** Confirm that T-054 exposes map, lighting, boot and shared silhouette hooks. If any are missing, extend the claims before TW8. Recheck the far views after A11. Cut detail first if their remaining allowance is smaller.
 
 ## Lead's decisions
+
+*Decided 2026-12-20 by the lead; the owner can overrule 1 and 3.* Accepted: a thorough plan. Main Street on the Lantern line, 4 ha of fill, sailB moved round the south (30 m clearance), and 12 slices in waves with disjoint files.
+
+1. **Day one in the yard** (owner's question): the doc's recommendation stands provisionally. Repairs plus the story hull; no persistent paint shop. The working gallery waits.
+2. **Who finishes the lift** (lead): T-042 owns the water approach, the channel and the swim exits for both bascules. TW8 verifies them and only cuts the deck. A11 keeps its two stops east of the fill, outside the Seashell junction reserve. The north spur's clearance waits for D-007's T-037 plan.
+3. **First Light as the dawn stop** (owner's question): accepted provisionally. A public alarm clock here; Hazel's night rate stays on Solano.
+4. **Registry** (lead): T-054 must expose map, lighting, boot and shared silhouette hooks; its board line now says so. TW8 starts only after T-054 and T-042 merge.
+5. **Scale:** production models (TW2) wait for D-005, so **I-005 (the scale audit) moves up** in the queue. The provisional sizes in §5 stand for planning.
+6. **Board:** one TW line tracks the build: the waves as written, codex sol for wiring, astra for the frame and acceptance, antigravity for models.

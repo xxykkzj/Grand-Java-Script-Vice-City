@@ -177,3 +177,12 @@ Sizes S, M and L indicate engineering effort. Paths beginning `world/`, `game/`,
 - **Loading and water.** A late collider, a cached grid built too soon, a leftover seawall or a wet hull saved across a new corner can all look fine from the road. Test first arrival and reload from the water before signing off.
 
 ## Lead's decisions
+
+*Decided 2026-12-20 by the lead.* Accepted as T-037's plan:
+- 64 m of fill from each shore, a 52 m channel (47.30 m between fenders), all 180 m of road and every route point unchanged;
+- the north step 48 → 36 → 30 → 26 m, the south left open for the beach and the race buoys;
+- an S budget: ≤ 4 calls, ≤ 15k triangles per near view, ≤ 2 MB of unique geometry.
+
+1. **The midspan checkpoint:** a separate small fix now, **T-055** (codex sol). Give the story foot point at (−390, 47) the deck height. Check it first on the baseline, and keep x and z fixed. It isn't tied to T-037.
+2. **A protected through footway:** not now. Players share the deck as today; ambient walkers turn back at the quays. The owner can ask for it later.
+3. **Timing:** T-037 is built after Tidewell's TW8, so the two Lantern/Halcyon file sets never overlap. Its models wait for D-005 like Tidewell's.
