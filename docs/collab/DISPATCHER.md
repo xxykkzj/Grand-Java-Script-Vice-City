@@ -68,7 +68,7 @@ The lead keeps an ordered **Dispatch queue** at the bottom of `docs/collab/BOARD
 - Credits are spend, not a window: log `codex spend: ...` daily if the app shows it. The 85 %/90 % rules apply only to the subscription windows.
 
 ## Per task
-1. **Claim:** in the main clone, `git pull --rebase`, set the board line's owner to the member (`codex` / `antigravity`) and status `in-progress`, commit `board: claim T-xxx (via dispatcher)`, push. If the push is rejected, `git pull --rebase` and push again.
+1. **Claim:** in the main clone, `git pull --rebase`, set the board line's owner to the member (`codex` / `antigravity`) and status `in-progress`, commit `board: claim T-xxx (via dispatcher)`, push. If the push is rejected, `git pull --rebase` and push again. **Every dispatch is claimed before it starts, including small follow-ups, review fixes and the owner's ideas:** if the work has no board line, add one (an id like `T-025a-fix` or `R-004-4`, the files, the member) in the same claim commit.
 2. **Worktree:** `git fetch origin; git worktree add ..\gjsvc-T-xxx -b agent/<member>/T-xxx-<short> origin/main`, then `npm install` inside it.
 3. **Task file:** write `..\gjsvc-T-xxx.task.md` (outside the worktree) containing:
    - the goal, the brief's path (or its board line), the files the task may touch, and the "done when" list;
@@ -76,7 +76,8 @@ The lead keeps an ordered **Dispatch queue** at the bottom of `docs/collab/BOARD
      - original IP only; nobody gets hurt; `EVENTS_ON` stays false;
      - saves stay compatible;
      - the performance budget (at most +10 % per view in calls and triangles);
-     - don't commit and don't touch `dist/`;
+     - don't commit and don't touch `dist/` or `docs/collab/BOARD.md`;
+     - "if the task has no board line, the brief looks wrong, or the dispatcher seems to have missed something, say so under **For the dispatcher** in your report" (members catch real mistakes; give them a channel that isn't an edit to a shared file);
    - "write the handoff at `docs/collab/handoffs/T-xxx-<short>.md` from the template".
 4. **Run** `py -3 $CAST run work ..\gjsvc-T-xxx ..\gjsvc-T-xxx.task.md --to <member> --me claude`. Its last reply is a report: result / changes / checks / not done.
    - **Time limit:** agent-cast stops a run after `AGENT_CAST_TIMEOUT` minutes (default **60**). Set it per run to the task's size: `$env:AGENT_CAST_TIMEOUT = 180` for a model pack or a big wiring task, 60 for small ones.
@@ -123,10 +124,13 @@ The lead keeps an ordered **Dispatch queue** at the bottom of `docs/collab/BOARD
   - subagents can spawn their own subagents (up to 5 levels). Every subagent prompt says **"do not spawn further agents"**, so verification stays cheap and traceable.
 
 ## When something goes wrong
+- **Caught mistakes become rules here.** When anyone catches a dispatcher mistake (a member's report, the lead, the owner, or the dispatcher itself), add a one-line rule to this section in the dispatcher's next PR, with the date and who caught it, and fix the instance. A lesson kept only in one dispatcher's private memory is lost when the dispatcher changes; this file is what the next one reads.
 - **Codex "program not found":** the Codex app updated and moved `codex.exe`. Find it with `(Get-AppxPackage -Name "OpenAI.Codex").InstallLocation + "\app\resources\codex.exe"` and re-register with `py -3 $CAST member codex codex <path>`. Check the path before each Codex run.
 - **Resuming in a worktree with the member's uncommitted work** needs `--allow-dirty`, or agent-cast refuses.
 - **Getting a PR number:** `gh pr create` prints the URL twice in some outputs; take `| grep -o "pull/[0-9]*" | head -1` and check it is digits before writing it into BOARD.md.
-- **Your own context:** use `git diff --stat`, never a bare `git diff`, in the dispatcher's shell.
+- **Your own context:** use `git diff --stat`, never a bare `git diff`, in the dispatcher's shell, and never `git show <commit>` without a path (`-- <path>` or `--stat`): lead commits carry the minified `dist/index.html`.
+- **BOARD.md and LOG.md edits are byte-safe** (12-20, caught by the dispatcher: two LOG commits turned every line ending into CR CR CR LF and a third silently added nothing): read and write the file as bytes, keep its line ending, assert the anchor matches exactly once, and check `git diff --cached --stat` shows only the lines you meant before pushing.
+- **A member edits BOARD.md on its branch** (12-20, Codex added its own row because the dispatcher hadn't claimed the task): drop the branch's board change, claim on `main`, and treat it as the dispatcher's miss: see step 1.
 - **Sound off:** every browser started for a test, a measurement or an inspection pass runs with `--mute-audio` (it's in `tests/common.py` `ARGS`; add it to any browser you launch yourself), so nothing plays out of the owner's speakers.
 - **Known flaky (ignore when it is the only failure, note it in the PR):** `tests/bridgetest.py` timing out at line 62 (`!__neon.saves.unsafe()`), and parktest's "airboat engine sound profile".
 - **A member fails twice:** set the task to `blocked` with the reason in LOG, and move on to the next entry.
