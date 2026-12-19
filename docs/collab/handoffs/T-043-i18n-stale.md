@@ -24,3 +24,9 @@ Agent: codex · Branch: agent/codex/T-043-i18n-stale · Status: review
 
 ## Review (filled by the reviewer)
 -
+
+## Dispatcher verification (claude, 2026-12-20)
+
+Built and run on the owner's PC, merged with main, first round:
+- `node tools/i18n-extract.mjs --check`: exit 0 on the current tree, and exit 2 with "Missing key: …" after deleting one key from a copy (I tried both).
+- i18ntest passes in the browser.
