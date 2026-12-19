@@ -101,7 +101,7 @@ export function createBigMap(game) {
     for (const h of HOMES) {
       const v = L.venues[h.id]; if (!v) continue;
       const own = game.homes && game.homes.owned(h.id);
-      out.push(P('home', v.x, v.z, v.name, own ? 'YOURS. Walk into the ring to go home: sleep, shower, the wardrobe.' : `FOR SALE · $${h.price.toLocaleString('en-US')} · ask at Coral Keys Realty or Skyline Estates.`, { shape: 'house', dim: !own, hours: h.tier }));
+      out.push(P('home', v.x, v.z, v.name, own ? 'YOURS. Walk into the ring to go home: sleep, shower, the wardrobe.' : `FOR SALE · $${game.homes.priceOf(h).toLocaleString('en-US')} · ask at Coral Keys Realty or Skyline Estates.`, { shape: 'house', dim: !own, hours: h.tier }));
     }
     for (const id in BERTHS) if ((game.save.boats || []).includes(id)) out.push(P('boat', BERTHS[id].ring.x, BERTHS[id].ring.z, `YOUR ${id.toUpperCase()} · BERTH`, 'Step into the ring on the marina pier to go aboard.', { shape: 'anchor' }));
     for (const s of RENTAL_SITES) { const t = siteType(s); out.push(P('boat', s.ring.x, s.ring.z, `${t === 'airboat' ? 'AIRBOAT' : t === 'kayak' ? 'KAYAK' : 'JET SKI'} RENTAL · ${s.name}`, `$${siteFee(s)} a go. E at the ring.`, { shape: 'anchor', color: t === 'airboat' ? '#ffd166' : t === 'kayak' ? '#ff8a3d' : '#ff9ad5' })); }
@@ -122,6 +122,7 @@ export function createBigMap(game) {
     out.push(P('sight', ENTRANCE.x, ENTRANCE.z, 'PARK ENTRANCE', 'Sawgrass Key National Park.', { shape: 'diamond' }));
     out.push(P('sight', (BW.xW + BW.xE) / 2, (BW.zN + BW.zS) / 2, 'CYPRESS BOARDWALK', 'A boardwalk loop over the cypress swamp.', { shape: 'diamond' }));
     out.push(P('sight', P_LANDMARKS.driveIn.x, P_LANDMARKS.driveIn.z, 'STARLITE DRIVE-IN', 'Terraced 80s outdoor cinema on the mid terrace.', { shape: 'diamond', color: '#ff7ac8' }));
+    for (const c of game.palisade.courses) out.push(P('stunt', c.gates[0].x, c.gates[0].z, c.name, c.hint, { shape: 'diamond', color: '#ffe14a' }));
     out.push(P('sight', P_LANDMARKS.observatory.x, P_LANDMARKS.observatory.z, 'WAVE 86 FM OBSERVATORY', 'Art-Deco broadcast rotunda and radio mast on the summit.', { shape: 'diamond', color: '#27e8ff' }));
     out.push(P('sight', 540, 170, 'SOUTH COVE JETTY', 'Boat landing and swim ladders below the limestone bluffs.', { shape: 'anchor', color: '#27d8cf' }));
     out.push(P('stunt', HELIPAD.x, HELIPAD.z, 'SUMMIT HELIPAD', '30 m cliffside helipad beside Wave 86 FM Observatory.', { shape: 'roof', color: '#ffd447' }));

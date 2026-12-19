@@ -120,6 +120,7 @@ export function createLoop(game, { gpu, signals, cockpit, keyCity, horizon, heat
       const dt = f.dt;
       if (game.started) game.park.update(dt);
       if (game.started) { saves.tick(f.raw); rules.update(dt); pursuit.update(dt); parking.update(f.raw); heatHint.update(f.raw); story.update(dt); story.tickStar(dt); places.update(dt, ctl); venues.tick(dt); homes.update(dt); events.update(dt); marine.blips(rules.blips); roofs.update(dt); game.gps.update(dt); }
+      if (game.started) game.palisade.update(dt);
     }],
     // the town's animated bits, effects, the fireworks, faces, the blaster in hand, eating
     ['town', (f) => {
