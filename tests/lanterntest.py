@@ -1,7 +1,8 @@
 """The Lantern Causeway (T-036): the road-polyline primitive and the second link to Sawgrass Key.
 Drives the whole causeway both ways and walks it, routes Palisade <-> Sawgrass over it (nav and GPS), takes a boat
 through the open Driftwood Bascule and under the Lantern Arch, checks a boat is stopped by the deck elsewhere, that
-traffic and a driven car stop at the open bascule, the placement checks and the page errors.
+traffic and a driven car stop at the open bascule, driver calls, jump lights, deck lighting, the silhouette
+transition, the placement checks and the page errors.
     python3 tests/lanterntest.py        (after npm run build)"""
 import json, math, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -67,6 +68,107 @@ BOAT = """([x, z, yaw, sec, thr]) => { const g = __neon, B = g.boats.debug;
     const ctl = { throttle: thr, steer: 0, up: false, move: 0, strafe: 0, jump: false, sprint: false }, states = new Set();
     for (let i = 0; i < sec * 30; i++) { g.boats.update(1 / 30, ctl); g.lantern.update(1 / 30); for (const s of g.lantern.debug.state()) states.add(s.id + ':' + s.state); }
     const v = g.vehicle || { x: NaN, z: NaN }; return { gone: !g.vehicle, x: +v.x.toFixed(1), z: +v.z.toFixed(1), states: [...states], br: g.lantern.debug.state() }; }"""
+
+DRIVER = """() => {
+    const g = __neon, d = g.debug, l = g.lantern, br = l.debug, input = g.input, dt = 1 / 30;
+    const touch = input.touchMode, hidden = [], runs = [];
+    d.leave();
+    const car = g.vehicles.cars[d.asType('sedan', 505, 100, 0)];
+    car.air = false; car.sink = null; d.drive(car);
+    const park = s => { const p = br.point(s); d.put(car, p.x, p.z); };
+    const press = code => {
+        input.vkey(code, true); l.update(dt); input.vkey(code, false); input.endFrame();
+    };
+    // Read the actual merged lenses and halos, independent of the bridge's logical state.
+    function signals(b) {
+        const lights = [];
+        l.group.traverse(o => {
+            if (!o.isPoints && (!o.material?.isMeshBasicMaterial || o.isInstancedMesh)) return;
+            const a = o.geometry.attributes, pos = a.position, rgb = a.aColor || a.color;
+            for (let i = 0; i < pos.count; i++) {
+                if (pos.getY(i) < 3 || Math.hypot(pos.getX(i) - b.x, pos.getZ(i) - b.z) > 30) continue;
+                if (rgb.getX(i) > 0.9 && rgb.getY(i) < 0.05 && rgb.getZ(i) < 0.1) lights.push([rgb, i]);
+            }
+        });
+        return lights;
+    }
+    try {
+        // Stationary background traffic would otherwise block clearOf while only the bridge clock runs.
+        for (const c of g.vehicles.cars) {
+            if (c === car || c.off) continue;
+            const h = br.hit(c.x, c.z);
+            if (h && br.state().some(b => Math.abs(h.s - b.s) < 40)) { hidden.push(c); c.off = true; }
+        }
+        br.tick(40);
+        for (const [idx, b] of br.state().entries()) {
+            const lights = signals(b);
+            park(b.stops[0] - 45);
+            press('KeyB');
+            const outside = br.state()[idx].state;
+            for (const [side, stop] of b.stops.entries()) {
+                park(stop); input.touchMode = !!side;
+                press(side ? 'Space' : 'KeyB');
+                let open = false, other = false, closing = false, colors = lights.length === 8 * 36 + 8, phases = new Set();
+                for (let frame = 1; frame <= 600; frame++) {
+                    const states = br.state(), st = states[idx], a = st.angleDeg;
+                    open ||= st.state === 'open';
+                    if (frame === 570) closing = st.state === 'closing' && st.lift > 0;
+                    other ||= states[1 - idx].state !== 'closed';
+                    // Allow for the debug angle's rounding and the shared 0.14 / 0.44 rad limits.
+                    if (a < 7.9 || a > 25.3 || (a > 8.1 && a < 25.1)) {
+                        const green = a > 8.1 && a < 25.1;
+                        phases.add(green ? st.state : a < 7.9 ? 'low' : 'high');
+                        colors &&= lights.every(([rgb, i]) => green ? rgb.getY(i) > 0.8 && rgb.getX(i) < 0.1
+                                                                   : rgb.getX(i) > 0.9 && rgb.getY(i) < 0.05);
+                    }
+                    if (frame < 600) l.update(dt);
+                }
+                runs.push({ id:b.id, side, outside, open, other, closing, down:br.state()[idx].state,
+                            colors, phases:[...phases], lights:lights.length });
+                br.tick(4);
+            }
+        }
+        // A waiting boat can still open the bridge itself. The driver must add no request on that frame.
+        const b = br.state()[0], before = l.stats.horns;
+        park(b.stops[0]);
+        g.boats.boats.push({ x:b.x, z:b.z + 20, vx:0, vz:0 });
+        try { press('KeyB'); } finally { g.boats.boats.pop(); }
+        const st = br.state()[0];
+        const priority = l.stats.horns === before && st.request === 0 && st.lift === 0 && st.state === 'warning';
+        br.tick(25);
+        return { runs, priority };
+    } finally {
+        input.touchMode = touch;
+        for (const c of hidden) c.off = false;
+        d.leave();
+    }
+}"""
+
+LIGHTING = """() => {
+    const g = __neon, l = g.lantern, br = l.debug, pools = l.poolLamps;
+    let worst = 0;
+    for (let i = 0; i <= Math.ceil(br.len()); i++) {
+        const p = br.point(Math.min(i, br.len()));
+        for (const lat of [-6, 0, 6]) {
+            const x = p.x - lat * p.uz, z = p.z + lat * p.ux;
+            worst = Math.max(worst, Math.min(...pools.map(([px, pz]) => Math.hypot(x - px, z - pz))));
+        }
+    }
+    const sil = g.districts.extra.find(e => e.d === l).sil;
+    const blend = l.group.children.find(o => o.geometry === sil.geometry);
+    const fade = [];
+    let overlap = true;
+    try {
+        for (let z = 190; z >= 100; z--) {
+            g.districts.update({ position:{ x:40, z } });
+            const f = l.silFade.value;
+            fade.push(f);
+            overlap &&= l.group.visible === (f < 1) && sil.visible === (f === 1)
+                && blend?.visible === (f > 0 && f < 1);
+        }
+    } finally { g.districts.update(g.camera); }
+    return { pools:pools.length, worst, overlap, fade };
+}"""
 
 with sync_playwright() as p:
     b, pg, errs = boot(p); J = pg.evaluate; D = '__neon.debug'
@@ -307,6 +409,20 @@ with sync_playwright() as p:
     ok('people on foot stay held at the barrier while the bascule is up',
        wall['walkerS'] is not None and wall['walkerS'] < wall['gate'] + 0.5 and wall['walkerWet'] == 0, wall)
 
+    driver = J(DRIVER)
+    for r in driver['runs']:
+        tag = f"{r['id']} stop {r['side'] + 1}"
+        ok(tag + ' horn lifts just this bridge and it is down by 20 s',
+           r['outside'] == 'closed' and r['open'] and not r['other'] and r['closing'] and r['down'] == 'closed', r)
+        ok(tag + ' tower and gate lights green only in both jump windows',
+           r['colors'] and set(r['phases']) == {'low', 'opening', 'high', 'closing'}, r)
+    ok('a waiting boat keeps priority with no driver request', driver['priority'])
+    light = J(LIGHTING)
+    ok('both edges and centre of the deck are within 20 m of a pool', light['pools'] and light['worst'] <= 20,
+       [light['pools'], light['worst']])
+    fade = light['fade']
+    ok('silhouette overlaps detail and fades smoothly over the approach',
+       light['overlap'] and fade[0] == 0 and fade[-1] == 1 and all(0 <= b - a < 0.05 for a, b in zip(fade, fade[1:])), fade[::10])
     ok('checks still clean after the run', J(f"{D}.footprints().bad") == [] and J(f"{D}.propsOnRoad()") == [])
     ok('no page errors', errs == [], errs[:2])
     b.close()

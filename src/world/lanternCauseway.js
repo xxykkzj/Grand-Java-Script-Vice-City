@@ -1,27 +1,85 @@
 // The Lantern Causeway in the world (T-036): its meshes, Lantern Key, the drawbridges that lift for boats, and the
 // far silhouette. The road itself (where it runs, its height, who may stand where) is world/links.js.
-//   - one culled district (world/districts.js `more`): detailed within 300 m of the causeway's centreline (330 m to
-//     hide), else a silhouette of small boxes along it (one draw call), its lamps lit at night in the silhouette's
-//     window colour
+//   - one culled district (world/districts.js `more`): detail dissolves into the one-call horizon silhouette
+//     over the last 40 m before the cutoff, its lamps lit at night in the silhouette's window colour
 //   - detail: three chunks along it (east, middle, west), each a solid and a neon mesh, frustum culled; the four
 //     bascule leaves; one glow set
 //   - the bascules (Driftwood, and a temporary one where the Lagoon Drawbridge will be): a boat lined up with a gap and
-//     heading for it, or sounding its horn within 90 m, asks for the bridge. Traffic stops at the stop lines
+//     heading for it, or sounding its horn within 90 m, asks for the bridge. Drivers can call from either approach
+//     when the channel is clear. Traffic stops at the stop lines
 //     (actors/traffic.js reads links.js bridgeStop), the barriers hold everyone back (links.js clampLink), the leaves
 //     lift once the deck between the barriers is clear, stay up while a boat is near, and come down five seconds after
 //     the last one has gone.
 // Models: A8's world/lanternModels.js (world/lanternStubs.js is the plain stand-in with the same interface, kept for tests/lanternmodels.py).
 import * as THREE from 'three';
-import { merge } from '../core/util.js';
+import { merge, nightU, glareU, VIEW } from '../core/util.js';
 import { hdr } from '../core/quality.js';
 import { createGlow } from './glow.js';
 import { footprint, onLand } from './layout.js';
 import { wetDeckMaterial } from './wetDeck.js';
-import { LANTERN, LANTERN_KEY, LINKS, BASCULE_MAX_LIFT, pointAt, profileY, linkHit, linkDist, linkWet } from './links.js';
+import { LANTERN, LANTERN_KEY, LINKS, BASCULE_MAX_LIFT, BASCULE_STUNT_MIN, BASCULE_RAMP_MAX, pointAt, profileY, linkHit, linkDist, linkWet } from './links.js';
 import * as LM from './lanternModels.js';
 
-const LIFT_T = 6, WARN_T = 2.5, HOLD_T = 5;
+const LIFT_T = 6, WARN_T = 2.5, HOLD_T = 5, HORN_T = 8, BOAT_RANGE = 70;
 const GATE_T = 1.1, GATE_UP = 1.40;      // barrier arm lowering/raising time (s) and upright angle (~80 deg)
+const CALL_RANGE = 40;
+// End at the old approach cutoff so the dissolve never brings the whole detail group into a far view.
+const SIL_IN = 260, SIL_OUT = 300;
+
+// Complementary 4x4 masks keep the depth buffer opaque against the sea. Fade both ways so even the
+// parts of the towers that stick out of their horizon boxes disappear gradually.
+function dissolve(mat, fade, far) {
+  const compile = mat.onBeforeCompile;
+  mat.onBeforeCompile = (sh, renderer) => {
+    compile.call(mat, sh, renderer);
+    sh.uniforms.uLanternFade = fade;
+    sh.fragmentShader = 'uniform float uLanternFade;\n' + sh.fragmentShader.replace(/void main\s*\(\s*\)\s*\{/, `
+      float lanternBayer(vec2 p) { p = floor(p); return fract(dot(p, vec2(0.5, p.y * 0.75))); }
+      void main() {
+        float threshold = lanternBayer(gl_FragCoord.xy) + 0.25 * lanternBayer(gl_FragCoord.xy * 0.5) + 0.03125;
+        if (threshold ${far ? '>=' : '<'} uLanternFade) discard;`);
+  };
+}
+
+// The deck extends beyond the island lamp maps. Bake the same radial falloff at 1 m per texel,
+// with one channel for the common amber colour. Fill between posts and across the special spans.
+function deckLights(C, materials) {
+  const pools = [], radius = 16, strength = 0.7;
+  const { x0, x1, z0, z1 } = C.box, w = x1 - x0, h = z1 - z0;
+  const data = new Uint8Array(w * h);
+  for (let s = 12; s < C.len + 10; s += 20) {
+    const p = pointAt(C, s), cx = p.x - x0, cz = p.z - z0;
+    pools.push([p.x, p.z, radius, strength]);
+    for (let z = Math.floor(cz - radius); z < cz + radius; z++) {
+      for (let x = Math.floor(cx - radius); x < cx + radius; x++) {
+        const d = Math.hypot(x + 0.5 - cx, z + 0.5 - cz) / radius;
+        if (d >= 1) continue;
+        const k = d < 0.45 ? 1 - 0.58 * d / 0.45 : 0.42 * (1 - d) / 0.55;
+        const i = z * w + x;
+        data[i] = Math.min(255, data[i] + Math.round(255 * strength * k));
+      }
+    }
+  }
+  const tex = new THREE.DataTexture(data, w, h, THREE.RedFormat);
+  tex.magFilter = tex.minFilter = THREE.LinearFilter;
+  tex.needsUpdate = true;
+  for (const mat of materials) {
+    const wet = mat.onBeforeCompile;
+    mat.onBeforeCompile = sh => {
+      wet(sh);
+      Object.assign(sh.uniforms, { uPools: { value: tex }, uNight: nightU, uGlare: glareU });
+      sh.fragmentShader = 'uniform sampler2D uPools; uniform float uNight, uGlare;\n' + sh.fragmentShader
+        .replace('#include <opaque_fragment>', `
+          if (uNight > 0.001 && (vec4(normal, 0.0) * viewMatrix).y > 0.85) {
+            vec2 uvPool = (vWD.xz - vec2(${x0}.0, ${z0}.0)) / vec2(${w}.0, ${h}.0);
+            float light = texture2D(uPools, uvPool).r * uNight * (1.0 - 0.85 * uGlare);
+            outgoingLight += diffuseColor.rgb * vec3(1.0, 0.78, 0.51) * light * 1.7;
+          }
+          #include <opaque_fragment>`);
+    };
+  }
+  return pools;
+}
 
 export function buildLantern(scene, L) {
   let game = null;                       // (attach() hands it over once the boats and the cars exist)
@@ -74,12 +132,26 @@ export function buildLantern(scene, L) {
   // ---- the bascules: fixed parts in the chunk, a mesh per leaf that turns about its heel, and instanced animated
   // barrier arms (lower on warning, break/swing away when a player vehicle drives through them)
   const leafMat = wetDeckMaterial('lantern-leaf', null);
+  const beacon = '#ff283c', red = new THREE.Color(beacon), green = new THREE.Color('#38f288');
+  const [rr, rg, rb] = red.toArray().map(Math.fround);
   let barSolidGeo = null, barNeonGeo = null;
   const barrierArms = [];
   for (const b of C.bascules) {
     // (at a bend the two runs' headings average: the leaves line up with both within half a metre)
     const pa = pointAt(C, b.s0), pb = pointAt(C, b.s1), yaw = Math.atan2(pa.ux + pb.ux, pa.uz + pb.uz);
-    const piece = place(LM.bascule(1, b.gap, { staticBarriers: false }), b.x, 0, b.z, yaw, chunkOf(b.s0 - 1));
+    const k = chunkOf(b.s0 - 1);
+    const firstVertex = chunks[k].N.reduce((n, g) => n + g.attributes.position.count, 0);
+    const firstGlow = glows.length;
+    const piece = place(LM.bascule(1, b.gap, { staticBarriers: false }), b.x, 0, b.z, yaw, k);
+    // Keep the red mast lenses and tower beacons in their batches. Below 3 m the red lights are marine
+    // markers and must keep their channel colours. merge() preserves the order of the piece's vertices.
+    const signal = b.signal = { chunk: chunks[k], vertices: [], halos: [], green: false };
+    const { position, color } = piece.neon.attributes;
+    for (let i = 0; i < position.count; i++) {
+      if (position.getY(i) > 3 && color.getX(i) === rr && color.getY(i) === rg && color.getZ(i) === rb)
+        signal.vertices.push(firstVertex + i);
+    }
+    piece.glows.forEach((gw, i) => { if (gw[1] > 3 && gw[3] === beacon) signal.halos.push(firstGlow + i); });
     const c = Math.cos(yaw), sn = Math.sin(yaw);
     b.leaves = piece.leaves.map((lf) => {
       const pivot = new THREE.Group(), [px, py, pz] = lf.pivot;
@@ -136,11 +208,14 @@ export function buildLantern(scene, L) {
 
   // ---- the meshes
   const solidMat = wetDeckMaterial('lantern', null);   // wet in the rain like the streets (world/wetDeck.js)
+  const poolLamps = deckLights(C, [solidMat, leafMat]);
   const neonMat = new THREE.MeshBasicMaterial({ vertexColors: true });
   for (const ch of chunks) {
     for (const [list, mat] of [[ch.S, solidMat], [ch.N, neonMat]]) {
       if (!list.length) continue;
       const g = merge(list); g.computeBoundingSphere();
+      if (list === ch.N) ch.colors = g.attributes.color;
+      list.length = 0;
       stats.tris += g.attributes.position.count / 3;
       group.add(new THREE.Mesh(g, mat));
     }
@@ -169,6 +244,19 @@ export function buildLantern(scene, L) {
   const glow = createGlow(group, glows.length + 4);
   for (const gw of glows) glow.add(gw[0], gw[1], gw[2], gw[3], gw[4], gw[5]);
   glow.commit();
+  const silFade = { value: 0 };
+  let transition;
+  for (const mat of [solidMat, leafMat, neonMat, glow.points.material]) dissolve(mat, silFade, false);
+
+  function updateSignal(b, angle) {
+    const s = b.signal, go = angle >= BASCULE_STUNT_MIN && angle <= BASCULE_RAMP_MAX;
+    if (go === s.green) return;
+    s.green = go;
+    const c = go ? green : red, colors = s.chunk.colors, halos = glow.points.geometry.attributes.aColor;
+    for (const i of s.vertices) colors.setXYZ(i, c.r, c.g, c.b);
+    for (const i of s.halos) halos.setXYZ(i, c.r, c.g, c.b);
+    colors.needsUpdate = halos.needsUpdate = true;
+  }
 
   // ---- the far silhouette: [x0, x1, z0, z1, h, hex, win, y0] boxes every 10 m along the deck over the water, the
   // bascules' towers, the islet and the diner, and a small lit box on each lamp (night windows: a string of lights)
@@ -201,24 +289,36 @@ export function buildLantern(scene, L) {
   };
   // the deck between the barriers is clear of cars and of you
   const clearOf = (b) => {
-    const zone = (x, z) => { const h = linkHit(C, x, z, 2); return h && h.s > b.gates[0] - 2 && h.s < b.gates[1] + 2; };
+    const zone = (x, z, margin = 2) => { const h = linkHit(C, x, z, 2); return h && h.s > b.gates[0] - margin && h.s < b.gates[1] + margin; };
     if (game) {
       if (!game.vehicle && zone(game.player.pos.x, game.player.pos.z)) return false;
-      for (const c of game.vehicles.cars) if (!c.off && zone(c.x, c.z)) return false;
+      for (const c of game.vehicles.cars) {
+        if (c.off) continue;
+        // A driver can pull right up to the gate, still six metres short of the hinge.
+        // Keep the normal buffer for traffic and long vehicles.
+        const atGate = b.driverCall && c === game.vehicle && c.len / 2 < b.s0 - b.gates[0];
+        if (zone(c.x, c.z, atGate ? 0 : 2)) return false;
+      }
     }
     return true;
   };
   const near = (b, r) => { if (!game) return false; const f = game.focus(); return Math.hypot(f.x - b.x, f.z - b.z) < r; };
   function stepBridge(b, dt) {
     b.t = (b.t || 0) + dt; b.req = Math.max(0, (b.req || 0) - dt); b.cool = Math.max(0, (b.cool || 0) - dt);
-    const want = b.req > 0 || b.force > 0 || boatsNear(b, 70);
+    const want = b.req > 0 || b.force > 0 || boatsNear(b, BOAT_RANGE);
     if (b.force > 0) b.force -= dt;
-    const to = (st) => { b.state = st; b.t = 0; stats[st] = (stats[st] || 0) + 1; };
+    const to = (st) => {
+      if (st === 'closed') b.driverCall = false;
+      b.state = st; b.t = 0; stats[st] = (stats[st] || 0) + 1;
+    };
     switch (b.state) {
       case 'closed':
         if (want && b.cool <= 0) {
           to('warning');
-          if (near(b, 160) && game.hud && toastT <= 0) { game.hud.toast(b.name + ' · BRIDGE UP', 'A BOAT IS COMING THROUGH · WAIT AT THE BARRIER'); toastT = 6; }
+          if (near(b, 160) && game.hud && toastT <= 0) {
+            game.hud.toast(b.name + ' · BRIDGE UP', b.driverCall && b.req > 0 ? 'GREEN LIGHT FOR THE LEAP' : 'A BOAT IS COMING THROUGH · WAIT AT THE BARRIER');
+            toastT = 6;
+          }
         }
         break;
       case 'warning':
@@ -238,7 +338,9 @@ export function buildLantern(scene, L) {
         if (b.lift <= 0) { to('closed'); b.cool = 3; }
         break;
     }
-    for (const lf of b.leaves) lf.pivot.rotation.x = -lf.dir * b.lift * BASCULE_MAX_LIFT;
+    const angle = b.lift * BASCULE_MAX_LIFT;
+    for (const lf of b.leaves) lf.pivot.rotation.x = -lf.dir * angle;
+    updateSignal(b, angle);
     // Animate barrier arms (lower on warning/open, raise when closed) and break them when a player vehicle drives through.
     const gateWant = b.state === 'closed' ? 0 : 1;
     b.gate = b.gate || 0;
@@ -285,32 +387,80 @@ export function buildLantern(scene, L) {
       if (barSolidMesh) barSolidMesh.instanceMatrix.needsUpdate = barNeonMesh.instanceMatrix.needsUpdate = true;
     }
   }
-  // a boat's horn near a bascule asks for it (vehicles/boats.js calls onHorn: the airboat has one)
-  const horn = (bt) => { for (const b of C.bascules) if (Math.hypot(bt.x - b.x, bt.z - b.z) < 90) { b.req = 8; stats.horns = (stats.horns || 0) + 1; } };
+  // One pulse covers the warning and most of the lift. With a clear channel the normal hold and descent
+  // put the deck back down about 20 s after either horn.
+  function request(b, driver) {
+    b.req = HORN_T;
+    b.driverCall = driver;
+    stats.horns = (stats.horns || 0) + 1;
+  }
+  let prompted = null;
+  function carHorn() {
+    const car = game.vehicle;
+    if (car?.kind !== 'car' || car.off || car.sink || car.air || !game.started || game.busy || game.cheats.open || game.cine.active) {
+      prompted = null;
+      return;
+    }
+    const h = linkHit(C, car.x, car.z);
+    const b = h && C.bascules.find(q => (h.s >= q.stops[0] - CALL_RANGE && h.s <= q.gates[0]) ||
+                                      (h.s <= q.stops[1] + CALL_RANGE && h.s >= q.gates[1]));
+    if (!b) { prompted = null; return; }
+    const input = game.input;
+    // The touch DRIFT button feeds Space. Only its press edge counts, never a held handbrake.
+    const honk = input.wasPressed('KeyB') || (input.touchMode && input.wasPressed('Space'));
+    if (!honk && prompted === b) return;
+    if (honk) game.audio.horn(1);
+    if (b.state !== 'closed' || b.req > 0 || boatsNear(b, BOAT_RANGE)) return;
+    if (honk) request(b, true);
+    else if (prompted !== b && game.hud) {
+      game.hud.toast(b.name, input.touchMode ? 'TAP DRIFT TO CALL THE BRIDGE' : 'B · HONK TO CALL THE BRIDGE');
+    }
+    prompted = b;
+  }
 
   const api = {
-    group, silBoxes, stats, name: 'lantern',
-    show: 300, hide: 330,
-    dist: (x, z) => Math.min(...LINKS.map((Lk) => linkDist(Lk, x, z))),
+    group, silBoxes, silFade, stats, poolLamps, name: 'lantern',
+    show: SIL_OUT, hide: SIL_OUT,
+    dist(x, z) {
+      const d = Math.min(...LINKS.map((Lk) => linkDist(Lk, x, z)));
+      silFade.value = THREE.MathUtils.smoothstep(d / VIEW.far, SIL_IN, SIL_OUT);
+      if (transition) transition.visible = silFade.value > 0 && silFade.value < 1;
+      return d;
+    },
     attach(g) {
       game = g;
-      if (g.boats) { const prev = g.boats.onHorn; g.boats.onHorn = (bt) => { if (prev) prev(bt); horn(bt); }; }
+      // districts swaps the whole group for the horizon mesh. Reuse its geometry inside the group
+      // only during the overlap, sharing the live horizon uniforms without changing other districts.
+      const sil = g.districts.extra.find(e => e.d === api).sil;
+      transition = sil.clone();
+      transition.material = sil.material.clone();
+      transition.material.uniforms = { ...sil.material.uniforms };
+      dissolve(transition.material, silFade, true);
+      group.add(transition);
+      if (g.boats) {
+        const prev = g.boats.onHorn;
+        g.boats.onHorn = (bt) => {
+          if (prev) prev(bt);
+          for (const b of C.bascules) if (Math.hypot(bt.x - b.x, bt.z - b.z) < 90) request(b, false);
+        };
+      }
     },
     update(dt) {
       toastT -= dt;
+      if (game) carHorn();
       for (const b of C.bascules) stepBridge(b, dt);
     },
     setLights(neonK) { neonMat.color.setScalar((0.5 + neonK * 0.9) * (1 + hdr.neon * neonK)); },
     debug: {
       state: () => C.bascules.map((b) => ({
-        id: b.id, state: b.state, lift: +b.lift.toFixed(2),
+        id: b.id, state: b.state, lift: +b.lift.toFixed(2), request: b.req || 0,
         angleDeg: +(b.lift * BASCULE_MAX_LIFT * 180 / Math.PI).toFixed(1),
         gate: +(b.gate || 0).toFixed(2),
         broken: (b.barriers || []).filter((a) => a.broken).length,
-        x: +b.x.toFixed(1), z: +b.z.toFixed(1), s: +b.s.toFixed(1), gates: b.gates.map((v) => +v.toFixed(1)),
+        x: +b.x.toFixed(1), z: +b.z.toFixed(1), s: +b.s.toFixed(1), gates: b.gates.map((v) => +v.toFixed(1)), stops: b.stops.slice(),
       })),
       // ask a bascule to open (as a horn would) for sec seconds
-      ask(id, sec = 8) { const b = C.bascules.find((q) => q.id === id); if (b) b.force = sec; return !!b; },
+      ask(id, sec = HORN_T) { const b = C.bascules.find((q) => q.id === id); if (b) b.force = sec; return !!b; },
       // run the drawbridges' logic for sec seconds of game time (the checks: software GL runs at a few fps)
       tick(sec, step = 1 / 30) { for (let t = 0; t < sec; t += step) api.update(step); return api.debug.state(); },
       spans: () => C.spans.map((sp) => ({ id: sp.id, kind: sp.kind, s: +sp.s.toFixed(1), x: +sp.x.toFixed(1), z: +sp.z.toFixed(1), ux: +sp.ux.toFixed(3), uz: +sp.uz.toFixed(3), s0: sp.s0 && +sp.s0.toFixed(1), s1: sp.s1 && +sp.s1.toFixed(1) })),
