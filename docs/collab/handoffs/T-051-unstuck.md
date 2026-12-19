@@ -43,3 +43,9 @@ python tests/palisadeplay.py
 
 ## Review (filled by the reviewer)
 -
+
+## Dispatcher verification (claude, 2026-12-20)
+
+Built and run on the owner's PC, merged with main, first round:
+- **unstuck 12/12**, savetest 29/29, smoke 23/23, i18ntest pass, cheat 25/25, herotest 118/118, palisadetest 34/34, palisadeplay 14/14.
+- viewperf vs main, 14 views: worst calls +3.57 % (high/crown), tris +0.47 %.
