@@ -199,10 +199,38 @@ export function createTouch(game) {
   }
   $('scine').parentElement.previousElementSibling.before(followLabel, followPick);
   syncFollow();
+  const recovery = document.createElement('div'), unstuck = document.createElement('button');
+  recovery.className = 'pick';
+  recovery.style.marginTop = '12px';
+  unstuck.type = 'button'; unstuck.id = 'sunstuck'; unstuck.textContent = 'GET UNSTUCK';
+  recovery.appendChild(unstuck);
+  $('sresume').before(recovery);
+  let recovering = false;
+  unstuck.addEventListener('click', () => {
+    if (settings.hidden || recovering) return;
+    if (!game.started || (game.busy && game.busy !== BUSY.CLIMB) || game.cut.active || game.deathCam) {
+      openSettings(false); hud.toast('FINISH WHAT YOU ARE DOING FIRST'); return;
+    }
+    // Keep physics paused until the fade covers the move, even if the player was falling.
+    recovering = true;
+    settings.style.visibility = 'hidden';
+    game.cut.fade(true);
+    setTimeout(() => {
+      try { game.saves.unstuck(); }
+      finally {
+        recovering = false;
+        openSettings(false);
+        settings.style.visibility = '';
+        game.cut.fade(false);
+      }
+    }, 350);
+  });
   function openSettings(on) {
-    if (on === !settings.hidden) return;
+    if (recovering || on === !settings.hidden) return;
     settings.hidden = !on;
     game.paused = on;
+    // Let Tab and Space reach the native buttons instead of the map and jump controls.
+    input.enabled = game.started && !on;
     if (on && game.stunts) $('stuntc').textContent = `STUNTS FOUND ${game.stunts.found()}/${game.stunts.total}`;
     releaseAll(); input.clearKeys();
     if (on) { audio.suspend(); const b = settings.querySelector('[aria-pressed="true"]'); if (b && !input.touchMode) b.focus(); }
@@ -240,7 +268,10 @@ export function createTouch(game) {
     openSettings(false);
     if (!game.cine.start()) hud.toast('CINEMATIC MODE UNAVAILABLE', 'NOT DURING A SCENE, A SHOP OR INDOORS');
   });
-  addEventListener('keydown', (e) => { if (!settings.hidden && e.code === 'Escape') { e.preventDefault(); openSettings(false); } });
+  addEventListener('keydown', (e) => {
+    if (!settings.hidden && e.code === 'Escape') { e.preventDefault(); openSettings(false); }
+    if (e.code === 'Pause' && !e.repeat && game.started && !game.paused && !input.typing) openSettings(true);
+  });
 
   // ---------------------------------------------------------------- no page zoom / scroll / long-press menus
   document.addEventListener('gesturestart', (e) => e.preventDefault());
