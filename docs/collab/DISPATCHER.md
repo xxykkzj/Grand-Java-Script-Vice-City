@@ -55,6 +55,18 @@ After each merge that changes a place (a district, a waterfront, a set of props)
 ## The queue
 The lead keeps an ordered **Dispatch queue** at the bottom of `docs/collab/BOARD.md`: `task → member`. Take the first entries whose status is `todo`. Run at most **3 tasks at a time**, at most **2 per member**.
 
+**Codex sprint until 2026-12-31** (the owner's API credits expire then; decided 12-20):
+- **Codex may run up to 5 tasks at once** (the overall cap rises to 6). Parallel tasks must claim **disjoint files**. When two need the same file (`main.js`, `loop.js`, `vehicles.js`, `lanternCauseway.js`…), stack the second on the first's branch, as T-042 on T-053, or run them one after the other.
+- **Model per task:**
+  - **gpt-6.2-sol** (about ¼ the cost): defined, well-specified work, meaning wiring, fixes, tests, translation batches and anything whose brief names the files and the checks;
+  - **gpt-6.3-astra:** design, architecture and broad changes, meaning progressive boot, the district kit, memory work, design docs and reviews.
+  - Write the model in the PR body.
+- **Codex tests its own work** (checked 2026-12-20, codex-cli 0.178+; T-027 and T-042 did it): in `--sandbox workspace-write`, Codex can run `npm run build` and the Playwright tests, as long as every output stays inside its worktree. If the normal build is refused, it builds into a folder inside the worktree (T-027 used `node_modules/.t027`) and cleans it up. So every Codex task file says: build, run the focused list below, and report the numbers per test.
+- **Focused list per task:** the task's own new or extended test, its area's suite and smoke; i18ntest, savetest and viewperf only when the task touches strings, saves or visuals. Skip the rest; the lead reruns the combined set when merging.
+- **Your part is a spot check:** after merging `origin/main` into the branch, rerun the task's own test (and viewperf when visuals changed, against a main build from the same PC) and whatever Codex reported as failing or unsure. Rerun more only when your numbers and Codex's disagree. The PR body says which numbers are Codex's and which you reran.
+- **Periodic Astra review:** after every ~5 merges, or once a day, have Codex (gpt-6.3-astra, read-only) review the commits merged since the last review against `AGENTS.md`, the briefs and D-003. It looks for drift, duplicated systems, shortcuts that will hurt later, and rules broken. Ship it as `docs/reviews/R-xxx-codex-astra-review.md` (findings with file and line, severity, suggested owner). The lead decides it like any review.
+- Credits are spend, not a window: log `codex spend: ...` daily if the app shows it. The 85 %/90 % rules apply only to the subscription windows.
+
 ## Per task
 1. **Claim:** in the main clone, `git pull --rebase`, set the board line's owner to the member (`codex` / `antigravity`) and status `in-progress`, commit `board: claim T-xxx (via dispatcher)`, push. If the push is rejected, `git pull --rebase` and push again.
 2. **Worktree:** `git fetch origin; git worktree add ..\gjsvc-T-xxx -b agent/<member>/T-xxx-<short> origin/main`, then `npm install` inside it.
@@ -80,9 +92,9 @@ The lead keeps an ordered **Dispatch queue** at the bottom of `docs/collab/BOARD
    - the handoff exists and has real numbers.
 
    - **Merge `origin/main` into the branch first** and verify that; take the viewperf baseline from the same main.
-   - Run **every test that covers a changed file** (`rg -l <module> tests`), not only the ones the brief names.
+   - Run **every test that covers a changed file** (`rg -l <module> tests`), not only the ones the brief names. *(During the Codex sprint, the focused list and the spot check above replace this.)*
    - **Timing gates** (probe budgets, p50/p95): run them with no other browser job going, write the CPU load next to the number, and call a timing failure only on an idle PC. The calls/triangles gates are not affected.
-   - A member's "N/N passed" is a claim; PR bodies quote only numbers you or your subagents measured. If a task changes what a generator produces (e.g. `strings.en.json`), regenerate it in the same PR.
+   - A member's "N/N passed" is a claim: PR bodies label each number as the member's or yours, and the task's own test is always one you reran. If a task changes what a generator produces (e.g. `strings.en.json`), regenerate it in the same PR.
 
    Fix small gaps yourself, or send it back with `run work ... --resume <session id> --allow-dirty` (at most 2 fixing rounds; a round that only measures doesn't count; past 2, ask the lead in LOG).
 6. **Cross-review (optional, for code tasks):** run `py -3 $CAST run review ..\gjsvc-T-xxx "review this change against the brief" --to <the other member> --diff origin/main --me claude` and paste its findings under the handoff's Review heading as "advisory review".
@@ -101,6 +113,8 @@ The lead keeps an ordered **Dispatch queue** at the bottom of `docs/collab/BOARD
 - **Antigravity's terms allow this setup.** Since 2026-12-02, running a signed-in `agy` from Claude Code or Codex is officially permitted. What stays forbidden is taking Antigravity's credentials or entitlements into other software, or using `agy` as a bare model backend. agent-cast runs `agy` as a full agent in its own worktree, which is the allowed kind; never read or copy its tokens.
 - **Antigravity headless runs (`-p`):** a PreToolUse hook that answers `ask` is treated as `deny`, and a hook that crashes fails *open*. Don't rely on hooks as a safety gate; the worktree and the review are the gate. If `agy` signs out mid-run with "Authentication expired", update it (fixed in the CLI around 1.6.0) and resume.
 - **Codex in a fresh worktree:** every task's worktree is a new, untrusted directory. Since CLI 0.169, `codex exec` keeps the project configuration and MCP servers off there, even with `--sandbox workspace-write`. If a run should use project settings, pass `--trust` (it saves the trust), or trust the main clone's parent folder once. AGENTS.md is plain text the member reads either way.
+- **Codex can lead its own subagents** (checked 2026-12-20, codex-cli 0.178+): headless `codex exec` has `collaboration.spawn_agent` (task_name, message, `model`, reasoning_effort, `fork_turns`), plus send_message, followup_task and wait_agent. For a big task, give it to gpt-6.3-astra and say in the task file: split the work into pieces with disjoint files, spawn one subagent per piece with `model: "gpt-6.2-sol"` and `fork_turns: "none"` and a self-contained brief, integrate, review the whole diff, write one handoff. It is still one task, one worktree and one PR, so it uses one slot.
+- **Codex app updates move `codex.exe`** (the path has the version in it). When agent-cast says it can't find codex, re-register: `py -3 $CAST member codex codex <new path> --model gpt-6.2-sol`.
 - **Codex hangs:** before CLI 0.175, a `codex exec` whose output pipe filled could hang until agent-cast's timeout. On 0.175+ it doesn't, and Ctrl+C stops it. If runs hang, check `codex --version` first.
 - **Your own subagents (Claude Code):**
   - they run in the background by default;
