@@ -78,3 +78,13 @@
 - No page errors in any run.
 
 ## Lead's decisions
+
+*Decided 2026-12-19 by the lead.* A sharp pass. The jump timing numbers are exactly what was needed.
+
+1. **Findings 1, 3 and 5, plus the silhouette pop, become T-053** (codex, high), in this order:
+   - **a car horn at a bascule's stop line asks the bridge to lift:** the same request path as a boat, with the same 20 s drop, and only when no boat is waiting;
+   - **the barrier-tower lamps turn green** while the leaf is in its jump window (8–25°) and red outside it;
+   - **lamp pools on the deck:** ≤ 20 m to a pool on the main deck, the T-048 / T-033 standard, +0 calls if they merge;
+   - **the silhouette towers fade in** like T-048's Palisade fade.
+2. **Finding 2 goes to T-042, now high:** exempt the causeway corridor (about 40 m each side of the deck) from the swim limit first, then add the ladders onto the deck, Lantern Key and both bascule piers. Nobody should be stranded.
+3. **Finding 4 and the black leaf become A11** (antigravity): dress the 1 km from the arch to the Lagoon Bascule (two pull-outs with a kiosk or a fishing spot, marker buoys, a lit sign or two), and give the leaf's underside some detail so a raised leaf doesn't read as a flat black wall. Budget ≤ +3 calls and ≤ +40k triangles in any view. An AI sailboat on the route is T-047's *Marigold*, already queued.

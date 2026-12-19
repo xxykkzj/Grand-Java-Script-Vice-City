@@ -43,13 +43,20 @@ with sync_playwright() as p:
     # slow: the car is placed at each stage and driven with W held for a few seconds of game time)
     car=J(f"{D}.asType('sedan', -880, 132, 0)"); J(f"{D}.drive(__neon.vehicles.cars[{car}])"); J(f"{D}.camYaw(0)")
     pos=lambda: J("(()=>{const v=__neon.vehicle;return v&&{x:+v.x.toFixed(1),z:+v.z.toFixed(1),y:+(v.y||0).toFixed(2),sink:!!v.sink,sp:+Math.hypot(v.vx,v.vz).toFixed(1)}})()")
-    stage=[]
+    stage=[]; deck=[]
     for z0 in [132, 205, 274]:
         J(f"{D}.put(__neon.vehicle, -880, {z0}, 0)")
-        pg.keyboard.down('KeyW'); time.sleep(9); pg.keyboard.up('KeyW'); time.sleep(0.5)
+        pg.keyboard.down('KeyW')
+        # (sample the trestle run as it goes: how far a fixed 9 s of real time carries the car depends on the
+        # runner's speed, and a fast one drives right off the deck's end onto the park road)
+        for _ in range(18):
+            time.sleep(0.5)
+            if z0 == 205: deck.append(pos())
+        pg.keyboard.up('KeyW'); time.sleep(0.5)
         stage.append(pos())
     ok('car up the abutment onto the deck', stage[0]['z']>139 and stage[0]['y']>0.05, stage[0])
-    ok('car along the trestle deck', stage[1]['z']>207 and abs(stage[1]['y']-0.6)<0.05 and not stage[1]['sink'], stage[1])
+    on = [p for p in deck if p and p['z'] > 207 and abs(p['y']-0.6) < 0.05 and not p['sink']]
+    ok('car along the trestle deck', len(on) >= 2, on[-1] if on else deck[-3:])
     ok('car down onto the park road', stage[2]['z']>280 and not stage[2]['sink'], [stage[2], J(f"{D}.parkSeaFn({stage[2]['x']},{stage[2]['z']})")])
     # steering at the rail: the car stays between the guard rails
     J(f"{D}.put(__neon.vehicle, -876.5, 220, 1.2)"); J("(()=>{const v=__neon.vehicle; v.vx=10; v.vz=3;})()"); time.sleep(2)
