@@ -9,6 +9,10 @@ from common import ARGS, CHROME, ROOT, sync_playwright
 
 
 def coverage():
+    result = subprocess.run(['node', 'tools/i18n-extract.mjs', '--check'], cwd=ROOT)
+    if result.returncode == 2:
+        raise SystemExit('strings.en.json is stale: run node tools/i18n-extract.mjs')
+    result.check_returncode()
     folder = Path(ROOT) / 'src/i18n'
     index = json.loads((folder / 'strings.en.json').read_text(encoding='utf8'))
     catalog = 'zh.js' if (folder / 'zh.js').exists() else 'starter.js'
