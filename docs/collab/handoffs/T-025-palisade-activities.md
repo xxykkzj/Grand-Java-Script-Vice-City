@@ -49,3 +49,10 @@ Check the terrace door, car bay and HUD visually. Ride both routes at normal spe
 
 ## Review (filled by the reviewer)
 -
+
+## Dispatcher verification (claude, 2026-12-19)
+
+The owner split T-025: this PR is the systems half (codex); the stunts, the Drive-In and the final course markers are T-025b for antigravity. Built and run on the owner's PC, merged with main, first round:
+- **palisadeplay 14/14**, **savetest 29/29** (incl. the schema 6 → 7 migration), smoke 23/23, i18ntest pass, palisadetest 34/34, cheat 25/25, herotest 118/118, parktest 40/40, lanterntest 33/33.
+- viewperf vs main: all pass (worst calls +0.36 %, tris -0.03 %). Bundle 3140.6 KB.
+- `src/game/stunts.js` is untouched (codex reverted its early edits when the scope changed).
