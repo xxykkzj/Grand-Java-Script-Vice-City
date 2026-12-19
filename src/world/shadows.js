@@ -29,13 +29,16 @@ export function shadowStatic(mesh, geo) { mesh.userData.shadowStatic = geo || tr
 // moving instanced casters (cars, people): the same copy, refilled every frame the map is drawn
 export function shadowMoving(mesh) { mesh.userData.shadowStatic = true; mesh.userData.shadowMoving = true; statics.push(mesh); return mesh; }
 const TILE = 48;
-function tileProxies(mesh) {
+function finish(steps) { for (const _ of steps) { /* synchronous boot or quality switch */ } }
+
+function* tileProxies(mesh) {
   const g = mesh.geometry, pos = g.attributes.position, idx = g.index;
   const n = idx ? idx.count / 3 : pos.count / 3;
   if (n < 3000) return null;                       // small: not worth it, keep casting as is
   mesh.updateMatrixWorld(true);
   const buckets = new Map();
   for (let t = 0; t < n; t++) {
+    if (!(t % 512)) yield;
     const a = idx ? idx.getX(t * 3) : t * 3, b = idx ? idx.getX(t * 3 + 1) : t * 3 + 1, c = idx ? idx.getX(t * 3 + 2) : t * 3 + 2;
     const cx = (pos.getX(a) + pos.getX(b) + pos.getX(c)) / 3, cz = (pos.getZ(a) + pos.getZ(b) + pos.getZ(c)) / 3;
     const k = Math.floor(cx / TILE) * 4096 + Math.floor(cz / TILE);
@@ -44,12 +47,13 @@ function tileProxies(mesh) {
   }
   const out = [];
   for (const L of buckets.values()) {
+    yield;
     const tg = new THREE.BufferGeometry();
     tg.setAttribute('position', pos);                // shared: the same GPU buffer as the visible mesh
     tg.setIndex(pos.count > 65535 ? new THREE.Uint32BufferAttribute(L, 1) : new THREE.Uint16BufferAttribute(L, 1));
     // bounds of this tile only (computeBoundingSphere would walk every vertex of the shared buffer)
     const bb = new THREE.Box3(), v = new THREE.Vector3();
-    for (let i = 0; i < L.length; i++) bb.expandByPoint(v.fromBufferAttribute(pos, L[i]));
+    for (let i = 0; i < L.length; i++) { if (!(i % 4096)) yield; bb.expandByPoint(v.fromBufferAttribute(pos, L[i])); }
     tg.boundingBox = bb; tg.boundingSphere = bb.getBoundingSphere(new THREE.Sphere());
     const m = new THREE.Mesh(tg, mesh.material);
     m.matrixAutoUpdate = false; m.matrix.copy(mesh.matrix); m.matrixWorldNeedsUpdate = true;
@@ -75,7 +79,7 @@ export function createShadows(renderer, scene, sun, { touch = false } = {}) {
   const inst = [];
   let instX = 1e9, instY = 1e9, instZ = 1e9, instHalf = 0, instT = 0;
   const instDir = new THREE.Vector3();
-  function buildProxies() {
+  function* buildProxies() {
     if (!on || !statics.length) return;
     let built = false;
     const pending = statics.splice(0);
@@ -99,7 +103,7 @@ export function createShadows(renderer, scene, sun, { touch = false } = {}) {
         api.stats.instProxies = inst.length;
         built = true;
       } else {
-        const tiles = tileProxies(m);
+        const tiles = yield* tileProxies(m);
         if (!tiles) continue;
         for (const t of tiles) m.parent.add(t);
         m.castShadow = false; m.userData.shadowProxied = true; api.stats.tiles += tiles.length;
@@ -142,7 +146,7 @@ export function createShadows(renderer, scene, sun, { touch = false } = {}) {
       renderer.shadowMap.enabled = on; sun.castShadow = on;
       api.k = 0; S.intensity = 0;          // fades in from the next frame (an empty map must never darken anything)
       if (on) {
-        buildProxies();
+        finish(buildProxies());
         instX = 1e9; instY = 1e9; instZ = 1e9;
       } else {
         sun.target.position.set(0, 0, 0); sun.target.updateMatrixWorld();
@@ -151,13 +155,14 @@ export function createShadows(renderer, scene, sun, { touch = false } = {}) {
     },
     // flag every mesh whose material is tagged (call once the world is built, and again for late additions);
     // stand-in proxies are deferred until High is first enabled so Low avoids building and allocating them
-    tagScene(root = scene) {
+    tagScene(root = scene) { finish(api.tagSteps(root)); },
+    *tagSteps(root) {
       root.traverse((o) => {
         if (!o.isMesh || !o.material) return;
         const t = (Array.isArray(o.material) ? o.material[0] : o.material).userData.shadow;
         if (t) { o.castShadow = t[0] && !o.userData.shadowProxied; o.receiveShadow = t[1]; }
       });
-      if (on) buildProxies();
+      if (on) yield* buildProxies();
     },
     // after env.update, before rendering. at: the point to centre on; speed: m/s; air: flying; strength: 0..1
     update(aim, at, speed, air, strength, dtSec) {

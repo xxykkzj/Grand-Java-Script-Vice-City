@@ -180,6 +180,58 @@ export function createRenderer(canvas) {
     if (bloom.on) renderer.setRenderTarget(null);
   };
 
+  // Use the live lights, shadows and colour space. Submit one material at a time
+  // and always unbind HDR before yielding to a normal frame.
+  function* warmBuffers(buffers) {
+    // r187 uploads geometry before it tests material visibility. Feed one shared
+    // attribute at a time, with no colour clear, draw, sort or shadow pass.
+    const upload = new THREE.Mesh();
+    const view = new THREE.Camera();
+    upload.material.visible = false;
+    upload.frustumCulled = false;
+    for (const attr of buffers) {
+      yield;
+      upload.geometry.setAttribute('position', attr);
+      const clear = renderer.autoClear, sort = renderer.sortObjects;
+      renderer.autoClear = renderer.sortObjects = false;
+      try { renderer.render(upload, view); }
+      finally { renderer.autoClear = clear; renderer.sortObjects = sort; }
+    }
+    // The attributes belong to the real geometry. Disposing the scratch object
+    // with one still attached would also free that buffer.
+    upload.geometry.deleteAttribute('position');
+    upload.geometry.dispose();
+    upload.material.dispose();
+  }
+  R.warmGroup = function* (root) {
+    const { scene, camera } = W;
+    const parallel = renderer.compileAsync && renderer.extensions.has('KHR_parallel_shader_compile');
+    const objects = [], seen = new Set(), buffers = new Set();
+    root.traverse(o => {
+      if (o.geometry) for (const a of Object.values(o.geometry.attributes)) {
+        if (a.array?.byteLength >= 65536) buffers.add(a);
+      }
+      if (!o.material || seen.has(o.material)) return;
+      seen.add(o.material);
+      objects.push(o);
+    });
+    let waiting = 0, failure;
+    for (const o of objects) {
+      yield;
+      if (o.material.map) { renderer.initTexture(o.material.map); yield 'wait'; }
+      if (bloom.on) bloom.begin();
+      try {
+        if (parallel) {
+          waiting++;
+          renderer.compileAsync(o, camera, scene).then(() => waiting--, e => { failure = e; waiting--; });
+        } else renderer.compile(o, camera, scene);
+      } finally { R.finishCompile(); }
+    }
+    yield* warmBuffers(buffers);
+    while (waiting) yield 'wait';
+    if (failure) throw failure;
+  };
+
   // the GPU is back: three.js re-creates its GL state and re-uploads buffers and textures on its own; refit, rebuild
   // what lived in render targets and draw one frame to prove it
   R.restore = () => {

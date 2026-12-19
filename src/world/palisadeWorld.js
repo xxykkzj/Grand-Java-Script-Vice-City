@@ -7,6 +7,7 @@
 //   - a 1-draw-call horizon silhouette that world/districts.js dissolves in when far away (lod, 290..350 m).
 //
 // Uses P1's procedural models from src/world/palisadeModels.js ({ solid, neon, colliders, glows, anchors }).
+import { mergeSteps, placeParts } from './detail.js';
 import { phases } from '../app/boot.js';
 import * as THREE from 'three';
 import { box, cyl, merge, rng, PI, clamp } from '../core/util.js';
@@ -28,12 +29,12 @@ import {
 // ============================================================================
 // Painted terrain texture & lamp light map
 // ============================================================================
-function paintGround(G) {
+function* paintGround(G) {
   const PXM = 2.0, tk = texScale();
   const CW = Math.round(G.w * PXM * tk), CH = Math.round(G.h * PXM * tk);
   const cv = document.createElement('canvas');
   cv.width = CW; cv.height = CH;
-  const g = cv.getContext('2d');
+  const g = cv.getContext('2d', { willReadFrequently: true });
   const s = CW / G.w, invS = 1 / s;
   const img = g.createImageData(CW, CH), d = img.data;
 
@@ -52,6 +53,7 @@ function paintGround(G) {
     const th = CH + step * 2;
     tierY = new Float32Array(tierStride * th);
     for (let ty = 0; ty < th; ty++) {
+      yield;
       const wz = G.z0 + (ty - step) * invS, rowO = ty * tierStride;
       for (let tx = 0; tx < tierStride; tx++) {
         tierY[rowO + tx] = palisadeTierY(G.x0 + (tx - step) * invS, wz);
@@ -60,6 +62,7 @@ function paintGround(G) {
   }
 
   for (let py = 0; py < CH; py++) {
+    yield;
     const wz = G.z0 + py * invS;
     const rSd1 = fSd1.row(py), rSd2 = fSd2.row(py), rN = fN.row(py), rN2 = fN2.row(py);
     const tRow = useTierGrid ? (py + step) * tierStride + step : 0;
@@ -111,7 +114,11 @@ function paintGround(G) {
       o += 4;
     }
   }
-  g.putImageData(img, 0, 0);
+  for (let y = 0; y < CH; y += 32) {
+    yield;
+    g.putImageData(img, 0, 0, 0, y, CW, 32);
+  }
+  yield;
 
   const X = (x) => (x - G.x0) * s, Z = (z) => (z - G.z0) * s;
   const rect = (x0, z0, x1, z1, col) => { g.fillStyle = col; g.fillRect(X(x0), Z(z0), (x1 - x0) * s, (z1 - z0) * s); };
@@ -247,7 +254,7 @@ const POOL_GLOW = '#3ef6ff';
 // ============================================================================
 // Main district builder
 // ============================================================================
-export function buildPalisade(scene, L, renderer) {
+export function* buildPalisade(scene, L, renderer) {
   const partDone = phases('buildPalisade');
   const G = PALISADE_GRID, P = L.props;
   const group = new THREE.Group();
@@ -273,18 +280,8 @@ export function buildPalisade(scene, L, renderer) {
     const cs = Math.cos(yaw), sn = Math.sin(yaw);
     const toW = (lx, ly, lz) => [x + lx * cs + lz * sn, y + ly, z - lx * sn + lz * cs];
 
-    if (piece.solid && piece.solid.attributes.position && piece.solid.attributes.position.count > 0) {
-      const g = piece.solid;
-      if (yaw) g.rotateY(yaw);
-      g.translate(x, y, z);
-      S.push(g);
-    }
-    if (piece.neon && piece.neon.attributes.position && piece.neon.attributes.position.count > 0) {
-      const g = piece.neon;
-      if (yaw) g.rotateY(yaw);
-      g.translate(x, y, z);
-      N.push(g);
-    }
+    placeParts(S, piece.solid, x, y, z, yaw);
+    placeParts(N, piece.neon, x, y, z, yaw);
     for (const gw of piece.glows || []) {
       const [wx, wy, wz] = toW(gw[0], gw[1], gw[2]);
       glows.push([wx, wy, wz, gw[3], gw[4], gw[5] || 0]);
@@ -808,63 +805,15 @@ export function buildPalisade(scene, L, renderer) {
     }
     stats.palms = palms.length;
   }
-  const palmM = palms.length ? palmMesh(palms) : null;
-  if (palmM) group.add(palmM);
-
-  // ---- 8. Signboards (1 draw call via boards() atlas)
-  const Bd = boards(512);
-  {
-    Bd.add(11.5, 1.5, 457.3, 12.8, VIADUCT.z, -PI / 2, (c, W, H) => {
-      PAINT.fill(c, W, H, '#1d1630'); PAINT.frame(c, W, H, '#18f0ff', 4);
-      PAINT.text(c, 'PALISADE HEIGHTS', W / 2, H * 0.42, H * 0.44, '#ff7ac8', { max: W * 0.92 });
-      PAINT.text(c, 'LUMINA EAST VIADUCT · SWITCHBACKS AHEAD', W / 2, H * 0.78, H * 0.22, '#ffe14a', { max: W * 0.92 });
-    });
-    Bd.add(8.4, 1.4, LANDMARKS.driveIn.screen.x, 14 + 2.6, LANDMARKS.driveIn.screen.z + 1.25, 0, (c, W, H) => {
-      PAINT.fill(c, W, H, '#1d1630'); PAINT.frame(c, W, H, '#ff2bd1', 4);
-      PAINT.text(c, 'STARLITE DRIVE-IN', W / 2, H * 0.52, H * 0.48, '#18f0ff', { max: W * 0.92 });
-    });
-    Bd.add(5.2, 1.0, LANDMARKS.observatory.x + 9.45, 30 + 5.3, LANDMARKS.observatory.z, PI / 2, (c, W, H) => {
-      PAINT.fill(c, W, H, '#1d1630'); PAINT.frame(c, W, H, '#ffe14a', 4);
-      PAINT.text(c, 'WAVE 86 FM · SUMMIT', W / 2, H * 0.52, H * 0.46, '#ff8a6b', { max: W * 0.92 });
-    });
-  }
-  const signMesh = Bd.mesh();
-  if (signMesh) group.add(signMesh);
-
-  partDone('palmsSigns');
-  // ---- 9. Final merged district meshes & terrain
-  const gc = paintGround(G);
-  const gtex = new THREE.CanvasTexture(gc);
-  gtex.colorSpace = THREE.SRGBColorSpace;
-  gtex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-  const lampTex = lampMap(G, poolLamps);
-
+  // The distant hull and the final ground share the same sampled elevations.
   const groundGeo = groundGeometry(G);
-  const ground = new THREE.Mesh(groundGeo, groundMaterial(gtex, lampTex, G.x0, G.z0, G.w, G.h, false));
-  ground.frustumCulled = false;
-  group.add(ground);
-  stats.groundTris = Math.round(groundGeo.index.count / 3);
+  const map = document.createElement('canvas');
+  map.width = G.w; map.height = G.h;
+  const ctx = map.getContext('2d');
+  ctx.fillStyle = '#85a871'; ctx.fillRect(0, 0, G.w, G.h);
+  ctx.fillStyle = '#484254';
+  for (const r of PALISADE_ROAD_RECTS) ctx.fillRect(r.x0 - G.x0, r.z0 - G.z0, r.x1 - r.x0, r.z1 - r.z0);
 
-  partDone('ground');
-  const bodyMat = shadowTag(new THREE.MeshLambertMaterial({ vertexColors: true }), true, true);
-  bodyMat.customProgramCacheKey = () => 'lamp-lambert';
-  bodyMat.onBeforeCompile = (sh) => lampPatch(sh);
-  const body = shadowStatic(new THREE.Mesh(merge(S), bodyMat));
-  body.frustumCulled = false;
-  group.add(body);
-
-  const neonMat = new THREE.MeshBasicMaterial({ vertexColors: true });
-  const neon = new THREE.Mesh(merge(N), neonMat);
-  neon.frustumCulled = false;
-  group.add(neon);
-
-  stats.tris = Math.round((body.geometry.attributes.position.count + neon.geometry.attributes.position.count) / 3);
-
-  const glow = createGlow(group, glows.length + 4);
-  for (const gw of glows) glow.add(gw[0], gw[1], gw[2], gw[3], gw[4], gw[5] || 0);
-  glow.commit();
-
-  partDone('merge');
   // ---- 10. 1-draw-call distant silhouette: [x0, x1, z0, z1, h, hex, win, y0] boxes for the viaduct, gate, landmarks
   // and jetty (world/horizon.js builds them), plus the hull terrain below that fadeSil merges in. Every part
   // encloses the detailed geometry it stands for, so while it dissolves in (lod) the real district shows through
@@ -943,9 +892,9 @@ export function buildPalisade(scene, L, renderer) {
   const fadeU = { value: 1 };
   let shown = false;
 
-  return {
+  const api = {
     group,
-    groundCanvas: gc,
+    groundCanvas: map,
     silBoxes,
     anchors,
     stats,
@@ -977,13 +926,76 @@ export function buildPalisade(scene, L, renderer) {
       sil.visible = fadeU.value > 0.001;
       return shown;
     },
-    setLights(neonK) {
-      neonMat.color.setScalar((0.5 + neonK * 0.9) * (1 + hdr.neon * neonK));
-    },
+    setLights() {},
     check() {
       const bad = [];
       for (const p of palms) if (onRoad(p.x, p.z, 0.4)) bad.push({ what: 'palisade palm', x: p.x, z: p.z });
       return bad;
     },
   };
+  yield api;
+
+  const palmM = palms.length ? palmMesh(palms) : null;
+  if (palmM) group.add(palmM);
+
+  // ---- 8. Signboards (1 draw call via boards() atlas)
+  yield;
+  const Bd = boards(512);
+  {
+    Bd.add(11.5, 1.5, 457.3, 12.8, VIADUCT.z, -PI / 2, (c, W, H) => {
+      PAINT.fill(c, W, H, '#1d1630'); PAINT.frame(c, W, H, '#18f0ff', 4);
+      PAINT.text(c, 'PALISADE HEIGHTS', W / 2, H * 0.42, H * 0.44, '#ff7ac8', { max: W * 0.92 });
+      PAINT.text(c, 'LUMINA EAST VIADUCT · SWITCHBACKS AHEAD', W / 2, H * 0.78, H * 0.22, '#ffe14a', { max: W * 0.92 });
+    });
+    Bd.add(8.4, 1.4, LANDMARKS.driveIn.screen.x, 14 + 2.6, LANDMARKS.driveIn.screen.z + 1.25, 0, (c, W, H) => {
+      PAINT.fill(c, W, H, '#1d1630'); PAINT.frame(c, W, H, '#ff2bd1', 4);
+      PAINT.text(c, 'STARLITE DRIVE-IN', W / 2, H * 0.52, H * 0.48, '#18f0ff', { max: W * 0.92 });
+    });
+    Bd.add(5.2, 1.0, LANDMARKS.observatory.x + 9.45, 30 + 5.3, LANDMARKS.observatory.z, PI / 2, (c, W, H) => {
+      PAINT.fill(c, W, H, '#1d1630'); PAINT.frame(c, W, H, '#ffe14a', 4);
+      PAINT.text(c, 'WAVE 86 FM · SUMMIT', W / 2, H * 0.52, H * 0.46, '#ff8a6b', { max: W * 0.92 });
+    });
+  }
+  const signMesh = Bd.mesh();
+  if (signMesh) group.add(signMesh);
+
+  partDone('palmsSigns');
+  // ---- 9. Final merged district meshes & terrain
+  const gc = yield* paintGround(G);
+  const gtex = new THREE.CanvasTexture(gc);
+  gtex.colorSpace = THREE.SRGBColorSpace;
+  gtex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  yield;
+  const lampTex = lampMap(G, poolLamps);
+
+
+  const ground = new THREE.Mesh(groundGeo, groundMaterial(gtex, lampTex, G.x0, G.z0, G.w, G.h, false));
+  ground.frustumCulled = false;
+  group.add(ground);
+  stats.groundTris = Math.round(groundGeo.index.count / 3);
+
+  partDone('ground');
+  const bodyMat = shadowTag(new THREE.MeshLambertMaterial({ vertexColors: true }), true, true);
+  bodyMat.customProgramCacheKey = () => 'lamp-lambert';
+  bodyMat.onBeforeCompile = (sh) => lampPatch(sh);
+  const body = shadowStatic(new THREE.Mesh(yield* mergeSteps(S), bodyMat));
+  body.frustumCulled = false;
+  group.add(body);
+
+  const neonMat = new THREE.MeshBasicMaterial({ vertexColors: true });
+  const neon = new THREE.Mesh(yield* mergeSteps(N), neonMat);
+  neon.frustumCulled = false;
+  group.add(neon);
+
+  stats.tris = Math.round((body.geometry.attributes.position.count + neon.geometry.attributes.position.count) / 3);
+
+  yield;
+  const glow = createGlow(group, glows.length + 4);
+  for (const gw of glows) glow.add(gw[0], gw[1], gw[2], gw[3], gw[4], gw[5] || 0);
+  glow.commit();
+
+  partDone('merge');
+  api.groundCanvas = gc;
+  api.setLights = neonK => neonMat.color.setScalar((0.5 + neonK * 0.9) * (1 + hdr.neon * neonK));
+  return api;
 }

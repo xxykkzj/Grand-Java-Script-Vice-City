@@ -177,7 +177,8 @@ function keyLampMap(K) {
 }
 
 // ---------------------------------------------------------------- the key
-export function buildKey(scene, L, renderer, adSigns) {
+export function buildKey(scene, L, renderer, adSigns, plan, parts = { box, cyl, kitGeometry, merge, withWin }) {
+  const { box, cyl, kitGeometry, merge, withWin } = plan ? plan.key(parts) : parts;
   const partDone = phases('buildKey');
   const K = L.key, r = rng(5150), P = L.props;
   const group = new THREE.Group();
