@@ -54,6 +54,7 @@ TRIAL = """id => {
 def palisade(page, check):
     js = page.evaluate
     page.wait_for_function('!__neon.busy && !__neon.saves.unsafe()')
+    current_version = js('JSON.parse(__neon.saves.exportFile()).save.v')
     for trial in ('hillclimb', 'skate'):
         result = js(TRIAL, trial)
         check(trial + ' direction, start, timer, no shortcut', result[:4], [True] * 4)
@@ -119,7 +120,7 @@ def palisade(page, check):
         const s = JSON.parse(localStorage.getItem('neon-coast-save-2'));
         return [s.v, s.lastHome, s.world.venue, s.world.tod, s.world.health,
                 s.garage.villasol.type, Object.keys(s.palisade.best).sort()];
-    }"""), [7, 'villasol', 'villasol', 8, 85, 'sedan', ['hillclimb', 'skate']])
+    }"""), [current_version, 'villasol', 'villasol', 8, 85, 'sedan', ['hillclimb', 'skate']])
 
     page.reload(timeout=180000)
     page.wait_for_function("""window.__neon?.debug && !document.querySelector('#go').disabled &&
