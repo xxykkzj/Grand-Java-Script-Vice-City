@@ -55,6 +55,16 @@ After each merge that changes a place (a district, a waterfront, a set of props)
 ## The queue
 The lead keeps an ordered **Dispatch queue** at the bottom of `docs/collab/BOARD.md`: `task → member`. Take the first entries whose status is `todo`. Run at most **3 tasks at a time**, at most **2 per member**.
 
+**Codex sprint until 2026-12-31** (the owner's API credits expire then; decided 12-20):
+- **Codex may run up to 5 tasks at once** (the overall cap rises to 6). Parallel tasks must claim **disjoint files**. When two need the same file (`main.js`, `loop.js`, `vehicles.js`, `lanternCauseway.js`…), stack the second on the first's branch, as T-042 on T-053, or run them one after the other.
+- **Model per task:**
+  - **gpt-6.2-sol** (about ¼ the cost): defined, well-specified work, meaning wiring, fixes, tests, translation batches and anything whose brief names the files and the checks;
+  - **gpt-6.3-astra:** design, architecture and broad changes, meaning progressive boot, the district kit, memory work, design docs and reviews.
+  - Write the model in the PR body.
+- **Lighter verification on your PC:** each task's own test, its area's suite and smoke; i18ntest, savetest and viewperf only when the task touches strings, saves or visuals. Skip the rest; the lead reruns the combined set when merging.
+- **Periodic Astra review:** after every ~5 merges, or once a day, have Codex (gpt-6.3-astra, read-only) review the commits merged since the last review against `AGENTS.md`, the briefs and D-003. It looks for drift, duplicated systems, shortcuts that will hurt later, and rules broken. Ship it as `docs/reviews/R-xxx-codex-astra-review.md` (findings with file and line, severity, suggested owner). The lead decides it like any review.
+- Credits are spend, not a window: log `codex spend: ...` daily if the app shows it. The 85 %/90 % rules apply only to the subscription windows.
+
 ## Per task
 1. **Claim:** in the main clone, `git pull --rebase`, set the board line's owner to the member (`codex` / `antigravity`) and status `in-progress`, commit `board: claim T-xxx (via dispatcher)`, push. If the push is rejected, `git pull --rebase` and push again.
 2. **Worktree:** `git fetch origin; git worktree add ..\gjsvc-T-xxx -b agent/<member>/T-xxx-<short> origin/main`, then `npm install` inside it.
