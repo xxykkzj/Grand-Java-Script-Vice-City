@@ -726,6 +726,7 @@ export const zh={
 "GET ON A BOAT":"请先上船",
 "GET OUT BEFORE IT BLOWS":"趁爆炸前赶紧跳车",
 "GET OUT!":"快跳车！",
+"GET UNSTUCK":"脱困",
 "GET UP":"起身",
 "GET UP TO THE SPOT FIRST":"请先抵达拍摄点",
 "GETAWAY CAR":"逃逸车辆",
