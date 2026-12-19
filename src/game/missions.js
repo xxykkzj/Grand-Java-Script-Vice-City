@@ -2,7 +2,7 @@
 // clear objective each, checkpoints, a timer only on the legs that need one, a pass card with
 // the reward and a fail card with retry.
 // The main line is STORY_LINE (Act I, then Act II once Last Dance is passed; save.story counts through both);
-// Act II's side jobs start from their givers' doors once they are open (save.side keeps the ones done). The new
+// Act II and Palisade side jobs start from their givers' doors once they are open (save.side keeps the ones done). The new
 // step types, Act II's props and cast out in the world, scenes on the spot and the perks are in jobs2.js.
 import { STORY_LINE, ACT1_LEN, ODD_JOB, SIDE_JOBS } from './story.js';
 import * as THREE from 'three';
@@ -66,10 +66,17 @@ export function createStory(game, scene) {
   const H = (s) => J.S[s.type];
   function begin() {
     const s = step();
-    Object.assign(A, { t: s.time || null, ri: 0, hits: 0, tile: null, bike: null, pts: null, lend: null });
+    Object.assign(A, { t: s.time || null, ri: 0, hits: 0, tile: null, bike: s.scooter ? A.bike : null, pts: null, lend: null });
     mark.visible = false;
     if (s.type === 'drop') { A.pts = [spot(s.at)]; setMark(A.pts[0]); if (s.boat) A.lend = { s, toward: A.pts[0], at: prevEnd() }; }
-    else if (s.type === 'route') { A.pts = s.points.map(spot); setMark(A.pts[0]); }
+    else if (s.type === 'route') {
+      A.pts = s.points.map(spot); setMark(A.pts[0]);
+      if (s.heli && game.vehicle?.kind !== 'heli') {
+        // Reuse the roaming helicopter slot. The other one belongs to Glasswater.
+        const pad = spot(s.heli);
+        vehicles.spawnHeli(pad.x, pad.z, Math.PI, 0, pad.y);
+      }
+    }
     else if (s.type === 'mount') {
       if (s.vehicle) A.bike = mountVehicle(s);
       else {
@@ -89,14 +96,14 @@ export function createStory(game, scene) {
     if (s.type === 'visit' && game.inside && game.inside.key === s.place) game.places.talk({ lines: s.talk || [], leave: leaveAfter(A.m, A.si), done: advance });
   }
   function setMark(p) { mark.position.set(p.x, p.y, p.z); }
-  // Kiki's scooter (Act II): a story vehicle parked outside the giver's door
+  // Kiki's or Carmen's scooter: a story vehicle parked outside the giver's door
   function mountVehicle(s) {
     const p = door(A.m.giver), nx = p.nx ?? 0, nz = p.nz ?? 1, x = p.x + nx * 1.5 + nz * 5, z = p.z + nz * 1.5 - nx * 5;
     let c = vehicles.cars.find((k) => k.homeCar === 'story' && k.kind === 'bike' && !k.off);
     if (!c) c = vehicles.cars.find((k) => k.spare && k.kind === 'bike' && k.off && !k.driven) || vehicles.cars.find((k) => k.spare && k.kind === 'bike' && !k.driven && Math.hypot(k.x - player.pos.x, k.z - player.pos.z) > 40);
     if (!c) return null;
     vehicles.setType(c, 'scooter', '#ffcf3a');
-    Object.assign(c, { off: false, x, z, y: 0, yaw: Math.atan2(nz, -nx), vx: 0, vy: 0, vz: 0, spin: 0, tvx: 0, tvz: 0, air: false, park: { x, z, yaw: 0 }, wreck: false, burn: 0, homeCar: 'story' });
+    Object.assign(c, { off: false, x, z, y: p.y || 0, gy: p.y || 0, yaw: Math.atan2(nz, -nx), vx: 0, vy: 0, vz: 0, spin: 0, tvx: 0, tvz: 0, air: false, park: { x, z, yaw: 0 }, wreck: false, burn: 0, homeCar: 'story' });
     game.damage.repair(c); vehicles.paint(c, '#ffcf3a');
     return c;
   }
@@ -135,9 +142,10 @@ export function createStory(game, scene) {
     if (s.type === 'dance') { game.act.stopDance(); game.act.contest = false; game.act.rival = null; }
     if (s.type === 'arcade' && game.busy === BUSY.ARCADE) game.venues.key({ code: 'Escape' });
     if (s.talk && s.type === 'arcade' && game.inside) { game.places.talk({ lines: s.talk, leave: false, done: advance }); return; }
-    if (s.talk) { A.talking = true; J.talkHere(s.talk, () => { if (A) { A.talking = false; advance(); } }); return; }
+    if (s.talk && !s.ashore) { A.talking = true; J.talkHere(s.talk, () => { if (A) { A.talking = false; advance(); } }); return; }
     // a boat run ending at the shore: hop off into the shallows and wade up the sand (a quick fade)
     if ((s.type === 'drop' || s.type === 'boat_route') && s.ashore) {
+      if (s.talk) J.radio(s.talk);
       const to = spot(s.ashore);
       game.busy = BUSY.DOOR; game.cut.fade(true);
       setTimeout(() => { game.boats.drop(); game.boats.endLoan(); game.places.putOutside(to.x, to.z, Math.PI); game.busy = null; setTimeout(() => game.cut.fade(false), 80); hud.toast('ASHORE', 'SHE CAN STAY ON THE SAND · MARISOL WILL FETCH HER'); advance(); }, 380);
@@ -165,6 +173,7 @@ export function createStory(game, scene) {
       game.persist();
     }
     show('pass', m.passed, `${m.title} · +$${m.reward.toLocaleString('en-US')}${extra}`, 5200);
+    game.places.disarmCounters();
     clear(); jobWait = 3;
   }
   function fail(why) {
@@ -177,14 +186,16 @@ export function createStory(game, scene) {
   // where the step before the checkpoint left you (a retry puts you back there)
   function prevEnd(i = A.si) {
     const prev = A.m.steps[i - 1];
-    const doorAt = (key) => { const p = door(key), nx = p.nx ?? 0, nz = p.nz ?? 1; return { x: p.x + nx * 3.4, z: p.z + nz * 3.4, y: 0 }; };
+    const doorAt = (key) => { const p = door(key), nx = p.nx ?? 0, nz = p.nz ?? 1; return { x: p.x + nx * 3.4, z: p.z + nz * 3.4, y: p.y || 0 }; };
     if (!prev || prev.type === 'mount' || prev.type === 'wait_until') return doorAt(A.m.giver);
     if (prev.type === 'visit' || prev.type === 'buy' || prev.type === 'arcade') return doorAt(prev.place || 'arcade');
     if (prev.type === 'drop') { const p = spot(prev.at); return p.y > 2 && p.via === 'spire' ? doorAt('spire') : p; }
+    if (prev.ashore && prev.from) return spot(prev.ashore);
+    if (prev.heli) return doorAt(A.m.giver);
     if (prev.type === 'route' || prev.type === 'boat_route') { const pts = prev.points, p = spot(pts[pts.length - 1]); return p.s === 'air' ? { x: -684.4, z: -118, y: 0 } : p.y > 2 && p.via === 'spire' ? doorAt('spire') : p; }
     if (prev.type === 'wheel') return { x: 272, z: 178, y: 0 };
     if (prev.type === 'follow') return { x: -702, z: 112, y: 0 };
-    if (prev.type === 'photo') { const p = spot(prev.at || prev.target); return p.y > 2 ? { x: -684.4, z: -118, y: 0 } : p; }
+    if (prev.type === 'photo') { const p = spot(prev.at || prev.target); return p.y > 2 && p.s !== 'foot' ? { x: -684.4, z: -118, y: 0 } : p; }
     if (prev.type === 'dive') return { x: -110, z: 140, y: 0 };
     if (prev.type === 'zap') return spot(prev.at);
     if (prev.type === 'tiles' || prev.type === 'dance') return prev.at ? spot(prev.at) : doorAt('club');
@@ -193,6 +204,8 @@ export function createStory(game, scene) {
   function retry() {
     card.className = ''; game.busy = null;
     J.viewfinder(false);
+    const failed = step();
+    if (H(failed)?.end) H(failed).end(A, failed, true);
     A.si = A.cp;
     game.rules.leaveVehicle(); game.wanted = 0; game.health = Math.max(game.health, 60);
     if (game.boats) { game.boats.endLoan(); if (game.boats.aboard) game.boats.drop(); }
@@ -220,9 +233,9 @@ export function createStory(game, scene) {
         if (p.via === 'spire') { const d = door('spire'); put(d.x, d.z); }
         else { const b = L.key.buildings.find((q) => 'stairs:' + q.name === p.via); if (b) put(b.door.out.x, b.door.out.z, 0, true); }
       } else put(mark.position.x, mark.position.z, mark.position.y);
-    } else if (s.type === 'mount' && A.bike && !A.bike.driven) put(A.bike.x, A.bike.z, 0, true);
+    } else if (s.type === 'mount' && A.bike && !A.bike.driven) put(A.bike.x, A.bike.z, A.bike.y, true);
     else if ((s.type === 'tiles' || s.type === 'dance') && s.at) { const p = spot(s.at); put(p.x, p.z, 0, true); }
-    else if (H(s) && H(s).target) { const p = H(s).target(A, s); if (p) put(p.x, p.z, p.y > 2 && s.type !== 'photo' ? p.y : 0, true); }
+    else if (H(s) && H(s).target) { const p = H(s).target(A, s); if (p) put(p.x, p.z, p.y > 2 && (s.type !== 'photo' || p.s === 'foot') ? p.y : 0, true); }
     return tgt;
   }
 
@@ -241,7 +254,7 @@ export function createStory(game, scene) {
     opens(key) { const s = step(); return !!(A && s && s.type === 'visit' && s.place === key); },
     shopExtra: (kind) => (J ? J.shopExtra(kind, A) : null),
     // the buy step's item paid for at the counter: its scene, then on
-    bought(o) { const s = step(); if (!A || !s || s.type !== 'buy') return; hud.toast('BOUGHT: ' + o.name, ''); if (s.talk && game.inside) game.places.talk({ lines: s.talk, leave: false, done: advance }); else advance(); },
+    bought(o) { const s = step(); if (!A || !s || s.type !== 'buy') return; hud.toast('BOUGHT: ' + o.name, ''); if (s.talk && game.inside) game.places.talk({ lines: s.talk, leave: s.leave || false, done: advance }); else advance(); },
     lockInside: () => !!A && onFloor(step()) && game.busy !== BUSY.FAIL,
     // walking into a place: is there a scene to play?
     onEnter(key) {
@@ -290,7 +303,8 @@ export function createStory(game, scene) {
       if (s.type === 'drop') { if (near(A.pts[0], 'drop')) return finish(); }
       else if (s.type === 'route' || s.type === 'boat_route') {
         const p = A.pts[A.ri], boatOk = s.type !== 'boat_route' || (game.vehicle && game.vehicle.boat);
-        if (boatOk && near(p, 'route')) {
+        const rideOk = (!s.heli || game.vehicle?.kind === 'heli') && (!s.scooter || (A.bike && game.vehicle === A.bike));
+        if (boatOk && rideOk && near(p, 'route')) {
           A.ri++;
           if (A.ri >= A.pts.length) return finish();
           A.t += s.bonus; setMark(A.pts[A.ri]);

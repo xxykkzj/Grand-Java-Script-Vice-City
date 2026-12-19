@@ -14,6 +14,7 @@
 import * as THREE from 'three';
 import { box, cyl, merge, PI, clamp, damp, timeU, reducedMotion, unseen } from '../core/util.js';
 import { LANDMARKS, FOLLOW_PATHS, CAST, STORY_LINE, SIDE_JOBS, COUNTER_LINES_ACT2, BARK_AFTER, PERKS } from './story.js';
+import { PALISADE_COUNTER_LINES, PALISADE_BARK_AFTER } from './palisadeStory.js';
 import { makeCastNPC, OY as ROOM_Y } from './interiors.js';
 import { readTime } from './cutscene.js';
 import { BUSY } from './playerState.js';
@@ -25,7 +26,7 @@ const lam = () => new THREE.MeshLambertMaterial({ vertexColors: true });
 // which speakers' Act II lines a place's counter gets (story2.js COUNTER_LINES_ACT2, BARK_AFTER)
 const BARK_SPEAKERS = { bar: ['DEE', 'BEEP'], mart: ['GUS'], club: ['KILO', 'GLITZ'], wear: ['MIMI'], arms: ['ZIZI'], diner: ['DOT'], arcade: ['TOKEN'],
   motel: ['HAZEL'], mall: ['KIKI'], bait: ['RUDY'], boats: ['MARISOL'], lounge: ['BIRDIE'], spire: ['LEO'], barber: ['DOLLY'], realty: ['BRENDA'],
-  estates: ['VAUGHN'], boutique: ['CORALINE'], skybar: ['JUNE'] };
+  estates: ['VAUGHN'], boutique: ['CORALINE'], skybar: ['JUNE'], drivein: ['MILO'], observatory: ['ROXY'], carmen: ['CARMEN'] };
 // the stage at the Sunbowl: NX x NZ light tiles of T metres round its middle
 const STAGE = { x: -790, z: -100, NX: 6, NZ: 4, T: 2.4 };
 const PINK_TEAL = [['#ff5fa8', '#ffd8ee'], ['#27e8d8', '#d8fff8'], ['#ff8ad0', '#fff0fa'], ['#5ff0e8', '#e8fffc']];
@@ -80,6 +81,13 @@ export function createJobs2(game, scene, hooks) {
       const g = new THREE.Group(), dish = (x, y, z) => [cyl(0.08, 0.08, 3, 6, x, y + 1.5, z, '#c9c0d8'), cyl(1.4, 0.3, 0.5, 12, x, y + 3.2, z, '#f6f1e7', 0.9), box(0.3, 0.3, 0.3, x, y + 3.2, z, '#ff2bd1')];
       g.add(mesh([...dish(-598, 22.6, 27), ...dish(-655, 96.6, -2), ...dish(-510, 92.6, -110)]));
       return add(g);
+    },
+    repeater() {
+      const p = spot('PIRATE REPEATER DISH');
+      const dish = mesh([cyl(0.08, 0.08, 1.3, 6, 0, -0.65, 0, '#c9c0d8'),
+        cyl(1.1, 0.25, 0.46, 12, 0, 0, 0, '#f6f1e7', 0.9), box(0.24, 0.26, 0.24, 0, 0.38, 0, '#ff2bd1')]);
+      dish.position.set(p.x, p.y, p.z);
+      return add(dish);
     },
     // the GLITZWALK banner across the Sunbowl field (it faces east, towards Glasswater's helipad)
     banner() {
@@ -219,6 +227,7 @@ export function createJobs2(game, scene, hooks) {
     for (const k in npcs) npcs[k].g.visible = false;
     const on = (k) => { const o = prop(k); o.visible = true; return o; };
     if (id === 'tin_heart' && si <= 1) { on('gate'); on('beep'); if (si === 0) for (const m of P.latches) m.scale.set(1, 1, 1); }
+    if (id === 'palisade_signal' && (si === 1 || si === 2)) on('repeater');
     if (id === 'velvet_signal' && si === 2) on('dishes');
     const vi = STORY_LINE.findIndex((m) => m.id === 'velvet_signal'), ei = STORY_LINE.findIndex((m) => m.id === 'sunbowl_encore');
     if ((save.story > vi || (id === 'velvet_signal' && si >= 3)) && save.story <= ei && !(id === 'sunbowl_encore' && si >= 3)) on('banner');
@@ -237,7 +246,21 @@ export function createJobs2(game, scene, hooks) {
     if (id === 'rooftop_reel' && si === 1) { npc('GLITZ', -505.6, TY, -9.2, 0.9); npc('VEX', -529.4, TY, -21.4, -2.6); }
     if (id === 'sunset_shaker' && si === 2) npc('LEO', -527.6, TY, -18.6, -2.2);
     if (id === 'sunbowl_encore' && si >= 2) { const { x, z } = STAGE; npc('GLITZ', x + 3.6, 0.18, z - 3.4, -0.6); npc('VEX', x - 4.6, 0, z + 7.2, PI - 0.4); npc('KILO', x + 3.5, 0, z + 7.4, PI); npc('BEEP', x - 2.6, 0.18, z + 3.4, PI - 0.3); }
+    else if (id === 'cliffside_rush' && si === 0) {
+      npc('VEX', 731, 30, -12, 1.8);
+      npc('BEEP', 732, 30, -11, 2.5);
+    }
     else if (perk('rink')) npc('VEX', STAGE.x - 4.6, 0, STAGE.z + 7.2, PI - 0.4);
+  }
+
+  // Only build the counter staff when their corner of the headland comes into view.
+  const staff = ['drivein', 'observatory', 'carmen'].map(game.places.byKey);
+  function counterCast() {
+    for (const p of staff) {
+      const near = !game.inside && Math.hypot(player.pos.x - p.x, player.pos.z - p.z) < 55;
+      if (!near) hideNpc(p.who);
+      else if (!npcs[p.who]?.g.visible) npc(p.who, p.x - p.nx * 2.5, p.y, p.z - p.nz * 2.5, Math.atan2(p.nx, p.nz));
+    }
   }
 
   // ---- scenes on the spot -----------------------------------------------------------------------------------
@@ -326,7 +349,11 @@ export function createJobs2(game, scene, hooks) {
     for (let i = 2; i < 31; i++) {
       const k = i / 32, x = c.x + (t.x - c.x) * k, y = c.y + (ty - c.y) * k, z = c.z + (t.z - c.z) * k;
       if (Math.hypot(x - t.x, z - t.z) < 3) continue;
-      for (const b of L.solids) if (x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && y < (b.h || 0)) return true;
+      for (const b of L.solids) if (x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && y < (b.h || 0)) {
+        // The screen and its deep rear truss share one box. The target itself can't block the shot.
+        if (t.name === 'STARLITE DRIVE-IN SCREEN' && t.x > b.x0 && t.x < b.x1 && t.z > b.z0 && t.z < b.z1) continue;
+        return true;
+      }
     }
     return false;
   }
@@ -339,6 +366,12 @@ export function createJobs2(game, scene, hooks) {
     vehicles.setType(c, type, color);
     Object.assign(c, { off: false, x, z, y: 0, yaw, vx: 0, vy: 0, vz: 0, spin: 0, tvx: 0, tvz: 0, air: false, park: { x, z, yaw }, wreck: false, burn: 0, homeCar: 'story' });
     game.damage.repair(c); vehicles.paint(c, color);
+    return c;
+  }
+  function pathCar(F) {
+    const [[x, z], [tx, tz]] = F.pts;
+    const c = storyCar('car', F.type, F.color, x, z, Math.atan2(tx - x, tz - z));
+    if (c && F.height) c.y = c.gy = F.height(x, z);
     return c;
   }
   function releaseCar(c, hide) { if (!c) return; c.homeCar = null; if (hide && !c.driven) c.off = true; }
@@ -370,12 +403,13 @@ export function createJobs2(game, scene, hooks) {
       begin(A, s) {
         A.pts = s.points.map(spot);
         // (lent once the scene before it is over and you are back on your feet: missions.js update)
-        if (s.boat) A.lend = { s, toward: A.pts[0], at: null };
+        if (s.boat) A.lend = { s, toward: A.pts[0], at: s.from ? spot(s.from) : null };
       },
     },
     // lend the step's craft if you are not on a boat: at the marina (or where the last step ended, on a retry)
     lend(A, s, toward, at) {
       if (game.vehicle && game.vehicle.boat) return;
+      if (game.vehicle) game.rules.leaveVehicle();
       const from = at || { x: -812, z: 246 };           // off the tip of the marina pier, open water ahead
       game.boats.loan(s.boat, { x: from.x, z: from.z, yaw: Math.atan2(toward.x - from.x, toward.z - from.z) }); stats.loans++;
     },
@@ -386,9 +420,10 @@ export function createJobs2(game, scene, hooks) {
     },
     follow: {
       begin(A, s) {
-        const F = FOLLOW_PATHS[s.target], p = F.pts;
+        const F = FOLLOW_PATHS[s.target];
         if (A.car) releaseCar(A.car, true);
-        A.car = storyCar('car', F.type, F.color, p[0][0], p[0][1], Math.atan2(p[1][0] - p[0][0], p[1][1] - p[0][1]));
+        A.car = pathCar(F);
+        A.arrived = false;
         A.F = F; A.seg = 0; A.d = 0; A.go = false; A.wait = 0; A.close = 0; A.lost = 0; stats.follows++;
       },
       update(A, s, dt) {
@@ -405,6 +440,8 @@ export function createJobs2(game, scene, hooks) {
         const a2 = p[A.seg], b2 = p[A.seg + 1], l2 = Math.hypot(b2[0] - a2[0], b2[1] - a2[1]) || 1, ux = (b2[0] - a2[0]) / l2, uz = (b2[1] - a2[1]) / l2;
         const yaw = Math.atan2(ux, uz);
         Object.assign(c, { x: a2[0] + ux * A.d, z: a2[1] + uz * A.d, y: 0, vx: A.arrived ? 0 : ux * sp, vz: A.arrived ? 0 : uz * sp, vy: 0 });
+        if (F.height) c.y = c.gy = F.height(c.x, c.z);
+        if (P.repeater?.visible) P.repeater.position.set(c.x, c.y + 3.2, c.z);
         c.yaw += (((yaw - c.yaw + PI * 3) % (PI * 2)) - PI) * (1 - Math.exp(-6 * dt));
         // the gap: too close and he sees you, too far and he is gone
         if (d < s.gap[0]) { A.close += dt; A.gapTxt = 'TOO CLOSE!'; } else A.close = Math.max(0, A.close - dt * 0.5);
@@ -416,10 +453,19 @@ export function createJobs2(game, scene, hooks) {
         return null;
       },
       target(A) { return A.car; },
-      end(A) { releaseCar(A.car, false); A.car = null; },
+      end(A, s, retry = false) { releaseCar(A.car, retry); A.car = null; },
     },
     photo: {
-      begin(A, s) { A.hold = 0; A.tgt = spot(s.target); if (s.target === 'MOONLITE SIGN') prop('dangle'); A.at = s.at ? spot(s.at) : null; A.lastQ = camera.quaternion.clone(); },
+      begin(A, s) {
+        if (s.target === 'PIRATE REPEATER DISH') {
+          const p = spot(s.target);
+          prop('repeater').position.set(p.x, p.y, p.z);
+          A.photoVan = pathCar(FOLLOW_PATHS[A.m.steps[A.si + 1].target]);
+        }
+        A.hold = 0; A.tgt = spot(s.target); A.at = s.at ? spot(s.at) : null;
+        if (s.target === 'MOONLITE SIGN') prop('dangle');
+        A.lastQ = camera.quaternion.clone();
+      },
       update(A, s, dt) {
         const t = s.target === 'MOONLITE SIGN' && P.dangleAt ? P.dangleAt : A.tgt, f = game.focus(), fy = f.y || 0;
         const dist = Math.hypot(t.x - camera.position.x, (t.y || 0) - camera.position.y, t.z - camera.position.z);
@@ -437,7 +483,7 @@ export function createJobs2(game, scene, hooks) {
         return null;
       },
       target(A) { const f = game.focus(); return A.at && Math.hypot(f.x - A.at.x, f.z - A.at.z) > 45 ? A.at : A.tgt; },
-      end() { viewfinder(false); },
+      end(A) { viewfinder(false); releaseCar(A.photoVan, true); A.photoVan = null; },
     },
     wait_until: {
       begin(A, s) { A.fw = false; if (s.state === 'FIREWORKS') A.fwStarted = false; },
@@ -511,6 +557,7 @@ export function createJobs2(game, scene, hooks) {
   function applyPerk(id, first) {
     if (id === 'bomber' || id === 'rhinestone') save.gift[id] = true;
     if (id === 'rink') save.gift.chrome = true;
+    if (id === 'starlite_jacket') save.gift.starlite = true;
     if (id === 'goldfin') save.vest = 1;
     if (id === 'turbo') game.combat.rateK = 0.8;
     if (id === 'pinkteal') game.fireworks.palette = PINK_TEAL;
@@ -537,28 +584,36 @@ export function createJobs2(game, scene, hooks) {
     },
     barkPool(key) {
       const out = [];
-      for (const k of BARK_SPEAKERS[key] || []) if (BARK_AFTER[k] && done(BARK_AFTER[k])) for (const l of COUNTER_LINES_ACT2[k]) out.push([k, l]);
+      for (const k of BARK_SPEAKERS[key] || []) {
+        if (BARK_AFTER[k] && done(BARK_AFTER[k])) for (const l of COUNTER_LINES_ACT2[k]) out.push([k, l]);
+        if (PALISADE_BARK_AFTER[k] && done(PALISADE_BARK_AFTER[k])) for (const l of PALISADE_COUNTER_LINES[k]) out.push([k, l]);
+      }
       return out;
     },
     // the shop line a buy step adds
     shopExtra(kind, A) {
       const s = A && A.m.steps[A.si];
       if (!s || s.type !== 'buy' || s.place !== kind) return null;
-      return { id: 'story_buy', name: s.item, note: 'For Leo\'s ledger. Just the one.', price: s.price || 25, story: true };
+      return { id: 'story_buy', name: s.item, note: s.note || 'For Leo\'s ledger. Just the one.', price: s.price || 25, story: true };
     },
     // the Sunbowl stage as a rink once Act II is done: the tiles light up under you
     tick(dt, A) {
       radioTick(dt);
       stageWorld(A);
+      counterCast();
       const t = timeU.value;
       if (P.dishes && P.dishes.visible) P.dishes.rotation.y = 0;
       if (P.pages && P.pages.visible) P.pageM.forEach((m, i) => { m.rotation.y = t * 2 + i; m.position.y = spot(['SOLSTICE LOWER LEDGE', 'GLASSWATER ATRIUM ROOF', 'TRADEWIND OVERPASS', 'SOLSTICE FORECOURT'][i]).y + 1.6 + Math.sin(t * 3 + i) * 0.25; });
       if (P.stage && P.stage.visible) { const s = A && A.m.steps[A.si], hot = s && s.type === 'tiles' && s.at ? A.tile : null; litTiles(hot, t); }
       for (const k in npcs) { const n = npcs[k]; if (n.g.visible && Math.hypot(n.g.position.x - player.pos.x, n.g.position.z - player.pos.z) < 40) n.tickFace(dt); }
       // Vex at the rink after the act: a line now and then when you skate past
-      if (perk('rink') && npcs.VEX && npcs.VEX.g.visible && !game.busy && !game.vehicle) {
+      if (perk('rink') && npcs.VEX && npcs.VEX.x < 0 && npcs.VEX.g.visible && !game.busy && !game.vehicle) {
         api.vexT = (api.vexT || 0) - dt;
-        if (api.vexT <= 0 && Math.hypot(player.pos.x - npcs.VEX.g.position.x, player.pos.z - npcs.VEX.g.position.z) < 5) { const L2 = COUNTER_LINES_ACT2.VEX; hud.toast('VEX NAVARRO', L2[(api.vexN = (api.vexN || 0) + 1) % L2.length]); api.vexT = 25; }
+        if (api.vexT <= 0 && Math.hypot(player.pos.x - npcs.VEX.g.position.x, player.pos.z - npcs.VEX.g.position.z) < 5) {
+          const lines = done(PALISADE_BARK_AFTER.VEX) ? COUNTER_LINES_ACT2.VEX.concat(PALISADE_COUNTER_LINES.VEX) : COUNTER_LINES_ACT2.VEX;
+          hud.toast('VEX NAVARRO', lines[(api.vexN = (api.vexN || 0) + 1) % lines.length]);
+          api.vexT = 25;
+        }
       }
       // Officer Duarte's loudspeaker when a patrol car rolls by and you are clean
       if (done('sunbowl_encore') && !game.wanted && !game.busy && !game.inside) {
