@@ -3,6 +3,10 @@ name: Headless tests
 on:
   pull_request:
     branches: [main]
+    # docs-only PRs (designs, reviews, handoffs, board) skip the browser tests (owner, 12-20)
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
   workflow_dispatch:
     inputs:
       test:
@@ -19,6 +23,9 @@ concurrency:
 
 env:
   NODE_VERSION: '24'
+  PYTHON_VERSION: '3.12'
+  PLAYWRIGHT_VERSION: '1.66.0'
+  PYTHONPATH: ${{ github.workspace }}/.headless-python
 
 jobs:
   build:
@@ -73,13 +80,7 @@ jobs:
           JS
       - run: npm ci
       - name: Check the English string index
-        shell: bash
-        run: |
-          if grep -Eq "['\"]--check['\"]" tools/i18n-extract.mjs; then
-            node tools/i18n-extract.mjs --check
-          else
-            echo 'Skipping string index check (--check is unavailable).'
-          fi
+        run: node tools/i18n-extract.mjs --check
       - run: npm run build
       - uses: actions/upload-artifact@v4
         with:
@@ -87,6 +88,24 @@ jobs:
           path: dist/index.html
           if-no-files-found: error
           retention-days: 7
+      - name: Look up the shared Playwright install
+        id: playwright
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.PYTHONPATH }}
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-py${{ env.PYTHON_VERSION }}-${{ env.PLAYWRIGHT_VERSION }}
+          lookup-only: true
+      - if: steps.playwright.outputs.cache-hit != 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - if: steps.playwright.outputs.cache-hit != 'true'
+        run: python -m pip install --target "$PYTHONPATH" "playwright==$PLAYWRIGHT_VERSION"
+      - if: steps.playwright.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ env.PYTHONPATH }}
+          key: ${{ steps.playwright.outputs.cache-primary-key }}
 
   tests:
     needs: build
@@ -97,6 +116,7 @@ jobs:
       fail-fast: false
       matrix: ${{ fromJSON(needs.build.outputs.matrix) }}
     env:
+      # The hosted image supplies Chrome. Playwright only needs its Python driver.
       CHROME: /usr/bin/google-chrome
       PYTHONUNBUFFERED: '1'
       TEST_NAME: ${{ matrix.test }}
@@ -114,13 +134,20 @@ jobs:
         run: npm ci
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.12'
-          cache: pip
-          cache-dependency-path: .github/workflows/tests.yml
-      - run: pip install playwright
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Restore the shared Playwright install
+        id: playwright
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.PYTHONPATH }}
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-py${{ env.PYTHON_VERSION }}-${{ env.PLAYWRIGHT_VERSION }}
+      - name: Install Playwright if the cache is unavailable
+        if: steps.playwright.outputs.cache-hit != 'true'
+        run: python -m pip install --target "$PYTHONPATH" "playwright==$PLAYWRIGHT_VERSION"
       - name: Run the check
         shell: bash
         run: |
+          test -x "$CHROME"
           mkdir -p test-results
           python "tests/$TEST_NAME.py" 2>&1 | tee test-results/test.log
           # The bridge script prints failed assertions without setting its exit code.

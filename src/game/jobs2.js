@@ -23,6 +23,7 @@ import { BOARD as WHEEL_BOARD, TICKET_SPOT } from '../world/pier.js';
 
 const $ = (id) => document.getElementById(id);
 const lam = () => new THREE.MeshLambertMaterial({ vertexColors: true });
+const nightAt = (hour) => hour >= 21 || hour < 5.5;
 // which speakers' Act II lines a place's counter gets (story2.js COUNTER_LINES_ACT2, BARK_AFTER)
 const BARK_SPEAKERS = { bar: ['DEE', 'BEEP'], mart: ['GUS'], club: ['KILO', 'GLITZ'], wear: ['MIMI'], arms: ['ZIZI'], diner: ['DOT'], arcade: ['TOKEN'],
   motel: ['HAZEL'], mall: ['KIKI'], bait: ['RUDY'], boats: ['MARISOL'], lounge: ['BIRDIE'], spire: ['LEO'], barber: ['DOLLY'], realty: ['BRENDA'],
@@ -470,10 +471,20 @@ export function createJobs2(game, scene, hooks) {
         const t = s.target === 'MOONLITE SIGN' && P.dangleAt ? P.dangleAt : A.tgt, f = game.focus(), fy = f.y || 0;
         const dist = Math.hypot(t.x - camera.position.x, (t.y || 0) - camera.position.y, t.z - camera.position.z);
         const placed = !A.at || Math.hypot(f.x - A.at.x, f.z - A.at.z) < 45 && Math.abs(fy - A.at.y) < 20;
+        // Use the rendered time and camera eye so a clock transition or orbit cannot bypass the shot conditions.
+        const night = !s.night || nightAt(env.tod);
+        const c = camera.position;
+        const front = !s.front || (c.x - t.x) * s.front[0] + (c.z - t.z) * s.front[1] > 0;
         const on = placed && dist < (s.dist || 60) && !game.inside && !game.busy;
         if (!on) { viewfinder(false); A.hold = 0; A.why = A.at && !placed ? 'GET UP TO THE SPOT FIRST' : 'GET CLOSER'; return null; }
+        if (!night || !front) {
+          A.hold = 0;
+          A.why = !night ? 'WAIT FOR NIGHTFALL' : 'MOVE IN FRONT OF THE SCREEN';
+          viewfinder(true, 0, A.why);
+          return null;
+        }
         _v.set(t.x, t.y || 0, t.z).project(camera);
-        const framed = _v.z < 1 && Math.abs(_v.x) < 0.42 && Math.abs(_v.y) < 0.42, blocked = framed && occluded(camera.position, t);
+        const framed = _v.z >= -1 && _v.z < 1 && Math.abs(_v.x) < 0.42 && Math.abs(_v.y) < 0.42, blocked = framed && occluded(c, t);
         _q.copy(camera.quaternion); const turn = A.lastQ.angleTo(_q) / Math.max(dt, 1e-3); A.lastQ.copy(_q);
         const steady = turn < 0.9;
         A.hold = framed && steady && !blocked ? A.hold + dt : Math.max(0, A.hold - dt * 2);
@@ -488,7 +499,7 @@ export function createJobs2(game, scene, hooks) {
     wait_until: {
       begin(A, s) { A.fw = false; if (s.state === 'FIREWORKS') A.fwStarted = false; },
       update(A, s) {
-        const t = env.tod, night = t >= 21 || t < 5.5;
+        const t = env.tod, night = nightAt(t);
         if (s.state === 'NIGHT') return night ? 'done' : null;
         if (s.state === 'STORM NIGHT') { if (!night) return null; env.setWeather('storm', 30); env.w.rain = Math.max(env.w.rain, 0.6); hud.toast('THE SQUALL ROLLS IN', 'RAIN, WIND AND LIGHTNING OVER THE BAY'); return 'done'; }
         if (s.state === 'FIREWORKS') {
