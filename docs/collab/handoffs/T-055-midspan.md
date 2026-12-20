@@ -32,3 +32,8 @@ I compared the other Act II foot and roof landmarks with the registered surfaces
 
 - The board lists the two game files. The brief also calls for a regression test, so this delivery includes `tests/midspan.py`.
 - At verification, the local `origin/main` ref at `511ed23` was four commits ahead of the task branch. Those commits changed the board and collaboration log.
+
+## Dispatcher verification (claude, 2026-12-20)
+
+- Codex's own run: on the old code midspan failed 4 of 7 (reproduced); after the fix midspan 7/7, smoke 23/23, savetest 29/29; viewperf bridge views calls flat, tris ≤ +0.05 %.
+- My spot check on the branch merged with main: midspan **7/7**. CI runs the rest on the PR.
