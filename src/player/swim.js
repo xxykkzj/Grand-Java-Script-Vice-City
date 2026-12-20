@@ -12,6 +12,7 @@
 import { clamp, damp, angleDelta, PI, reducedMotion, timeU } from '../core/util.js';
 import { waveAt } from '../world/waves.js';
 import { HZ, HX, PIER, KEY, MPIER, CAUSEWAY, APIER, onLand, onRoad } from '../world/layout.js';
+import { onTidewell } from '../world/tidewell.js';
 import { onLinkLand, lanternShelter, lanternLadderAt, clearSwimmer } from '../world/links.js';
 import { WL, FLOAT_Y, WADE_MAX, SAFE_D, LIMIT_D, bedAt, depthAt, islandDist, onDeck, pushFromSolids, nearLadder, nearestLand } from '../world/sea.js';
 import { inParkGrid, parkBed, BW_BOXES, BRIDGE } from '../world/park.js';
@@ -20,7 +21,7 @@ import { BUSY } from '../game/playerState.js';
 import { createWorldQuery, createTraversal } from './vault.js';
 
 const BREATH_S = 24;               // seconds of air
-const HIP = 0.96;                  // hip height above the feet in the model
+const HIP = 0.96;                  // rig units above the feet
 
 // The legacy seawalls have no prop colliders: skating uses clampToWorld instead.
 // Describe their two coping strips and central rail here, keeping world placement
@@ -146,6 +147,9 @@ export function applyPose(model, o, rootY) {
 export function createSwim(game) {
   const { player, hud, audio, fx, L } = game;
   const P = player, pos = P.pos;
+  // Scale floating poses about the waterline. Keep the simulation origin for
+  // wading, ledge reach and ladders, and blend the lift away on climbing out.
+  const scale = P.model.root.scale.y, floatLift = (WL - FLOAT_Y) * (1 / scale - 1);
   const S = {
     wet: false, mode: 'dry', depth: 0, breath: 1, stamina: 1, submerged: false, current: 0, ladder: null, sprinting: false,
     sy: 0, vy: 0, speedXZ: 0, climb: null, pose: {}, phase: 0, drownT: 0, curToast: 0, lastPose: 'tread', free: false,
@@ -269,7 +273,7 @@ export function createSwim(game) {
       pos.set(x, y - HIP * 0, z); P.vel.set(vx, 0, vz); P.vy = -1; P.onGround = false; P.leap = false;
       clearSwimmer(pos, true);
       // A bail at a landfall can still be over dry ground or the islet.
-      if (pos.y < 0 && onLinkLand(pos.x, pos.z)) pos.y = 0;
+      if (pos.y < 0 && (onLinkLand(pos.x, pos.z) || onTidewell(pos.x, pos.z))) pos.y = 0;
     },
     // advance one frame. Returns true when it moved the courier (so player.update is skipped).
     update(dt, ctl, cam) {
@@ -392,7 +396,8 @@ export function createSwim(game) {
         pos.y = S.sy; P.onGround = false; P.vy = S.vy;
         // ---- breath
         const rxNow = S.pose.rx === undefined ? 1.4 : S.pose.rx;
-        const hip = S.sy + HIP + (S.pose.y || 0), headTop = hip + 0.74 * Math.cos(rxNow) + 0.15;
+        const hip = S.sy + scale * (HIP + (S.pose.y ?? floatLift));
+        const headTop = hip + scale * (0.74 * Math.cos(rxNow) + 0.15);
         const sub = headTop < WL + wv - 0.03 && !airborne;
         if (sub !== S.submerged) { S.submerged = sub; if (sub) audio.splash(0.15); }
         if (sub) {
@@ -416,6 +421,7 @@ export function createSwim(game) {
         const prev = S.strokeN; S.strokeN = Math.floor(S.phase / PI);
         if (name === 'crawl' && S.strokeN !== prev) audio.stroke(0.5 + k * 0.4);
         const tgt = name === 'tread' ? POSES.tread(S.phase) : name === 'crawl' ? POSES.crawl(S.phase, k) : POSES.glide(S.phase, k, clamp(PI / 2 - elev * 0.85, 0.5, 2.65));
+        tgt.y += floatLift;
         S.pose = blend(S.pose, tgt, name === 'glide' ? 6 : 8, dt);
         if (reducedMotion) { S.pose.rz *= 0.4; }
         P.model.root.position.set(pos.x, S.sy, pos.z); P.model.root.rotation.set(0, P.yaw, 0);

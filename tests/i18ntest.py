@@ -2,10 +2,45 @@
 import argparse
 import json
 import re
+import shutil
 import subprocess
+import os
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from common import ARGS, CHROME, ROOT, sync_playwright
+
+PALISADE_INTRO = 'Skye! Lumina East Viaduct just dropped its cones—Palisade Heights is open!'
+
+
+def stale_dialogue():
+    with TemporaryDirectory(prefix='.i18n-fixture-', dir=ROOT) as tmp:
+        fixture = Path(tmp)
+        for folder in ['tools', 'src/game', 'src/i18n']:
+            (fixture / folder).mkdir(parents=True)
+        extractor = 'tools/i18n-extract.mjs'
+        source = 'src/game/palisadeStory.js'
+        for file in [extractor, source]:
+            shutil.copyfile(Path(ROOT) / file, fixture / file)
+        cmd = ['node', extractor]
+        subprocess.run(cmd, cwd=fixture, capture_output=True, check=True)
+        index = fixture / 'src/i18n/strings.en.json'
+        before = index.read_bytes()
+        story = fixture / source
+        text = story.read_text(encoding='utf8')
+        assert PALISADE_INTRO in text
+        story.write_text(text.replace(PALISADE_INTRO, 'The viaduct is open, Skye!'), encoding='utf8')
+        result = subprocess.run(cmd + ['--check'], cwd=fixture, capture_output=True, encoding='utf8')
+        assert result.returncode == 2, result.stderr
+        assert 'Missing key: The viaduct is open, Skye!' in result.stderr, result.stderr
+        assert f'Extra key: {PALISADE_INTRO}' in result.stderr, result.stderr
+        assert index.read_bytes() == before
+        print('PASS changed Palisade tuple marks the fixture index stale without rewriting it', flush=True)
+
+
+# Chinese may lag English by up to 20 % (owner, 12-20), so new content merges without a translation round.
+# Missing lines fall back to English in the Chinese UI; the recurring T-020c batches catch up.
+ZH_MIN_COVERAGE = float(os.environ.get('ZH_MIN_COVERAGE', '0.80'))
 
 
 def coverage():
@@ -16,15 +51,162 @@ def coverage():
     folder = Path(ROOT) / 'src/i18n'
     index = json.loads((folder / 'strings.en.json').read_text(encoding='utf8'))
     catalog = 'zh.js' if (folder / 'zh.js').exists() else 'starter.js'
-    script = "import * as m from './" + catalog + "';console.log(JSON.stringify(Object.values(m)[0]))"
+    script = f"""
+        import assert from 'node:assert/strict';
+        import {{ REGIONS, DISTRICTS, NEIGHBOURHOODS }} from '../world/addresses.js';
+        import * as m from './{catalog}';
+        for (const {{ id, name, aliasZh }} of [...REGIONS, ...DISTRICTS, ...NEIGHBOURHOODS]) {{
+            assert.match(name, /[a-z]/i, id);
+            assert.match(aliasZh, /\\p{{Script=Han}}/u, id);
+        }}
+        console.log(JSON.stringify(Object.values(m)[0]));
+    """
     table = json.loads(subprocess.check_output(['node', '--input-type=module', '-e', script], cwd=folder))
     translated = sum(bool(table.get(k, '').strip()) for k in index)
     print(f'{catalog} coverage {translated}/{len(index)} ({translated / len(index):.1%})', flush=True)
-    assert translated == len(index)
+    missing = len(index) - translated
+    if missing:
+        print(f'NOTE {missing} lines wait for Chinese (T-020c batch); the floor is {ZH_MIN_COVERAGE:.0%}', flush=True)
+    assert translated >= ZH_MIN_COVERAGE * len(index), f'Chinese coverage under {ZH_MIN_COVERAGE:.0%}: run a T-020c batch'
     for k in ['ABOARD THE {0}', 'CHECKPOINT {0}/{1}', 'STUNTS FOUND {0}/{1}']:
         assert index[k].endswith('[pattern]'), k
     for k in ['FIZZ RUN', 'PAUSED', 'HAIRSTYLE', 'PLACES', 'Skye! Tell me those wheels are warmed up.']:
         assert k in index, k
+    for k in [PALISADE_INTRO, 'Skye on eight wheels! Welcome to thirty meters above the surf, superstar.',
+              'Welcome to the Starlite! Clip a speaker to your window and leave the high beams off.']:
+        assert index[k].startswith('src/game/palisadeStory.js:'), k
+    print('PASS extraction, catalogue coverage and active address display names', flush=True)
+
+
+def boat_pins(browser):
+    fixtures = [
+        ('berth', -794.7, 168, 'YOUR JETSKI · BERTH', 1,
+         'YOUR ZIPFIN 2-SEAT · BERTH', '你的 ZIPFIN 2-SEAT · 专属泊位'),
+        ('rental', -794.7, 162.2, 'JET SKI RENTAL · STARBOARD MARINA', 0,
+         'WATER SCOOTER RENTAL · STARBOARD MARINA', '摩托艇租赁 · 右舷码头'),
+    ]
+    url = (Path(ROOT) / 'dist/index.html').as_uri() + '?debug'
+    failures = []
+
+    def check(label, actual, expected):
+        if actual != expected:
+            failures.append(label)
+            print(f'FAIL {label} (expected {expected!r}, got {actual!r})', flush=True)
+        else:
+            print(f'PASS {label}', flush=True)
+
+    for locale in ['en-US', 'zh-CN']:
+        for kind, x, z, old, obj, english, chinese in fixtures:
+            prefix = f'{locale} {kind}'
+            expected = chinese if locale == 'zh-CN' else english
+            page = browser.new_page(locale=locale, viewport={'width': 960, 'height': 540})
+            errors = []
+            page.on('pageerror', lambda e: errors.append(str(e)))
+            js = page.evaluate
+            # Start through Continue with a slot written by the old game.
+            slot = {'v': 7, 'boats': ['jetski'], 'wp': {'x': x, 'z': z, 'label': old, 'obj': obj}}
+            page.add_init_script(f"localStorage.setItem('neon-coast-save-2', {json.dumps(json.dumps(slot))})")
+            page.goto(url)
+            page.wait_for_function("window.__neon?.debug && document.querySelector('#go').offsetParent",
+                                   timeout=180000)
+            check(f'{prefix} Continue offered', page.locator('#go').inner_text(),
+                  '继续游玩' if locale == 'zh-CN' else 'CONTINUE')
+            page.locator('#go').click()
+            page.wait_for_function('__neon.started && document.querySelector("#title").hidden')
+
+            def status():
+                return page.locator('#bmstat').inner_text()
+
+            def arrive():
+                js('''([x, z]) => {
+                    const g = __neon;
+                    g.bigmap.close();
+                    g.debug.foot(x, 0, z);
+                    g.gps.update(0);
+                }''', [x, z])
+                return page.locator('#toast small').inner_text()
+
+            check(f'{prefix} restored waypoint and objective flag', js('__neon.save.wp'),
+                  {'x': x, 'z': z, 'label': english, 'obj': obj})
+            js('__neon.bigmap.open_()')
+            check(f'{prefix} restored map status', status().startswith(expected + ' · '), True)
+            check(f'{prefix} restored arrival toast', arrive(), expected)
+
+            clicked = js('''([x, z]) => {
+                const { bigmap, debug } = __neon;
+                debug.foot(x + 30, 0, z);
+                bigmap.open_();
+                const result = bigmap.tapAt(...bigmap.world2screen(x, z));
+                bigmap.redraw();
+                return result;
+            }''', [x, z])
+            check(f'{prefix} opens an icon card', clicked, 'icon')
+            check(f'{prefix} generated card', page.locator('#bmcard b').inner_text(), expected)
+            check(f'{prefix} generated waypoint', js('__neon.save.wp'),
+                  {'x': x, 'z': z, 'label': english, 'obj': 0})
+            check(f'{prefix} generated map status', status().startswith(expected + ' · '), True)
+            check(f'{prefix} generated arrival toast', arrive(), expected)
+            if kind == 'berth':
+                other = {'x': x, 'z': z, 'label': 'MEET AT THE BERTH', 'obj': 1}
+                check(f'{locale} unrelated waypoint retained', js('''wp => {
+                    const { save, gps } = __neon;
+                    save.wp = wp;
+                    gps.restore();
+                    return save.wp;
+                }''', other), other)
+            check(f'{prefix} no page errors', errors, [])
+            page.close()
+    assert not failures, failures
+
+
+def live_place_names(page):
+    js = page.evaluate
+
+    def switch(lang):
+        # Invoke the real settings control without closing the open map and card.
+        js('lang => document.querySelector(`[data-lang="${lang}"]`).click()', lang)
+
+    def labels():
+        return [page.locator(selector).text_content() for selector in
+                ('#zone', '#objm', '#objs', '#bmcard b')]
+
+    def signs():
+        return js('''() => {
+            const { L, shopSigns } = __neon;
+            return [L.adSigns.find(sign => sign.name === 'Starboard Marina')?.name,
+                shopSigns.find(shop => shop.key === 'arms').sign.lines];
+        }''')
+
+    js('''() => {
+        __neon.debug.foot(-60, 0, 105);
+        __neon.mission = { title: 'Back Bay · Midtown', text: 'GO TO Coral Beach (1/2)' };
+    }''')
+    switch('en')
+    page.wait_for_function('''() => document.querySelector('#zone').textContent === 'CORAL BEACH' &&
+        document.querySelector('#objs').textContent === 'GO TO Coral Beach (1/2)' ''')
+    clicked = js('''() => {
+        const { bigmap } = __neon;
+        bigmap.open_();
+        return bigmap.tapAt(...bigmap.world2screen(40, 233));
+    }''')
+    assert clicked == 'icon' and page.locator('#bmcard').is_visible()
+    english = ['CORAL BEACH', 'Back Bay · Midtown', 'GO TO Coral Beach (1/2)', 'DRIFTWOOD PIER']
+    assert labels() == english, labels()
+    assert signs() == ['Starboard Marina', ['FIREWORKS', 'TOY BLASTERS']], signs()
+    switch('zh')
+    assert page.locator('#bmcard').is_visible()
+    assert labels() == ['珊瑚海滩', '后湾 · 中城区', '前往珊瑚海滩 (1/2)', '浮木栈桥'], labels()
+    assert signs() == ['Starboard Marina', ['FIREWORKS', 'TOY BLASTERS']], signs()
+    assert js('__neon.save.wp.label') == 'DRIFTWOOD PIER'
+    switch('en')
+    assert labels() == english, labels()
+    js('''() => {
+        __neon.bigmap.close();
+        __neon.gps.clear();
+        __neon.mission = null;
+    }''')
+    switch('zh')
+    print('PASS live English → Chinese → English place names with objective and map card open', flush=True)
 
 
 def check(browser, phone, shots):
@@ -91,7 +273,7 @@ def check(browser, phone, shots):
         '+$1,500', 'PHOTO FILTER: INSTANT (F IN THE ALBUM)', 'BADGE: PALISADE NATURALIST'
     ])""")
     assert page.locator('#toast small').inner_text() == (
-        '+$1,500 · 照片滤镜：即显（在图鉴中按 F 切换） · 徽章：Palisade 高地博物家'
+        '+$1,500 · 照片滤镜：即显（在图鉴中按 F 切换） · 徽章：崖岸高地博物家'
     )
     js("""() => __neon.hud.toast('TURN LEFT IN 80 M', 'KEEP THIS IN THE ALBUM')""")
     assert '80 M' in chinese('#toast') and '转弯' in chinese('#toast')
@@ -109,6 +291,9 @@ def check(browser, phone, shots):
         chinese(selector)
         fits('#shop, #shopl, #shopf')
         js('__neon.places.closeShop()')
+
+    if not phone:
+        live_place_names(page)
 
     # First conversation: the visible typed span, not the hidden remainder.
     js("__neon.debug.warp('bar')")
@@ -175,9 +360,11 @@ if __name__ == '__main__':
     parser.add_argument('--shots', type=Path)
     args = parser.parse_args()
     coverage()
+    stale_dialogue()
     with sync_playwright() as p:
         b = p.chromium.launch(args=ARGS, executable_path=CHROME if Path(CHROME).exists() else None)
         try:
+            boat_pins(b)
             for mobile in [False, True]:
                 check(b, mobile, args.shots)
         finally:

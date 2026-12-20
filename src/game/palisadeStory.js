@@ -11,7 +11,7 @@ import { palisadeY, VIADUCT, HELIPAD, LANDMARKS } from '../world/palisade.js';
 // picks up a quartz cinema bulb from Zizi. Then director Vex Navarro and BEEP-86 fly into the summit helipad to
 // shoot a sunset bumper with retired stunt driver Carmen Crest, putting Skye behind the rotors and on Carmen's stunt
 // scooter down every hairpin. Finally, Old Town and the headland unite for the Starlite Drive-In and Wave 86 FM
-// simulcast premiere, complete with Dee's Starlite Fizz and a night-time poster shot from the observatory balcony.
+// simulcast premiere, complete with Dee's Starlite Fizz and a night-time poster shot from in front of the screen.
 //
 // New cast (CAST2 shape)
 //   ROXY    DJ Roxy, host of Wave 86 FM at the Palisade Observatory: silver-rimmed neon visor, oversized studio
@@ -32,6 +32,7 @@ export const CAST_PALISADE = {
 // Stand clear of the kiosk canopy, rotunda pillars and Villa Sol's separate home entrance.
 const ground = (x, z) => ({ at: [x, z], y: palisadeY(x, z), s: 'foot' });
 const { driveIn, observatory, villas } = LANDMARKS;
+const screenFront = [Math.sin(driveIn.screen.yaw), Math.cos(driveIn.screen.yaw)];
 export const PALISADE_LANDMARKS = {
   'LUMINA VIADUCT WEST': ground(315, VIADUCT.z),
   'LUMINA VIADUCT ARCH': ground(380, VIADUCT.z),
@@ -40,8 +41,12 @@ export const PALISADE_LANDMARKS = {
   'PALISADE LOWER HAIRPIN': ground(522, -88),
   'PALISADE UPPER HAIRPIN': ground(665, -95),
   'PALISADE TERRACE OVERLOOK': ground(558, 88),
-  'STARLITE DRIVE-IN SCREEN': { at: [driveIn.screen.x, driveIn.screen.z + 0.62], y: driveIn.y + 12.6, s: 'foot' },
+  'STARLITE DRIVE-IN SCREEN': {
+    at: [driveIn.screen.x + screenFront[0] * 0.62, driveIn.screen.z + screenFront[1] * 0.62],
+    y: driveIn.y + 12.6, s: 'foot',
+  },
   'STARLITE DRIVE-IN APRON': ground(556, 40),
+  'STARLITE PHOTO SPOT': ground(driveIn.screen.x, 48),
   'STARLITE DRIVE-IN KIOSK': ground(driveIn.kiosk.x, driveIn.kiosk.z - 7),
   'WAVE 86 OBSERVATORY': ground(observatory.x + 13, observatory.z),
   'OBSERVATORY BALCONY': ground(700, -40),
@@ -249,14 +254,14 @@ export const PALISADE_JOBS = [
   // --- Job 4: Starlite Premiere
   {
     id: 'starlite_premiere', title: 'STARLITE PREMIERE', giver: 'drivein', reward: 1600, after: 'cliffside_rush',
-    blurb: 'Deliver Starlite Fizz for opening night and snap the premiere from the summit.',
+    blurb: 'Deliver Starlite Fizz for opening night and photograph the screen from the audience side.',
     perk: 'Outfit: Starlite Premiere Jacket', perkId: 'starlite_jacket',
     intro: [
       ['MILO', 'Every speaker bay is booked from Old Town to Solano Key! Tonight is the night!', 'wide', 'wave'],
       ['ROXY', 'Wave 86 FM is wired straight into the Drive-In for a coast-wide simulcast.', 'two', 'nod'],
       ['SKYE', 'Sounds flawless. So what still needs eight wheels before showtime?', 'ots', 'shrug'],
       ['MILO', 'Dee brewed a special Starlite Fizz cooler at the Flamingo—wait for night and run it up!', 'cu', 'point'],
-      ['ROXY', 'Then climb to my balcony and snap our official opening-night poster shot!', 'cu', 'wave'],
+      ['ROXY', 'Then get out in front of the screen for our official opening-night poster shot!', 'cu', 'wave'],
     ],
     steps: [
       {
@@ -280,13 +285,14 @@ export const PALISADE_JOBS = [
         time: 75, bonus: 10, checkpoint: true,
         talk: [
           ['MILO', 'Cold fizz on the counter and every headlamp aimed at the screen! We are rolling!', 'wide', 'wave'],
-          ['ROXY', 'Simulcast is live on 86 FM! Head up to the Observatory Balcony for the poster shot!', 'cu', 'point'],
-          ['SKYE', 'See you at thirty meters—save me a front-row cup of Starlite Fizz!', 'ots', 'nod'],
+          ['ROXY', 'Simulcast is live on 86 FM! Our poster shot is from the audience side of the screen!', 'cu', 'point'],
+          ['SKYE', 'Save me a front-row cup of Starlite Fizz!', 'ots', 'nod'],
         ],
       },
       {
-        type: 'photo', at: 'OBSERVATORY BALCONY', target: 'STARLITE DRIVE-IN SCREEN', dist: 240,
-        text: 'Photograph the lit Starlite Drive-In screen from the Observatory Balcony', checkpoint: true,
+        type: 'photo', at: 'STARLITE PHOTO SPOT', target: 'STARLITE DRIVE-IN SCREEN', dist: 65,
+        night: true, front: screenFront,
+        text: 'Photograph the Starlite Drive-In screen from the front at night', checkpoint: true,
         talk: [
           ['VEX', 'Look at that frame! Neon switchbacks, glowing pools, and twenty-six meters of magic!', 'wide', 'wave'],
           ['BEEP', '*happy chime* My credits are taller than a palm tree! Best summer ever!', 'cu', 'nod'],

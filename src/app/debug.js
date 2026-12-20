@@ -12,9 +12,11 @@ import { checkBeach, BEACH_ZONES } from '../world/beach.js';
 import { LAMP_BREAK } from '../world/loose.js';
 import { LAMP_GAIN } from '../world/city.js';
 import { CLUB_CROWD } from '../game/story.js';
-import { bedAt, depthAt, islandDist } from '../world/sea.js';
+import { lifeNotice } from '../game/lifeLines.js';
+import { bedAt, depthAt, islandDist, TIDEWELL_LADDERS } from '../world/sea.js';
 import { OY } from '../game/interiors.js';
 import { signal } from '../world/roads.js';
+import { where } from '../world/where.js';
 
 // B-001: opt-in, post-draw recording. No sampling or per-car allocations while stopped.
 // Source hooks label mutations; an absent hook is reported as untagged, never inferred from distance.
@@ -22,7 +24,7 @@ export function createCarRecorder(game, gpu) {
   const causes = ['recycle/retype', 'LOD', 'hero pool', 'setType elsewhere', 'untagged'];
   const fields = ['type', 'model', 'lod', 'hero'];
   const frustum = new THREE.Frustum(), projection = new THREE.Matrix4(), matrix = new THREE.Matrix4();
-  const sphere = new THREE.Sphere();
+  const sphere = new THREE.Sphere(), previousFrustum = new THREE.Frustum();
   let recording = null, last = null, originalDraw = null, wrappedDraw = null;
   const previous = new Map(), pending = new Map(), hooks = new Map(), swaps = new Map();
 
@@ -37,7 +39,7 @@ export function createCarRecorder(game, gpu) {
       recording.sourceCounts[cause] = (recording.sourceCounts[cause] || 0) + 1;
     };
   }
-  function visible(c, visual) {
+  function visible(c, visual, view = frustum) {
     const { camera } = game, { mesh, parts } = visual;
     if (c.off || !camera.layers.test(mesh.layers)) return false;
     for (let obj = mesh; obj; obj = obj.parent) if (!obj.visible) return false;
@@ -52,7 +54,7 @@ export function createCarRecorder(game, gpu) {
         sphere.copy(mesh.geometry.boundingSphere);
       }
       sphere.applyMatrix4(matrix).applyMatrix4(mesh.matrixWorld);
-      if (frustum.intersectsSphere(sphere)) return true;
+      if (view.intersectsSphere(sphere)) return true;
     }
     return false;
   }
@@ -72,8 +74,13 @@ export function createCarRecorder(game, gpu) {
       const inRange = Math.hypot(c.x - camera.position.x, (c.y || 0) - camera.position.y, c.z - camera.position.z) <= 400;
       if (inRange) { rows.push(row); if (onScreen) r.visibleSamples++; }
       const prev = previous.get(c.idx), sources = pending.get(c.idx) || [];
-      // Either endpoint catches a visible car recycled away; never compare across an unobserved interval.
-      if (prev && (inRange || prev.inRange) && (prev.row[7] || onScreen)) {
+      // Traffic places cars before the follow camera moves. A newly revealed
+      // pool slot is a different car only if BOTH ends were outside the old view.
+      // Keep catching visible departures and arrivals inside the previous frame.
+      const placed = sources.some(s => s.cause === 'recycle/retype' && s.detail === 'place');
+      const hiddenReuse = placed && prev && !prev.row[7] && !visible(c, visual, previousFrustum);
+      if (hiddenReuse) swaps.delete(c.idx);
+      if (prev && !hiddenReuse && (inRange || prev.inRange) && (prev.row[7] || onScreen)) {
         const changes = [];
         for (let i = 0; i < fields.length; i++) {
           if (row[i + 1] === prev.row[i + 1]) continue;
@@ -96,6 +103,7 @@ export function createCarRecorder(game, gpu) {
       }
       previous.set(c.idx, { row, inRange });
     }
+    previousFrustum.copy(frustum);
     pending.clear();
     r.frames.push({ t, gameTime: r.gameSeconds, rows });
     if (t >= r.seconds) stop();
@@ -174,6 +182,34 @@ export function installDebug(game, ctx) {
     fwSeek: (t) => fireworks.seek(t),
     fwSchedule: (from = 1, days = 9) => fireworks.schedule(from, days),
     day: (d) => { if (d !== undefined) env.day = d; return env.day; },
+    // Allocate the detailed rosters only on inspection. Count occupied slots
+    // even when one member has finished its path but still belongs to a pair.
+    life() {
+      const { clock, ticks, jumps, skipping } = game.life;
+      const { borrowed, assignments, wet, groups, completed } = peds.routines.snapshot();
+      const roles = {};
+      for (const p of peds.peds) if (p.routine) {
+        const kind = p.routine.group.plan.kind;
+        roles[kind] = (roles[kind] || 0) + 1;
+      }
+      const stops = {};
+      let active = 0, held = 0, served = 0;
+      const plans = traffic.services.snapshot();
+      for (const { id, car, site, held: reserved, completed, skipped, pickups } of plans) {
+        stops[id] = { car, site, held: reserved, completed, skipped, pickups };
+        if (car !== null) active++;
+        if (reserved) held++;
+        served += completed;
+      }
+      // Each dispatch pass checks every plan, including off-duty services.
+      const work = { assignments: skipping ? 0 : assignments, serviceChecks: clock && !skipping ? plans.length : 0 };
+      const notices = clock && {
+        today: lifeNotice(clock.today.id, { wet, closed: clock.hour >= clock.today.end }),
+        tomorrow: lifeNotice(clock.tomorrow.id, { wet }),
+      };
+      return { ticks, jumps, skipping, clock: clock && { ...clock }, notices, wet,
+        borrowed, roles, groups, completed, stops, active, held, served, work };
+    },
     keeperLog: () => game.lantern.keeperLog.entries(),
     counts: () => ({ cars: traffic.count(), carTarget: traffic.target, peds: peds.active, pedTarget: peds.target, animals: animals.count(), ...animals.stats, dog: { ...animals.dog } }),
     interact: () => interact(),
@@ -181,6 +217,7 @@ export function installDebug(game, ctx) {
     sea: () => ({ ...sea.stats(), swim: swim.state(), marine: { ...marine.stats }, sink: { ...sinking.stats }, cam: { x: +camera.position.x.toFixed(1), y: +camera.position.y.toFixed(2), z: +camera.position.z.toFixed(1) } }),
     swim: () => swim.state(),
     breath: (v) => { swim.S.breath = v; return v; },
+    tidewellLadders: () => TIDEWELL_LADDERS.map(l => ({ ...l })),
     seaFn: (x, z) => ({ bed: +bedAt(x, z).toFixed(2), depth: +depthAt(x, z).toFixed(2), d: +islandDist(x, z).toFixed(1) }),
     marineSample: () => marine.sample(),
     marineForce: (s = 5) => marine.force(s),
@@ -295,6 +332,7 @@ export function installDebug(game, ctx) {
     stunts: () => ({ ...stunts.stats, found: stunts.found(), total: stunts.total, scale: stunts.scale, money: game.money, v: game.vehicle && { x: +game.vehicle.x.toFixed(1), y: +game.vehicle.y.toFixed(2), z: +game.vehicle.z.toFixed(1), air: !!game.vehicle.air, hp: Math.round(game.vehicle.hp) } }),
     districts: () => ({ a: districts.showA, b: districts.showB }),
     zone: () => { const f = game.focus(); return zoneName(f.x, f.z); },
+    where: (x, z, options) => where(game, x, z, options),
     nearCount: (r = 150) => { const f = game.focus(); return { cars: vehicles.cars.filter((c) => !c.off && c.ai && Math.hypot(c.x - f.x, c.z - f.z) < r).length, peds: peds.peds.filter((p) => !p.off && Math.hypot(p.x - f.x, p.z - f.z) < r).length, kit: vehicles.cars.filter((c) => !c.off && c.model && c.ai).length }; },
     // ---- the venues (automated checks)
     venue: () => {

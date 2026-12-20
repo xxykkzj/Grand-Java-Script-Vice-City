@@ -132,6 +132,19 @@ export function createPost(renderer, opts = {}) {
     on: false, msaa: !!opts.msaa, hdr,
     stats: { passes: 0, allocs: 0 },
     exposure: mOut.uniforms.uExp, knee: mOut.uniforms.uK0,
+    // Compile in the same colour spaces as the three passes, alongside scene compilation.
+    warm(parallel) {
+      const previous = renderer.getRenderTarget(), pending = [];
+      try {
+        for (const [material, target] of [[mBright, A], [mH, B], [mOut, null]]) {
+          mesh.material = material;
+          renderer.setRenderTarget(target);
+          if (parallel) pending.push(renderer.compileAsync(scn, cam));
+          else renderer.compile(scn, cam);
+        }
+      } finally { mesh.material = mOut; renderer.setRenderTarget(previous); }
+      return Promise.all(pending);
+    },
     // fit(): the biggest drawing buffer the canvas can reach at the current window size
     setMax(w, h) { w = Math.ceil(w); h = Math.ceil(h); if (w === wantW && h === wantH) return; wantW = w; wantH = h; if (S && (w > MW || h > MH || w < MW * 0.7 || h < MH * 0.7)) free(); },
     // start of the frame: everything rendered from here goes into S, inside the current viewport

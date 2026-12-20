@@ -14,6 +14,7 @@ import { CHANNEL_X0, CHANNEL_X1, inChannelX } from './causewaySpan.js';
 import { APIER } from './pier.js';
 import { BW_BOXES, BW_EXTENT, parkBed, parkRectDist, inParkGrid, onBridge, BRIDGE, PARK, SPRING_ROCKS, PARK_DOCK, inSpring } from './park.js';
 import { PALISADE, VIADUCT, VIADUCT_CH, JETTY, JETTY_LADDERS, inViaductChannel, onJetty, headlandSD, palisadeBed, inPalisadeGrid, palisadeRectDist } from './palisade.js';
+import { TIDEWELL as T, tidewellSD, onTidewell } from './tidewell.js';
 import { onLinkDeck, onIslet, isletBed, pushFromLinks } from './links.js';
 
 export const WL = -0.6;
@@ -30,12 +31,17 @@ const KCX = (KEY.x0 + KEY.x1) / 2, KHX = (KEY.x1 - KEY.x0) / 2, KHZ = (KEY.z1 - 
 const rectDist = (x, z, hx, hz) => { const qx = Math.abs(x) - hx, qz = Math.abs(z) - hz; return Math.hypot(Math.max(qx, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qz), 0); };
 // (Sawgrass Key counts with its whole rectangle: the shelf, the current and the sea life treat the park as an island)
 export function islandDist(x, z) {
-  return Math.min(rectDist(x, z, HX, HZ), rectDist(x - KCX, z, KHX, KHZ), parkRectDist(x, z), palisadeRectDist(x, z));
+  const d = Math.min(rectDist(x, z, HX, HZ), rectDist(x - KCX, z, KHX, KHZ), parkRectDist(x, z), palisadeRectDist(x, z));
+  // Skip the polygon outside its possible reach on the large water grids.
+  const b = T.rect;
+  return x < b.x0 - d || x > b.x1 + d || z < b.z0 - d || z > b.z1 + d
+    ? d : Math.min(d, tidewellSD(x, z));
 }
 // the nearest point on dry land (any island), for currents that push swimmers home
 export function nearestLand(x, z) {
   const a = rectDist(x, z, HX, HZ), b = rectDist(x - KCX, z, KHX, KHZ), c = parkRectDist(x, z), d = palisadeRectDist(x, z);
-  const m = Math.min(a, b, c, d);
+  const m = Math.min(a, b, c, d), q = {};
+  if (tidewellSD(x, z, q) < m) return [q.x, q.z];
   if (m === d) return [clamp(x, PALISADE.x0, PALISADE.x1), clamp(z, PALISADE.z0, PALISADE.z1)];
   if (m === c) return [clamp(x, PARK.x0, PARK.x1), clamp(z, PARK.z0, PARK.z1)];
   return a <= b ? [clamp(x, -HX, HX), clamp(z, -HZ, HZ)] : [clamp(x, KEY.x0, KEY.x1), clamp(z, KEY.z0, KEY.z1)];
@@ -56,9 +62,22 @@ export const MOUNDS = [
   [-150, 232, 26, 1.7], [-62, 268, 22, 1.5], [92, 246, 24, 1.6], [184, 214, 18, 1.3], [64, 207, 11, 1.2], [15, 232, 11, 1.1],
   [-212, 190, 16, 1.1], [252, 262, 22, 1.5], [-22, 214, 14, 1.0], [130, 196, 12, 0.9],
 ];
+// Feather the existing park mouth into the first leg. Only lower the
+// shallow lip, leaving the park channel and the lift geometry untouched.
+const [[mx, mz], [tx, tz]] = T.water.approach;
+function mouthBed(x, z, bed) {
+  const dx = tx - mx, dz = tz - mz;
+  const t = clamp(((x - mx) * dx + (z - mz) * dz) / (dx * dx + dz * dz), 0, 1);
+  const d = Math.hypot(x - mx - dx * t, z - mz - dz * t);
+  return bed - Math.max(0, bed - WL + T.water.targetDepth + 0.05) * (1 - sstep(4, T.water.width / 2, d));
+}
+
 export function bedAt(x, z) {
-  const d = Math.max(0, islandDist(x, z));
-  const w = sstep(HZ - 40, HZ, z) * (1 - sstep(HX + 2, HX + 12, Math.abs(x)));
+  const distance = islandDist(x, z);
+  if (distance <= 0 && onTidewell(x, z)) return T.groundY;
+  const d = Math.max(0, distance);
+  // The mainland beach profile must end before the vertical east quay.
+  const w = (z < HZ + 45 ? 1 : 0) * sstep(HZ - 40, HZ, z) * (1 - sstep(HX + 2, HX + 12, Math.abs(x)));
   let b = profile(d, true) * w + profile(d, false) * (1 - w);
   for (let i = 0; i < MOUNDS.length; i++) {
     const m = MOUNDS[i], dx = x - m[0], dz = z - m[1], q = (dx * dx + dz * dz) / (m[2] * m[2]);
@@ -71,7 +90,7 @@ export function bedAt(x, z) {
   if (inPalisadeGrid(x, z)) { const p = palisadeBed(x, z); if (p > b) b = p; }
   // Lantern Key (world/links.js): the islet and its rocky shelf
   { const p = isletBed(x, z); if (p > b) b = p; }
-  return b;
+  return x > mx - 10 && x < tx + 10 && z > mz - 10 && z < tz + 10 ? mouthBed(x, z, b) : b;
 }
 const PD = PARK_DOCK.deck;
 export const onDeck = (x, z) => onBridge(x, z, 0.2) || onJetty(x, z) || (x > PD.x0 && x < PD.x1 && z > PD.z0 && z < PD.z1) || (x > PIER.x0 && x < PIER.x1 && z > PIER.z0 && z < PIER.z1) || (x > MPIER.x0 && x < MPIER.x1 && z > MPIER.z0 && z < MPIER.z1) || (x > APIER.x0 && x < APIER.x1 && z > HZ - 1 && z < APIER.z1);
@@ -82,6 +101,7 @@ export function depthAt(x, z) {
   const C = CAUSEWAY;
   if (x < -HX && x > C.x0 - 2 && z > C.z0 - 1 && z < C.z1 + 1 && !inChannelX(x)) return 0;   // (the sea runs under the arched span)
   if (x > HX && x < VIADUCT.x1 + 2 && z > VIADUCT.z0 - 1 && z < VIADUCT.z1 + 1 && !inViaductChannel(x)) return 0; // (boat arch under Lumina East Viaduct)
+  if (onTidewell(x, z)) return 0;
   if (onIslet(x, z) || onLinkDeck(x, z, 1)) return 0;   // the Lantern Causeway's deck and Lantern Key (not its arch or an open bascule)
   return Math.max(0, WL - bedAt(x, z));
 }
@@ -89,11 +109,22 @@ export function depthAt(x, z) {
 export const surfaceAt = () => WL;
 
 // ---- the pier ladders: on the outside of the pier, reaching from the water to the deck
+// Use the seaward normal of the same edge the quay builder left open.
+export const TIDEWELL_LADDERS = T.water.ladders.map(([x, z]) => {
+  const q = {};
+  tidewellSD(x, z, q);
+  return { x, z, nx: q.nx, nz: q.nz, y: 0, rail: 0 };
+});
+
 export const LADDERS = [
   ...DRIFTWOOD_LADDERS,
   { x: MPIER.x1, z: 196, s: 1, pier: 'k' }, { x: MPIER.x0, z: 214, s: -1, pier: 'k' },
 ];
 export function nearLadder(x, z, reach = 2.2) {
+  for (const l of TIDEWELL_LADDERS) {
+    const dx = x - l.x, dz = z - l.z;
+    if (dx * l.nx + dz * l.nz > 0 && dx * dx + dz * dz < reach * reach) return l;
+  }
   for (const l of LADDERS) if (Math.abs(z - l.z) < reach && Math.abs(x - (l.x + l.s * 0.95)) < reach) return l;
   for (const l of JETTY_LADDERS) if (Math.abs(z - l.z) < reach && Math.abs(x - (l.x + l.s * 0.95)) < reach) return l;
   return null;
@@ -146,6 +177,17 @@ export function pushFromSolids(p, r, feetY = -2) {
   // the Lantern Causeway (world/links.js): its deck down to the water, Lantern Key; the arch's crown and a raised
   // bascule's gap are open water
   if (pushFromLinks(p, r)) hit = true;
+  // The slip has two concave corners. Resolve the second wall after the first.
+  if (onTidewell(p.x, p.z, r)) {
+    const q = {};
+    for (let i = 0; i < 2; i++) {
+      const d = tidewellSD(p.x, p.z, q);
+      if (d >= r) break;
+      const nx = d ? (p.x - q.x) / d : q.nx, nz = d ? (p.z - q.z) / d : q.nz;
+      p.x = q.x + nx * r; p.z = q.z + nz * r;
+      hit = true;
+    }
+  }
   // the Sawgrass trestle: solid down to the water (its bents every five metres)
   if (feetY < -0.25) out(BRIDGE.x - BRIDGE.w / 2 - 0.2, BRIDGE.x + BRIDGE.w / 2 + 0.2, BRIDGE.z0, BRIDGE.z1);
   // Crystal Springs' rock pillars (the bridge arch over the run, the grotto on the bottom): solid in their height

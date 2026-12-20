@@ -80,7 +80,7 @@ SWIM = """() => {
     const g = __neon, d = g.debug, br = g.lantern.debug, sw = g.swim, p = g.player.pos;
     const dt = 1/30, step = (move = 0) => sw.update(dt, {move, strafe:0}, g.cam);
     const drop = (x,z) => { sw.sleep(g.cam); sw.drop(x,z); };
-    const ladders = br.ladders(), misses = [], uncovered = [], badDrops = [];
+    const ladders = [...br.ladders(), ...d.tidewellLadders()], misses = [], uncovered = [], badDrops = [];
     d.leave();
     drop(40, 425);
     for (let i = 0; i < 180; i++) step();
@@ -105,7 +105,7 @@ SWIM = """() => {
                 uncovered.push([s,lat]);
         }
     }
-    for (const s of [60, br.spans()[0].s, 540, ...br.state().map(b=>b.s), 1007, 1440]) {
+    for (const s of [60, br.spans()[0].s, 540, ...br.state().map(b=>b.s), 980, 1440]) {
         const q = br.point(s);
         drop(q.x,q.z);
         const at = br.hit(p.x,p.z);
@@ -338,16 +338,23 @@ with sync_playwright() as p:
     # ---- the cars stop at the open bridge
     J(f"{D}.leave()")
     tr = J("""() => { const g = __neon, br = g.lantern.debug, bz = br.state()[0];
-        const c = g.vehicles.cars.find(k => k.traffic && k.ai && !k.off) || g.vehicles.cars.find(k => k.traffic);
+        const c = g.vehicles.cars.find(k => k.traffic && k.kind === 'car' && !k.driven && !k.sink);
         const p = br.point(bz.s - 120); g.debug.foot(p.x, 0, p.z - 30);
+        g.debug.repair(c);
         g.traffic.railNear(c, p.x - p.uz * 2.2, p.z + p.ux * 2.2, Math.atan2(p.ux, p.uz)); c.evtCar = true;   // (so the fleet does not park it mid-check)
+        // This synchronous run skips the loop's neighbour pass. Give the lead car
+        // an empty lane, or a queued car from the last live frame can stop it early.
+        const tick = t => {
+            g.grid.clear(); g.grid.add(c);
+            g.traffic.update(1 / 30, t); g.lantern.update(1 / 30);
+        };
         // railNear randomises cruise by vehicle type. Even a slow truck must reach
         // the line, stay stopped for two seconds and never roll through the gate.
         br.ask('driftwood', 26);
         const stop = bz.stops[0], gate = bz.gates[0], cruise = c.ai.cruise;
         let sAt = 0, stopped = 0;
         for (let i = 0; i < 30 * 25; i++) {
-            g.traffic.update(1 / 30, 100 + i / 30); g.lantern.update(1 / 30);
+            tick(100 + i / 30);
             const h = br.hit(c.x, c.z);
             if (!h || !c.ai || c.off) { stopped = 0; break; }
             sAt = h.s;
@@ -360,7 +367,7 @@ with sync_playwright() as p:
         }
         const held = { s: +sAt.toFixed(1), state: br.state()[0].state, speed: +(c.ai ? c.ai.speed : -1).toFixed(2), gate, stop, cruise, stopped };
         br.tick(40);
-        for (let i = 0; i < 30 * 20; i++) { g.traffic.update(1 / 30, 200 + i / 30); g.lantern.update(1 / 30); const h = br.hit(c.x, c.z); if (h) sAt = h.s; }
+        for (let i = 0; i < 30 * 20; i++) { tick(200 + i / 30); const h = br.hit(c.x, c.z); if (h) sAt = h.s; }
         c.evtCar = false; return { held, after: { s: +sAt.toFixed(1), state: br.state()[0].state } }; }""")
     ok('traffic waits at the stop line while the bascule is up', tr['held']['stopped'] >= 60 and tr['held']['state'] in ('open', 'opening') and tr['held']['s'] < tr['held']['gate'] - 2 and 0 <= tr['held']['speed'] < 0.3, tr)
     ok('and drives on across once it is down', tr['after']['state'] == 'closed' and tr['after']['s'] > tr['held']['gate'] + 30, tr)

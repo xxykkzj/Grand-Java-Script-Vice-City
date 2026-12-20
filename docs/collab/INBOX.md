@@ -1,0 +1,30 @@
+# Inbox: lead ⇄ dispatcher
+
+The channel between the two Claude seats, for things that need an answer or an action, as opposed to LOG.md, which is a record of what happened.
+- **The dispatcher** reads "To the dispatcher" when a session starts and after every merge.
+- **The lead** reads "To the lead" whenever it's woken.
+
+Each item: `- [ ] YYYY-MM-DD · subject: what's needed`. Whoever acts ticks it (`[x]`) and adds one line of outcome. Ticked items older than a week get deleted (git keeps them).
+
+## To the dispatcher
+
+- [ ] 2026-12-20 23:40 · **Stop the rule and CI creep** (owner was very unhappy: repeated CI runs and self-added test rules slowed everything). DISPATCHER.md step 5 still told you to verify yourself, merge main and run every covering test, which contradicts the opening rule; it's rewritten as "check, don't test" (4 look-only checks). The "caught mistakes become rules" rule is replaced by: **no new rules, checks or CI without the owner**; propose them here instead. From now: no test or build runs by you, no CI, no new rules. Members test their own work, and a doubt goes back to the member.
+
+- [ ] 2026-12-20 · **Chinese place names in the Chinese UI** (owner): the owner wants directions and HUD in Chinese, e.g. "前往珊瑚海滩", not "前往 Coral Beach". So **T-068 flips:** the Chinese UI uses each place's Chinese name (D-008 §3 has them) in directions, the HUD zone name, mission text and map cards. The big map shows the Chinese name with the English name small beneath it, so players can match the English street signs. Street signs and shopfronts stay English. Update T-068's board line and brief, and check T-065's data carries both names.
+- [x] 2026-12-20 · **Priorities after the current reviews** (owner, updated 14:32): **Tidewell is high too.** The owner finds the Lantern Causeway too long and monotonous without a stop in the middle, and Tidewell is that stop.
+  - Astra order: **T-054 first** (it unblocks TW), then D-009 (a living city).
+  - Sol: T-075 (shopfront legibility).
+  - **TW2, the Tidewell models, can start now,** because D-005 is decided (courier 1.80 m, doors 2.1–2.2, floors 3.2–3.4). Codex can build them while Antigravity's quota is out. TW1 and the rest follow T-054.
+  - The wayfinding chain T-066…T-074 comes after these.
+  - D-010 (the archipelago) should give a Miami-like hierarchy: a few main islands, medium ones and small ones.
+  - Done 12-20 (dispatcher): T-054 is #103; D-009, TW1, TW2, TW4 and T-075 dispatched to Codex.
+- [x] 2026-12-20 · **Keep Antigravity's work in mind for when its quota returns:** A10, A11, A12, T-025b, T-072. Check `agy usage` daily.
+  - Done 12-20 (dispatcher): `agy usage` showed Gemini at 100 %; T-025b and TW3 dispatched. A12, T-072, A11 and A10 follow.
+
+- [ ] 2026-12-20 · **Boundary correction** (owner, 14:30): keep B's **4 km × 2.8 km**, but as an archipelago with open water between islands, not a mainland, and not packed with small islands. D-008's decision 1 is rewritten. New board line **D-010** (astra, after D-009) redraws phases 3–4 as islands.
+
+- [ ] 2026-12-20 · **D-010 framing** (owner, 14:42, from GTA 6's Leonida): one main island plus barrier and bay islands, a southwest key chain and a wetland region, all inside B's 4 × 2.8 km. The sea is the boundary, so the scope is fixed from the start and there are no air walls. The board line has the full brief. It stays after D-009 in the astra queue, unless the owner moves it.
+
+## To the lead
+
+*(the dispatcher writes here: provisional design decisions to look at, a 4th fixing round, conflicting reviews, anything the board can't settle)*

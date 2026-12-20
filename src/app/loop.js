@@ -9,8 +9,43 @@
 import { timeU, pointScaleU, reducedMotion, beatU, BEAT_LEN, VIEW } from '../core/util.js';
 import { lampU } from '../world/lamplight.js';
 import { BUSY, MODE } from '../game/playerState.js';
+import { cityWeek } from '../game/cityWeek.js';
 import { perf } from './perf.js';
 import { setHeadSky } from '../world/headlamps.js';
+
+export function createLifeClock(game) {
+  const { env, vehicles, peds: { routines }, traffic: { services } } = game;
+  const runRoles = routines.tick, dispatch = services.update;
+  // Both actor updates also drive their scheduler when stepped independently.
+  // During a loop frame only the pre-traffic pass owns those two calls.
+  let managed = false;
+  routines.tick = dt => { if (!managed) runRoles(dt); };
+  services.update = dt => { if (!managed) dispatch(dt); };
+
+  const life = {
+    clock: null, ticks: 0, jumps: 0, skipping: false,
+    tick(dt) {
+      managed = true;
+      if (!game.started || game.paused || game.arrivalHold || dt <= 0) return;
+      const prev = life.clock, clock = life.clock = cityWeek(env);
+      life.ticks++;
+      const skipping = env.target !== null;
+      const delta = prev && (clock.day - prev.day) * 24 + clock.hour - prev.hour;
+      // Drop even a same-shift dwell before traffic can finish it at the new
+      // hour. A fast-forward is one jump, regardless of its rendered length.
+      if (!life.skipping && (skipping || Math.abs(delta) > 0.05 + dt / 60)) {
+        life.jumps++;
+        for (const car of vehicles.cars) if (car.roadService) services.release(car, 'jump');
+      }
+      life.skipping = skipping;
+      if (skipping) return;
+      runRoles(dt);
+      dispatch(dt);
+    },
+    endFrame() { managed = false; },
+  };
+  return life;
+}
 
 export function createLoop(game, { gpu, signals, cockpit, keyCity, horizon, heatHint, hints, mixer, state, ctl, me, fire }) {
   const { input, music, audio, player, vehicles, cam, camera, renderer, env, grid, cheats, cine, stunts, swim, boats, act,
@@ -80,6 +115,7 @@ export function createLoop(game, { gpu, signals, cockpit, keyCity, horizon, heat
       else if (!game.busy && !game.inside && swim.update(dt, ctl, cam)) { /* in the water: player/swim.js drives the courier */ }
       else if (!game.busy && !game.inside) player.update(dt, ctl, cam.yaw, vehicles, audio);
     }],
+    ['life', (f) => game.life.tick(f.dt)],
     // traffic, vehicles, boats, loose props, damage and weapons
     ['vehicles', (f) => {
       const dt = f.dt;
@@ -107,6 +143,7 @@ export function createLoop(game, { gpu, signals, cockpit, keyCity, horizon, heat
     ['crowds', (f) => {
       const dt = f.dt;
       peds.update(dt, timeU.value, frameN, vehicles.cars);
+      game.life.endFrame();
       animals.update(dt);
       if (game.started) spire.update(dt);
       game.fauna.update(dt);
@@ -121,6 +158,7 @@ export function createLoop(game, { gpu, signals, cockpit, keyCity, horizon, heat
       if (game.started) game.park.update(dt);
       if (game.started) { saves.tick(f.raw); rules.update(dt); pursuit.update(dt); parking.update(f.raw); heatHint.update(f.raw); story.update(dt); story.tickStar(dt); places.update(dt, ctl); venues.tick(dt); homes.update(dt); events.update(dt); marine.blips(rules.blips); roofs.update(dt); game.gps.update(dt); }
       if (game.started) game.palisade.update(dt);
+      game.tidewell.updateWait();
     }],
     // the town's animated bits, effects, the fireworks, faces, the blaster in hand, eating
     ['town', (f) => {
@@ -148,7 +186,8 @@ export function createLoop(game, { gpu, signals, cockpit, keyCity, horizon, heat
       else if (stunts.cam) stunts.camUpdate(dt);
       else if (cine.active) cine.update(dt);
       else if (spire.camOn) spire.camUpdate(dt);     // seated on the terrace: the wide view
-      else { cam.spec = v && v.spec || null; cam.update(dt, input, game.mode, game.focus(), game.heading(), speed, fx, player.phase, game); boats.camLate(); }
+      else if (game.palisade && game.palisade.camOn) game.palisade.camUpdate(dt);   // Starlite Drive-In screen view
+      else { cam.spec = v && v.spec || null; cam.update(dt, input, game.mode, game.started ? game.focus() : game.titleFocus, game.heading(), speed, fx, player.phase, game); boats.camLate(); }
       if (game.started && game.inside) homes.camLate(dt);
       // in first person on foot the courier's own body would sit inside the camera
       cockpit.update(dt, v, cam.first && !cut.active && !game.inside && !!v, ctl.steer);
@@ -205,6 +244,7 @@ export function createLoop(game, { gpu, signals, cockpit, keyCity, horizon, heat
     // what is drawn: the districts and their silhouettes, the key's lamps, the moths and fireflies
     ['culling', (f) => {
       districts.update(camera);
+      game.tidewell.updateFauna(f.dt);
       keyCity.update(camera);
       game.parkWorld.update(camera, f.dt);
       motes.update(f.dt);
@@ -214,9 +254,23 @@ export function createLoop(game, { gpu, signals, cockpit, keyCity, horizon, heat
   const f = { now: 0, raw: 0, dt: 0, live: false, v: null, speed: 0 };
   function frame(now) {
     raf = requestAnimationFrame(frame);
+    // Gate teleports and loads before the clock, physics, missions and autosaves.
+    const loading = !game.worldFullyBuilt || game.arrivalHold;
+    if (loading && game.progressive.guard()) {
+      last = now;
+      game.progressive.pump();
+      input.endFrame();
+      return;
+    }
     // paused: draw the frozen scene once (and again after a resize or a quality change), not every frame
     if (game.paused && !pausedDrawn) hud.resetFps();
-    if (game.paused) { last = now; music.update(0, true, true); if (!pausedDrawn || gpu.redraw) { pausedDrawn = true; gpu.redraw = false; gpu.draw(); } input.endFrame(); return; }
+    if (game.paused) {
+      last = now; music.update(0, true, true);
+      if (!pausedDrawn || gpu.redraw) { pausedDrawn = true; gpu.redraw = false; gpu.draw(); }
+      if (loading) game.progressive.pump();
+      input.endFrame();
+      return;
+    }
     pausedDrawn = false;
     adaptive.tick(now - last);
     f.raw = Math.min(Math.max((now - last) / 1000, 0), 0.5);
@@ -226,14 +280,16 @@ export function createLoop(game, { gpu, signals, cockpit, keyCity, horizon, heat
       perf.begin();
       let t = perf.t0;
       for (let i = 0; i < SYSTEMS.length; i++) { SYSTEMS[i][1](f); t = perf.add(SYSTEMS[i][0], t); }
-      gpu.draw(); perf.add('draw', t);
+      if (!loading || !game.progressive.guard(true)) gpu.draw();
+      perf.add('draw', t);
       perf.end(f.raw);
     } else {
       for (let i = 0; i < SYSTEMS.length; i++) SYSTEMS[i][1](f);
-      gpu.draw();
+      if (!loading || !game.progressive.guard(true)) gpu.draw();
     }
+    if (loading) game.progressive.pump();
     // a snapshot of the frame just drawn (game/park.js: the album's photos), while the drawing buffer still holds it
-    if (game.afterDraw) { const fn = game.afterDraw; game.afterDraw = null; fn(); }
+    if (!game.arrivalHold && game.afterDraw) { const fn = game.afterDraw; game.afterDraw = null; fn(); }
     input.endFrame();
   }
   return {

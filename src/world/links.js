@@ -10,8 +10,9 @@
 //
 // The first link is the Lantern Causeway (D-002 plan C, slice 1): Palisade's South Cove, Lantern Key (a small islet
 // with a toll-plaza diner and a lookout), a fixed 6.5 m clearance arch, the Driftwood Bascule due south of Driftwood
-// Pier, a plain causeway over the future Tidewell Key site, a temporary bascule where the Lagoon Drawbridge will be,
+// Pier, Main across Tidewell Key, the Lagoon Bascule,
 // and the Sawgrass East Gate onto the park road.
+import { TIDEWELL as T, tidewellSD } from './tidewell.js';
 import { clamp } from '../core/util.js';
 import { headlandSD } from './palisade.js';
 import { parkFirmD, inParkGrid } from './park.js';
@@ -161,13 +162,15 @@ function wetTable(L) {
   const n = Math.ceil(L.len) + 1, w = new Uint8Array(n);
   for (let i = 0; i < n; i++) {
     const p = pointAt(L, i);
-    let dry = false;
+    // An oblique landfall needs both parapets on fill before either can end.
+    let dry = false, inland = L === LANTERN;
     for (const sd of [-L.hw, 0, L.hw]) {
       const x = p.x - p.uz * sd, z = p.z + p.ux * sd;
+      if (inland && tidewellSD(x, z) >= -T.stations.inset) inland = false;
       const land = (x > 440 && headlandSD(x, z) < -5) || (inParkGrid(x, z) && parkFirmD(x, z) < -4);
       if (land) { dry = true; break; }
     }
-    w[i] = dry ? 0 : 1;
+    w[i] = dry || inland ? 0 : 1;
   }
   // a few metres of margin into the land, so the hand-over sits on solid ground
   const out = new Uint8Array(n);
@@ -189,6 +192,7 @@ function lanternLadders(L) {
   const stations = [60, 140, a.s - a.open - 6, a.s + a.open + 6, 410, 540, 810, 945, 1080, 1210, 1457];
   for (const b of L.bascules) stations.push(b.gates[0] - 5, b.gates[1] + 5);
   for (const s of stations) {
+    if (T.water.retireStations.includes(s)) continue;
     const p = pointAt(L, s);
     for (const side of [-1, 1]) {
       const nx = -p.uz * side, nz = p.ux * side;
@@ -214,6 +218,29 @@ export function lanternLadderAt(x, z) {
 }
 
 // ---------------------------------------------------------------- queries for layout, the sea, nav
+// Only Main carries a deck. Local strips share its projection maths but never
+// enter LINKS, the water mask or the bascule controllers.
+const locals = [T.streets.market, T.streets.loop].map(({ pts, width }) =>
+  prepare({ pts, hw: width / 2, spans: [], name: T.region.name }));
+
+export function tidewellRoad(x, z, r = 0) {
+  const b = T.rect;
+  if (x < b.x0 - r || x > b.x1 + r || z < b.z0 - r || z > b.z1 + r) return null;
+  for (const street of locals) {
+    const h = linkHit(street, x, z, r);
+    if (h && h.d < street.hw + r) return street;
+  }
+  for (const [a, b, c, d] of T.streets.aprons)
+    if (x > a - r && x < b + r && z > c - r && z < d + r) return T.region;
+  for (const [cx, start, width] of T.streets.cuts) {
+    if (Math.abs(x - cx) >= width / 2 + r || z < start - r) continue;
+    const { centre, vertex } = T.streets.signal;
+    const g = LANTERN.segs[cx >= centre[0] ? vertex - 1 : vertex];
+    if (z <= g.az + (cx - g.ax) * g.uz / g.ux) return T.region;
+  }
+  return null;
+}
+
 // on a link's carriageway (with a margin r): the placement checks keep everything off it. Returns the link (it has
 // a name, like a road rectangle) or null.
 export function onLinkRoad(x, z, r = 0) {
@@ -463,7 +490,20 @@ export function drawLinks(g, ox = 0, oz = 0, { fill = '#3b3548', edge = null, k 
   g.save();
   g.lineJoin = 'round'; g.lineCap = 'butt';
   for (const L of LINKS) {
-    const path = () => { g.beginPath(); L.pts.forEach(([x, z], i) => (i ? g.lineTo(ox + x, oz + z) : g.moveTo(ox + x, oz + z))); };
+    // The shared district map owns the dry street and its intersections.
+    const path = () => {
+      g.beginPath();
+      for (const seg of L.segs) {
+        const [east, west] = T.stations.joins;
+        const end = seg.s0 + seg.len;
+        const a = seg.s0 < east ? seg.s0 : Math.max(seg.s0, west);
+        const b = seg.s0 < east ? Math.min(end, east) : end;
+        if (a >= b) continue;
+        const p = pointAt(L, a), q = pointAt(L, b);
+        if (!seg.i || a === west) g.moveTo(ox + p.x, oz + p.z);
+        g.lineTo(ox + q.x, oz + q.z);
+      }
+    };
     g.fillStyle = '#8f857c'; g.beginPath(); g.ellipse(ox + K.x, oz + K.z, K.rx, K.rz, 0, 0, Math.PI * 2); g.fill();
     if (edge) { g.strokeStyle = edge; g.lineWidth = L.hw * 2 + Math.max(1.4, 2.8 / k); path(); g.stroke(); }
     g.strokeStyle = fill; g.lineWidth = L.hw * 2; path(); g.stroke();
@@ -473,7 +513,7 @@ export function drawLinks(g, ox = 0, oz = 0, { fill = '#3b3548', edge = null, k 
   g.restore();
 }
 // for the full map: names along the causeway
-export const LINK_LABELS = [['LANTERN CAUSEWAY', -200, 470, 1], ['LANTERN KEY', 520, 360, 1], ['DRIFTWOOD BASCULE', 40, 466, 2], ['SAWGRASS EAST GATE', -765, 290, 2]];
+export const LINK_LABELS = [[T.region.name.toUpperCase(), ...T.region.map.anchor, 1], ['LANTERN CAUSEWAY', -200, 470, 1], ['LANTERN KEY', 520, 360, 1], ['DRIFTWOOD BASCULE', 40, 466, 2], ['SAWGRASS EAST GATE', -765, 290, 2]];
 
 // distance from (x, z) to a link's centreline (district culling)
 export function linkDist(L, x, z) {

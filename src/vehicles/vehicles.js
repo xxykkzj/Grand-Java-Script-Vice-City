@@ -489,11 +489,12 @@ export function createVehicles(scene, L, fx, audio) {
   function vertical(c, dt, px, pz) {
     const hs = Math.hypot(c.vx, c.vz);
     if (c.air) {
+      const prevY = c.y;
       c.vy -= GRAV * dt; c.y += c.vy * dt; c.tx += c.tvx * dt; c.tz += c.tvz * dt;
       c.flipA = (c.flipA || 0) + Math.abs(c.tvz) * dt + Math.abs(c.tvx) * dt;
       if (!c.tvx && !c.tvz && !(c.kind === 'bike' && c.driven && c.tx < -0.2)) c.tx = damp(c.tx, clamp(-Math.atan2(c.vy, Math.max(hs, 5)) * 0.8, -0.7, 0.7), 4, dt);
       c.airT = (c.airT || 0) + dt; c.apex = Math.max(c.apex || 0, c.y);
-      const gh = c.gy = surf.at(c.x, c.z, c.y + 0.3), sl = surf.last;
+      const gh = c.gy = surf.at(c.x, c.z, Math.max(c.y, prevY) + 0.3), sl = surf.last;
       if (c.y <= gh) {
         const impact = -c.vy, flip = Math.abs(c.flipA || 0);
         c.y = gh; c.air = false; c.surf = sl; c.tvx = c.tvz = 0;

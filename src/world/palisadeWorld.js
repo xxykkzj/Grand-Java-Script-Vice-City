@@ -7,6 +7,7 @@
 //   - a 1-draw-call horizon silhouette that world/districts.js dissolves in when far away (lod, 290..350 m).
 //
 // Uses P1's procedural models from src/world/palisadeModels.js ({ solid, neon, colliders, glows, anchors }).
+import { batch, mergeSteps, placeParts } from './detail.js';
 import { phases } from '../app/boot.js';
 import * as THREE from 'three';
 import { box, cyl, merge, rng, PI, clamp } from '../core/util.js';
@@ -22,7 +23,7 @@ import * as PM from './palisadeModels.js';
 import * as PD from './palisadeModelsDressing.js';
 import {
   PALISADE, PALISADE_GRID, VIADUCT, JETTY, JETTY_LADDERS, HELIPAD, LANDMARKS,
-  PALISADE_ROAD_RECTS, PALISADE_LAMPS, viaductY, headlandSD, headlandSDWithNoise, palisadeTierY, palisadeY, palisadeBed, createPalisadeFbmGrid,
+  PALISADE_ROAD_RECTS, PALISADE_LAMPS, PALISADE_RAMPS, viaductY, headlandSD, headlandSDWithNoise, palisadeTierY, palisadeY, palisadeBed, createPalisadeFbmGrid,
 } from './palisade.js';
 
 // ============================================================================
@@ -33,7 +34,7 @@ function paintGround(G) {
   const CW = Math.round(G.w * PXM * tk), CH = Math.round(G.h * PXM * tk);
   const cv = document.createElement('canvas');
   cv.width = CW; cv.height = CH;
-  const g = cv.getContext('2d');
+  const g = cv.getContext('2d', { willReadFrequently: true });
   const s = CW / G.w, invS = 1 / s;
   const img = g.createImageData(CW, CH), d = img.data;
 
@@ -247,7 +248,7 @@ const POOL_GLOW = '#3ef6ff';
 // ============================================================================
 // Main district builder
 // ============================================================================
-export function buildPalisade(scene, L, renderer) {
+export function* buildPalisade(scene, L, renderer) {
   const partDone = phases('buildPalisade');
   const G = PALISADE_GRID, P = L.props;
   const group = new THREE.Group();
@@ -273,18 +274,8 @@ export function buildPalisade(scene, L, renderer) {
     const cs = Math.cos(yaw), sn = Math.sin(yaw);
     const toW = (lx, ly, lz) => [x + lx * cs + lz * sn, y + ly, z - lx * sn + lz * cs];
 
-    if (piece.solid && piece.solid.attributes.position && piece.solid.attributes.position.count > 0) {
-      const g = piece.solid;
-      if (yaw) g.rotateY(yaw);
-      g.translate(x, y, z);
-      S.push(g);
-    }
-    if (piece.neon && piece.neon.attributes.position && piece.neon.attributes.position.count > 0) {
-      const g = piece.neon;
-      if (yaw) g.rotateY(yaw);
-      g.translate(x, y, z);
-      N.push(g);
-    }
+    placeParts(S, piece.solid, x, y, z, yaw);
+    placeParts(N, piece.neon, x, y, z, yaw);
     for (const gw of piece.glows || []) {
       const [wx, wy, wz] = toW(gw[0], gw[1], gw[2]);
       glows.push([wx, wy, wz, gw[3], gw[4], gw[5] || 0]);
@@ -420,7 +411,8 @@ export function buildPalisade(scene, L, renderer) {
     const y = opts.y !== undefined ? opts.y : palisadeY(x, z);
     // Capture asymmetric local bounds before placePiece rotates and translates the meshes.
     const box = new THREE.Box3();
-    for (const geo of [piece.solid, piece.neon]) {
+    // Planned channels hold local parts, while an empty channel is a geometry.
+    for (const geo of [piece.solid, piece.neon].flat()) {
       if (!geo?.attributes.position?.count) continue;
       geo.computeBoundingBox();
       box.union(geo.boundingBox);
@@ -557,6 +549,11 @@ export function buildPalisade(scene, L, renderer) {
     anchors.overlooks[ov.id] = placePiece(PM.overlookDeck(i), ov.x, ov.y, ov.z, ov.yaw, { tag: 'overlook' });
     poolLamps.push([ov.x, ov.z, 12, 0.7, '255,195,130']);
   }
+  // Palisade stunt ramps (T-025b): merged into the district solid/neon meshes (+0 draw calls)
+  PALISADE_RAMPS.forEach((rp, i) => {
+    placePiece(PM.stuntRamp(i + 1, rp.len, rp.w, rp.h), rp.x, rp.base, rp.z, rp.yaw, { noCollide: true });
+    poolLamps.push([rp.x, rp.z, 11, 0.55, '255,110,190']);
+  });
   // Curated hero P1 terracePalm planters framing landmarks (remaining hillside palms stay 1-call instanced)
   const heroPalms = [
     [564, 65, PI], [606, 65, PI],
@@ -803,6 +800,7 @@ export function buildPalisade(scene, L, renderer) {
       if (palms.some((p) => Math.hypot(p.x - x, p.z - z) < 9)) continue;
       if (roadLamps.some(([lx, lz]) => Math.hypot(lx - x, lz - z) < 3)) continue;
       if (dressing.some((dp) => Math.hypot(dp.x - x, dp.z - z) < dp.r + 2.8)) continue;
+      if (PALISADE_RAMPS.some((rp) => rp.clear && x > rp.clear.x0 - 2.5 && x < rp.clear.x1 + 2.5 && z > rp.clear.z0 - 2.5 && z < rp.clear.z1 + 2.5)) continue;
       const gx = palisadeTierY(x + 1, z) - palisadeTierY(x - 1, z);
       const gz = palisadeTierY(x, z + 1) - palisadeTierY(x, z - 1);
       if (Math.hypot(gx, gz) > 0.65) continue;
@@ -813,63 +811,11 @@ export function buildPalisade(scene, L, renderer) {
     }
     stats.palms = palms.length;
   }
-  const palmM = palms.length ? palmMesh(palms) : null;
-  if (palmM) group.add(palmM);
-
-  // ---- 8. Signboards (1 draw call via boards() atlas)
-  const Bd = boards(512);
-  {
-    Bd.add(11.5, 1.5, 457.3, 12.8, VIADUCT.z, -PI / 2, (c, W, H) => {
-      PAINT.fill(c, W, H, '#1d1630'); PAINT.frame(c, W, H, '#18f0ff', 4);
-      PAINT.text(c, 'PALISADE HEIGHTS', W / 2, H * 0.42, H * 0.44, '#ff7ac8', { max: W * 0.92 });
-      PAINT.text(c, 'LUMINA EAST VIADUCT · SWITCHBACKS AHEAD', W / 2, H * 0.78, H * 0.22, '#ffe14a', { max: W * 0.92 });
-    });
-    Bd.add(8.4, 1.4, LANDMARKS.driveIn.screen.x, 14 + 2.6, LANDMARKS.driveIn.screen.z + 1.25, 0, (c, W, H) => {
-      PAINT.fill(c, W, H, '#1d1630'); PAINT.frame(c, W, H, '#ff2bd1', 4);
-      PAINT.text(c, 'STARLITE DRIVE-IN', W / 2, H * 0.52, H * 0.48, '#18f0ff', { max: W * 0.92 });
-    });
-    Bd.add(5.2, 1.0, LANDMARKS.observatory.x + 9.45, 30 + 5.3, LANDMARKS.observatory.z, PI / 2, (c, W, H) => {
-      PAINT.fill(c, W, H, '#1d1630'); PAINT.frame(c, W, H, '#ffe14a', 4);
-      PAINT.text(c, 'WAVE 86 FM · SUMMIT', W / 2, H * 0.52, H * 0.46, '#ff8a6b', { max: W * 0.92 });
-    });
-  }
-  const signMesh = Bd.mesh();
-  if (signMesh) group.add(signMesh);
-
-  partDone('palmsSigns');
-  // ---- 9. Final merged district meshes & terrain
-  const gc = paintGround(G);
-  const gtex = new THREE.CanvasTexture(gc);
-  gtex.colorSpace = THREE.SRGBColorSpace;
-  gtex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-  const lampTex = lampMap(G, poolLamps);
-
+  // The distant hull and the final ground share the same sampled elevations.
   const groundGeo = groundGeometry(G);
-  const ground = new THREE.Mesh(groundGeo, groundMaterial(gtex, lampTex, G.x0, G.z0, G.w, G.h, false));
-  ground.frustumCulled = false;
-  group.add(ground);
-  stats.groundTris = Math.round(groundGeo.index.count / 3);
+  // One painting serves the map from frame one and the detailed ground later.
+  const gc = paintGround(G);
 
-  partDone('ground');
-  const bodyMat = shadowTag(new THREE.MeshLambertMaterial({ vertexColors: true }), true, true);
-  bodyMat.customProgramCacheKey = () => 'lamp-lambert';
-  bodyMat.onBeforeCompile = (sh) => lampPatch(sh);
-  const body = shadowStatic(new THREE.Mesh(merge(S), bodyMat));
-  body.frustumCulled = false;
-  group.add(body);
-
-  const neonMat = new THREE.MeshBasicMaterial({ vertexColors: true });
-  const neon = new THREE.Mesh(merge(N), neonMat);
-  neon.frustumCulled = false;
-  group.add(neon);
-
-  stats.tris = Math.round((body.geometry.attributes.position.count + neon.geometry.attributes.position.count) / 3);
-
-  const glow = createGlow(group, glows.length + 4);
-  for (const gw of glows) glow.add(gw[0], gw[1], gw[2], gw[3], gw[4], gw[5] || 0);
-  glow.commit();
-
-  partDone('merge');
   // ---- 10. 1-draw-call distant silhouette: [x0, x1, z0, z1, h, hex, win, y0] boxes for the viaduct, gate, landmarks
   // and jetty (world/horizon.js builds them), plus the hull terrain below that fadeSil merges in. Every part
   // encloses the detailed geometry it stands for, so while it dissolves in (lod) the real district shows through
@@ -948,7 +894,7 @@ export function buildPalisade(scene, L, renderer) {
   const fadeU = { value: 1 };
   let shown = false;
 
-  return {
+  const api = {
     group,
     groundCanvas: gc,
     silBoxes,
@@ -990,13 +936,75 @@ export function buildPalisade(scene, L, renderer) {
       sil.visible = fadeU.value > 0.001;
       return shown;
     },
-    setLights(neonK) {
-      neonMat.color.setScalar((0.5 + neonK * 0.9) * (1 + hdr.neon * neonK));
-    },
+    setLights() {},
     check() {
       const bad = [];
       for (const p of palms) if (onRoad(p.x, p.z, 0.4)) bad.push({ what: 'palisade palm', x: p.x, z: p.z });
       return bad;
     },
   };
+
+  const palmM = palms.length ? palmMesh(palms) : null;
+  if (palmM) group.add(palmM);
+
+  // ---- 8. Signboards (1 draw call via boards() atlas)
+  const Bd = boards(512);
+  {
+    Bd.add(11.5, 1.5, 457.3, 12.8, VIADUCT.z, -PI / 2, (c, W, H) => {
+      PAINT.fill(c, W, H, '#1d1630'); PAINT.frame(c, W, H, '#18f0ff', 4);
+      PAINT.text(c, 'PALISADE HEIGHTS', W / 2, H * 0.42, H * 0.44, '#ff7ac8', { max: W * 0.92 });
+      PAINT.text(c, 'LUMINA EAST VIADUCT · SWITCHBACKS AHEAD', W / 2, H * 0.78, H * 0.22, '#ffe14a', { max: W * 0.92 });
+    });
+    Bd.add(8.4, 1.4, LANDMARKS.driveIn.screen.x, 14 + 2.6, LANDMARKS.driveIn.screen.z + 1.25, 0, (c, W, H) => {
+      PAINT.fill(c, W, H, '#1d1630'); PAINT.frame(c, W, H, '#ff2bd1', 4);
+      PAINT.text(c, 'STARLITE DRIVE-IN', W / 2, H * 0.52, H * 0.48, '#18f0ff', { max: W * 0.92 });
+    });
+    Bd.add(5.2, 1.0, LANDMARKS.observatory.x + 9.45, 30 + 5.3, LANDMARKS.observatory.z, PI / 2, (c, W, H) => {
+      PAINT.fill(c, W, H, '#1d1630'); PAINT.frame(c, W, H, '#ffe14a', 4);
+      PAINT.text(c, 'WAVE 86 FM · SUMMIT', W / 2, H * 0.52, H * 0.46, '#ff8a6b', { max: W * 0.92 });
+    });
+  }
+  const signMesh = Bd.mesh();
+  if (signMesh) group.add(signMesh);
+
+  partDone('palmsSigns');
+  // ---- 9. Final merged district meshes & terrain
+  const gtex = new THREE.CanvasTexture(gc);
+  gtex.colorSpace = THREE.SRGBColorSpace;
+  gtex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  const lampTex = lampMap(G, poolLamps);
+
+
+  const ground = new THREE.Mesh(groundGeo, groundMaterial(gtex, lampTex, G.x0, G.z0, G.w, G.h, false));
+  ground.frustumCulled = false;
+  group.add(ground);
+  stats.groundTris = Math.round(groundGeo.index.count / 3);
+
+  partDone('ground');
+  const bodyMat = shadowTag(new THREE.MeshLambertMaterial({ vertexColors: true }), true, true);
+  bodyMat.customProgramCacheKey = () => 'lamp-lambert';
+  bodyMat.onBeforeCompile = (sh) => lampPatch(sh);
+  const body = shadowStatic(new THREE.Mesh(batch(S), bodyMat));
+  body.frustumCulled = false;
+  group.add(body);
+
+  const neonMat = new THREE.MeshBasicMaterial({ vertexColors: true });
+  const neon = new THREE.Mesh(batch(N), neonMat);
+  neon.frustumCulled = false;
+  group.add(neon);
+
+  const glow = createGlow(group, glows.length + 4);
+  for (const gw of glows) glow.add(gw[0], gw[1], gw[2], gw[3], gw[4], gw[5] || 0);
+  glow.commit();
+
+  yield api;
+  yield 'body';
+  yield* mergeSteps(S, body.geometry);
+  yield 'neon';
+  yield* mergeSteps(N, neon.geometry);
+  stats.tris = Math.round((body.geometry.attributes.position.count + neon.geometry.attributes.position.count) / 3);
+
+  partDone('merge');
+  api.setLights = neonK => neonMat.color.setScalar((0.5 + neonK * 0.9) * (1 + hdr.neon * neonK));
+  return api;
 }

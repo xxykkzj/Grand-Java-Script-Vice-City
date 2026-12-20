@@ -69,6 +69,25 @@ def jobs(page, check):
         }""")
         check('hold a clear frame', result)
 
+    def premiere_frame(hour, z, aim_at_screen):
+        return js("""([hour, z, aimAtScreen]) => {
+            const g = __neon, a = g.story.active, t = a.tgt, photos = g.story.J.stats.photos;
+            g.debug.foot(t.x, a.at.y, z);
+            g.debug.time(hour);
+            while (!g.cam.first) g.cam.cycleView();
+            g.cam.setFollow('manual');
+            g.cam.yaw = (z > t.z ? Math.PI : 0) + (aimAtScreen ? 0 : Math.PI / 2);
+            for (let i = 0; i < 36 && g.story.active === a && photos === g.story.J.stats.photos; i++) {
+                const f = g.focus();
+                g.cam.update(1/30, g.input, g.mode, f, g.heading(), 0, g.fx, g.player.phase, g);
+                const c = g.camera.position;
+                g.cam.pitch = 0.2 - Math.atan2(t.y - c.y, Math.hypot(t.x - c.x, t.z - c.z));
+                g.camera.updateMatrixWorld();
+                g.story.update(1/30);
+            }
+            return [g.story.J.stats.photos - photos, g.story.active?.si, a.why];
+        }""", [hour, z, aim_at_screen])
+
     js('__neon.debug.chapter(10)')
     check('locked before the finale', available(), [])
     js('__neon.debug.chapter(11)')
@@ -179,7 +198,14 @@ def jobs(page, check):
     step(2, 'route')
     rings(4)
     step(3, 'photo')
-    photo()
+    check('front of screen at noon stays on the photo step',
+          premiere_frame(12, 48, True), [0, 3, 'WAIT FOR NIGHTFALL'])
+    check('back of screen at night stays on the photo step',
+          premiere_frame(22, 10, True), [0, 3, 'MOVE IN FRONT OF THE SCREEN'])
+    check('looking away at night stays on the photo step',
+          premiere_frame(22, 48, False), [0, 3, 'FRAME IT IN THE YELLOW BOX'])
+    check('missed frames leave the jacket locked', js('!!__neon.save.gift.starlite'), False)
+    check('night shot of the screen through the player camera', premiere_frame(22, 48, True)[0], 1)
     paid(3, cash, 1600)
     check('jacket at Zigzag', js('__neon.save.gift.starlite'))
     check('no repeats', available(), [])

@@ -56,6 +56,28 @@ Largest changes were +3.13% calls and +0.107% triangles. The two world meshes to
 
 The generated HTML grew from 3,279,446 to 3,287,832 bytes (+8,386 bytes) in the local build.
 
+## Round 2 merge verification
+
+The worktree already held a pending merge of main at `1d7e084`. The local
+`origin/main` had advanced to `1f3e229`. The four conflicts are resolved in
+the working files. The newest local main's TW12 translations are included.
+
+- `src/game/missions.js` combines the cake completion hook with the active-job and finish hooks and Tidewell session handling.
+- `src/ui/hud.js` retains the cake rear-view inset, address resolution and stable zone labels.
+- `src/i18n/zh.js` contains the union of the branch and local main dictionaries, including five earlier observatory strings. An AST check counted 3,021 unique keys and zero duplicates.
+- `src/i18n/strings.en.json` starts from the local main copy and was regenerated. The extractor reported 2,788 keys and 147 patterns.
+
+`npm.cmd run build` passed. With the installed Chrome and SwiftShader,
+`caketest.py` ran once and passed 48 of 48, then `smoke.py` ran once and
+passed 23 of 23. Both collision replays settled 6.719 cm forward and earned
+A LITTLE LEAN and $416 at 30 and 120 simulation fps. Smoke reported all five
+placement checks clean. Neither run reported page errors.
+
+The build measured 3,516,064 bytes, up 14,824 bytes from the incoming build
+already in the worktree. This round added no geometry. No new view performance
+run was needed. The build output and root README were restored byte for byte
+to their pre-build state.
+
 ## Open questions
 
 No implementation decisions are pending. The driving check sampled braking on three surfaces. A continuous human-driven route and camera composition with other vehicles in the lot were outside the automated coverage.
@@ -65,3 +87,7 @@ No implementation decisions are pending. The driving check sampled braking on th
 - The board row still lists only `src/game/cakeRun.js`. The additional edits above are in the approved brief and task instructions. The vehicle hook sits around an isolated snapshot before the car loop and a callback after the pair pass.
 - The feature check is `tests/caketest.py`, as dispatched. The root README description from the brief was omitted under the dispatch instructions.
 - Review the branch as stacked on T-061. The build output and root README were restored after verification. The dispatcher owns the generated output on integration.
+
+- Round 2 edits are limited to the four requested conflict files and this handoff. The existing staged changes from main, including BOARD and LOG, were left as found.
+- The shared Git metadata and worktree index live outside this project directory. Under the run constraint, the remote fetch, merge-parent update, staging and merge commit remain with the dispatcher. The index still marks the four files as unmerged even though their working copies have been resolved and tested.
+- The pending merge parent predates both the TW12 acceptance and the two later board commits in the local main ref. The translation update is already carried in the resolved dictionary. The newer parent and remaining documentation from it still need integration.

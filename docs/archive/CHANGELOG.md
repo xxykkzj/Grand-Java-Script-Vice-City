@@ -2,6 +2,59 @@
 
 `date · id · what · where`. Details are in the linked handoff or review; the full history is in git.
 
+- 2026-12-20 · T-069 · Big map: one anchor per id, K9 and K10 fixed, zoom priority, two-line names · PR #143
+- 2026-12-20 · T-071 · Place names on the HUD with hysteresis, in the player's language · PR #142
+- 2026-12-20 · T-031 · Every boat glows at night; a second loan hull keeps its nav lights · PR #141
+- 2026-12-20 · LC5 · One life tick before traffic; no duplicates on pause, skip or reload; debug.life() · PR #140
+- 2026-12-20 · TW13 · Tidewell back inside TW1's performance budget; TW5's routes checked against the live island · PR #139
+- 2026-12-20 · A11 · Lantern Causeway dressing: pull-outs, buoys, lit signs, detail under the leaves · PR #138
+- 2026-12-20 · TW10 · Tidewell's camera, album and maps: 12 pages, five pins, two-line names in Chinese · PR #137
+- 2026-12-20 · TW11 · Tidewell's story: TW4's three jobs, cast and lines wired; retry and reload resume · PR #136
+- 2026-12-20 · LC6 · Road services: deliveries, buses, taxis, patrols · PR #135
+- 2026-12-20 · T-067 · debug.where(): district, street, place and entrance in both languages · PR #134
+- 2026-12-20 · TW9 · Tidewell's town comes alive: counters, repair, food, wake-up, seats, wildlife lifecycle · PR #133
+- 2026-12-20 · LC3 · Room kits (Sunburst, Spin Wash, Mirabel) and a reversible open/closed sign, in the model lab · PR #132
+- 2026-12-20 · T-073 · Back Bay returns, crossing pairs and beach signs · PR #131
+- 2026-12-20 · A7 · Boat light strips for every boat type and a two-deck harbour cruise boat · PR #130
+- 2026-12-20 · T-068 · The Chinese UI uses Chinese place names; one language contract · PR #129
+- 2026-12-20 · TW8 · Tidewell goes live: activated through REGION, both landings, Lagoon and swim exits · PR #127
+- 2026-12-20 · LC2 · City routines: dawn lap, shift changes, queues, chats, night pairs · PR #128
+- 2026-12-20 · T-086 · The Driftwood jump pays the same at any frame rate · PR #126
+- 2026-12-20 · LC4 · Life lines: seven notices and three activities by id, wet and closed variants · PR #125
+- 2026-12-20 · TW5 · Boat routes clear of Tidewell; the ferry out of 0 m water · PR #124
+- 2026-12-20 · T-025 · Palisade stunts, the Drive-In and course markers · PR #112
+- 2026-12-20 · TW4 · Tidewell story kit, data only, with Chinese lines · PR #111
+- 2026-12-20 · T-072 · Wayfinding models: double-notch arrow and destination panel · PR #123
+- 2026-12-20 · TW6 · Tidewell town assembled off-line · PR #119
+- 2026-12-20 · CI-006 · Go easy on the owner's PC: at most 2 browser tests at once (dispatcher) · PR #118
+- 2026-12-20 · T-066 · Address data bound to REGION · PR #117
+- 2026-12-20 · T-083 · The Marigold keeps continuity through the return hour · PR #116
+- 2026-12-20 · TW3 · Tidewell fauna models: skimmer and hermit crab rigs, pelican reused · PR #115
+- 2026-12-20 · T-075 · Shopfront legibility: lit signs, map icons, nearest-shop GPS · PR #114
+- 2026-12-20 · LC1 · City week clock and life sites (D-009 wave 0) · PR #109
+- 2026-12-20 · T-085 · Slalom keeps timing with the camera open · PR #101
+- 2026-12-20 · TW2 · Tidewell production models + model lab preview · PR #107
+- 2026-12-20 · T-081 · Continue without a world keeps jobs and grants once; restored boats clear a waiting rental · PR #104
+- 2026-12-20 · T-054 · District kit + REGION registry, shared silhouette fade · PR #103
+- 2026-12-20 · D-010 · The archipelago: Rainback and the sheltered keys (provisional) · PR #108
+- 2026-12-20 · D-009 · A living city: design with provisional decisions, LC1-LC10 · PR #106
+- 2026-12-20 · CI-005 · Chinese may lag English by up to 20 % (owner) · PR #105
+- 2026-12-20 · T-082 · The brand on the map; old waypoints renamed on Continue · PR #100
+- 2026-12-20 · T-060 · Scale low spots: 2.2 m doors, raised canopies, the bungalow moved · PR #95
+- 2026-12-20 · T-087 · CI checks: bridgetest required again, lantern and park flakes fixed, Node checks · PR #102
+- 2026-12-20 · TW1 · Tidewell frame: REGION entry, polygon, distance, anchors, budgets; no activation · PR #110
+- 2026-12-20 · CI-004 · Targeted CI: PRs run only what they touch; full suite nightly or with `full-ci` · PR #99
+- 2026-12-20 · T-059 · The courier at 1.80 m, scale standard in AGENTS.md · PR #91
+- 2026-12-20 · T-061 · Old town fixes: seawall break-through, Driftwood rail, Starlight stops, lights · PR #92
+- 2026-12-20 · T-088 · Cheat toasts in one language, TIPJAR translated · PR #98
+- 2026-12-20 · T-039 · Progressive boot (draft: round 2 done, lead decides round 3) · PR #78
+- 2026-12-20 · T-065 · Phase-1 address data for T-054 · PR #94
+- 2026-12-20 · T-064 · Drive-In photo check, Palisade dialogue in i18n, lighter CI · PR #93
+- 2026-12-20 · T-063, T-080 · Unstuck never keeps a hull in the rocks; radio survives a rewind · PR #90
+- 2026-12-20 · CI-003 · Board bot: archive finished rows, prune the queue, CHANGELOG and dist on every merge · PR #96
+- 2026-12-20 · R-006 · Codex Astra review of #76–#90: 2 High, 8 Medium, 3 Low, provisional decisions → T-081…T-088 · PR #97
+- 2026-12-20 · T-079 · cheat console: Escape closes it after HELP wherever focus is; TIPJAR gives $200,000 (owner report) · PR #89
+- 2026-12-20 · D-008 · world plan: B, 4 × 2.8 km, one river and two night shores, 67 neighbourhoods, 12 landmarks, 41 precedents, 4 phases; owner decided size, mid-range phone, English place names, promenade first; provisional lead decisions and phase-1 lines T-065…T-074 · PR #87, #88
 - 2026-12-16 · D-002 · whole-map plan: the owner picks plan C (Tidewell Key, a second hub), plus B's night liner and cab later; slice 1 = the Lantern Causeway (T-036, A8); D-003 (the growth plan) opened · PR #39
 - 2026-12-16 · I-003 · inspection of Sawgrass at night: clean geometry; 66 % of dry ground unlit, the boardwalk loop dark, hummocks invisible and costly to the airboat → T-033, T-034 · PR #38
 - 2026-12-16 · B-001 · cars no longer change on screen: everyday cars use A6's mid models (same shape as the close-ups), recycling only out of the real camera's view (no 260 m cutoff), test cameras populate traffic, wider close-up hysteresis (30/38 m, 8 m challenger); heroalloc's contract updated by the lead (shape within 3 %) (codex) · PR #37

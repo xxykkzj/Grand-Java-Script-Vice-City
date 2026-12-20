@@ -7,6 +7,7 @@
 // palms, the dawn mist over the flats (one instanced draw, only at dawn) and the water's marsh tint (a small mask the
 // ocean shader reads). Everything lives in one group that world/districts.js swaps for a silhouette from afar.
 // Colliders, deck surfaces, footprints and boxes for the checks are registered here too.
+import { Placement, batch, detailPlan, mergeSteps } from './detail.js';
 import { phases } from '../app/boot.js';
 import * as THREE from 'three';
 import { box, cyl, merge, rng, PI, timeU, VIEW, clamp, fogU } from '../core/util.js';
@@ -35,23 +36,24 @@ import { updateLagoonGlow } from './lagoonGlow.js';
 const WL = -0.6;
 const local = (o, lx, lz) => { const c = Math.cos(o.yaw || 0), s = Math.sin(o.yaw || 0); return [o.x + lx * c + lz * s, o.z - lx * s + lz * c]; };
 // a model geometry placed in the world: yaw about y, then a uniform (or [x, y, z]) scale, then moved
-function place(g, x, y, z, yaw = 0, s = 1, pitch = 0) {
+function place(source, x, y, z, yaw = 0, s = 1, pitch = 0) {
   const k = Array.isArray(s) ? s : [s, s, s];
-  g.scale(k[0], k[1], k[2]);
-  if (pitch) g.rotateX(pitch);
-  if (yaw) g.rotateY(yaw);
-  g.translate(x, y, z);
-  return g;
+  return new Placement(source, g => {
+    g.scale(k[0], k[1], k[2]);
+    if (pitch) g.rotateX(pitch);
+    if (yaw) g.rotateY(yaw);
+    g.translate(x, y, z);
+  });
 }
-// one cached geometry per model, cloned for every placement
+// Shared prototypes stay in model space across all placements.
 const cache = {};
-const model = (name, fn) => (cache[name] || (cache[name] = fn())).clone();
+const model = (name, fn) => cache[name] ||= fn();
 
 // ---------------------------------------------------------------- the ground
 function paintGround(G) {
   const PXM = 2.6, CW = Math.round(G.w * PXM), CH = Math.round(G.h * PXM), tk = texScale();
   const cv = document.createElement('canvas'); cv.width = Math.round(CW * tk); cv.height = Math.round(CH * tk);
-  const g = cv.getContext('2d');
+  const g = cv.getContext('2d', { willReadFrequently: true });
   const W = cv.width, H = cv.height, s = W / G.w, invS = 1 / s;
   const img = g.createImageData(W, H), d = img.data, bed = G.bed, kind = G.kind;
   const cR = new Int16Array([186, 92, 118, 72, 104, 58, 176, 236, 206]);
@@ -153,34 +155,64 @@ function lampMap(G, lamps) {
   return tex;
 }
 // the heightfield: 2 m quads over the grid, skipping the deep sea round it
-function groundGeometry(G) {
+function* groundGeometry(G) {
   const ST = 2, nx = Math.floor((G.w - 1) / ST) + 1, nz = Math.floor((G.h - 1) / ST) + 1;
-  const pos = new Float32Array(nx * nz * 3), uv = new Float32Array(nx * nz * 2), idx = [];
+  const pos = new Float32Array(nx * nz * 3), uv = new Float32Array(nx * nz * 2);
+  // Avoid growing a JS array and converting the entire index in a single step.
+  const Index = nx * nz > 65535 ? Uint32Array : Uint16Array;
+  const indices = new Index((nx - 1) * (nz - 1) * 6);
+  const geo = new THREE.BufferGeometry(), normals = new Float32Array(pos.length);
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  yield geo;
+  let count = 0;
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+    if (!i) yield;
     const x = G.x0 + i * ST, z = G.z0 + j * ST, k = j * nx + i;
     pos[k * 3] = x; pos[k * 3 + 1] = Math.max(bedAt(x, z), -6); pos[k * 3 + 2] = z;      // (the sea's own bed: the same as the underwater seabed's)
     uv[k * 2] = (i * ST) / (G.w - 1); uv[k * 2 + 1] = 1 - (j * ST) / (G.h - 1);
   }
   for (let j = 0; j < nz - 1; j++) for (let i = 0; i < nx - 1; i++) {
+    if (!i) yield;
     const a = j * nx + i, b = a + 1, c = a + nx, d = c + 1;
     if (Math.max(pos[a * 3 + 1], pos[b * 3 + 1], pos[c * 3 + 1], pos[d * 3 + 1]) < -4.5) continue;
-    idx.push(a, c, b, b, c, d);
+    indices[count++] = a; indices[count++] = c; indices[count++] = b;
+    indices[count++] = b; indices[count++] = c; indices[count++] = d;
   }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); geo.setIndex(idx);
-  geo.computeVertexNormals();
+  const idx = indices.subarray(0, count);
+  geo.setIndex(new THREE.BufferAttribute(idx, 1));
+  yield;
+  // Area-weighted normals as in computeVertexNormals, in strips small enough to
+  // share a frame with input. The index references the same heightfield grid.
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  for (let i = 0; i < idx.length; i += 3) {
+    if (!(i % 384)) yield 'terrain-faces';
+    a.fromArray(pos, idx[i] * 3); b.fromArray(pos, idx[i + 1] * 3); c.fromArray(pos, idx[i + 2] * 3);
+    c.sub(b).cross(a.sub(b));
+    for (let j = i; j < i + 3; j++) {
+      const n = idx[j] * 3;
+      normals[n] += c.x; normals[n + 1] += c.y; normals[n + 2] += c.z;
+    }
+  }
+  for (let i = 0; i < normals.length; i += 3) {
+    if (!(i % 384)) yield 'terrain-normals';
+    a.fromArray(normals, i).normalize().toArray(normals, i);
+  }
   geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(G.x0 + G.w / 2, 0, G.z0 + G.h / 2), Math.hypot(G.w, G.h) / 2);
   return geo;
 }
 // the water's marsh tint for the ocean shader: r = shallow marsh water, g = grass in it, b = a lapping edge
-function waterMask(G) {
+function* waterMask(G) {
   const MW = 256, MH = Math.round(256 * G.h / G.w), data = new Uint8Array(MW * MH * 4);
   const dx = G.w / MW, dz = G.h / MH, fGr = createFbmGrid(MW, G.x0 + dx * 0.5, dx, G.z0 + dz * 0.5, dz, 0.08, 0, 0);
   const sbCos = Math.cos(SANDBAR.yaw), sbSin = Math.sin(SANDBAR.yaw), sbInvRx = 1 / SANDBAR.rx, sbInvRz = 1 / SANDBAR.rz;
   for (let j = 0; j < MH; j++) {
+    yield;
     const z = G.z0 + (j + 0.5) * dz, rGr = fGr.row(j);
     const sdz = z - SANDBAR.z, dsZ = z - SPRING.z;
     for (let i = 0; i < MW; i++) {
+      if (i && !(i % 64)) yield;
       const x = G.x0 + (i + 0.5) * dx, b = parkBed(x, z), k = parkKind(x, z), dep = Math.max(0, WL - b);
       let sh = 1 - clamp((dep - 0.2) / 1.6, 0, 1), gr = 0;
       if (k === K.SEA) sh *= clamp(1 - (dep - 0.6) / 1.2, 0, 1) * 0.6;
@@ -220,7 +252,7 @@ function plantMaterial(gold) {
   return shadowTag(m, false, false);
 }
 
-export function buildPark(scene, L, renderer, ocean) {
+export function* buildPark(scene, L, renderer, ocean) {
   const partDone = phases('buildPark');
   const G = PARK_GRID, P = L.props, surf = L.surf, r = rng(2026);
   const group = new THREE.Group(); group.name = 'park';
@@ -249,10 +281,8 @@ export function buildPark(scene, L, renderer, ocean) {
     nightLamps[cat].push([+hx.toFixed(1), +hz.toFixed(1)]);
   };
 
-  // ---------------------------------------------------------------- the ground and the water's tint
-  const gc = paintGround(G);
-  const gtex = new THREE.CanvasTexture(gc); gtex.colorSpace = THREE.SRGBColorSpace; gtex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-
+  // Paint the shared map once for the trail sign, HUD and ground texture.
+  const gc = paintGround(G), map = smallCopy(gc, 256, Math.round(256 * G.h / G.w));
   partDone('ground');
   // ---------------------------------------------------------------- the trestle (Solano Key to the arrival hammock)
   {
@@ -498,9 +528,9 @@ export function buildPark(scene, L, renderer, ocean) {
   // ---------------------------------------------------------------- the west clearing campfire place (outside the r 13
   // panther clearing so dusk crossings and parkWorld.check() stay clean, inside the sandy loop trail)
   const CAMPFIRE = { x: -1012.5, z: 328.5 };
+  const campEmberPart = place(model('cfringG', SM3.campfireGlow), CAMPFIRE.x, 0, CAMPFIRE.z);
   {
     S.push(place(model('cfring', SM3.campfireRing), CAMPFIRE.x, 0, CAMPFIRE.z));
-    N.push(place(model('cfringG', SM3.campfireGlow), CAMPFIRE.x, 0, CAMPFIRE.z));
     P.circle(CAMPFIRE.x, CAMPFIRE.z, 1.05, 0.55);
     poolLamps.push([CAMPFIRE.x, CAMPFIRE.z, 13.5, 0.62]);
     nightLamps.clearing.push([CAMPFIRE.x, CAMPFIRE.z]);
@@ -679,7 +709,7 @@ export function buildPark(scene, L, renderer, ocean) {
       Bd.add(1.84, 1.12, tx + Math.sin(tyaw) * 0.11, 1.48, tz + Math.cos(tyaw) * 0.11, tyaw, (c, W, H) => {
         PAINT.fill(c, W, H, '#e3d2b0');
         const pad = H * 0.16, mw = W - pad * 0.6, mh = H - pad * 1.5;
-        c.drawImage(gc, pad * 0.3, pad * 1.2, mw, mh);
+        c.drawImage(map, pad * 0.3, pad * 1.2, mw, mh);
         PAINT.text(c, 'SAWGRASS KEY · TRAILS & WATERWAYS', W / 2, pad * 0.6, pad * 0.62, '#3a2a18', { max: W * 0.94, font: 'Georgia, serif' });
         const mx = (x) => pad * 0.3 + (x - G.x0) / G.w * mw, mz = (z) => pad * 1.2 + (z - G.z0) / G.h * mh;
         const tag = (x, z, t, col = '#2a6f63') => { c.fillStyle = col; c.beginPath(); c.arc(mx(x), mz(z), H * 0.018, 0, 6.3); c.fill(); PAINT.text(c, t, mx(x), mz(z) - H * 0.04, H * 0.045, '#1b1208', { max: W * 0.3 }); };
@@ -693,36 +723,74 @@ export function buildPark(scene, L, renderer, ocean) {
   const signMesh = Bd.mesh();
   if (signMesh) group.add(signMesh);
 
+  // All collisions (including the lagoon) must precede the shared spatial index.
+  for (const pc of SPRING_ROCKS.pieces) if (pc.id === 'ledge') P.circle(pc.x - Math.sin(pc.yaw) * 0.9, pc.z - Math.cos(pc.yaw) * 0.9, 2.2, 2.2);
+  for (const [x, z] of TIDEPOOLS) P.circle(x, z, 1.9, 0.4);
+  // ---------------------------------------------------------------- the far-away silhouette (world/districts.js)
+  const silBoxes = [[PARK.x0 + 30, PARK.x1 - 20, PARK.z0 + 20, PARK.z1 - 25, 0.35, '#6b7a44', 0], [-935, -846, 280, 388, 0.7, '#6f9a4a', 0], [-1034, -980, 296, 366, 0.7, '#6f9a4a', 0],
+    [TOWER.x - 2.5, TOWER.x + 2.5, TOWER.z - 2.5, TOWER.z + 2.5, 21, '#6e4e32', 0], [O.x - 6, O.x + 6, O.z - 4, O.z + 4, 5.2, '#b88b5a', 0], [BRIDGE.x - 4, BRIDGE.x + 4, BRIDGE.z0, BRIDGE.z1, 2.6, '#5c4028', 0],
+    [BW.xW - 6, BW.xE + 4, BW.zN - 6, BW.zS + 6, 8.5, '#587d3a', 0], [-1030, -990, 300, 360, 8, '#587d3a', 0], [-1060, -990, 418, 440, 4.5, '#2e6b38', 0]];
+  const api = {
+    group, rings, rails, stats, silBoxes, bins, setLid, lidA, nightLamps, poolLamps, bankStakes,
+    groundCanvas: map, update() {}, setLights() {},
+    // the park's own placement check (debug.beachCheck adds it): nothing growing or standing where it must not
+    //   the road, the plaza and the car park; the slalom rings and the dock ramps' run-ups; the airboat dock and its
+    //   rental slots; the boardwalk's deck; the panther's clearing; in front of Sunny's counter
+    check() {
+      const bad = [], zones = [
+        { what: 'park road', x0: PROAD.x0, x1: PROAD.x1, z0: BRIDGE.z1, z1: PROAD.z1 },
+        { what: 'plaza', x0: PLAZA.x0, x1: PLAZA.x1, z0: PLAZA.z0, z1: PLAZA.z1 }, { what: 'car park', x0: CARPARK.x0, x1: CARPARK.x1, z0: CARPARK.z0, z1: CARPARK.z1 },
+        ...BW.runs.map((rn) => (rn.along === 'z' ? { what: 'boardwalk', x0: rn.x - 1.3, x1: rn.x + 1.3, z0: BW.zN, z1: BW.zS } : { what: 'boardwalk', x0: BW.xW, x1: BW.xE, z0: rn.z - 1.3, z1: rn.z + 1.3 })),
+      ];
+      const circles = [...SLALOM.pts.map(([x, z]) => ({ what: 'slalom ring', x, z, r: 5 })), ...PARK_DOCK.slots.map((s) => ({ what: 'airboat slot', x: s.x, z: s.z, r: 3.5 })), { what: 'panther clearing', x: CLEARING.x, z: CLEARING.z, r: CLEARING.r - 1 }];
+      const inZone = (x, z, r) => zones.find((q) => x + r > q.x0 && x - r < q.x1 && z + r > q.z0 && z - r < q.z1) || circles.find((c) => Math.hypot(x - c.x, z - c.z) < c.r + r);
+      const ramp = (x, z) => RAMPS.find((rp) => { const dx = x - rp.x, dz = z - rp.z, a = dx * Math.sin(rp.yaw) + dz * Math.cos(rp.yaw), b = dx * Math.cos(rp.yaw) - dz * Math.sin(rp.yaw); return Math.abs(b) < 2.2 && a > -16 && a < 18; });
+      const test = (what, x, z, r) => { const q = inZone(x, z, r); if (q) bad.push({ what, x: +x.toFixed(1), z: +z.toFixed(1), zone: q.what }); else if (ramp(x, z)) bad.push({ what, x: +x.toFixed(1), z: +z.toFixed(1), zone: 'ramp run-up' }); };
+      for (const sp of api.species || []) for (let i = 0; i < sp.n; i++) test(sp.id, sp.mats[i * 16 + 12], sp.mats[i * 16 + 14], 0.3);
+      for (const s of bankStakes) test('bank stake', s.x, s.z, 0.12);
+      for (const t of [...TREES.cypress, ...TREES.mangroves]) test('tree', t.x, t.z, 1.0);
+      for (const p of palms) test('palm', p.x, p.z, 0.5);
+      for (const o of P.cols) { const x = o.c ? o.x : (o.x0 + o.x1) / 2, z = o.c ? o.z : (o.z0 + o.z1) / 2; if (!inPark(x, z, 10) || o.y0 !== undefined || o.tag === 'lot-island' || (o.c ? o.r : 0) > 3) continue; if ((o.c && o.r < 1) || (!o.c && o.x1 - o.x0 < 3 && o.z1 - o.z0 < 3)) { const q = circles.find((c) => Math.hypot(x - c.x, z - c.z) < c.r) || zones.find((zz) => zz.what !== 'boardwalk' && x > zz.x0 && x < zz.x1 && z > zz.z0 && z < zz.z1); if (q) bad.push({ what: 'prop', x: +x.toFixed(1), z: +z.toFixed(1), zone: q.what }); } }
+      return bad;
+    },
+  };
   partDone('treesSigns');
-  // ---------------------------------------------------------------- the meshes
-  const bodyMat = shadowTag(new THREE.MeshLambertMaterial({ vertexColors: true }), true, true);
-  bodyMat.customProgramCacheKey = () => 'lamp-lambert';
-  bodyMat.onBeforeCompile = (sh) => lampPatch(sh);          // the lamp pools at night (world/lamplight.js: the park's map)
-  const body = shadowStatic(new THREE.Mesh(merge(S), bodyMat));   // casts through tiles (world/shadows.js)
-  body.name = 'park-structures'; body.frustumCulled = false; group.add(body);
-  const neonMat = new THREE.MeshBasicMaterial({ vertexColors: true });
-  const neon = new THREE.Mesh(merge(N), neonMat); neon.name = 'park-emissive'; neon.frustumCulled = false; group.add(neon);
-  stats.tris = Math.round((body.geometry.attributes.position.count + neon.geometry.attributes.position.count) / 3);
+
+  // ---------------------------------------------------------------- the ground and the water's tint
+  const gtex = new THREE.CanvasTexture(gc); gtex.colorSpace = THREE.SRGBColorSpace; gtex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+
   const lampTex = lampMap(G, poolLamps);
   // the same pools for people, cars and the park's own structures (the trestle deck, the porch): one more map for
   // world/lamplight.js, covering the trestle from Solano Key's shore too
   { const LG = { x0: G.x0, z0: BRIDGE.z0 - 14, w: G.w, h: G.z0 + G.h - (BRIDGE.z0 - 14) };
     const t = lampMap(LG, [...poolLamps, ...TRESTLE_POOLS]); setLampMap('park', t, LG.x0, LG.z0, LG.w, LG.h); }
-  const groundGeo = groundGeometry(G);
+  const terrain = groundGeometry(G), groundGeo = terrain.next().value;
   const ground = new THREE.Mesh(groundGeo, groundMaterial(gtex, lampTex, G.x0, G.z0, G.w, G.h, false));
   ground.frustumCulled = false; group.add(ground);
-  stats.groundTris = groundGeo.index.count / 3;
-  // the ocean's marsh tint (world/sky.js reads it inside the park's rectangle)
-  if (ocean && ocean.uniforms.uPMask) { ocean.uniforms.uPMask.value = waterMask(G); ocean.uniforms.uPMaskR.value.set(G.x0, G.z0, G.w, G.h); }
+  // ---------------------------------------------------------------- the meshes
+  const bodyMat = shadowTag(new THREE.MeshLambertMaterial({ vertexColors: true }), true, true);
+  bodyMat.customProgramCacheKey = () => 'lamp-lambert';
+  bodyMat.onBeforeCompile = (sh) => lampPatch(sh);          // the lamp pools at night (world/lamplight.js: the park's map)
+  const body = shadowStatic(new THREE.Mesh(batch(S), bodyMat));   // casts through tiles (world/shadows.js)
+  body.name = 'park-structures'; body.frustumCulled = false; group.add(body);
+  const neonMat = new THREE.MeshBasicMaterial({ vertexColors: true });
+  const neon = new THREE.Mesh(batch(N), neonMat); neon.name = 'park-emissive'; neon.frustumCulled = false; group.add(neon);
+  // Reserve the lagoon streams alongside the main batches so every shader
+  // variant can compile with the title. Vertex placement stays in the queue.
+  const lagoon = detailPlan();
   const glow = createGlow(group, glows.length + 6);
   for (const gw of glows) glow.add(gw[0], gw[1], gw[2], gw[3], gw[4], gw[5]);
+  const campEmbers = new THREE.Mesh(batch([campEmberPart]),
+    new THREE.MeshBasicMaterial({ vertexColors: true, color: '#a86d4e' }));
+  campEmbers.visible = false;
+  group.add(campEmbers);
   const campFire = createBeachFx(group, { fire: CAMPFIRE });
   campFire.mesh.position.y = 0.08;
   const campFg = glow.add(CAMPFIRE.x, 0.72, CAMPFIRE.z, '#ff9438', 0.01, 0);
-  const campState = { fire: campFire, fg: campFg, lit: -1, pos: CAMPFIRE };
+  const campState = { fire: campFire, embers: campEmbers, fg: campFg, lit: -1, pos: CAMPFIRE };
   glow.commit();
 
-  partDone('merge');
+  partDone('materials');
   // ================================================================ phase 2: the mangrove tunnels, Crystal Springs, Pelican Sandbar
   // Three groups of their own, each drawn only within reach of the camera (the park's own view never pays for them
   // from the outpost or the trestle); the spring's water is a clear disc of its own (the ocean leaves a hole for it).
@@ -745,7 +813,7 @@ export function buildPark(scene, L, renderer, ocean) {
         strips.push(a.x + nx * w / 2, a.z + nz * w / 2, a.x - nx * w / 2, a.z - nz * w / 2, b.x + mx * w / 2, b.z + mz * w / 2, b.x - mx * w / 2, b.z - mz * w / 2);
       }
     }
-    const arches = shadowStatic(new THREE.Mesh(merge(T), rockMat)); arches.name = 'tunnel-arches'; g.add(arches);
+    const arches = shadowStatic(new THREE.Mesh(lagoon.merge(T, 'tunnel'), rockMat)); arches.name = 'tunnel-arches'; g.add(arches);
     stats.tunnelTris = Math.round(arches.geometry.attributes.position.count / 3);
     // the dapples: a multiply-blended strip on the water, dark with drifting sun flecks by day, just shade by night
     const n = strips.length / 8, pos = new Float32Array(n * 6 * 3); let o = 0;
@@ -781,10 +849,8 @@ export function buildPark(scene, L, renderer, ocean) {
     for (const pc of SPRING_ROCKS.pieces) R.push(place(model('sr-' + pc.id, SM2.springRocks[pc.id]), pc.x, pc.y, pc.z, pc.yaw, pc.s));
     for (const [x, z, yaw] of SPRING_LOGS) R.push(place(model('slog', SM2.sunkenLog), x, parkBed(x, z) - 0.05, z, yaw, 1, 0.05));
     R.push(place(model('schest', SM2.springRelicChest), RELIC.x, parkBed(RELIC.x, RELIC.z) - 0.04, RELIC.z, RELIC.yaw));
-    const rocks = new THREE.Mesh(merge(R), rockMat); rocks.name = 'spring-rocks'; g.add(rocks);
+    const rocks = new THREE.Mesh(lagoon.merge(R, 'spring'), rockMat); rocks.name = 'spring-rocks'; g.add(rocks);
     stats.springTris = Math.round(rocks.geometry.attributes.position.count / 3);
-    // the ledges stop walkers (their upper bank); the archA bridge's pillars too
-    for (const pc of SPRING_ROCKS.pieces) if (pc.id === 'ledge') P.circle(pc.x - Math.sin(pc.yaw) * 0.9, pc.z - Math.cos(pc.yaw) * 0.9, 2.2, 2.2);
     // the floor: a radial grid on the bowl, pale limestone sand lit by moving caustics (by day)
     const NR = 14, NA = 36, fp = [], fc = [], fi = [], col = new THREE.Color(), pale = new THREE.Color('#e6eedf'), deep = new THREE.Color('#2f9aa6');
     for (let i = 0; i <= NR; i++) for (let j = 0; j < NA; j++) {
@@ -845,9 +911,8 @@ export function buildPark(scene, L, renderer, ocean) {
       for (let i = 0; i < 9; i++) { const a = i / 9 * PI * 2; Sb.push(box(0.34, 0.24, 0.28, x + Math.cos(a) * 0.75, y + 0.12, z + Math.sin(a) * 0.75, i % 2 ? '#8a8478' : '#a8a092', 0, -a)); }
       Sb.push(cy(0.62, 0.62, 0.04, 12, x, y + 0.02, z, '#3a3034'));
       for (const a of [0.3, 1.9, 3.4]) Sb.push(box(0.12, 0.12, 0.9, x, y + 0.12, z, '#5a3a24', 0.25, a)); }
-    const sand = new THREE.Mesh(merge(Sb), rockMat); sand.name = 'sandbar-props'; g.add(sand);
+    const sand = new THREE.Mesh(lagoon.merge(Sb, 'sand'), rockMat); sand.name = 'sandbar-props'; g.add(sand);
     stats.sandbarTris = Math.round(sand.geometry.attributes.position.count / 3);
-    for (const [x, z] of TIDEPOOLS) P.circle(x, z, 1.9, 0.4);
     const fire = createBeachFx(g, { fire: { x: BONFIRE.x, z: BONFIRE.z } });
     fire.mesh.position.y = parkBed(BONFIRE.x, BONFIRE.z) + 0.08;
     const fg = glow.add(BONFIRE.x, parkBed(BONFIRE.x, BONFIRE.z) + 0.7, BONFIRE.z, '#ff9a3a', 0.01, 0); glow.commit();
@@ -877,33 +942,108 @@ export function buildPark(scene, L, renderer, ocean) {
   const pmat = plantMaterial(goldU);
   const CHUNK = 32, CNX = Math.ceil(G.w / CHUNK), CNZ = Math.ceil(G.h / CHUNK);
   const species = [
-    { id: 'sawA', geo: SM.sawgrassClump(), n: 0, max: 4200 },
-    { id: 'sawB', geo: SM.sawgrassClumpB(), n: 0, max: 4200 },
-    { id: 'cattail', geo: SM.cattails(), n: 0, max: 1300 },
-    { id: 'lily', geo: SM.lilyPads(), n: 0, max: 700 },
+    { id: 'sawA', make: SM.sawgrassClump, n: 0, max: 4200 },
+    { id: 'sawB', make: SM.sawgrassClumpB, n: 0, max: 4200 },
+    { id: 'cattail', make: SM.cattails, n: 0, max: 1300 },
+    { id: 'lily', make: SM.lilyPads, n: 0, max: 700 },
   ];
-  for (const sp of species) { sp.mats = []; sp.chunks = Array.from({ length: CNX * CNZ }, () => []); }
+  for (const sp of species) {
+    // Compile the instanced variant with the other park materials. The
+    // placement pass below sizes the instance buffer to the actual population.
+    sp.geo = sp.make();
+    sp.mesh = new THREE.InstancedMesh(sp.geo, pmat, 0);
+    sp.mesh.frustumCulled = false;
+    group.add(sp.mesh);
+  }
+
+  // ---------------------------------------------------------------- dawn mist over the flats
+  const MIST_N = quality.high ? 26 : 12;
+  const mistU = { uMist: { value: 0 }, uMistC: { value: new THREE.Color('#e8eef2') }, uTime: timeU };
+  const mistMat = new THREE.ShaderMaterial({
+    uniforms: mistU, transparent: true, depthWrite: false, fog: false,
+    vertexShader: /* glsl */`
+      uniform float uTime; varying vec2 vUv; varying float vA;
+      void main(){
+        vUv = uv;
+        vec3 c = (instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+        float sz = length(instanceMatrix[0].xyz);
+        c.x += sin(uTime * 0.05 + c.z * 0.1) * 6.0; c.z += cos(uTime * 0.04 + c.x * 0.1) * 4.0;
+        vec4 mv = viewMatrix * vec4(c, 1.0);
+        mv.xy += position.xy * vec2(sz, sz * 0.32);
+        vA = smoothstep(4.0, 30.0, -mv.z) * (1.0 - smoothstep(260.0, 420.0, -mv.z));
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: /* glsl */`
+      uniform float uMist; uniform vec3 uMistC; varying vec2 vUv; varying float vA;
+      void main(){
+        vec2 p = vUv - 0.5; float a = max(0.0, 1.0 - length(p * vec2(1.0, 1.6)) * 2.0);
+        gl_FragColor = vec4(uMistC, a * a * uMist * vA * 0.3);
+      }`,
+  });
+  const mist = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), mistMat, MIST_N);
+  {
+    const m4 = new THREE.Matrix4(), mr = rng(4404);
+    for (let i = 0; i < MIST_N; i++) {
+      let x, z;
+      for (let t = 0; t < 20; t++) { x = PARK.x0 + 20 + mr() * (PARK.x1 - PARK.x0 - 40); z = PARK.z0 + 90 + mr() * (PARK.z1 - PARK.z0 - 100); if (parkKind(x, z) !== K.FIRM && parkKind(x, z) !== K.SEA) break; }
+      const sz = 26 + mr() * 30; m4.makeScale(sz, sz, sz); m4.setPosition(x, WL + 0.9 + mr() * 0.9, z); mist.setMatrixAt(i, m4);
+    }
+  }
+  mist.frustumCulled = false; mist.visible = false; mist.renderOrder = 3; group.add(mist);
+
+  yield api;
+  yield 'body';
+  yield* mergeSteps(S, body.geometry);
+  yield 'neon';
+  yield* mergeSteps(N, neon.geometry);
+  stats.tris = Math.round((body.geometry.attributes.position.count + neon.geometry.attributes.position.count) / 3);
+  yield 'terrain';
+  yield* terrain;
+  stats.groundTris = groundGeo.index.count / 3;
+  // the ocean's marsh tint (world/sky.js reads it inside the park's rectangle)
+  yield 'mask';
+  if (ocean && ocean.uniforms.uPMask) { ocean.uniforms.uPMask.value = yield* waterMask(G); ocean.uniforms.uPMaskR.value.set(G.x0, G.z0, G.w, G.h); }
+  yield* lagoon.build();
+  for (const sp of species) {
+    yield 'plants';
+    sp.mats = new Float64Array(sp.max * 16); sp.chunks = Array.from({ length: CNX * CNZ }, () => []);
+  }
   {
     const pr = rng(8080), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), s3 = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
+    // Reuse fixed exclusion zones for all candidate cells. Keep the seeded
+    // placement order and the same strict edge tests across yields.
+    const circles = [
+      ...SLALOM.pts.map(([x, z]) => ({ x, z, r2: 49 })),
+      { ...PARK_DOCK.ring, r2: 81 },
+      ...PARK_DOCK.slots.map(({ x, z }) => ({ x, z, r2: 25 })),
+      ...MUDBANKS.map(([x, z, r]) => ({ x, z, r2: (r * 0.9) ** 2 })),
+    ];
+    const ramps = RAMPS.map(r => ({ x: r.x, z: r.z, sin: Math.sin(r.yaw), cos: Math.cos(r.yaw) }));
     const keepClear = (x, z) => {
-      for (const [gx, gz] of SLALOM.pts) if (Math.hypot(x - gx, z - gz) < 7) return true;
-      for (const rp of RAMPS) { const dx = x - rp.x, dz = z - rp.z, a = dx * Math.sin(rp.yaw) + dz * Math.cos(rp.yaw), b = dx * Math.cos(rp.yaw) - dz * Math.sin(rp.yaw); if (Math.abs(b) < 4 && a > -22 && a < 30) return true; }
-      if (Math.hypot(x - PARK_DOCK.ring.x, z - PARK_DOCK.ring.z) < 9 || PARK_DOCK.slots.some((s) => Math.hypot(x - s.x, z - s.z) < 5)) return true;
+      for (const c of circles) {
+        const dx = x - c.x, dz = z - c.z;
+        if (dx * dx + dz * dz < c.r2) return true;
+      }
+      for (const rp of ramps) {
+        const dx = x - rp.x, dz = z - rp.z, a = dx * rp.sin + dz * rp.cos;
+        if (a > -22 && a < 30 && Math.abs(dx * rp.cos - dz * rp.sin) < 4) return true;
+      }
       if (x > BW.xW - 2.5 && x < BW.xE + 2.5 && z > BW.zN - 2.5 && z < BW.zS + 2.5 && !(x > BW.xW + 2.5 && x < BW.xE - 2.5 && z > BW.zN + 2.5 && z < BW.zS - 2.5)) return true;
       for (const sp of BW.spurs) if (Math.abs(z - sp.z) < 2.5 && (x - sp.x0) * sp.dir > -2 && (x - sp.x0) * sp.dir < 11) return true;
-      for (const [mx, mz, mr] of MUDBANKS) if (Math.hypot(x - mx, z - mz) < mr * 0.9) return true;
       if (linkHit(LANTERN, x, z, 1.5)) return true;                         // nothing grows through the causeway's deck
       return false;
     };
     const add = (sp, x, y, z, s, yaw) => {
       if (sp.n >= sp.max) return;
       const c = Math.floor((x - G.x0) / CHUNK) + Math.floor((z - G.z0) / CHUNK) * CNX;
-      sp.chunks[c].push(sp.mats.length / 16);
+      sp.chunks[c].push(sp.n);
       m4.compose(v.set(x, y, z), q.setFromAxisAngle(UP, yaw), s3.set(s, s * (0.85 + pr() * 0.4), s));
-      for (let k = 0; k < 16; k++) sp.mats.push(m4.elements[k]);
+      for (let k = 0; k < 16; k++) sp.mats[sp.n * 16 + k] = m4.elements[k];
       sp.n++;
     };
+    let cell = 0;
     for (let z = PARK.z0; z < PARK.z1; z += 1.45) for (let x = PARK.x0; x < PARK.x1; x += 1.45) {
+      if (!(cell++ % 24)) yield 'scatter';
       const jx = x + (pr() - 0.5) * 1.3, jz = z + (pr() - 0.5) * 1.3, k = parkKind(jx, jz), b = parkBed(jx, jz);
       if (k === K.SEA || k === K.FIRM) {
         // cattails along the firm banks
@@ -931,10 +1071,11 @@ export function buildPark(scene, L, renderer, ocean) {
     }
   }
   for (const sp of species) {
+    yield 'instances';
+    sp.mats = sp.mats.subarray(0, sp.n * 16);
     stats.plants[sp.id] = sp.n;
-    sp.mesh = new THREE.InstancedMesh(sp.geo, pmat, Math.max(1, sp.n));
-    sp.mesh.count = 0; sp.mesh.frustumCulled = false; sp.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    group.add(sp.mesh);
+    const matrices = new Float32Array(Math.max(1, sp.n) * 16);
+    sp.mesh.instanceMatrix = new THREE.InstancedBufferAttribute(matrices, 16).setUsage(THREE.DynamicDrawUsage);
   }
   let lodT = 0, lodX = 1e9, lodZ = 1e9, lodYaw = 0;
   const _fd = new THREE.Vector3();
@@ -975,46 +1116,7 @@ export function buildPark(scene, L, renderer, ocean) {
   }
   quality.on(() => { lodT = 0; plantLod({ position: { x: lodX, z: lodZ } }, true); });
 
-  // ---------------------------------------------------------------- dawn mist over the flats
-  const MIST_N = quality.high ? 26 : 12;
-  const mistU = { uMist: { value: 0 }, uMistC: { value: new THREE.Color('#e8eef2') }, uTime: timeU };
-  const mistMat = new THREE.ShaderMaterial({
-    uniforms: mistU, transparent: true, depthWrite: false, fog: false,
-    vertexShader: /* glsl */`
-      uniform float uTime; varying vec2 vUv; varying float vA;
-      void main(){
-        vUv = uv;
-        vec3 c = (instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
-        float sz = length(instanceMatrix[0].xyz);
-        c.x += sin(uTime * 0.05 + c.z * 0.1) * 6.0; c.z += cos(uTime * 0.04 + c.x * 0.1) * 4.0;
-        vec4 mv = viewMatrix * vec4(c, 1.0);
-        mv.xy += position.xy * vec2(sz, sz * 0.32);
-        vA = smoothstep(4.0, 30.0, -mv.z) * (1.0 - smoothstep(260.0, 420.0, -mv.z));
-        gl_Position = projectionMatrix * mv;
-      }`,
-    fragmentShader: /* glsl */`
-      uniform float uMist; uniform vec3 uMistC; varying vec2 vUv; varying float vA;
-      void main(){
-        vec2 p = vUv - 0.5; float a = max(0.0, 1.0 - length(p * vec2(1.0, 1.6)) * 2.0);
-        gl_FragColor = vec4(uMistC, a * a * uMist * vA * 0.3);
-      }`,
-  });
-  const mist = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), mistMat, MIST_N);
-  {
-    const m4 = new THREE.Matrix4(), mr = rng(4404);
-    for (let i = 0; i < MIST_N; i++) {
-      let x, z;
-      for (let t = 0; t < 20; t++) { x = PARK.x0 + 20 + mr() * (PARK.x1 - PARK.x0 - 40); z = PARK.z0 + 90 + mr() * (PARK.z1 - PARK.z0 - 100); if (parkKind(x, z) !== K.FIRM && parkKind(x, z) !== K.SEA) break; }
-      const sz = 26 + mr() * 30; m4.makeScale(sz, sz, sz); m4.setPosition(x, WL + 0.9 + mr() * 0.9, z); mist.setMatrixAt(i, m4);
-    }
-  }
-  mist.frustumCulled = false; mist.visible = false; mist.renderOrder = 3; group.add(mist);
-
   partDone('plantsMist');
-  // ---------------------------------------------------------------- the far-away silhouette (world/districts.js)
-  const silBoxes = [[PARK.x0 + 30, PARK.x1 - 20, PARK.z0 + 20, PARK.z1 - 25, 0.35, '#6b7a44', 0], [-935, -846, 280, 388, 0.7, '#6f9a4a', 0], [-1034, -980, 296, 366, 0.7, '#6f9a4a', 0],
-    [TOWER.x - 2.5, TOWER.x + 2.5, TOWER.z - 2.5, TOWER.z + 2.5, 21, '#6e4e32', 0], [O.x - 6, O.x + 6, O.z - 4, O.z + 4, 5.2, '#b88b5a', 0], [BRIDGE.x - 4, BRIDGE.x + 4, BRIDGE.z0, BRIDGE.z1, 2.6, '#5c4028', 0],
-    [BW.xW - 6, BW.xE + 4, BW.zN - 6, BW.zS + 6, 8.5, '#587d3a', 0], [-1030, -990, 300, 360, 8, '#587d3a', 0], [-1060, -990, 418, 440, 4.5, '#2e6b38', 0]];
 
   // ---------------------------------------------------------------- per frame
   let lastGold = -1;
@@ -1025,12 +1127,14 @@ export function buildPark(scene, L, renderer, ocean) {
     plantLod(cam, false);
     phase2(cam, env);
     const h = env.tod;
-    // west clearing campfire flames & warm ember halo: lit from dusk to dawn, out in rain, culled when far
-    const cNear = Math.hypot(cam.position.x - CAMPFIRE.x, cam.position.z - CAMPFIRE.z) < (quality.high ? 145 : 110);
+    const campNearAtNight = (h > 18.1 || h < 5.6)
+      && Math.hypot(cam.position.x - CAMPFIRE.x, cam.position.z - CAMPFIRE.z) < (quality.high ? 145 : 110);
     const cRain = env.w ? env.w.rain || 0 : 0;
-    const ck = cNear ? (h > 18.1 || h < 5.6 ? 1 : 0) * (1 - Math.min(1, cRain * 1.5)) : 0;
+    const ck = campNearAtNight ? 1 - clamp(cRain / 0.6, 0, 1) : 0;
     campState.fire.mesh.material.uniforms.uK.value = ck;
     campState.fire.mesh.visible = ck > 0.02;
+    // Ordinary rain leaves low embers in the ring. Heavy rain douses those too.
+    campEmbers.visible = campNearAtNight && !campState.fire.mesh.visible && cRain <= 0.65;
     if (Math.abs(ck - campState.lit) > 0.01) {
       campState.lit = ck;
       glow.set(campState.fg, CAMPFIRE.x, 0.72, CAMPFIRE.z, '#ff8e30', ck * 3.4, ck * 0.4);
@@ -1044,38 +1148,16 @@ export function buildPark(scene, L, renderer, ocean) {
     if (mist.visible && env.cur && env.cur.fog) mistU.uMistC.value.copy(env.cur.fog).lerp(new THREE.Color('#ffffff'), 0.55);
     void dt;
   }
+  yield 'lod';
   plantLod({ position: { x: OUTPOST.x, z: OUTPOST.z } }, true);
-  group.visible = true;
+
 
   stats.lamps = Object.fromEntries(Object.entries(nightLamps).map(([k, v]) => [k, v.length]));
-  const api = {
-    env: null,             // world/environment.js (main.js sets it once it exists)
-    group, rings, rails, glow, species, stats, silBoxes, bins, setLid, lidA, P2, nightLamps, poolLamps, campState, bankStakes,
-    groundCanvas: smallCopy(gc, 256, Math.round(256 * G.h / G.w)), lampTex,
-    update,
+  yield;
+  Object.assign(api, {
+    glow, species, P2, campState, lampTex, update, lod: plantLod,
     setLights(neonK) { neonMat.color.setScalar((0.45 + neonK * 0.95) * (1 + hdr.neon * neonK * 0.6)); },
-    lod: plantLod,
-    // the park's own placement check (debug.beachCheck adds it): nothing growing or standing where it must not
-    //   the road, the plaza and the car park; the slalom rings and the dock ramps' run-ups; the airboat dock and its
-    //   rental slots; the boardwalk's deck; the panther's clearing; in front of Sunny's counter
-    check() {
-      const bad = [], zones = [
-        { what: 'park road', x0: PROAD.x0, x1: PROAD.x1, z0: BRIDGE.z1, z1: PROAD.z1 },
-        { what: 'plaza', x0: PLAZA.x0, x1: PLAZA.x1, z0: PLAZA.z0, z1: PLAZA.z1 }, { what: 'car park', x0: CARPARK.x0, x1: CARPARK.x1, z0: CARPARK.z0, z1: CARPARK.z1 },
-        ...BW.runs.map((rn) => (rn.along === 'z' ? { what: 'boardwalk', x0: rn.x - 1.3, x1: rn.x + 1.3, z0: BW.zN, z1: BW.zS } : { what: 'boardwalk', x0: BW.xW, x1: BW.xE, z0: rn.z - 1.3, z1: rn.z + 1.3 })),
-      ];
-      const circles = [...SLALOM.pts.map(([x, z]) => ({ what: 'slalom ring', x, z, r: 5 })), ...PARK_DOCK.slots.map((s) => ({ what: 'airboat slot', x: s.x, z: s.z, r: 3.5 })), { what: 'panther clearing', x: CLEARING.x, z: CLEARING.z, r: CLEARING.r - 1 }];
-      const inZone = (x, z, r) => zones.find((q) => x + r > q.x0 && x - r < q.x1 && z + r > q.z0 && z - r < q.z1) || circles.find((c) => Math.hypot(x - c.x, z - c.z) < c.r + r);
-      const ramp = (x, z) => RAMPS.find((rp) => { const dx = x - rp.x, dz = z - rp.z, a = dx * Math.sin(rp.yaw) + dz * Math.cos(rp.yaw), b = dx * Math.cos(rp.yaw) - dz * Math.sin(rp.yaw); return Math.abs(b) < 2.2 && a > -16 && a < 18; });
-      const test = (what, x, z, r) => { const q = inZone(x, z, r); if (q) bad.push({ what, x: +x.toFixed(1), z: +z.toFixed(1), zone: q.what }); else if (ramp(x, z)) bad.push({ what, x: +x.toFixed(1), z: +z.toFixed(1), zone: 'ramp run-up' }); };
-      for (const sp of species) for (let i = 0; i < sp.n; i++) test(sp.id, sp.mats[i * 16 + 12], sp.mats[i * 16 + 14], 0.3);
-      for (const s of bankStakes) test('bank stake', s.x, s.z, 0.12);
-      for (const t of [...TREES.cypress, ...TREES.mangroves]) test('tree', t.x, t.z, 1.0);
-      for (const p of palms) test('palm', p.x, p.z, 0.5);
-      for (const o of P.cols) { const x = o.c ? o.x : (o.x0 + o.x1) / 2, z = o.c ? o.z : (o.z0 + o.z1) / 2; if (!inPark(x, z, 10) || o.y0 !== undefined || o.tag === 'lot-island' || (o.c ? o.r : 0) > 3) continue; if ((o.c && o.r < 1) || (!o.c && o.x1 - o.x0 < 3 && o.z1 - o.z0 < 3)) { const q = circles.find((c) => Math.hypot(x - c.x, z - c.z) < c.r) || zones.find((zz) => zz.what !== 'boardwalk' && x > zz.x0 && x < zz.x1 && z > zz.z0 && z < zz.z1); if (q) bad.push({ what: 'prop', x: +x.toFixed(1), z: +z.toFixed(1), zone: q.what }); } }
-      return bad;
-    },
-  };
+  });
   return api;
 }
 

@@ -14,7 +14,7 @@ import json
 import time
 from pathlib import Path
 
-from common import ARGS, CHROME, ROOT, sync_playwright
+from common import ARGS, CHROME, ROOT, sync_playwright, wait_world
 
 INSPECT_JS = """() => {
     const g = __neon, s = g.scene, sh = g.shadows;
@@ -405,6 +405,7 @@ def boot_tier(browser, html, level, width=480, height=270):
             page.evaluate("__neon.debug.skip()")
         except Exception:
             pass
+    wait_world(page)  # T-039: inspect the finished world, not the progressive boot
     post = page.evaluate(INSPECT_JS)
     return page, errors, round(boot_ms, 1), pre, post
 

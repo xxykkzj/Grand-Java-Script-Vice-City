@@ -203,7 +203,8 @@ export function buildGround(scene, L, renderer) {
   return smallCopy(canvas);                 // the minimap only needs a small copy; the big canvas stays with its texture
 }
 
-export function buildCity(scene0, L) {
+export function buildCity(scene0, L, plan) {
+  const batch = plan ? plan.merge : merge;
   const partDone = phases('buildCity');
   // everything the old town draws goes in one group, so it can be swapped for a silhouette from far away
   const scene = new THREE.Group();
@@ -384,11 +385,11 @@ export function buildCity(scene0, L) {
   partDone('pierBeach');
   // --- merged meshes
   const bodyMat = shadowTag(new THREE.MeshLambertMaterial({ vertexColors: true }), true, true);
-  const body = shadowStatic(new THREE.Mesh(merge(solid), bodyMat));   // casts through tiles (world/shadows.js)
+  const body = shadowStatic(new THREE.Mesh(batch(solid), bodyMat));   // casts through tiles (world/shadows.js)
   tagWaterfront(body, 'old', 'solid');
   scene.add(body);
   const neonMat = new THREE.MeshBasicMaterial({ vertexColors: true });
-  scene.add(tagWaterfront(new THREE.Mesh(merge(neon), neonMat), 'old', 'glow'));
+  scene.add(tagWaterfront(new THREE.Mesh(batch(neon), neonMat), 'old', 'glow'));
   // (its own material: the deck goes wet in the rain like the streets, world/wetDeck.js)
   causeway.add(tagWaterfront(shadowStatic(new THREE.Mesh(merge(spanSolid), wetDeckMaterial('halcyon'))), 'causeway', 'solid'),
     tagWaterfront(new THREE.Mesh(merge(spanNeon), neonMat), 'causeway', 'glow'));

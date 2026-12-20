@@ -21,7 +21,7 @@ import { onLand, seaPull, MPIER } from '../world/layout.js';
 import { inChannelX } from '../world/causewaySpan.js';
 import { LANTERN, linkWaterGap } from '../world/links.js';
 import { waveAt, SEA, waveU, shoreDist } from '../world/waves.js';
-import { BOAT_TYPES, AI_TYPES, RENT_TYPES, ROUTES, BERTHS, RENTAL_SITES, RENT_FEE, TEST_SPOT, BOAT_IDS, PONTOON_X, siteType, siteFee } from './boatmodels.js';
+import { BOAT_TYPES, AI_TYPES, RENT_TYPES, ROUTES, BERTHS, RENTAL_SITES, RENT_FEE, TEST_SPOT, BOAT_IDS, PONTOON_X, siteType, siteFee, mooredBoatLights, boatStripBatch } from './boatmodels.js';
 import { parkBed, parkKind, parkFirmD, inParkGrid, RAMPS as PARK_RAMPS, K as PK } from '../world/park.js';
 import { createWater } from './wake.js';
 import { createGlow } from '../world/glow.js';
@@ -58,6 +58,24 @@ function marigoldModel() {
   ]) };
 }
 const MARIGOLD = { id: 'marigold', name: 'Marigold', L: 14, B: 4, draft: 0.8, mass: 9, wave: 2.1, speed: 8.5, wake: 0.4, ...marigoldModel() };
+const STRIP_HALOS = {
+  jetski: [0, 0.78, 0.56, '#ff9ac8', 0.65],
+  runabout: [0, 0.76, -3.06, '#7fe0ff', 1.1],
+  sport: [1.48, 2.82, -1.5, '#ff9ac8', 1.65],
+  motor: [2.35, 2.45, -0.45, '#ffd9a0', 2.1],
+  airboat: [0, 0.54, 2.6, '#ffd9a0', 0.8],
+  kayak: [0, 0.23, 1.78, '#ffd9a0', 0.45],
+  ferry: [3.18, 3.30, 1.6, '#ffd9a0', 2.5],
+  sailA: [0, 12.16, 1.2, '#ff9ac8', 1.25],
+  sailB: [0, 12.16, 1.2, '#7fe0ff', 1.25],
+  fisher: [1.37, 2.70, 1.2, '#ffd9a0', 1.6],
+  marigold: [0, 7.18, 1.1, '#ffd9a0', 1.65],
+  mooredCruiser: [0, 1.86, -0.8, '#ffd9a0', 1.1],
+  mooredSail: [0, 6.92, 0, '#ffd9a0', 1.1],
+  mooredMarina: [0, 7.06, 0, '#ffd9a0', 1.1],
+  houseboat: [0, 0.12, 3.27, '#ff9ac8', 1.2],
+};
+const HULL_GLOWS = 5;       // three nav lights, deck light, strip halo
 const DRIFTWOOD = LANTERN.bascules.find((b) => b.id === 'driftwood');
 const SOUTH = 105, NORTH = 155, CROSSING = SOUTH + NORTH, WAIT = 26;
 
@@ -93,7 +111,15 @@ export function createBoats(game, scene) {
   const S = { aboard: null, test: null, wait: null, rent: null, lastE: 0, msgT: 0, seaT: 0, lap: 0, rush: 0, air: 0, saveKey: '', camK: 0, hopCd: 0 };
   const stats = { bought: 0, rides: 0, rentals: 0, returns: 0, tests: 0, dives: 0, climbs: 0, sunk: 0, salvaged: 0, hops: 0, slaps: 0, bumps: 0, beached: 0, sleeps: 0, waits: 0, drinks: 0 };
   const boats = [];
-  const glow = createGlow(scene, 84);
+  const moored = mooredBoatLights(L, MPIER);
+  const fleetCapacity = RENTAL_SITES.reduce((n, site) => n + site.slots.length, 0) +
+    Object.keys(ROUTES).length + 1 + 2 * BOAT_IDS.length;        // ketch, owned hulls and reusable test/loan hulls
+  const glow = createGlow(scene, fleetCapacity * HULL_GLOWS + moored.length);
+  glow.points.name = 'boat-halos';
+  const lightLevel = { value: 0 };
+  const lights = boatStripBatch(scene, [...Object.keys(BOAT_TYPES), ...Object.keys(RENT_TYPES), ...Object.keys(AI_TYPES),
+    MARIGOLD.id, ...new Set(moored.map((b) => b.id))], fleetCapacity + moored.length, lightLevel, game.ocean);
+  const freeGlows = [];
   let gN = 0;
 
   // ---------------------------------------------------------------- the craft
@@ -111,9 +137,9 @@ export function createBoats(game, scene) {
     const b = {
       boat: true, kind: 'boat', type: id, spec: T, label: T.model || T.name, role, mesh, mat, x: at.x, y: WL, z: at.z, yaw: at.yaw, vx: 0, vz: 0, vy: 0, yawRate: 0, tx: 0, tz: 0, heave: 0,
       air: false, airVy: 0, len: T.L, radius: T.B / 2, mass: T.mass, home: { x: at.x, z: at.z, yaw: at.yaw }, driven: false, down: null, wk: { last: null }, emit: { x: at.x, z: at.z }, rip: extra.rip ?? Math.random() * 2,
-      off: false, slapCd: 0, lastSurf: null, lastBow: 0, idleT: 0, g: gN, perf: 1, parts, fanSpin: 0, rudder: 0, ...extra,
+      off: false, slapCd: 0, lastSurf: null, lastBow: 0, idleT: 0, g: freeGlows.pop() ?? gN++ * HULL_GLOWS,
+      perf: 1, parts, fanSpin: 0, rudder: 0, ...extra,
     };
-    gN += 4;
     if (role !== 'ai') resetDamage(b);
     boats.push(b);
     return b;
@@ -192,8 +218,8 @@ export function createBoats(game, scene) {
   }
   const toLocal = (b, wx, wz) => { const dx = wx - b.x, dz = wz - b.z, c = Math.cos(b.yaw), s = Math.sin(b.yaw); return [dx * c - dz * s, dx * s + dz * c]; };
   // the hull as a row of circles (bow tip smaller)
-  function circles(b) {
-    const T = b.spec, n = Math.max(1, Math.round(T.L / T.B)), r = T.B * 0.48, fx = Math.sin(b.yaw), fz = Math.cos(b.yaw), out = [];
+  function circles(b, T = b.spec) {
+    const n = Math.max(1, Math.round(T.L / T.B)), r = T.B * 0.48, fx = Math.sin(b.yaw), fz = Math.cos(b.yaw), out = [];
     for (let i = 0; i < n; i++) { const o = n === 1 ? 0 : -T.L / 2 + r + (T.L - 2 * r) * i / (n - 1); out.push([b.x + fx * o, b.z + fz * o, i === n - 1 && n > 1 ? r * 0.8 : r]); }
     return out;
   }
@@ -350,6 +376,43 @@ export function createBoats(game, scene) {
   // the sea's soft edge (the same as the helicopter's), and what is solid: seawalls, piers, the causeway, pontoons,
   // buoys, moored boats
   const P2 = { x: 0, z: 0 };
+  // Physics needs the displacement. Recovery only needs to know whether any contact occurred,
+  // even if a second obstacle would push the circle back to its starting point.
+  function pushMarine(p, r) {
+    let hit = pushFromSolids(p, r, -2);
+    for (const q of BOXES) if (pushOut(p, r, q)) hit = true;
+    for (const q of CIRCLES) {
+      const dx = p.x - q[0], dz = p.z - q[1], d = Math.hypot(dx, dz), m = q[2] + r;
+      if (d >= m) continue;
+      hit = true;
+      if (d > 1e-4) { p.x += dx / d * (m - d); p.z += dz / d * (m - d); }
+    }
+    return hit;
+  }
+  // A rental can return to its stand between save and load. Sample stationary
+  // hulls once per search and leave encounters with moving boats to pairs().
+  function stationaryHulls(self) {
+    const occupied = [];
+    for (const b of boats) {
+      if (b === self || b.off || b.down || b.air || b.role === 'ai' || b.driven) continue;
+      if (b.vx || b.vz || b.yawRate) continue;
+      occupied.push(...circles(b));
+    }
+    return occupied;
+  }
+  function hullClear(spec, p, occupied = stationaryHulls(p)) {
+    const { x, z, yaw } = p;
+    if (!Number.isFinite(x) || !Number.isFinite(z) || !Number.isFinite(yaw) ||
+        seaPull(x, z).over >= -40 || depthAt(x, z) <= spec.draft + 0.2 || onDeck(x, z)) return false;
+    if (spec.kind === 'airboat' && airFirm(x, z)) return false;
+    for (const [cx, cz, r] of circles(p, spec)) {
+      if (pushMarine({ x: cx, z: cz }, r) || game.saves.blocked(cx, WL, cz, r)) return false;
+      for (const [x, z, radius] of occupied) {
+        if (Math.hypot(cx - x, cz - z) < r + radius) return false;
+      }
+    }
+    return true;
+  }
   function bounds(b, dt) {
     const sp = seaPull(b.x, b.z);
     if (sp.over > -40) {
@@ -361,9 +424,7 @@ export function createBoats(game, scene) {
     let impact = 0, hx = 0, hz = 0;
     for (const c of circles(b)) {
       P2.x = c[0]; P2.z = c[1];
-      pushFromSolids(P2, c[2], -2);
-      for (const q of BOXES) pushOut(P2, c[2], q);
-      for (const q of CIRCLES) { const dx = P2.x - q[0], dz = P2.z - q[1], d = Math.hypot(dx, dz), m = q[2] + c[2]; if (d < m && d > 1e-4) { P2.x += dx / d * (m - d); P2.z += dz / d * (m - d); } }
+      pushMarine(P2, c[2]);
       const dx = P2.x - c[0], dz = P2.z - c[1], d = Math.hypot(dx, dz);
       if (d > 1e-5) {
         const nx = dx / d, nz = dz / d, vn = b.vx * nx + b.vz * nz;
@@ -437,23 +498,32 @@ export function createBoats(game, scene) {
 
   function sailMarigold(dt) {
     const { tod, day } = env, hour = day * 24 + tod;
-    const seek = lastHour === null || hour < lastHour || hour - lastHour > 0.5;
+    const seek = lastHour === null || hour < lastHour || hour - lastHour > Math.max(0.5, env.clockAdvance + 1e-8);
     lastHour = hour;
-    const b = marigold, returning = tod >= NIGHT, start = returning ? NIGHT : 18;
-    if (!game.started || tod < start) { b.off = true; eveningLeg = null; return; }
-    const mid = returning ? NORTH : SOUTH, hold = mid - WAIT, clear = mid + WAIT + b.len / 2;
-    const planned = clamp((tod - start) * 2, 0, 1) * CROSSING;
-    const newLeg = !eveningLeg || eveningLeg.start !== start || eveningLeg.day !== day;
-    // An uninterrupted wait can outlast the timetable. At the return hour, an inbound
-    // boat still south of the span can turn back without going through an occupied deck.
-    if (!seek && newLeg && returning && eveningLeg?.distance < SOUTH) {
-      eveningLeg = { start, day, distance: CROSSING - eveningLeg.distance, bell: true };
-    } else if (seek || newLeg) {
+    const b = marigold, wantsReturn = tod >= NIGHT, sternClear = WAIT + b.len / 2;
+    if (!game.started || tod < 18) { b.off = true; eveningLeg = null; return; }
+    if (seek || !eveningLeg || eveningLeg.day !== day) {
+      const start = wantsReturn ? NIGHT : 18, mid = wantsReturn ? NORTH : SOUTH;
+      const hold = mid - WAIT, clear = mid + sternClear;
+      const planned = clamp((tod - start) * 2, 0, 1) * CROSSING;
       const distance = planned >= clear ? planned : Math.min(planned, hold);
       eveningLeg = { start, day, distance, bell: distance >= clear };
       b.wk.last = null;
     }
-    const leg = eveningLeg, before = leg.distance, open = DRIFTWOOD.state === 'open';
+    const leg = eveningLeg;
+    if (wantsReturn && leg.start !== NIGHT) {
+      const southOfHold = leg.distance <= SOUTH - WAIT;
+      // Finish clearing the open span before turning. Reversing the route preserves the hull's position.
+      if (southOfHold || leg.distance >= SOUTH + sternClear) {
+        leg.start = NIGHT;
+        leg.distance = CROSSING - leg.distance;
+        leg.bell = southOfHold;
+      }
+    }
+    const returning = leg.start === NIGHT, mid = returning ? NORTH : SOUTH;
+    const hold = mid - WAIT, clear = mid + sternClear;
+    const planned = wantsReturn && !returning ? clear : clamp((tod - leg.start) * 2, 0, 1) * CROSSING;
+    const before = leg.distance, open = DRIFTWOOD.state === 'open';
     let target = Math.max(planned, before);
     if (before < clear) {
       if (open && target >= hold) target = Math.max(target, clear);
@@ -944,7 +1014,6 @@ export function createBoats(game, scene) {
     water.update(dt, game.sea && game.sea.under);
     sound(dt, v);
     for (const b of boats) draw(b);
-    glow.commit();
   }
   // wakes, spray, ripples (only where somebody could see them)
   function effects(b, dt, near, inp) {
@@ -997,7 +1066,7 @@ export function createBoats(game, scene) {
   function draw(b) {
     const m = b.mesh;
     m.visible = !b.off && (b !== marigold || Math.hypot(b.x - camera.position.x, b.z - camera.position.z) < 420);
-    if (!m.visible) { for (let i = 0; i < 4; i++) glow.hide(b.g + i); return; }
+    if (!m.visible) { hideHullGlows(b); return; }
     m.position.set(b.x, b.y, b.z); m.rotation.set(b.tx, b.yaw, b.tz, 'YXZ');
     // the airboat's fan and rudders are their own meshes (two more draw calls): only near the camera
     if (b.parts && b.parts.fan) { const near = Math.hypot(b.x - camera.position.x, b.z - camera.position.z) < 90; b.parts.fan.visible = b.parts.rudders.visible = near; }
@@ -1013,6 +1082,46 @@ export function createBoats(game, scene) {
       glow.set(b.g + 3, dk.x, dk.y, dk.z, '#ffd9a0', 4.2, 0);
     } else if (T.L > 8) { const dk = toWorld(b, 0, (T.deck ? T.deck[0].y : 1) + 1.6, -T.L * 0.3, {}); glow.set(b.g + 3, dk.x, dk.y, dk.z, '#ffd9a0', 4 + T.L * 0.3, 0); } else glow.hide(b.g + 3);
   }
+  function hideHullGlows(b) {
+    for (let i = 0; i < HULL_GLOWS; i++) glow.hide(b.g + i);
+  }
+  const mooredPose = new THREE.Object3D(), haloPos = new THREE.Vector3();
+  function stripHalo(slot, id, matrix, view) {
+    const [x, y, z, color, size] = STRIP_HALOS[id], m = matrix.elements;
+    // Select the near side for cabin halos so the hull cannot hide them.
+    const side = (view.position.x - m[12]) * m[0] + (view.position.z - m[14]) * m[2] < 0 ? -1 : 1;
+    haloPos.set(x * side, y, z).applyMatrix4(matrix);
+    glow.set(slot, haloPos.x, haloPos.y, haloPos.z, color, size);
+  }
+  const beforeRender = scene.onBeforeRender;
+  scene.onBeforeRender = function (renderer, world, view, target) {
+    beforeRender.call(this, renderer, world, view, target);
+    if (!glow.points.layers.test(view.layers)) return;
+    // The city clock's daytime floor gives street lighting a faint base even at noon.
+    lightLevel.value = Math.min(nightU.value, env.cur.lit / 0.14);
+    glow.points.visible = lightLevel.value > 0;
+    if (!glow.points.visible) { lights.hide(); return; }
+    // The world clock and camera both finish their updates after boat physics.
+    lights.begin(view);
+    for (const b of boats) {
+      if (b.mesh.visible && lights.add(b.type, b.mesh.matrix)) stripHalo(b.g + 4, b.type, b.mesh.matrix, view);
+      else glow.hide(b.g + 4);
+    }
+    moored.forEach((b, i) => {
+      const slot = fleetCapacity * HULL_GLOWS + i;
+      glow.hide(slot);
+      const group = game.districts.byName[b.area].group;
+      if (!group.visible || (b.id === 'houseboat' && !game.fronts.boat.visible)) return;
+      const y = b.y + (b.area === 'town' ? Math.sin(timeU.value * 0.9) * 0.1 : 0);
+      mooredPose.position.set(b.x, y, b.z);
+      mooredPose.rotation.y = b.yaw;
+      mooredPose.scale.set(b.sx, b.sy, b.sz);
+      mooredPose.updateMatrix();
+      if (lights.add(b.id, mooredPose.matrix)) stripHalo(slot, b.id, mooredPose.matrix, view);
+    });
+    lights.commit();
+    glow.commit();
+  };
   // engine (app/audioMixer.js passes the profile and revs), the water rushing past, the slap of the waves, lapping when still
   function sound(dt, v) {
     const b = v && v.boat ? v : S.aboard ? S.aboard.boat : null;
@@ -1100,6 +1209,7 @@ export function createBoats(game, scene) {
       if (v === S.test && !S.loan) out.push(['E', `end the test ride (${Math.max(0, Math.ceil(S.testT))} s)`]);
       else if (v === S.rent && nearRentalReturn(v) >= 0) out.push(['E', v.spec.kind === 'airboat' ? 'return the airboat' : v.spec.kind === 'kayak' ? 'return the kayak' : 'return the water scooter']);
       else out.push(['E', v.spec.deck ? 'leave the helm' : 'get off']);
+      if (game.tidewell?.repairNear()) out.push(['F', 'repair the hull']);
       out.push(['V', 'camera view']);
       return out;
     }
@@ -1123,7 +1233,8 @@ export function createBoats(game, scene) {
   function touchButtons() {
     if (game.lantern.keeperLog?.near()) return [['KeyE', 'READ LOG']];
     const v = game.vehicle;
-    if (v && v.boat) return [['KeyS', 'REVERSE'], ['KeyE', v === S.test && !S.loan ? 'END' : v === S.rent && nearRentalReturn(v) >= 0 ? 'RETURN' : v.spec.deck ? 'LEAVE HELM' : 'GET OFF'], ...(v.spec.kind === 'jetski' ? [['Space', 'JUMP']] : v.spec.kind === 'airboat' ? [['Space', 'HORN']] : [])];
+    if (v && v.boat) return [['KeyS', 'REVERSE'], ['KeyE', v === S.test && !S.loan ? 'END' : v === S.rent && nearRentalReturn(v) >= 0 ? 'RETURN' : v.spec.deck ? 'LEAVE HELM' : 'GET OFF'], ...(v.spec.kind === 'jetski' ? [['Space', 'JUMP']] : v.spec.kind === 'airboat' ? [['Space', 'HORN']] : []),
+      ...(game.tidewell?.repairNear() ? [['KeyF', 'REPAIR']] : [])];
     if (v) return null;
     if (game.swim && game.swim.wet) { const b = ladderNear(player.pos.x, player.pos.z); if (b) return [['KeyE', 'CLIMB ABOARD'], ...game.swim.touchButtons().filter((q) => q[0] !== 'KeyE')]; return nearSite() >= 0 ? [['KeyE', 'RENT'], ...game.swim.touchButtons().filter((q) => q[0] !== 'KeyE')] : null; }
     if (S.aboard) {
@@ -1148,13 +1259,57 @@ export function createBoats(game, scene) {
     if (!b || b.role !== 'own' || b.down) return null;
     return { b, moving: Math.hypot(b.vx, b.vz) > 3 || b.air, helm: v === b };
   };
+  // Old slots can predate a shoreline. Keep the heading and find the closest clear
+  // approach on expanding rings, refining each candidate on the first clear ring.
+  function nearestWater(spec, p, occupied) {
+    const { x, z, yaw } = p;
+    if (hullClear(spec, p, occupied)) return { x, z, yaw };
+    let best = null, distance = Infinity;
+    for (let radius = 0.25; radius < 600; radius *= 1.25) {
+      for (let i = 0; i < 32; i++) {
+        const a = i * PI / 16, dx = Math.cos(a), dz = Math.sin(a);
+        const at = d => ({ x: x + dx * d, z: z + dz * d, yaw });
+        let lo = 0, hi = Math.min(radius, distance);
+        if (!hullClear(spec, at(hi), occupied)) continue;
+        while (hi - lo > 0.001) {
+          const mid = (lo + hi) / 2;
+          if (hullClear(spec, at(mid), occupied)) hi = mid; else lo = mid;
+        }
+        if (hi < distance) { best = at(hi); distance = hi; }
+      }
+      if (best) return best;
+    }
+    return null;
+  }
+  function savedSpot(w) {
+    const spec = BOAT_TYPES[w.id], occupied = stationaryHulls(own[w.id]);
+    return nearestWater(spec, w, occupied) || nearestWater(spec, BERTHS[w.id], occupied);
+  }
+  function boatSpot(b) {
+    return !b.air && !b.down && Math.abs(b.y - WL) < 1 && hullClear(b.spec, b)
+      ? { x: b.x, z: b.z, yaw: b.yaw } : null;
+  }
+  function boatFallback(b, last) {
+    const occupied = stationaryHulls(b);
+    if (last?.boat === b && hullClear(b.spec, last, occupied)) return last;
+    return nearestWater(b.spec, b.home, occupied);
+  }
+  function snapshot(last) {
+    const o = aboardOwned();
+    if (!o) return null;
+    const p = boatSpot(o.b) || boatFallback(o.b, last);
+    return p && { id: o.b.type, x: p.x, z: p.z, yaw: p.yaw, helm: o.helm };
+  }
   function resumeAboard(w) {
     ensureOwned();
     const b = own[w.id]; if (!b || b.off) return false;
-    // somewhere sensible: where she was if that is open water, else her berth
-    const okSea = depthAt(w.x, w.z) > b.spec.draft + 0.2 && seaPull(w.x, w.z).over < -40;
-    if (okSea) Object.assign(b, { x: w.x, z: w.z, yaw: w.yaw, vx: 0, vz: 0, yawRate: 0 }); else home(b);
-    if (w.helm || !b.spec.deck) takeHelm(b); else boardDeck(b);
+    const spot = savedSpot(w);
+    if (!spot) return false;
+    Object.assign(b, spot, { vx: 0, vz: 0, yawRate: 0 });
+    if (w.helm || !b.spec.deck) {
+      takeHelm(b);
+      player.pos.set(b.x, b.y, b.z);
+    } else boardDeck(b);
     game.cam.yaw = b.yaw; game.cam.pitch = 0.2; game.cam.snap(b);
     return true;
   }
@@ -1178,7 +1333,19 @@ export function createBoats(game, scene) {
     // an Act II perk (game/jobs2.js): the craft is yours (at your berth) and painted
     gift(id, tint) { if (!owns(id)) { if (!save.boats) save.boats = []; save.boats.push(id); ensureOwned(); home(own[id]); } api.tint(id, tint); return true; },
     tint(id, c) { const b = own[id]; if (!b) return false; b.tint = c; b.mat.color.set(c); return true; },
-    update, deck, pose, camLate, interact, hint, touchButtons, blips, seatNear, seatedView, wait, aboardOwned, resumeAboard, toWorld, ensureOwned,
+    update, deck, pose, camLate, interact, hint, blips, seatNear, seatedView, wait, aboardOwned, resumeAboard, toWorld, ensureOwned,
+    // Tidewell's quay uses the existing contextual touch controls.
+    touchButtons: () => touchButtons() || game.tidewell?.touchButtons(),
+    repairActive(price) {
+      const b = game.vehicle;
+      if (!b?.boat || b.down || b.off || b.hp >= b.maxHp) { audio.blip(false); return 'THE HULL IS ALREADY SOUND'; }
+      if (game.money < price) { audio.blip(false); return `HULL REPAIR COSTS $${price}`; }
+      game.money -= price;
+      resetDamage(b);
+      audio.cash();
+      game.persist();
+      return `HULL REPAIRED · $${price}`;
+    },
     // put somewhere else entirely (a respawn, a warp, a door, a scene): off the boat, the boat stays where she is
     drop() { const v = game.vehicle; if (v && v.boat) { v.driven = false; game.vehicle = null; game.mode = 'foot'; } if (S.aboard) { S.aboard = null; if (game.act.mode) game.act.reset(); } player.setHidden(false); },
     // F on deck by a seat (game/activity.js sits her down; the seat rides along with the boat)
@@ -1190,8 +1357,16 @@ export function createBoats(game, scene) {
     // on your own boat out in the bay (world/fireworks.js: the guaranteed show)
     inBay() { const o = aboardOwned(); return !!o && shoreDist(o.b.x, o.b.z) > 30; },
     saveKey() { const o = aboardOwned(); return o ? o.b.type + (o.helm ? 'h' : 'd') : S.aboard ? 'x' : ''; },
-    snapshot() { const o = aboardOwned(); return o ? { id: o.b.type, x: +o.b.x.toFixed(2), z: +o.b.z.toFixed(2), yaw: +o.b.yaw.toFixed(3), helm: o.helm } : null; },
-    reset() { for (const id in own) { scene.remove(own[id].mesh); boats.splice(boats.indexOf(own[id]), 1); delete own[id]; } S.aboard = null; },
+    hullClear, savedSpot, boatSpot, boatFallback, snapshot,
+    reset() {
+      for (const id in own) {
+        const b = own[id];
+        scene.remove(b.mesh); boats.splice(boats.indexOf(b), 1);
+        hideHullGlows(b); freeGlows.push(b.g);
+        delete own[id];
+      }
+      S.aboard = null;
+    },
     // ---- automated checks: everything is driven from script (software GL runs at ~2 fps)
     debug: {
       lighting() {

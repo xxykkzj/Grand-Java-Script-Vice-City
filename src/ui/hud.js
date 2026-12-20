@@ -1,12 +1,15 @@
-// DOM HUD. Top-left: a round minimap that turns with the camera, the district name and the
+// DOM HUD. Top-left: a round minimap that turns with the camera, the place name and the
 // current objective. Top-right: cash, health, wanted stars and the clock. Also hints, toast, perf panel.
 import { localLabel, localText } from '../i18n/i18n.js';
-import { HX, HZ, PIER, CAUSEWAY, KEY, MPIER, APIER, zoneName } from '../world/layout.js';
+import { HX, HZ, PIER, CAUSEWAY, KEY, MPIER, APIER } from '../world/layout.js';
 import { WEATHER } from '../world/environment.js';
 import { PARK, PARK_GRID, BRIDGE, OUTPOST, TOWER, BW, CARPARK, PLAZA, PROAD } from '../world/park.js';
 import { PALISADE, PALISADE_GRID, VIADUCT, JETTY, HELIPAD, headlandSD } from '../world/palisade.js';
 import { drawLinks } from '../world/links.js';
 import { CAKE_RADIUS } from '../game/cakeRun.js';
+import { resolveAddress } from '../world/addressZones.js';
+import { surfaceAt } from '../world/sea.js';
+import { where } from '../world/where.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -57,6 +60,14 @@ function cakeMirror() {
     },
   };
 }
+
+const ZONE_STABLE_MS = 700;
+// Probe just inside a 4 m circle so a point exactly 4 m in can clear a strict seam.
+const ZONE_PROBE_R = 4 - 1e-6;
+const ZONE_PROBES = Array.from({ length: 8 }, (_, i) => {
+  const angle = i * Math.PI / 4;
+  return [ZONE_PROBE_R * Math.cos(angle), ZONE_PROBE_R * Math.sin(angle)];
+});
 
 export function createHud(L, groundCanvas, renderer, keyCanvas, parkCanvas, palisadeCanvas) {
   const el = {};
@@ -155,10 +166,49 @@ export function createHud(L, groundCanvas, renderer, keyCanvas, parkCanvas, pali
   fitMap();
   // touch mode: only hints that match an on-screen button (E, F, the door) are worth showing
   const TOUCH_KEY = { E: 'E', F: 'F', 'F / E / WASD': 'F', 'F / WASD': 'F', '1-8': '1-8', Door: 'DOOR' };
+  const PHOTO_TOUCH_KEY = { B: 'CAMERA', L: 'ALBUM', 'L / Esc / Backspace': 'CLOSE', 'B / Esc': 'BACK', 'E / Esc': 'BACK' };
 
   let toastT = 0, lastHint = '', lastClock = '', mapFrame = 0, pageKB = 0, perfOn = false;
   let fpsStart = null, frames = 0;
   let shown = -1, lastHp = -1, lastStars = -1, lastObj = '', tick = 0;
+  let lastMembership, currentZone, shownZone, pendingZone, pendingSince, renderedZone;
+
+  function updateZone(game, focus, now) {
+    // Use the same entrance and water rules as the actor lookup. The cheap membership
+    // query keeps where()'s door and landmark scans off the steady-state HUD path.
+    const room = game.inside;
+    const entrance = room?.up ? game.places.byKey(room.up) : room;
+    const { x, y, z } = entrance || focus;
+    const wet = !entrance && (game.vehicle?.boat || game.swim.wet || y <= surfaceAt());
+    const surface = wet ? 'water' : undefined;
+    const { neighbourhood } = resolveAddress(x, z, surface);
+    if (!currentZone || neighbourhood !== lastMembership) {
+      lastMembership = neighbourhood;
+      currentZone = where(game, undefined, undefined, { lang: 'en' });
+    }
+
+    if (!shownZone) shownZone = currentZone;
+    if (currentZone.neighbourhood === shownZone.neighbourhood) {
+      pendingZone = null;
+    } else {
+      if (pendingZone !== currentZone) {
+        pendingZone = currentZone;
+        pendingSince = now;
+      }
+      if (now - pendingSince >= ZONE_STABLE_MS || ZONE_PROBES.every(([dx, dz]) =>
+        resolveAddress(x + dx, z + dz, surface).neighbourhood === currentZone.neighbourhood)) {
+        shownZone = currentZone;
+        pendingZone = null;
+      }
+    }
+
+    const zone = game.spire.on ? null : shownZone;
+    if (renderedZone === zone) return;
+    renderedZone = zone;
+    // Keep the source name on the node so a language switch repaints even while paused.
+    el.zone.replaceChildren(localText(zone ? zone.name.toUpperCase() : 'SOLSTICE TERRACE'));
+  }
+
   const hud = {
     // the painted ground layer (1 px a metre) and its origin, for the full-screen map (ui/bigmap.js)
     mapBase: { canvas: base, OX, OZ },
@@ -183,14 +233,19 @@ export function createHud(L, groundCanvas, renderer, keyCanvas, parkCanvas, pali
     },
     // hints: array of [key, text]
     setHint(items) {
-      if (hud.touch) items = items.filter((i) => TOUCH_KEY[i[0]]).map((i) => [TOUCH_KEY[i[0]], i[1]]);
+      if (hud.touch) items = items.flatMap(([key, action]) => {
+        const button = PHOTO_TOUCH_KEY[key];
+        if (button) return [[button, '']];
+        return TOUCH_KEY[key] ? [[TOUCH_KEY[key], action]] : [];
+      });
       const key = items.map((i) => i.join(':')).join('|') + hud.touch;
       if (key === lastHint) return;
       lastHint = key;
       el.hint.textContent = '';
       for (const [k, text] of items) {
         const s = document.createElement('span'), kb = document.createElement('kbd');
-        kb.textContent = k; s.append(kb, localText(text)); el.hint.appendChild(s);
+        if (hud.touch && !text) kb.append(localText(k)); else kb.textContent = k;
+        s.append(kb, localText(text)); el.hint.appendChild(s);
       }
     },
     resetFps() { fpsStart = null; frames = 0; mirror.hide(); },
@@ -207,8 +262,9 @@ export function createHud(L, groundCanvas, renderer, keyCanvas, parkCanvas, pali
       const clock = String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0');
       if (clock !== lastClock) {
         lastClock = clock; el.time.textContent = clock; el.phase.textContent = env.phase;
-        el.wx.textContent = WEATHER[env.weather].label; el.zone.textContent = game.spire && game.spire.on ? 'SOLSTICE TERRACE' : zoneName(focus.x, focus.z);
+        el.wx.textContent = WEATHER[env.weather].label;
       }
+      updateZone(game, focus, now);
       breath(game.swim);
       // cash rolls towards its real value like a tape counter
       if (shown < 0) shown = game.money;
