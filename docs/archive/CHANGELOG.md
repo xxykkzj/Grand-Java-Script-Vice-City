@@ -2,6 +2,7 @@
 
 `date · id · what · where`. Details are in the linked handoff or review; the full history is in git.
 
+- 2026-12-20 · D-008 · world plan: B, 4 × 2.8 km, one river and two night shores, 67 neighbourhoods, 12 landmarks, 41 precedents, 4 phases; owner decided size, mid-range phone, English place names, promenade first; provisional lead decisions and phase-1 lines T-065…T-074 · PR #87, #88
 - 2026-12-16 · D-002 · whole-map plan: the owner picks plan C (Tidewell Key, a second hub), plus B's night liner and cab later; slice 1 = the Lantern Causeway (T-036, A8); D-003 (the growth plan) opened · PR #39
 - 2026-12-16 · I-003 · inspection of Sawgrass at night: clean geometry; 66 % of dry ground unlit, the boardwalk loop dark, hummocks invisible and costly to the airboat → T-033, T-034 · PR #38
 - 2026-12-16 · B-001 · cars no longer change on screen: everyday cars use A6's mid models (same shape as the close-ups), recycling only out of the real camera's view (no 260 m cutoff), test cameras populate traffic, wider close-up hysteresis (30/38 m, 8 m challenger); heroalloc's contract updated by the lead (shape within 3 %) (codex) · PR #37
