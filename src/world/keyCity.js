@@ -20,6 +20,7 @@ import { addKeyscape, KEY_SHOPS } from './keyscape.js';
 import { streetAtlasMesh } from './streetscape.js';
 import { createStreetTrees, instanceRange } from './streettrees.js';
 import { addCherryTree } from './cherrytree.js';
+import { buildNeonYard } from './neonYard.js';
 import { createGlow } from './glow.js';
 import { rampParts } from './rampGeo.js';
 import { neonPools } from './neonpools.js';
@@ -722,6 +723,7 @@ export function buildKey(scene, L, renderer, adSigns, plan, parts = { box, cyl, 
   const glow = createGlow(group, glows.length);
   for (const gw of glows) glow.add(...gw);
   K.lampMap.setNeon(neonPools(glows).concat(L.causewayPools));
+  const neonYard = L.key.neonYard = buildNeonYard({ L, K, group });
   glow.commit();
 
   partDone('lights');
@@ -735,7 +737,7 @@ export function buildKey(scene, L, renderer, adSigns, plan, parts = { box, cyl, 
       if (L.streetTreeMeshes) L.streetTreeMeshes.lod(cam);
       cherry.update(cam);
     },
-    setLights(neonK, lit, glassC) { neonMat.color.setScalar((0.5 + neonK * 0.9) * (1 + hdr.neon * neonK)); litU.value = lit; glassU.value.copy(glassC); if (keyShops) keyShops.userData.neonK.value = neonK * 0.9; },
+    setLights(neonK, lit, glassC) { neonMat.color.setScalar((0.5 + neonK * 0.9) * (1 + hdr.neon * neonK)); litU.value = lit; glassU.value.copy(glassC); if (keyShops) keyShops.userData.neonK.value = neonK * 0.9; neonYard.setLights(neonK); },
   };
 }
 // the key's own billboards start from the far end of the ad list (the old town's wall ads start at the front)
