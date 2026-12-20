@@ -14,7 +14,7 @@ The **lead** (Claude in the cloud) plans, writes briefs and decides designs and 
   - anything touching `AGENTS.md`/`COLLAB.md` rules;
   - a fourth fixing round;
   - two reviews that disagree.
-- **It asks the owner** for the owner's own choices (taste, the target device, names, what's in or out): directly when the owner is there, and as an item in `INBOX.md` → "To the owner" so nothing gets lost.
+- **The owner's own choices** (taste, the target device, names, what's in or out): ask the owner directly when the owner is there. Otherwise put them to the lead in `INBOX.md`; the lead decides what it reasonably can and reports the decision to the owner in chat (owner, 12-20: "decide what you can and tell me what you decided").
 - It still never force-pushes or rewrites `main`.
 
 ## One-time setup (Windows, PowerShell)
