@@ -117,6 +117,122 @@ vec3 dentOffset(vec3 p, float dmg, float hl, float ht) {
   return d * vec3(1.0, ht / 1.6, hl / 2.26);
 }
 `;
+// WebGL2 can draw the visible fleet in one pass even without multi-draw. Keep the
+// original batch as the source of instance state and as the shadow caster.
+function fleetFallback(batch, dentData) {
+  const rowSize = 256, { position, normal, color, aFlag } = batch.geometry.attributes;
+  const atlasHeight = Math.ceil(position.count / rowSize);
+  const atlasData = new Float32Array(rowSize * atlasHeight * 12);
+  for (let i = 0; i < position.count; i++) {
+    const p = i * 3, t = i * 12;
+    for (let k = 0; k < 3; k++) {
+      atlasData[t + k] = position.array[p + k];
+      atlasData[t + 4 + k] = normal.array[p + k];
+      atlasData[t + 8 + k] = color.array[p + k];
+    }
+    atlasData[t + 3] = aFlag.array[i];
+  }
+  const atlas = new THREE.DataTexture(atlasData, rowSize * 3, atlasHeight, THREE.RGBAFormat, THREE.FloatType);
+  atlas.needsUpdate = true;
+  const state = new Float32Array(batch.maxInstanceCount * 24);
+  const instances = new THREE.DataTexture(state, 6, batch.maxInstanceCount, THREE.RGBAFormat, THREE.FloatType);
+  // Pack the slot in the low bits. A uint keeps the atlas address exact.
+  const stride = 2 ** Math.ceil(Math.log2(batch.maxInstanceCount));
+  const mat = envMaterial(shadowTag(new THREE.MeshLambertMaterial({ vertexColors: true }), false, true));
+  mat.customProgramCacheKey = () => 'vehicle-fleet-fallback';
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uFleetAtlas = { value: atlas };
+    sh.uniforms.uFleetInstances = { value: instances };
+    sh.vertexShader = `attribute uint aFleetVertex;
+      uniform highp sampler2D uFleetAtlas, uFleetInstances;
+      ${DENT_GLSL}` + sh.vertexShader.replace('#include <color_vertex>', `
+      #include <color_vertex>
+      int slot = int(aFleetVertex % ${stride}u), vertex = int(aFleetVertex / ${stride}u);
+      ivec2 uv = ivec2(3 * (vertex % ${rowSize}), vertex / ${rowSize});
+      vec4 local = texelFetch(uFleetAtlas, uv, 0);
+      vec3 surface = texelFetch(uFleetAtlas, uv + ivec2(2, 0), 0).rgb;
+      vec4 paint = texelFetch(uFleetInstances, ivec2(4, slot), 0);
+      vColor.rgb = mix(surface, paint.rgb, step(0.5, mod(local.w, 2.0))) * paint.a;
+      mat4 pose = mat4(texelFetch(uFleetInstances, ivec2(0, slot), 0),
+                       texelFetch(uFleetInstances, ivec2(1, slot), 0),
+                       texelFetch(uFleetInstances, ivec2(2, slot), 0),
+                       texelFetch(uFleetInstances, ivec2(3, slot), 0));
+    `).replace('#include <beginnormal_vertex>', `
+      mat3 basis = mat3(pose);
+      vec3 n = texelFetch(uFleetAtlas, uv + ivec2(1, 0), 0).xyz;
+      vec3 objectNormal = basis * (n / vec3(dot(basis[0], basis[0]), dot(basis[1], basis[1]), dot(basis[2], basis[2])));
+    `).replace('#include <begin_vertex>', `
+      vec4 dd = texelFetch(uFleetInstances, ivec2(5, slot), 0);
+      vec3 p = local.xyz;
+      if (dd.r > 0.0) p += dentOffset(p, dd.r, dd.g, dd.b);
+      vec3 transformed = (pose * vec4(p, 1.0)).xyz;
+    `);
+    envPaint(sh);
+    lampPatch(sh);
+  };
+  const mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat);
+  mesh.frustumCulled = false;
+  mesh.receiveShadow = batch.receiveShadow;
+  const view = new THREE.Matrix4(), frustum = new THREE.Frustum();
+  const pose = new THREE.Matrix4(), sphere = new THREE.Sphere(), paint = new THREE.Vector4();
+  const ranges = [], visible = new Int32Array(batch.maxInstanceCount).fill(-1);
+
+  function prepare(camera) {
+    view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(batch.matrixWorld);
+    frustum.setFromProjectionMatrix(view, camera.coordinateSystem, camera.reversedDepth);
+    const count = batch.instanceCount;
+    let vertices = 0, changed = false;
+    for (let i = 0; i < count; i++) {
+      let id = -1;
+      if (batch.getVisibleAt(i)) {
+        const model = batch.getGeometryIdAt(i);
+        batch.getMatrixAt(i, pose);
+        batch.getBoundingSphereAt(model, sphere).applyMatrix4(pose);
+        if (frustum.intersectsSphere(sphere)) {
+          id = model;
+          const range = ranges[id] ?? (ranges[id] = batch.getGeometryRangeAt(id));
+          vertices += range.count;
+          const offset = i * 24, d = i * 4;
+          pose.toArray(state, offset);
+          batch.getColorAt(i, paint).toArray(state, offset + 16);
+          state[offset + 20] = dentData[d];
+          state[offset + 21] = dentData[d + 1];
+          state[offset + 22] = dentData[d + 2];
+        }
+      }
+      changed ||= visible[i] !== id;
+      visible[i] = id;
+    }
+    mesh.visible = vertices > 0;
+    if (!vertices) return;
+    instances.needsUpdate = true;
+    if (!changed) return;
+    // Only rebuild the stream when culling or an LOD transition changes its contents.
+    const geometry = mesh.geometry;
+    let stream = geometry.getAttribute('aFleetVertex');
+    if (!stream || stream.count < vertices) {
+      geometry.dispose();
+      stream = new THREE.BufferAttribute(new Uint32Array(2 ** Math.ceil(Math.log2(vertices))), 1);
+      stream.setUsage(THREE.DynamicDrawUsage);
+      geometry.setAttribute('aFleetVertex', stream);
+      // Three and the geometry inventory use position.count to bound non-indexed draws.
+      geometry.setAttribute('position', stream);
+    }
+    let cursor = 0;
+    for (let i = 0; i < count; i++) {
+      const id = visible[i];
+      if (id === -1) continue;
+      const { start, count: length } = ranges[id];
+      for (let k = 0, key = start * stride + i; k < length; k++, key += stride) stream.array[cursor++] = key;
+    }
+    stream.clearUpdateRanges();
+    stream.addUpdateRange(0, vertices);
+    stream.needsUpdate = true;
+    geometry.setDrawRange(0, vertices);
+  }
+  return { mesh, prepare };
+}
+
 export function createVehicles(scene, L, fx, audio) {
   const partDone = phases('createVehicles');
   const solids = L.solids, surf = L.surf;
@@ -213,6 +329,29 @@ export function createVehicles(scene, L, fx, audio) {
   kitMesh.perObjectFrustumCulled = true;
   scene.add(kitMesh);
   const heroes = createHeroLayer(kitMesh, templates);
+  const beforeFleet = scene.onBeforeRender;
+  let fallback;
+  scene.onBeforeRender = function (renderer, world, camera, target) {
+    beforeFleet.call(this, renderer, world, camera, target);
+    if (renderer.extensions.has('WEBGL_multi_draw')) {
+      if (fallback) fallback.mesh.visible = false;
+      return;
+    }
+    if (!fallback) {
+      fallback = fleetFallback(kitMesh, dentData);
+      scene.add(fallback.mesh);
+    }
+    fallback.prepare(camera);
+  };
+  const beforeKit = kitMesh.onBeforeRender;
+  kitMesh.onBeforeRender = function (renderer, world, camera, geometry, material, group) {
+    if (renderer.extensions.has('WEBGL_multi_draw')) beforeKit.call(this, renderer, world, camera, geometry, material, group);
+    // In Three's batch renderer a zero-length range still submits its draw list.
+    else geometry.setDrawRange(0, -1);
+  };
+  kitMesh.onAfterRender = (renderer, world, camera, geometry) => {
+    if (!renderer.extensions.has('WEBGL_multi_draw')) geometry.setDrawRange(0, Infinity);
+  };
   // who may have a close-up: a car on the street (not the patrol cars, whose light-bar kit fits the everyday sedan)
   partDone('batchHeroes');
   const heroOk = (c) => !c.off && !c.sink && c.kind === 'car' && !c.police;

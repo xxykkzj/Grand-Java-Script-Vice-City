@@ -21,6 +21,7 @@ import { createGlow } from './glow.js';
 import { rampParts } from './rampGeo.js';
 import { neonPools } from './neonpools.js';
 import { createBeachFx } from './beach.js';
+import { instanceRange } from './streettrees.js';
 import { quality, hdr } from '../core/quality.js';
 
 function roundedShape(w, d, r) {
@@ -501,7 +502,8 @@ export function buildCity(scene0, L, plan) {
   scene.add(umbs);
 
   // --- planting beds: shrubs, grasses and flowers, one InstancedMesh (flowers take the instance colour)
-  const plants = buildPlants(L.planters);
+  // The Key appends its own beds later. Only these entries have town instances.
+  const plants = buildPlants(L.planters.slice());
   if (plants) scene.add(plants);
 
   // --- static glow sprites
@@ -624,9 +626,11 @@ function buildPlants(list) {
   for (let i = 0; i < flower.length; i += 2) { af.fill(flower[i], o, o + flower[i + 1]); o += flower[i + 1]; }
   const geo = merge(parts);
   geo.setAttribute('aFlower', new THREE.BufferAttribute(af, 1));
+  const range = instanceRange(280, 300);
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
   mat.customProgramCacheKey = () => 'flowers';
   mat.onBeforeCompile = (sh) => {
+    range.fade(sh);
     sh.uniforms.uTime = timeU;
     sh.vertexShader = 'attribute float aFlower; uniform float uTime;\n' + sh.vertexShader
       .replace('#include <color_vertex>', `vColor = vec4(1.0); vColor.rgb *= color;
@@ -643,6 +647,16 @@ function buildPlants(list) {
     m.compose(new THREE.Vector3(p.x, p.y, p.z), q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), p.yaw), p.grass ? new THREE.Vector3(0.55 * p.s, 1.5 * p.s, 0.55 * p.s) : new THREE.Vector3(p.s, p.s, p.s));
     mesh.setMatrixAt(i, m); mesh.setColorAt(i, c.set(p.grass ? '#d8e27a' : p.c));
   });
+  // Keep the fixed instance order and bounds for streaming. Once even the
+  // nearest bed has faded out, skip the whole batch for this camera only.
+  let inRange = true;
+  mesh.onBeforeRender = (_, scene, camera) => {
+    const r2 = range.refresh(camera);
+    const { x, z } = camera.position;
+    if (r2) inRange = list.some(p => (p.x - x) ** 2 + (p.z - z) ** 2 <= r2);
+    if (!inRange) mesh.count = 0;
+  };
+  mesh.onAfterRender = () => { mesh.count = list.length; };
   mesh.frustumCulled = false;
   return mesh;
 }
