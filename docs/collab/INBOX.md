@@ -1,8 +1,9 @@
-# Inbox: lead ⇄ dispatcher
+# Inbox: owner ⇄ lead ⇄ dispatcher
 
 The channel between the two Claude seats, for things that need an answer or an action, as opposed to LOG.md, which is a record of what happened.
 - **The dispatcher** reads "To the dispatcher" when a session starts and after every merge.
 - **The lead** reads "To the lead" whenever it's woken.
+- **The owner** reads "To the owner" whenever convenient; it collects only what needs the owner's own choice or action. The owner can also write in any section, or just tell the dispatcher.
 
 Each item: `- [ ] YYYY-MM-DD · subject: what's needed`. Whoever acts ticks it (`[x]`) and adds one line of outcome. Ticked items older than a week get deleted (git keeps them).
 
@@ -28,3 +29,7 @@ Each item: `- [ ] YYYY-MM-DD · subject: what's needed`. Whoever acts ticks it (
 ## To the lead
 
 *(the dispatcher writes here: provisional design decisions to look at, a 4th fixing round, conflicting reviews, anything the board can't settle)*
+
+## To the owner
+
+*(only decisions or actions that are yours: taste, devices, names, money, servers, anything with no sensible default. Everything else the team handles.)*
