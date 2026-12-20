@@ -2603,7 +2603,7 @@
   "palm": "src/world/layout.js:427",
   "pat": "src/game/activity.js:279",
   "pat {0}": "src/actors/cat.js:140 [pattern]",
-  "patrol car": "src/actors/traffic.js:106",
+  "patrol car": "src/actors/traffic.js:115",
   "perf panel": "src/index.html:561",
   "photo filter": "src/game/park.js:635",
   "pick cherries": "src/world/cherrytree.js:499",
