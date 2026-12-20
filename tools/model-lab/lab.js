@@ -9,6 +9,8 @@ import {
   destinationPanelRight, destinationPanelLeft, wayfindingTextMesh,
 } from '../../src/world/wayfindingModels.js';
 import * as tidewellFauna from '../../src/world/tidewellFaunaModels.js';
+import { strips, cruiseBoat } from '../../src/vehicles/boatLightModels.js';
+import { BOAT_TYPES, AI_TYPES, RENT_TYPES } from '../../src/vehicles/boatmodels.js';
 import { box, merge, fogU, nightU, pointScaleU } from '../../src/core/util.js';
 import { createGlow } from '../../src/world/glow.js';
 import { faunaMaterial } from '../../src/actors/parkfauna.js';
@@ -100,6 +102,31 @@ for (const [name, build] of Object.entries(wayfinding)) {
       const face = wayfindingTextMesh([part.panel]);
       if (face) addMesh(face.mesh);
     }
+    return part;
+  });
+}
+
+// Boat night light strips (A7) overlaid on their actual hulls, plus the 26 m two-deck cruise boat.
+const marigoldHull = () => merge([
+  box(4, 1.4, 14, 0, 0.1, 0, '#6b3929'), box(3.8, 0.18, 13.6, 0, 0.86, 0, '#bf8553'),
+  box(2.6, 1.4, 4.4, 0, 1.60, -2.5, '#eece9f'), box(0.16, 6.3, 0.16, 0, 3.95, 1.1, '#784f35'),
+  box(0.14, 4.6, 0.14, 0, 3.1, -5, '#784f35'), box(0.28, 0.30, 0.28, 0, 2.25, 3.1, '#daa551'),
+]);
+const boatHulls = {
+  ...Object.fromEntries(Object.entries({ ...BOAT_TYPES, ...RENT_TYPES, ...AI_TYPES }).map(([k, v]) => [k, v.geo])),
+  marigold: marigoldHull,
+};
+const boatLights = {
+  ...Object.fromEntries(Object.keys(boatHulls).map((id) => [`boat_${id}`, () => ({ solid: boatHulls[id](), neon: strips(id) })])),
+  cruiseBoatPink: () => { const c = cruiseBoat(0); return { solid: c.solid, neon: c.neon, glows: c.lights }; },
+  cruiseBoatCyan: () => { const c = cruiseBoat(1); return { solid: c.solid, neon: c.neon, glows: c.lights }; },
+  cruiseBoatAmber: () => { const c = cruiseBoat(2); return { solid: c.solid, neon: c.neon, glows: c.lights }; },
+};
+for (const [name, build] of Object.entries(boatLights)) {
+  register(name, (add) => {
+    const part = build();
+    add(part.solid);
+    add(part.neon, null, true);
     return part;
   });
 }
@@ -379,9 +406,11 @@ const model = menu.elements.model;
 model.add(new Option('Tidewell kit', 'all-tidewell'));
 model.add(new Option('Sawgrass kit', 'all-sawgrass'));
 model.add(new Option('Wayfinding kit', 'all-wayfinding'));
+model.add(new Option('Boat lights · fleet', 'all-boats'));
+model.add(new Option('Boat lights · cruise (3 seeds)', 'all-cruise'));
 model.add(new Option('Tidewell fauna · lineup', 'fauna-lineup'));
 model.add(new Option('Tidewell fauna · poses', 'fauna-poses'));
-for (const [kit, names] of [['Tidewell', Object.keys(tidewell)], ['Sawgrass', Object.keys(sawgrass)], ['Wayfinding', Object.keys(wayfinding)]]) {
+for (const [kit, names] of [['Tidewell', Object.keys(tidewell)], ['Sawgrass', Object.keys(sawgrass)], ['Wayfinding', Object.keys(wayfinding)], ['Boat lights', Object.keys(boatLights)]]) {
   const group = document.createElement('optgroup');
   group.label = kit;
   for (const name of names) group.appendChild(new Option(name, name));
@@ -392,7 +421,13 @@ const refresh = () => {
   if (model.value === 'fauna-lineup') window.__showTidewellLineup(opts);
   else if (model.value === 'fauna-poses') window.__showTidewellPoses(opts);
   else {
-    const names = { 'all-tidewell': Object.keys(tidewell), 'all-sawgrass': Object.keys(sawgrass), 'all-wayfinding': Object.keys(wayfinding) }[model.value] || [model.value];
+    const names = {
+      'all-tidewell': Object.keys(tidewell),
+      'all-sawgrass': Object.keys(sawgrass),
+      'all-wayfinding': Object.keys(wayfinding),
+      'all-boats': Object.keys(boatHulls).map((id) => `boat_${id}`),
+      'all-cruise': ['cruiseBoatPink', 'cruiseBoatCyan', 'cruiseBoatAmber'],
+    }[model.value] || [model.value];
     window.__show(names, opts);
   }
   const { calls, triangles } = window.__draw;
@@ -404,6 +439,9 @@ addEventListener('resize', refresh);
 const params = new URLSearchParams(location.search);
 if (params.get('set') === 'tidewellfauna') {
   model.value = params.get('view') === 'poses' ? 'fauna-poses' : 'fauna-lineup';
+} else if (params.get('set') === 'boatlights') {
+  model.value = params.get('view') === 'cruise' ? 'all-cruise' : 'all-boats';
+  menu.elements.night.checked = true;
 }
 refresh();
 window.__ready = true;
