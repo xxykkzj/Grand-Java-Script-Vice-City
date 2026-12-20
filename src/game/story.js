@@ -19,13 +19,19 @@
 // Place keys: bar (The Velvet Flamingo) · club (Club Prism) · wear (Zigzag Threads) · mart (Pelican Pantry 24)
 // Act II (its seven jobs, the eleven side jobs, the new step types, the landmarks and the new cast) lives in
 // story2.js; this file merges it in below (STORY_LINE is Act I followed by Act II).
-import { CAST2, ACT2_JOBS, SIDE_JOBS as sides, ACT2_OUTFITS, LANDMARKS as landmarks, FOLLOW_PATHS as paths, PERKS as perks } from './story2.js';
+import { CAST2, ACT2_JOBS, SIDE_JOBS as sides, TIDEWELL_SIDE_JOBS, ACT2_OUTFITS, LANDMARKS as landmarks, FOLLOW_PATHS as paths, PERKS as perks } from './story2.js';
 import { CAST_PALISADE, PALISADE_LANDMARKS, PALISADE_FOLLOW_PATHS, PALISADE_JOBS, PALISADE_PERKS, PALISADE_OUTFITS, PALISADE_BARKS } from './palisadeStory.js';
+import { CAST_TIDEWELL, TIDEWELL_LANDMARKS, TIDEWELL_BARKS } from './tidewellStory.js';
 export { ACT2_JOBS, COUNTER_LINES_ACT2, BARK_AFTER } from './story2.js';
 
 // Keep the finale and the chapter count stable for existing saves. The headland chain uses save.side.
-export const SIDE_JOBS = [...sides, ...PALISADE_JOBS];
-export const LANDMARKS = { ...landmarks, ...PALISADE_LANDMARKS };
+export const SIDE_JOBS = [...sides, ...PALISADE_JOBS, ...TIDEWELL_SIDE_JOBS];
+export const LANDMARKS = {
+  ...landmarks, ...PALISADE_LANDMARKS, ...TIDEWELL_LANDMARKS,
+  // Aim at the built bow and the near face of the tank from the two foot marks.
+  'TIDEWELL HULL NAME': { at: [-523, 372.17], y: 2.24 },
+  'TIDEWELL TIDE MARK': { at: [-358.2, 394.2], y: 24 },
+};
 export const FOLLOW_PATHS = { ...paths, ...PALISADE_FOLLOW_PATHS };
 export const PERKS = { ...perks, ...PALISADE_PERKS };
 
@@ -57,7 +63,7 @@ export const CAST = {
   SHOPPER: { name: 'SHOPPER', color: '#ffd166', voice: 1.2 },
   SHOPKEEP: { name: 'SHOPKEEPER', color: '#ff9ac8', voice: 1.05 },
   // Act II (story2.js): BEEP-86, Coraline, Vex Navarro, Marmalade
-  ...CAST2, ...CAST_PALISADE,
+  ...CAST2, ...CAST_PALISADE, ...CAST_TIDEWELL,
 };
 
 export const MISSIONS = [
@@ -225,6 +231,7 @@ export const ODD_JOB = {
 // One-liners from the people behind the counters.
 export const BARKS = {
   ...PALISADE_BARKS,
+  ...TIDEWELL_BARKS,
   boutique: ['LEO', ['Laurent, at your service. Velvet Rope Couture dresses for the second act.', 'Step onto the podium. The mirror is honest; I am merely kind.', 'Tailored this morning, pressed this afternoon, admired all night.']],
   wear: ['MIMI', ["Darling! Those shorts are a cry for help. Step up.", 'Zigzag Threads: if it clashes, it matches.', 'New jacket, new you. Same wheels, sadly.']],
   mart: ['GUS', ['Welcome to Pelican Pantry, please do not lean on the slush machine.', 'The hot dogs are from today. Mostly.', "You didn't see a shoebox. There is no shoebox."]],

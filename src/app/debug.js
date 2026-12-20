@@ -15,6 +15,7 @@ import { CLUB_CROWD } from '../game/story.js';
 import { bedAt, depthAt, islandDist, TIDEWELL_LADDERS } from '../world/sea.js';
 import { OY } from '../game/interiors.js';
 import { signal } from '../world/roads.js';
+import { where } from '../world/where.js';
 
 // B-001: opt-in, post-draw recording. No sampling or per-car allocations while stopped.
 // Source hooks label mutations; an absent hook is reported as untagged, never inferred from distance.
@@ -302,6 +303,7 @@ export function installDebug(game, ctx) {
     stunts: () => ({ ...stunts.stats, found: stunts.found(), total: stunts.total, scale: stunts.scale, money: game.money, v: game.vehicle && { x: +game.vehicle.x.toFixed(1), y: +game.vehicle.y.toFixed(2), z: +game.vehicle.z.toFixed(1), air: !!game.vehicle.air, hp: Math.round(game.vehicle.hp) } }),
     districts: () => ({ a: districts.showA, b: districts.showB }),
     zone: () => { const f = game.focus(); return zoneName(f.x, f.z); },
+    where: (x, z, options) => where(game, x, z, options),
     nearCount: (r = 150) => { const f = game.focus(); return { cars: vehicles.cars.filter((c) => !c.off && c.ai && Math.hypot(c.x - f.x, c.z - f.z) < r).length, peds: peds.peds.filter((p) => !p.off && Math.hypot(p.x - f.x, p.z - f.z) < r).length, kit: vehicles.cars.filter((c) => !c.off && c.model && c.ai).length }; },
     // ---- the venues (automated checks)
     venue: () => {
