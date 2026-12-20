@@ -98,16 +98,18 @@ The lead keeps an ordered **Dispatch queue** at the bottom of `docs/collab/BOARD
    - **Checking in:** run it in the background and look at its log every **5 minutes**, not every minute: each check-in costs Claude usage and the run doesn't go faster.
    - **Record the session id** (agent-cast prints `--resume <member:id>`) in `..\gjsvc-sessions.md` with the task id, so a crash or shutdown can be resumed without digging through logs.
    - **If it times out:** the worktree keeps whatever was done. Read the log, then continue with `run work ... --resume <session id>` and a note on what is left (at most 2 continuations). Never start over in a fresh worktree.
-5. **Check, don't test** (owner, 12-20: the member's own test report is the check). Before anything leaves the machine, look at four things, and nothing more:
+5. **Look at it** (owner, 12-21: "the 339/340 acceptance never looked at the picture"). Any task that changes what the player sees (a new area, models, lighting, people, effects) ships a **contact sheet**: one image of 6–12 tiles from this PC's real GPU, day and night, near and far, at the places the task touched, plus the people and animals in motion if any. Build it with a few lines of Python (PIL) from Playwright screenshots, put it in the PR body, and give it to a Sonnet subagent with one question: "anything black, missing, floating, frozen, clipping or obviously wrong?" A *yes* goes back to the member. It's a picture check, not a test file.
+
+6. **Check, don't test** (owner, 12-20: the member's own test report is the check). Before anything leaves the machine, look at four things, and nothing more:
    - `git status`: only the claimed files changed;
    - no banned words (`git diff | Select-String -Pattern 'vice city|grand theft|rockstar|wasted|busted|gta' -CaseSensitive:$false`);
    - the report or handoff has real numbers for the tests the task touched;
    - the branch merges cleanly with `origin/main`.
 
    You run **no** tests, builds or measurements yourself, and you don't rerun a member's. If the report shows a failure, a gap or a doubt, resume the member (`run work ... --resume <session id> --allow-dirty`, at most 3 rounds) and let it fix and re-report.
-6. **Cross-review (optional, for code tasks):** run `py -3 $CAST run review ..\gjsvc-T-xxx "review this change against the brief" --to <the other member> --diff origin/main --me claude` and paste its findings under the handoff's Review heading as "advisory review".
-7. **Ship:** commit in the worktree (`T-xxx <title>` with the member named, and the member's co-author trailer as the last lines of the message, so GitHub credits it: Codex `Co-authored-by: Codex <noreply@openai.com>`; antigravity `Co-authored-by: gemini-code-assist[bot] <176961590+gemini-code-assist[bot]@users.noreply.github.com>`, never `antigravity@google.com`, which belongs to a stranger's account; see `AGENTS.md` "Commit credit"), `git push -u origin HEAD`, then `gh pr create --base main --title "T-xxx <title>" --body-file docs/collab/handoffs/T-xxx-<short>.md`. Set the board status to `review` and add a LOG line with the PR link.
-8. **Clean up** after the merge: `git worktree remove ..\gjsvc-T-xxx`.
+7. **Cross-review (optional, for code tasks):** run `py -3 $CAST run review ..\gjsvc-T-xxx "review this change against the brief" --to <the other member> --diff origin/main --me claude` and paste its findings under the handoff's Review heading as "advisory review".
+8. **Ship:** commit in the worktree (`T-xxx <title>` with the member named, and the member's co-author trailer as the last lines of the message, so GitHub credits it: Codex `Co-authored-by: Codex <noreply@openai.com>`; antigravity `Co-authored-by: gemini-code-assist[bot] <176961590+gemini-code-assist[bot]@users.noreply.github.com>`, never `antigravity@google.com`, which belongs to a stranger's account; see `AGENTS.md` "Commit credit"), `git push -u origin HEAD`, then `gh pr create --base main --title "T-xxx <title>" --body-file docs/collab/handoffs/T-xxx-<short>.md`. Set the board status to `review` and add a LOG line with the PR link.
+9. **Clean up** after the merge: `git worktree remove ..\gjsvc-T-xxx`.
 
 ## Usage: don't burn through a subscription
 - **Codex:** after every Codex run, read the newest `token_count` event in `~\.codex\sessions\**\*.jsonl`, under `payload.rate_limits`:

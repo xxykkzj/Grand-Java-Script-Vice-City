@@ -151,6 +151,7 @@ export function createLoop(game, { gpu, signals, cockpit, keyCity, horizon, heat
       pier.update(dt);
       cat.update(dt);
       if (game.cherry) game.cherry.update(dt);
+      if (game.neonYard) game.neonYard.update(dt);
     }],
     // the game itself: saving, heat and health, the patrol, parking, the story, places, venues, homes, street events
     ['game', (f) => {

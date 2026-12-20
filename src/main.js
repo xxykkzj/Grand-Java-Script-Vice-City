@@ -71,6 +71,7 @@ import { createHomes } from './game/homes.js';
 import { buildHomeFronts } from './world/homefronts.js';
 import { createCat } from './actors/cat.js';
 import { createCherryTree } from './world/cherrytree.js';
+import { createNeonYard } from './game/neonYard.js';
 import { BUSY, createPlayerState } from './game/playerState.js';
 import { createRenderer } from './app/renderer.js';
 import { createLifeClock, createLoop } from './app/loop.js';
@@ -251,6 +252,8 @@ async function boot() {
   const cat = game.cat = timed('createCat', () => createCat(game, scene));
   // the Cherry Dream Tree in Fernwood Park: E by the trunk picks a pair of cherries
   const cherry = game.cherry = timed('createCherryTree', () => createCherryTree(game));
+  // Otis's Neon Yard at Tradewind Docks: breakers, Otis Vane, custom home signs
+  const neonYard = game.neonYard = timed('createNeonYard', () => createNeonYard(game));
   // a second helicopter waits on the Glasswater Tower helipad downtown
   const padT = L.key.buildings.find((b) => b.name === 'Glasswater Tower');
   timed('vehicles.spawnHeli', () => vehicles.spawnHeli(padT.pad.x, padT.pad.z, Math.PI / 2, 1, padT.roofY));
@@ -304,6 +307,7 @@ async function boot() {
     if (!v && pier.use()) return;
     if (!v && cat.canPat() && cat.pat()) { story.onPat(); return; }
     if (!v && cherry.canPick() && cherry.pick()) return;
+    if (!v && neonYard.interact()) return;
     if (game.palisade && game.palisade.interact()) return;
     if (game.tidewell.interact()) return;
     if (v) {

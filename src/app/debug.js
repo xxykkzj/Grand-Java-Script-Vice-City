@@ -262,6 +262,8 @@ export function installDebug(game, ctx) {
     eat: () => eat.state(),
     cherry: () => game.cherry.state(),
     cherryGo: () => { const t = game.L.key.cherryTree; player.pos.set(t.x, 0, t.z - 2.2); player.vel.set(0, 0, 0); player.yaw = 0; return [t.x, t.z]; },
+    neonYard: () => game.neonYard && game.neonYard.state(),
+    neonYardGo: (s) => game.neonYard && game.neonYard.warp(s),
     shot: (a) => {
       game.shotCam = a || null;
       // Traffic runs before the camera system; make a new test view effective before that first tick too.
