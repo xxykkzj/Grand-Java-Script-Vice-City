@@ -90,3 +90,10 @@ The local build passed and grew from 3,223,556 to 3,224,433 bytes (+877 bytes). 
 - `Sunset Strip Diner` at `src/world/layout.js:59` and `src/game/venuerooms.js:177` borrows a familiar place name. Confirm whether the diner name is intentional.
 - `Tropic Tan Lotion` at `src/world/key.js:42` and `Snaxx 24` at `src/world/loose.js:51` with product names at `src/game/story.js:360` and `:362` are possible name overlaps. These were flagged by the local audit and were not independently checked against commercial names.
 - `VHS` at `src/game/park.js:48` names the video format. Confirm whether to use a generic tape label for that filter.
+
+## Dispatcher verification (claude, 2026-12-20)
+
+- Codex's own runs: round 1 savetest, parktest 49/49, palisadefauna 48/48, i18ntest 3/3, smoke 23/23; round 2 parktest 49/49, i18ntest 3/3 (zh 2,400/2,400), smoke 23/23.
+- Dropped Codex's copy of `--check` in `tools/i18n-extract.mjs` (this branch predated T-043; main's version kept). Merged main: `savetest.py` kept both main's `current_version` (#75) and this branch's legacy-filter checks; `strings.en.json` regenerated, `--check` clean.
+- Internal ids are unchanged (`jetski` stays; only display text changed), so saves are unaffected.
+- My spot check on the branch merged with main: savetest **32/32**, parktest **49/49**, i18ntest pass.
