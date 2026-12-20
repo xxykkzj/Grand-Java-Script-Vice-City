@@ -4,15 +4,12 @@ The **lead** (Claude in the cloud) plans, writes briefs and decides designs and 
 
 **Since 2026-12-20 the dispatcher is also the integrator** (the owner: "merging goes to the dispatcher, so I don't have to remind the lead"). It merges PRs, resolves conflicts and archives handoffs, following COLLAB §9.
 - **The board bot (CI-003)** archives finished rows, prunes the dispatch queue and writes CHANGELOG after merges. It rebuilds `dist/index.html` when a merge changes `src/` or `package*.json`. Check the bot's commit, run `node tools/board.mjs tidy` after manual board edits, and keep writing LOG lines yourself.
-- **It merges a PR when:**
-  - CI is green, or the only red is a known `continue-on-error` job;
-  - its own spot-check on the branch merged with main passed;
-  - only the claimed files changed.
-- **No CI on PRs, no re-checking by the dispatcher** (owner, 12-20, CI-007: "other chats already checked what they deliver"): a member's report of its own test runs is the check. Merge when the report shows its tests passing; look closer only when the report shows a failure or a doubt. The full suite runs nightly on main; read it each morning and turn a red into a board line. Never add CI triggers or test files without the owner asking.
+- **Tests are the members' job; there is no test CI** (owner, 12-20, CI-007: "other chats already checked what they deliver"). Each member runs the tests its task touches, on this PC, and reports the numbers. That report is the check: the dispatcher doesn't rerun tests and doesn't wait for CI. Never add CI, test runs or new checks unless the owner asks.
+- **It merges a PR when** the member's report shows its tests passing, only the claimed files changed, and the branch merges cleanly with main. If the report shows a failure or a doubt, resume that member to fix it rather than checking it yourself.
 - **Chinese may lag by up to 20 %** (owner, 12-20; CI-005): briefs no longer ask for translations of new lines. When i18ntest prints `NOTE n lines wait for Chinese` and n passes about 150, queue a T-020c batch for Antigravity.
 - **The owner's PC is shared with everything** (owner, 12-20: it froze with three headless Chromes and several agents at once, 1.2 of 15.8 GB free):
   - at most **2 browser-test runs at once** across all members; agents still write code in parallel;
-  - briefs never ask for parallel runs or runs "alongside smoke"; repeated runs go one after another, and long repeat runs go to GitHub Actions (workflow_dispatch) instead;
+  - briefs never ask for parallel runs or runs "alongside smoke"; repeated runs go one after another;
   - check free memory before each cast (`Get-CimInstance Win32_OperatingSystem`); under about 3 GB free, queue it;
   - stop only the casts you started, and when the owner wraps up, stop them and resume the next day.
 - **It turns review findings into tasks** when the mapping is obvious: a finding with a named fix and file becomes a board line for the suggested owner.
@@ -83,8 +80,8 @@ The lead keeps an ordered **Dispatch queue** at the bottom of `docs/collab/BOARD
   - **gpt-6.3-astra:** design, architecture and broad changes, meaning progressive boot, the district kit, memory work, design docs and reviews.
   - Write the model in the PR body.
 - **Codex tests its own work** (checked 2026-12-20, codex-cli 0.178+; T-027 and T-042 did it): in `--sandbox workspace-write`, Codex can run `npm run build` and the Playwright tests, as long as every output stays inside its worktree. If the normal build is refused, it builds into a folder inside the worktree (T-027 used `node_modules/.t027`) and cleans it up. So every Codex task file says: build, run the focused list below, and report the numbers per test.
-- **Focused list per task:** the task's own new or extended test, its area's suite and smoke; i18ntest, savetest and viewperf only when the task touches strings, saves or visuals. Skip the rest; the lead reruns the combined set when merging.
-- **Your part is a spot check:** after merging `origin/main` into the branch, rerun the task's own test (and viewperf when visuals changed, against a main build from the same PC) and whatever Codex reported as failing or unsure. Rerun more only when your numbers and Codex's disagree. The PR body says which numbers are Codex's and which you reran.
+- **Focused list per task:** the task's own new or extended test, its area's suite and smoke; i18ntest, savetest and viewperf only when the task touches strings, saves or visuals. Skip the rest.
+- **Your part is reading the report:** the PR body quotes the member's numbers. You rerun nothing; a failure or doubt goes back to the member.
 - **Periodic Astra review:** after every ~5 merges, or once a day, have Codex (gpt-6.3-astra, read-only) review the commits merged since the last review against `AGENTS.md`, the briefs and D-003. It looks for drift, duplicated systems, shortcuts that will hurt later, and rules broken. Ship it as `docs/reviews/R-xxx-codex-astra-review.md` (findings with file and line, severity, suggested owner). The lead decides it like any review.
 - Credits are spend, not a window: log `codex spend: ...` daily if the app shows it. The 85 %/90 % rules apply only to the subscription windows.
 
@@ -114,9 +111,9 @@ The lead keeps an ordered **Dispatch queue** at the bottom of `docs/collab/BOARD
    - the handoff exists and has real numbers.
 
    - **Merge `origin/main` into the branch first** and verify that; take the viewperf baseline from the same main.
-   - Run **every test that covers a changed file** (`rg -l <module> tests`), not only the ones the brief names. *(During the Codex sprint, the focused list and the spot check above replace this.)*
+   - Run **every test that covers a changed file** (`rg -l <module> tests`), not only the ones the brief names. *(During the Codex sprint, the focused list above replaces this.)*
    - **Timing gates** (probe budgets, p50/p95): run them with no other browser job going, write the CPU load next to the number, and call a timing failure only on an idle PC. The calls/triangles gates are not affected.
-   - A member's "N/N passed" is a claim: PR bodies label each number as the member's or yours, and the task's own test is always one you reran. If a task changes what a generator produces (e.g. `strings.en.json`), regenerate it in the same PR.
+   - PR bodies quote the member's numbers. If a task changes what a generator produces (e.g. `strings.en.json`), regenerate it in the same PR.
 
    Fix small gaps yourself, or send it back with `run work ... --resume <session id> --allow-dirty` (at most 3 fixing rounds; a round that only measures doesn't count; past 3, ask the lead in LOG).
 6. **Cross-review (optional, for code tasks):** run `py -3 $CAST run review ..\gjsvc-T-xxx "review this change against the brief" --to <the other member> --diff origin/main --me claude` and paste its findings under the handoff's Review heading as "advisory review".

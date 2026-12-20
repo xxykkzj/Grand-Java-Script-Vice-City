@@ -40,7 +40,7 @@ npm run build        # → dist/index.html; must pass with no errors
 - **Headless checks:** `tests/` (see `tests/README.md`): the regression set is `smoke`, `beach`, `cheat`, `savetest`, `parktest`, plus the feature checks listed there.
 - **i18n** — After English UI changes, run `node tools/i18n-extract.mjs` to refresh `src/i18n/strings.en.json`. `tests/i18ntest.py` runs the extractor with `--check` before measuring coverage. Chinese may lag English by up to 20 % (owner, 12-20): a PR that adds English lines doesn't have to translate them, because missing lines fall back to English and the recurring T-020c batches catch up. i18ntest fails only under 80 % coverage.
 - **Every check in `tests/` should pass**; there are no known expected failures.
-- **Go easy on the owner's PC** (owner, 12-20: the PC froze with three headless Chromes running): run browser tests one at a time, never in parallel or "alongside smoke". Repeat runs (proving a flake is gone, 5× runs) go one after another, or ask the dispatcher to run them on GitHub Actions. Node checks are cheap and can run any time.
+- **Go easy on the owner's PC** (owner, 12-20: the PC froze with three headless Chromes running): run browser tests one at a time, never in parallel or "alongside smoke". Repeat runs go one after another. Node checks are cheap and can run any time.
 
 ## Scale standard
 
