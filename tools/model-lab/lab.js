@@ -8,6 +8,10 @@ import {
   doubleNotchArrowRight, doubleNotchArrowLeft, doubleNotchMarkRight, doubleNotchMarkLeft,
   destinationPanelRight, destinationPanelLeft, wayfindingTextMesh,
 } from '../../src/world/wayfindingModels.js';
+import {
+  sunburstRoom, spinwashRoom, mirabelRoom, openSign, closedSign,
+  lifeBoardsMesh, openClosedTextMesh,
+} from '../../src/world/lifeModels.js';
 import * as tidewellFauna from '../../src/world/tidewellFaunaModels.js';
 import { strips, cruiseBoat } from '../../src/vehicles/boatLightModels.js';
 import { BOAT_TYPES, AI_TYPES, RENT_TYPES } from '../../src/vehicles/boatmodels.js';
@@ -54,7 +58,7 @@ function register(name, build) {
     report.push([name, Math.round(triangles), sizeLabel]);
     items.set(name, {
       name, group, size: Math.max(size.x, size.z, size.y * 0.6), minX: bounds.min.x, spanX: size.x,
-      glows: part.glows || [], panel: part.panel || null,
+      glows: part.glows || [], panel: part.panel || null, hz: part.hz || 0,
     });
   } catch (error) {
     report.push([name, 'ERROR ' + error.message]);
@@ -100,6 +104,33 @@ for (const [name, build] of Object.entries(wayfinding)) {
     add(part.neon, null, true);
     if (part.panel) {
       const face = wayfindingTextMesh([part.panel]);
+      if (face) addMesh(face.mesh);
+    }
+    return part;
+  });
+}
+
+const life = {
+  sunburstRoom: () => sunburstRoom({ cutaway: true }),
+  spinwashRoom: () => spinwashRoom({ cutaway: true }),
+  mirabelRoom: () => mirabelRoom({ cutaway: true }),
+  openSign,
+  closedSign,
+};
+for (const [name, build] of Object.entries(life)) {
+  register(name, (add, addMesh) => {
+    const part = build();
+    add(part.solid);
+    add(part.neon, null, true);
+    if (part.props) {
+      for (const prop of Object.values(part.props)) add(prop.geometry, prop.at);
+    }
+    if (part.boards) {
+      const board = lifeBoardsMesh(part.boards);
+      if (board) addMesh(board.mesh);
+    }
+    if (part.panel?.kind === 'openClosed') {
+      const face = openClosedTextMesh([part.panel]);
       if (face) addMesh(face.mesh);
     }
     return part;
@@ -162,7 +193,7 @@ function clearPreview() {
   hud.innerHTML = '';
 }
 
-window.__show = (names, { night = false, quality = 'high', batch = false, rear = false } = {}) => {
+window.__show = (names, { night = false, quality = 'high', batch = false, rear = false, scaleRef = false } = {}) => {
   clearPreview();
   menu.style.top = '.8rem';
   menu.style.bottom = '';
@@ -185,19 +216,22 @@ window.__show = (names, { night = false, quality = 'high', batch = false, rear =
     const item = items.get(name);
     if (!item) continue;
     const w = Math.max(item.size, 1);
-    const posX = item.panel || /^doubleNotch/.test(name) ? width - item.minX : width + w / 2;
+    const posX = (item.panel && item.panel.kind !== 'openClosed') || /^doubleNotch/.test(name) ? width - item.minX : width + w / 2;
     item.group.position.set(posX, 0, 0);
     bounds.union(new THREE.Box3().setFromObject(item.group));
+    if (scaleRef && (item.hz || item.panel?.kind === 'openClosed')) {
+      scaleFigure(posX + (item.hz ? 1.55 : 0.72), item.hz ? item.hz + 0.65 : 0);
+    }
     if (batch) {
       for (const mesh of item.group.children) {
-        if (mesh.userData.wayfindingFace) continue;
+        if (mesh.userData.wayfindingFace || mesh.userData.lifeBoard || mesh.userData.lifeSignFace) continue;
         const target = mesh.material === glowMat ? emissive : parts;
         target.push(mesh.geometry.clone().translate(item.group.position.x + mesh.position.x, mesh.position.y, mesh.position.z));
       }
-      if (item.panel) panels.push({ panel: item.panel, x: item.group.position.x });
+      if (item.panel && item.panel.kind !== 'openClosed') panels.push({ panel: item.panel, x: item.group.position.x });
     } else preview.add(item.group);
     for (const [x, y, z, ...rest] of item.glows) glows.push([x + item.group.position.x, y, z, ...rest]);
-    width += (item.panel || /^doubleNotch/.test(name) ? Math.max(item.spanX, 1) : w) + 1.2;
+    width += ((item.panel && item.panel.kind !== 'openClosed') || /^doubleNotch/.test(name) ? Math.max(item.spanX, 1) : w) + 1.2;
   }
   for (const [list, material] of [[parts, mat], [emissive, glowMat]]) {
     if (!list.length) continue;
@@ -406,11 +440,12 @@ const model = menu.elements.model;
 model.add(new Option('Tidewell kit', 'all-tidewell'));
 model.add(new Option('Sawgrass kit', 'all-sawgrass'));
 model.add(new Option('Wayfinding kit', 'all-wayfinding'));
+model.add(new Option('Life kit (LC3)', 'all-life'));
 model.add(new Option('Boat lights · fleet', 'all-boats'));
 model.add(new Option('Boat lights · cruise (3 seeds)', 'all-cruise'));
 model.add(new Option('Tidewell fauna · lineup', 'fauna-lineup'));
 model.add(new Option('Tidewell fauna · poses', 'fauna-poses'));
-for (const [kit, names] of [['Tidewell', Object.keys(tidewell)], ['Sawgrass', Object.keys(sawgrass)], ['Wayfinding', Object.keys(wayfinding)], ['Boat lights', Object.keys(boatLights)]]) {
+for (const [kit, names] of [['Tidewell', Object.keys(tidewell)], ['Sawgrass', Object.keys(sawgrass)], ['Wayfinding', Object.keys(wayfinding)], ['Life', Object.keys(life)], ['Boat lights', Object.keys(boatLights)]]) {
   const group = document.createElement('optgroup');
   group.label = kit;
   for (const name of names) group.appendChild(new Option(name, name));
@@ -425,10 +460,11 @@ const refresh = () => {
       'all-tidewell': Object.keys(tidewell),
       'all-sawgrass': Object.keys(sawgrass),
       'all-wayfinding': Object.keys(wayfinding),
+      'all-life': Object.keys(life),
       'all-boats': Object.keys(boatHulls).map((id) => `boat_${id}`),
       'all-cruise': ['cruiseBoatPink', 'cruiseBoatCyan', 'cruiseBoatAmber'],
     }[model.value] || [model.value];
-    window.__show(names, opts);
+    window.__show(names, { ...opts, scaleRef: model.value === 'all-life' || model.value in life });
   }
   const { calls, triangles } = window.__draw;
   menu.querySelector('output').textContent = `${calls} calls · ${triangles} triangles`;
@@ -439,6 +475,8 @@ addEventListener('resize', refresh);
 const params = new URLSearchParams(location.search);
 if (params.get('set') === 'tidewellfauna') {
   model.value = params.get('view') === 'poses' ? 'fauna-poses' : 'fauna-lineup';
+} else if (params.get('set') === 'life') {
+  model.value = params.get('view') || 'all-life';
 } else if (params.get('set') === 'boatlights') {
   model.value = params.get('view') === 'cruise' ? 'all-cruise' : 'all-boats';
   menu.elements.night.checked = true;

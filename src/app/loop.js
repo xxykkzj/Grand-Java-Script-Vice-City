@@ -121,6 +121,7 @@ export function createLoop(game, { gpu, signals, cockpit, keyCity, horizon, heat
       if (game.started) game.park.update(dt);
       if (game.started) { saves.tick(f.raw); rules.update(dt); pursuit.update(dt); parking.update(f.raw); heatHint.update(f.raw); story.update(dt); story.tickStar(dt); places.update(dt, ctl); venues.tick(dt); homes.update(dt); events.update(dt); marine.blips(rules.blips); roofs.update(dt); game.gps.update(dt); }
       if (game.started) game.palisade.update(dt);
+      game.tidewell.updateWait();
     }],
     // the town's animated bits, effects, the fireworks, faces, the blaster in hand, eating
     ['town', (f) => {
@@ -206,6 +207,7 @@ export function createLoop(game, { gpu, signals, cockpit, keyCity, horizon, heat
     // what is drawn: the districts and their silhouettes, the key's lamps, the moths and fireflies
     ['culling', (f) => {
       districts.update(camera);
+      game.tidewell.updateFauna(f.dt);
       keyCity.update(camera);
       game.parkWorld.update(camera, f.dt);
       motes.update(f.dt);
