@@ -35,7 +35,14 @@ executable if it differs from the default `/usr/bin/google-chrome`.
 | Tidewell Key · photos and models | `tidewellfauna` for camera, map pins, album, escapes and rewards, `tidewellmodels` for the kit, isolated district, lighting and disposal |
 | Waterfront and movement | `waterfronttest` for waterfront models and lights, `jettytest` for water entry, `vaulttest` for vaults and climbs, `couriertest` for courier contacts, `scaletest` for dimensions |
 | Traffic and street life | `routines` for pedestrians, `driverslots` for crowd and vehicle IDs, `services` for scheduled vehicle stops, `solidpairs` for collision pairs |
+| Living city · schedules | `lifeclock` for tick order, jumps and reload, `lifeboats` for scheduled trips and holds, `lifeweek` for notices, Tidewell offers and the Thursday crowd |
+| Living city · visits | `liferooms` for road hand-offs, doors, activities and eviction, `lifewalk` for a full Thursday and a timed walk through opening and close in English and Chinese with keys and touch |
 | Vehicles and rendering | `herotest` for hero cars, `heroalloc` for allocations, `carflicker` for visibility, `popin` for causeway transitions, `postviews` for bloom, `shadowviews` for shadow proxies |
+
+`lifewalk` reports known failures separately for each language and input
+combination. Include the `XFAIL` lines in the handoff alongside the pass count.
+See [LC10](../docs/collab/handoffs/LC10-life-accept.md) for the corresponding
+board entries and the Low and High cost comparison.
 
 The TW12 milestone runs a longer sequence once, in order. Run
 `tidewelltest`, `tidewellplay`, `tidewellfauna`, `tidewellstory`, `tidewellboats`,
