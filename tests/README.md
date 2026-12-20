@@ -18,6 +18,6 @@ The build uses the single exported object in `src/i18n/zh.js` when present. Unti
 it bundles only `starter.js`, a small sample for testing. Missing entries show English.
 No dictionary fetch or font download is needed.
 
-## No CI
+## CI
 
-There is no test CI (owner, 12-20). Each member runs the tests its task touches on the owner's PC, one at a time, and reports the numbers. Run a Node check with e.g. `node tests/addressdata.mjs` and a browser check with `python tests/smoke.py`.
+Pull requests run one light "Build check" on GitHub (`.github/workflows/check.yml`): the build, the string-index check and every `tests/*.mjs` Node check. Browser tests don't run in CI; each member runs its task's own test and smoke once on the owner's PC. Run a Node check with e.g. `node tests/addressdata.mjs` and a browser check with `python tests/smoke.py`.
