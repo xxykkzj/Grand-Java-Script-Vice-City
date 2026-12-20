@@ -84,6 +84,7 @@ export function createPeds(scene, R, grid, game) {
     K.B(0.42, 0.2, 0.25, 0, 0.235, 0, W, 'weave'), K.B(0.45, 0.22, 0.265, 0, 0.44, 0, W, 'weave'),
     K.B(0.11, 0.08, 0.25, 0.2, 0.55, 0, W, 'seam', P0), K.B(0.11, 0.08, 0.25, -0.2, 0.55, 0, W, 'seam', P0),
     K.B(0.22, 0.04, 0.19, 0, 0.58, 0, W, 'rib', { alt: 2, b: 0 }), K.B(0.455, 0.045, 0.27, 0, 0.42, 0, W, 'plain', { alt: 2, b: 0 })]), N + BN + DRIVERS);
+  torso.name = 'crowd-torsos';
   const head = mk(mergeParts([K.B(0.1, 0.08, 0.1, 0, -0.02, 0, W, 'plain', P0), K.B(0.26, 0.26, 0.24, 0, 0.13, 0, W, 'plain', { b: 0.016 }), K.face(0.228, 0.228, 0, 0.13, 0.1205, W),
     K.B(0.03, 0.034, 0.02, 0, 0.1, 0.127, '#e2e2e2', 'plain', P0), K.B(0.024, 0.055, 0.045, 0.135, 0.12, 0, '#dcdcdc', 'plain', P0), K.B(0.024, 0.055, 0.045, -0.135, 0.12, 0, '#dcdcdc', 'plain', P0),
     // every hairstyle's slots (actors/blocky.js HAIR): each person's mask picks theirs, a hat hides the crown pieces
@@ -789,15 +790,16 @@ export function createPeds(scene, R, grid, game) {
   const all = () => (beach.on ? [...peds, ...beach.list] : peds);
   const api = {
     peds, count: N, beach, routines, carStats: stats, collide: true, avoidProps: true, props: PROPS,
-    // A person leaving a vehicle borrows a hidden slot within the crowd target.
+    // A scripted entrance borrows a hidden slot within the crowd target.
     serviceActor(at, colors) {
-      const p = active < target && peds.find(p => p.off && !p.routine)
-        || peds.find(p => !p.off && !p.routine && !p.serviceWalk && !p.hang && !p.evtLock &&
+      const free = p => !p.routine && !p.serviceWalk && !p.hang && !p.evt && !p.evtLock;
+      const p = active < target && peds.find(p => p.off && free(p))
+        || peds.find(p => !p.off && free(p) &&
           p.state === WALK && p.flee <= 0 && routineHidden(p));
       if (!p) return null;
       if (p.off) active++;
       dress(p);
-      Object.assign(p, { x: at.x, z: at.z, gy: 0, off: false, v: 0, tilt: 0, flee: 0, hat: false });
+      Object.assign(p, { x: at.x, z: at.z, gy: 0, off: false, state: WALK, v: 0, tilt: 0, flee: 0, hat: false });
       if (colors) {
         const { i } = p;
         torso.setColorAt(i, col.set(colors.top)); xT.b(i, colors.legs); xT.c(i, colors.top);
@@ -811,8 +813,8 @@ export function createPeds(scene, R, grid, game) {
       }
       return p;
     },
-    canBoard(p) {
-      return p && !p.off && !p.hang && !p.evtLock && !p.serviceWalk && p.flee <= 0 &&
+    canBoard(p, walk = null) {
+      return p && !p.off && !p.hang && !p.evtLock && (p.serviceWalk ?? null) === walk && p.flee <= 0 &&
         (p.state === WALK || p.state === WAIT);
     },
     endServiceWalk(p, arrived) {

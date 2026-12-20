@@ -9,6 +9,7 @@ import { cityWeek } from './cityWeek.js';
 import { lifeActivity, lifeNotice } from './lifeLines.js';
 
 const kits = { sunburst: sunburstRoom, spinwash: spinwashRoom, mirabel: mirabelRoom };
+export const sunburstClose = LIFE_ROOM_CAPS.sunburst.hours[1];
 export const sunburstClerk = { skin: '#c98d62', top: '#228981', legs: '#23354b', hair: '#34252e' };
 export const sunburstCustomer = { skin: '#a56b51', top: '#ef8f53', legs: '#405687', hair: '#34252e' };
 
