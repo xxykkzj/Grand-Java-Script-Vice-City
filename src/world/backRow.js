@@ -86,6 +86,16 @@ function addVenue(L, b) {
   };
 }
 
+function addLifeDoor(L, b, key, name) {
+  const door = b.doors.find(d => d.kind === 'door');
+  const nx = Math.sin(door.yaw), nz = Math.cos(door.yaw), out = 1.45;
+  L.venues[key] = {
+    key, b, name, title: name.toUpperCase(), venue: true, lifeDoor: door, along: door.x - b.cx,
+    color: b.neon, nx, nz, out, exit: 1.35, camOff: 0.35,
+    x: door.x + nx * out, z: door.z + nz * out,
+  };
+}
+
 // Called inside addDetails before the old town is merged. No separate scene children or
 // materials, and no full-lot collision box over a courtyard, driveway or public space.
 export function addBackRow(L, solid, neon, glows, footBox, doors) {
@@ -122,6 +132,8 @@ export function addBackRow(L, solid, neon, glows, footBox, doors) {
       solid.push(box(1.4, 0.1, 1.4, roof.x, b.roofY + 0.05, roof.z, '#48445c'));
     }
     if (b.service) addVenue(L, b);
+    if (b.type === 'bodega' && !L.venues.sunburst) addLifeDoor(L, b, 'sunburst', b.name);
+    if (b.type === 'diner' && !L.venues.spinwash) addLifeDoor(L, b, 'spinwash', 'Spin Cycle');
   }
   addNorthEdge(L, solid, neon, glows, footBox, rearWalls);
 }
