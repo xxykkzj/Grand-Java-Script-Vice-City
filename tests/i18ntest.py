@@ -2,10 +2,39 @@
 import argparse
 import json
 import re
+import shutil
 import subprocess
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from common import ARGS, CHROME, ROOT, sync_playwright
+
+PALISADE_INTRO = 'Skye! Lumina East Viaduct just dropped its cones—Palisade Heights is open!'
+
+
+def stale_dialogue():
+    with TemporaryDirectory(prefix='.i18n-fixture-', dir=ROOT) as tmp:
+        fixture = Path(tmp)
+        for folder in ['tools', 'src/game', 'src/i18n']:
+            (fixture / folder).mkdir(parents=True)
+        extractor = 'tools/i18n-extract.mjs'
+        source = 'src/game/palisadeStory.js'
+        for file in [extractor, source]:
+            shutil.copyfile(Path(ROOT) / file, fixture / file)
+        cmd = ['node', extractor]
+        subprocess.run(cmd, cwd=fixture, capture_output=True, check=True)
+        index = fixture / 'src/i18n/strings.en.json'
+        before = index.read_bytes()
+        story = fixture / source
+        text = story.read_text(encoding='utf8')
+        assert PALISADE_INTRO in text
+        story.write_text(text.replace(PALISADE_INTRO, 'The viaduct is open, Skye!'), encoding='utf8')
+        result = subprocess.run(cmd + ['--check'], cwd=fixture, capture_output=True, encoding='utf8')
+        assert result.returncode == 2, result.stderr
+        assert 'Missing key: The viaduct is open, Skye!' in result.stderr, result.stderr
+        assert f'Extra key: {PALISADE_INTRO}' in result.stderr, result.stderr
+        assert index.read_bytes() == before
+        print('PASS changed Palisade tuple marks the fixture index stale without rewriting it', flush=True)
 
 
 def coverage():
@@ -25,6 +54,9 @@ def coverage():
         assert index[k].endswith('[pattern]'), k
     for k in ['FIZZ RUN', 'PAUSED', 'HAIRSTYLE', 'PLACES', 'Skye! Tell me those wheels are warmed up.']:
         assert k in index, k
+    for k in [PALISADE_INTRO, 'Skye on eight wheels! Welcome to thirty meters above the surf, superstar.',
+              'Welcome to the Starlite! Clip a speaker to your window and leave the high beams off.']:
+        assert index[k].startswith('src/game/palisadeStory.js:'), k
 
 
 def check(browser, phone, shots):
@@ -175,6 +207,7 @@ if __name__ == '__main__':
     parser.add_argument('--shots', type=Path)
     args = parser.parse_args()
     coverage()
+    stale_dialogue()
     with sync_playwright() as p:
         b = p.chromium.launch(args=ARGS, executable_path=CHROME if Path(CHROME).exists() else None)
         try:

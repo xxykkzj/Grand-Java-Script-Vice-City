@@ -77,9 +77,13 @@ function scan(file, source) {
     if (n.type === 'VariableDeclarator' && ['msg', 'title', 'text', 'label', 'sub'].includes(data)) output(n.init);
     if (n.type === 'Property' && /^(name|title|blurb|text|passed|tag|lose|hint|note|label|desc|hours|rivalName|gift|perk|why|phase|features|tier|district|foot)$/.test(n.key.name)) output(n.value);
     if (n.type === 'ArrayExpression') {
-      const [first, second] = n.elements;
+      const [first, second, shot, gesture] = n.elements;
       // Speaker, dialogue, camera, gesture tuples and [shortcut, hint] pairs.
-      const dialogue = /\/(story2?|missions|jobs2|events|places)\.js$/.test(file) && /^[A-Z][A-Z0-9_]+$/.test(first?.value);
+      const dialogue = /^[A-Z][A-Z0-9_]+$/.test(first?.value) && (
+        n.elements.length === 4 && literal(second) && /^(cu|ots|two|wide)$/.test(shot?.value) &&
+        /^(wave|nod|point|talk|shrug|think)$/.test(gesture?.value) ||
+        /\/(story2?|missions|jobs2|events|places)\.js$/.test(file)
+      );
       if (literal(first) && (dialogue || /^(?:[A-Z]|WASD|Key[A-Z]|Space|Enter|Escape|Shift|Drag|Digit\d|Arrow\w+|Backspace|Esc|Click|Door|.* \/ .*|1-8)$/.test(first.value))) output(second);
     }
     if (n.type === 'ReturnStatement' && (/^(title|label|foot|ago|summary|zoneName|parkZoneName|keyZone|greet)$/.test(data) ||
@@ -92,7 +96,7 @@ function scan(file, source) {
     // texture labels, model names, technical ids or the pose and shot fields.
     if (literal(n) && parent?.type === 'ArrayExpression' &&
         (/^(SUNNY_LINES|DESC|DINER_SIT|JUKEBOX|MOTEL_WAKE|WISHES|TRIVIA.*|.*_GREET|.*_LINES)$/.test(data) ||
-         (/^(COUNTER_LINES.*|BARK.*)$/.test(data) && /[ .!?]/.test(n.value)))) output(n);
+         (/^(COUNTER_LINES.*|BARK.*|.*_COUNTER_LINES|.*_BARKS)$/.test(data) && /[ .!?]/.test(n.value)))) output(n);
     if (n.type === 'ConditionalExpression' && (parent.type === 'TemplateLiteral' || parent.type === 'ConditionalExpression' || parent.type === 'BinaryExpression' && parent.operator === '+')) {
       for (const choice of [n.consequent, n.alternate]) if (literal(choice) && /[A-Z]{2}/.test(choice.value)) output(choice);
     }
