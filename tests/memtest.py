@@ -62,6 +62,8 @@ MEM = """() => {
     });
     return {...boot, geometry:m.total.geometryBytes, textures:m.total.textureBytes, heap:m.heap?.used,
             gpu:{...g.renderer.info.memory}, shadowTiles:g.shadows.stats.tiles,
+            proxies:g.shadows.stats.instProxies, pending:g.shadows.pendingCount,
+            listeners:g.quality.listenerCount,
             batches, vertices, backup, released, probes, tiles};
 }"""
 
@@ -85,10 +87,30 @@ VISIT = """async ([x,z,advance]) => {
                 if (!e.group.parent || !e.on || !e.group.visible || e.steps || e.work)
                     throw Error('incomplete first frame ' + e.name);
             }
-            return g.districts.entries.filter(e => !e.group.parent).map(e => e.name);
+            const away = g.districts.entries.filter(e => e.cold && !e.steps);
+            for (const e of away) {
+                if (e.group.parent || e.group.children.length || e.group !== e.d.group)
+                    throw Error('live cold handle ' + e.name);
+                for (const child of e.cold.children) child.traverse(o => {
+                    if (o.userData.shadowTiles || o.userData.shadowProxied || o.layers.mask === 1<<7)
+                        throw Error('retired proxy ' + e.name);
+                });
+            }
+            return away.map(e => e.name);
         }
         throw Error('arrival timed out at ' + x + ',' + z);
     } finally { g.paused = true; g.focus = focus; }
+}"""
+
+REGISTRATIONS = """() => {
+    const {quality, shadows, L, districts} = __neon;
+    const tree = L.key.cherryTree.mesh;
+    const key = districts.byName.key.group;
+    const steam = key.children.find(o => o.material?.uniforms?.uLow);
+    return {listeners:quality.listenerCount, pending:shadows.pendingCount,
+            proxies:shadows.stats.instProxies, tiles:shadows.stats.tiles,
+            tree:tree.geometry === tree.userData.geos[quality.high ? 'hi' : 'lo'],
+            steam:steam?.material.uniforms.uLow.value === (quality.high ? 0 : 1)};
 }"""
 
 INVENTORY = """() => {
@@ -196,6 +218,9 @@ def cold_gc(browser, html, level):
 def round_trips(page, level, cold, full, failures):
     cdp = page.context.new_cdp_session(page)
     fixed = page.evaluate(INVENTORY)
+    live = page.evaluate(REGISTRATIONS)
+    if not live['tree'] or not live['steam']:
+        failures.append(f'initial quality {live}')
 
     def visit(x, z, advance=0):
         return set(page.evaluate(VISIT, [x, z, advance]))
@@ -207,9 +232,10 @@ def round_trips(page, level, cold, full, failures):
     def retained():
         cdp.send('HeapProfiler.collectGarbage')
         usage = cdp.send('Runtime.getHeapUsage')
-        return usage['usedSize'] + usage['backingStorageSize']
+        buffers = usage['backingStorageSize']
+        return usage['usedSize'] + buffers, buffers
 
-    before = retained()
+    before, _ = retained()
     previous = None
     for lap in (1, 2):
         # The two extremes and the north shore also exercise the urban
@@ -220,6 +246,11 @@ def round_trips(page, level, cold, full, failures):
         east = visit(800, 20, 120100)
         if not {'key', 'park', 'tidewell'} <= east:
             failures.append(f'east {lap}: {east}')
+        away = page.evaluate(REGISTRATIONS)
+        if (away['listeners'] != live['listeners'] - 3 or
+                (level == 'low' and away['pending'] >= live['pending']) or
+                (level == 'high' and away['proxies'] >= live['proxies'])):
+            failures.append(f'eviction {lap}: {live} -> {away}')
         visit(-443, 410)
         visit(-905, 336)
         visit(-740, 53)
@@ -229,6 +260,9 @@ def round_trips(page, level, cold, full, failures):
         for x, z in [(-905, 336), (-443, 410), (-390, 53), (40, 405), (540, 170)]:
             visit(x, z)
         current = page.evaluate(INVENTORY)
+        back = page.evaluate(REGISTRATIONS)
+        if back != live:
+            failures.append(f'rebind {lap}: {live} -> {back}')
         for name, rows in fixed.items():
             if not rows or current[name] != rows:
                 failures.append(f'{name} geometry {lap}: {rows} vs {current[name]}')
@@ -236,7 +270,7 @@ def round_trips(page, level, cold, full, failures):
         dwell(-130, -605)
         visit(-10, 67)
         visit(-10, 67)
-        used = retained()
+        used, buffers = retained()
         end = page.evaluate(MEM)
         print(level, 'lap', lap, end, 'retained', used, 'full', before, flush=True)
         # Small permanent additions include actor pools and the marsh water mask.
@@ -246,13 +280,40 @@ def round_trips(page, level, cold, full, failures):
         if used >= before - 10_000_000:
             failures.append(f'no heap release {lap}')
         if previous:
-            old, size = previous
-            if used > size + 2_000_000:
-                failures.append('retained heap grew on second lap')
-            for key in ('geometry', 'textures', 'backup', 'tiles', 'shadowTiles'):
+            old, size, old_buffers = previous
+            print(level, 'lap-two growth', used - size, 'bytes including',
+                  buffers - old_buffers, 'backing bytes', flush=True)
+            # Check the streams separately so JS collection cannot hide a
+            # retained Tidewell light map (86,240 bytes per registration).
+            if buffers > old_buffers + 32_768:
+                failures.append(f'backing storage grew by {buffers - old_buffers} on second lap')
+            if used > size + 450_000:
+                failures.append(f'retained heap grew by {used - size} on second lap')
+            for key in ('geometry', 'textures', 'backup', 'tiles', 'shadowTiles', 'proxies', 'listeners', 'pending'):
                 if end[key] > old[key] + (65536 if key in ('geometry', 'textures') else 0):
                     failures.append(f'{key} grew on second lap')
-        previous = end, used
+        previous = end, used, buffers
+
+    # Switch while the Key is absent, then check both catch-up and live updates.
+    # Keep the alternate tier's renderer allocations outside the lap samples.
+    dwell(800, 20)
+    other = 'high' if level == 'low' else 'low'
+    page.evaluate('tier => __neon.debug.gfx(tier)', other)
+    if page.evaluate(REGISTRATIONS)['tree']:
+        failures.append('detached tree still received quality switch')
+    visit(-740, 53)
+    for tier in (other, level):
+        if tier == level:
+            page.evaluate('tier => __neon.debug.gfx(tier)', tier)
+        state = page.evaluate(REGISTRATIONS)
+        if not state['tree'] or not state['steam']:
+            failures.append(f'quality after return {tier}: {state}')
+        if tier == 'high' and not page.evaluate("""() => {
+            const children = __neon.districts.byName.key.group.children;
+            return children.some(o => o.userData.shadowTiles?.length)
+                && children.some(o => o.isInstancedMesh && o.userData.shadowProxied);
+        }"""):
+            failures.append('missing Key shadow proxies')
 
 
 def tour(browser, html, level, packed, reference=None):

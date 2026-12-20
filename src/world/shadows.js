@@ -24,10 +24,10 @@ export function shadowTag(mat, cast, receive) { mat.userData.shadow = [!!cast, !
 //                               simpler geometry for the shadow (the trees' Low models)
 // The original keeps drawing in the view and stops casting. Moving things (people, cars, loose props) cast as before.
 export const SHADOW_LAYER = 7;
-const statics = [];
-export function shadowStatic(mesh, geo) { mesh.userData.shadowStatic = geo || true; statics.push(mesh); return mesh; }
+const statics = new Set();
+export function shadowStatic(mesh, geo) { mesh.userData.shadowStatic = geo || true; statics.add(mesh); return mesh; }
 // moving instanced casters (cars, people): the same copy, refilled every frame the map is drawn
-export function shadowMoving(mesh) { mesh.userData.shadowStatic = true; mesh.userData.shadowMoving = true; statics.push(mesh); return mesh; }
+export function shadowMoving(mesh) { mesh.userData.shadowMoving = true; return shadowStatic(mesh); }
 const TILE = 48;
 function finish(steps) { for (const _ of steps) { /* synchronous boot or quality switch */ } }
 
@@ -97,18 +97,19 @@ export function createShadows(renderer, scene, sun, { touch = false } = {}) {
   let instX = 1e9, instY = 1e9, instZ = 1e9, instHalf = 0, instT = 0;
   const instDir = new THREE.Vector3();
   function* buildProxies() {
-    if (!on || !statics.length) return;
+    if (!on || !statics.size) return;
     let built = false;
-    const pending = statics.splice(0);
-    for (const m of pending) {
-      if (m.userData.shadowProxied) continue;
-      if (!m.parent) { statics.push(m); continue; }
+    // Leave unstarted work in the set across yields. A different district
+    // can retire, or High can be enabled again, between two tiles.
+    for (const m of statics) {
+      if (!m.parent) continue;
       if (!m.castShadow) {
         // Keep meshes whose material tags them as casters until tagScene() flags castShadow (High cold start calls set(true) first).
         const mat = Array.isArray(m.material) ? m.material[0] : m.material;
-        if (mat && mat.userData.shadow && mat.userData.shadow[0]) statics.push(m);
+        if (!mat?.userData.shadow?.[0] || m.userData.shadowProxied) statics.delete(m);
         continue;
       }
+      statics.delete(m);
       if (m.isInstancedMesh) {
         const g = m.userData.shadowStatic === true ? m.geometry : m.userData.shadowStatic;
         const proxy = new THREE.InstancedMesh(g, m.material, m.instanceMatrix.count);
@@ -158,6 +159,40 @@ export function createShadows(renderer, scene, sun, { touch = false } = {}) {
     k: 0,                     // the current strength 0..1 (the blob shadows fade by 1 - k)
     stats: { maps: 0, half: 25, tiles: 0, instProxies: 0, proxyInst: 0, refreshes: 0 },
     get on() { return on; },
+    get pendingCount() { return statics.size; },
+    unregister(root) {
+      // Collect before removing siblings. The tile index and proxy instance
+      // buffers are private, their source material and vertex data are shared.
+      const sources = new Set();
+      root.traverse(o => { if (o.userData.shadowStatic) sources.add(o); });
+      for (const src of sources) {
+        statics.delete(src);
+        for (const tile of src.userData.shadowTiles || []) {
+          tile.removeFromParent();
+          tile.geometry.dispose();
+          api.stats.tiles--;
+        }
+        delete src.userData.shadowTiles;
+        delete src.userData.shadowProxied;
+        src.castShadow = false;
+      }
+      for (let i = inst.length - 1; i >= 0; i--) {
+        const { src, proxy } = inst[i];
+        if (!sources.has(src)) continue;
+        proxy.removeFromParent();
+        proxy.dispose();
+        inst.splice(i, 1);
+      }
+      api.stats.instProxies = inst.length;
+      api.stats.proxyInst = inst.reduce((n, it) => n + it.proxy.count, 0);
+    },
+    // The progressive queue tags casters and builds proxies after this step.
+    // Keep the original optional simplified geometry on the source.
+    rebind(root) {
+      root.traverse(o => {
+        if (o.userData.shadowStatic && !o.userData.shadowProxied) statics.add(o);
+      });
+    },
     set(v) {
       on = !!v;
       renderer.shadowMap.enabled = on; sun.castShadow = on;

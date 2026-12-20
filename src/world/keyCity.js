@@ -620,13 +620,13 @@ export function buildKey(scene, L, renderer, adSigns, plan, parts = { box, cyl, 
   // ---------------------------------------------------------------- the downtown street level (world/keyscape.js)
   // lobbies, shops, metro entrances, kiosks, carts, steam, scaffolding, water towers, street furniture, trees
   const keyQuads = [], ks0 = S.length, kn0 = N.length;
-  const ks = addKeyscape({ L, K, S, N, glows, quads: keyQuads, P, bx, ww: withWin, sign, kit });
+  const ks = quality.scoped(group, () => addKeyscape({ L, K, S, N, glows, quads: keyQuads, P, bx, ww: withWin, sign, kit }));
   ks.stats.tris = Math.round([...S.slice(ks0), ...N.slice(kn0), ...keyQuads].reduce((n, g) => n + (g.index ? g.index.count : g.attributes.position.count) / 3, 0));
   const keyShops = streetAtlasMesh(keyQuads, KEY_SHOPS);
   if (keyShops) group.add(keyShops);
   if (ks.steam) group.add(ks.steam);
   // the Cherry Dream Tree on Fernwood Park's west lawn (world/cherrytree.js): its own mesh, benches into S
-  const cherry = L.key.cherryTree = addCherryTree({ S, P, glows, bx, group });
+  const cherry = L.key.cherryTree = quality.scoped(group, () => addCherryTree({ S, P, glows, bx, group }));
   // the street trees of both districts, one instanced mesh per species (world/streettrees.js)
   L.streetTreeMeshes = createStreetTrees(scene, L.treeInstances || []);
 
