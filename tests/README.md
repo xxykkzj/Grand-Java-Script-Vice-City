@@ -41,6 +41,13 @@ The TW12 milestone runs a longer sequence once, in order. Run
 `tidewelltest`, `tidewellplay`, `tidewellfauna`, `tidewellstory`, `tidewellboats`,
 `tidewellmodels`, `i18ntest`, then `smoke`. The last entry covers the usual smoke run.
 
+## Cake delivery
+
+Run `python tests/caketest.py` to verify the repeatable diner delivery. The check
+replays the same vehicle contact at 30 and 120 simulation fps and compares the
+grade and payout. It also covers a wreck and replacement car, the postcard
+ending, and the Simplified Chinese touch controls.
+
 ## Language checks
 
 `i18ntest.py` checks the generated index, coverage, desktop and touch layouts,

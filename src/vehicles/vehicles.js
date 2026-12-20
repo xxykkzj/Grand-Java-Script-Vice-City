@@ -592,7 +592,7 @@ export function createVehicles(scene, L, fx, audio) {
     sampleAttitude(c, gh, g.gx, g.gz);
   }
 
-  function updateCar(c, dt, user) {
+  function updateCar(c, dt, user, sample) {
     if (c.off || c.sink || onRails(c)) return;
     // a parked car at rest: nothing to integrate until something moves it (keep resting slope attitude)
     if (!c.driven && !c.ai && !c.air && c.vx * c.vx + c.vz * c.vz < 0.0004 && !c.vy && Math.abs(c.spin) < 0.01
@@ -657,6 +657,8 @@ export function createVehicles(scene, L, fx, audio) {
       c.vx *= k; c.vz *= k; c.yaw += c.spin * dt; c.spin *= Math.exp(-2.2 * dt); c.slip = 0;
     }
     const px = c.x, pz = c.z;
+    // Later horizontal changes are contact impulses, including the terrain's cliff response.
+    if (sample) { sample.vx = c.vx; sample.vz = c.vz; }
     c.x += c.vx * dt; c.z += c.vz * dt;
     vertical(c, dt, px, pz);
     if (!c.air) {
@@ -930,10 +932,18 @@ export function createVehicles(scene, L, fx, audio) {
       return true;
     },
     update(dt, inp, cam, player) {
-      for (const c of cars) updateCar(c, dt, inp);
+      const watcher = dt > 0 ? api.roadMotion : null;
+      const tracked = watcher?.car();
+      const vx = tracked?.vx, vz = tracked?.vz;
+      const smooth = tracked ? { vx, vz } : null;
+      for (const c of cars) updateCar(c, dt, inp, c === tracked ? smooth : null);
       if (tank) updateTank(tank, dt, inp, cam.yaw, cam.pitch);
       for (const h of helis) updateHeli(h, dt, inp);
       collidePairs(api.all());
+      if (tracked && api.roadMotion === watcher && watcher.car() === tracked) {
+        watcher.sample(dt, tracked.yaw, tracked.vx - vx, tracked.vz - vz,
+          tracked.vx - smooth.vx, tracked.vz - smooth.vz);
+      }
 
       // shells
       shells.forEach((s, i) => {

@@ -3011,5 +3011,28 @@ export const zh={
 "REEL 1":"胶片 1",
 "REEL 2":"胶片 2",
 "REEL 3":"胶片 3",
+// The cake run
+"THE CAKE RUN":"蛋糕快递",
+"MOONLITE MOTOR INN":"月光汽车旅馆",
+"THE CAKE RUN · +${0}":"蛋糕快递 · 奖励 ${0}",
+"TAKE THE CAKE RUN":"接下蛋糕配送",
+"Drive a birthday cake to the Moonlite Motor Inn.":"开车把生日蛋糕送到月光汽车旅馆。",
+"Three tiers for Hazel at the Moonlite. Take the bends like you’re carrying a full cup of coffee.":"给月光旅馆的海泽尔送个三层蛋糕。过弯时悠着点，就当手里端着满满一杯咖啡。",
+"I’ll give the icing the scenic route.":"我带糖霜兜个风。",
+"Take the cake to the Moonlite lot in a road car.":"找辆汽车，把蛋糕送到月光旅馆停车场。",
+"Stop in the Moonlite lot and step out.":"在月光旅馆停车场停好车，再下车。",
+"Step out in the Moonlite lot.":"在月光旅馆停车场下车。",
+"CAKE MIRROR":"蛋糕后视镜",
+"Sliding cake tier":"滑动的蛋糕顶层",
+"To another year on the coast. This one’s got character.":"敬海岸上的又一年。这蛋糕可真有个性。",
+"NEAT AS ICING":"糖霜齐整",
+"A LITTLE LEAN":"有点歪",
+"RUINED ICING":"糖霜乱了",
+// Retained translations from the feature branch.
+"See you at thirty meters—save me a front-row cup of Starlite Fizz!":"三十米高空见——给我留杯前排的星光气泡饮！",
+"Simulcast is live on 86 FM! Head up to the Observatory Balcony for the poster shot!":"86 FM 同步联播正式开始！快上观景台露台拍海报大片！",
+"Then climb to my balcony and snap our official opening-night poster shot!":"再登上我的露台，拍下咱们官方首映夜海报大片！",
+"Deliver Starlite Fizz for opening night and snap the premiere from the summit.":"为首映夜送去星光气泡饮，再从山顶拍下首映海报大片。",
+"Photograph the lit Starlite Drive-In screen from the Observatory Balcony":"站在观景台露台上，拍下亮起的 Starlite 汽车影院银幕",
 };
 export default zh;
