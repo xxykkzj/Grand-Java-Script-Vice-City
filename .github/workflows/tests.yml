@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       test:
-        description: 'One test name without .py (leave empty for all)'
+        description: 'One test name without .py or .mjs (leave empty for all)'
         type: string
         required: false
 
@@ -33,6 +33,7 @@ jobs:
     timeout-minutes: 10
     outputs:
       matrix: ${{ steps.select.outputs.matrix }}
+      python: ${{ steps.select.outputs.python }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -54,8 +55,6 @@ jobs:
             'viewperf.py', // Performance regression gate needs a same-machine baseline.
           ]);
           const overrides = new Map([
-            // bridgetest.py:62 can time out in wait_for_function on slow runners.
-            ['bridgetest', { 'continue-on-error': true }],
             ['carflicker', { timeout_minutes: 25 }],
             ['postviews', { timeout_minutes: 30 }],  // SwiftShader renders every view; ~15 min on a busy runner
             // Node subprocesses that import npm packages, directly or through tools.
@@ -66,43 +65,61 @@ jobs:
             ['solidpairs', { npm_dependencies: true }],
             ['waterfronttest', { npm_dependencies: true }],
           ]);
-          const names = readdirSync('tests', { withFileTypes: true })
-            .filter(file => file.isFile() && file.name.endsWith('.py') && !excluded.has(file.name))
-            .map(file => file.name.slice(0, -3))
+          const files = readdirSync('tests', { withFileTypes: true })
+            .filter(file => file.isFile() && /\.(py|mjs)$/.test(file.name) && !excluded.has(file.name))
+            .map(file => file.name)
             .sort();
+          const stem = file => file.slice(0, file.lastIndexOf('.'));
+          const names = files.map(stem);
           const name = (process.env.REQUESTED_TEST ?? '').trim();
           if (name && !names.includes(name)) {
             throw new Error(`Unknown headless test name ${JSON.stringify(name)}. Choose one of: ${names.join(', ')}`);
           }
-          if (!names.length) throw new Error('No runnable tests found in tests/*.py');
-          const selected = name ? [name] : names;
-          const include = selected.map(test => ({ test, ...overrides.get(test) }));
+          const selected = files.filter(file => !name || stem(file) === name);
+          const include = selected.filter(file => file.endsWith('.py')).map(stem)
+            .map(test => ({ test, ...overrides.get(test) }));
+          if (!name && !include.length) throw new Error('No runnable tests found in tests/*.py');
+          console.log('node=' + JSON.stringify(selected.filter(file => file.endsWith('.mjs'))));
+          console.log('python=' + (include.length > 0));
           console.log('matrix=' + JSON.stringify({ include }));
           JS
       - run: npm ci
       - name: Check the English string index
         run: node tools/i18n-extract.mjs --check
       - run: npm run build
+      - name: Run standalone Node checks
+        env:
+          NODE_TESTS: ${{ steps.select.outputs.node }}
+        run: |
+          node --input-type=module <<'JS'
+          import { execFileSync } from 'node:child_process';
+          for (const file of JSON.parse(process.env.NODE_TESTS)) {
+            console.log('Running ' + file);
+            execFileSync(process.execPath, ['tests/' + file], { stdio: 'inherit' });
+          }
+          JS
       - uses: actions/upload-artifact@v4
+        if: steps.select.outputs.python == 'true'
         with:
           name: headless-build
           path: dist/index.html
           if-no-files-found: error
           retention-days: 7
       - name: Look up the shared Playwright install
+        if: steps.select.outputs.python == 'true'
         id: playwright
         uses: actions/cache/restore@v4
         with:
           path: ${{ env.PYTHONPATH }}
           key: playwright-${{ runner.os }}-${{ runner.arch }}-py${{ env.PYTHON_VERSION }}-${{ env.PLAYWRIGHT_VERSION }}
           lookup-only: true
-      - if: steps.playwright.outputs.cache-hit != 'true'
+      - if: steps.select.outputs.python == 'true' && steps.playwright.outputs.cache-hit != 'true'
         uses: actions/setup-python@v5
         with:
           python-version: ${{ env.PYTHON_VERSION }}
-      - if: steps.playwright.outputs.cache-hit != 'true'
+      - if: steps.select.outputs.python == 'true' && steps.playwright.outputs.cache-hit != 'true'
         run: python -m pip install --target "$PYTHONPATH" "playwright==$PLAYWRIGHT_VERSION"
-      - if: steps.playwright.outputs.cache-hit != 'true'
+      - if: steps.select.outputs.python == 'true' && steps.playwright.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
           path: ${{ env.PYTHONPATH }}
@@ -110,9 +127,9 @@ jobs:
 
   tests:
     needs: build
+    if: needs.build.outputs.python == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: ${{ matrix.timeout_minutes || 15 }}
-    continue-on-error: ${{ matrix['continue-on-error'] == true }}
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.build.outputs.matrix) }}
@@ -151,10 +168,6 @@ jobs:
           test -x "$CHROME"
           mkdir -p test-results
           python "tests/$TEST_NAME.py" 2>&1 | tee test-results/test.log
-          # The bridge script prints failed assertions without setting its exit code.
-          if [[ "$TEST_NAME" == bridgetest ]] && grep -q '^FAIL ' test-results/test.log; then
-            exit 1
-          fi
       - name: Upload failure diagnostics
         if: ${{ failure() }}
         uses: actions/upload-artifact@v4

@@ -119,7 +119,14 @@ with sync_playwright() as p:
     J(f"{B}.put(-846, 404, 0)"); s3=J(f"{B}.sim(1.2, 0.7, 0)"); ok('airboat slides over mud', s3['b']['y']>-0.45, s3['b'])
     J(f"{B}.put(-900, 398, Math.PI)"); s4=J(f"{B}.sim(3, 1, 0)"); fd=J(f"__neon.boats.debug.state().b"); ok('airboat refuses firm ground', fd['z']>385 and J(f"{D}.parkSeaFn({fd['x']},{fd['z']-3}).depth")>=0, [fd, J("document.getElementById('toast').textContent")])
     J(f"{B}.put(-866, 418, 0)"); s5=J(f"{B}.sim(3, 1, 0)"); ok('airboat jumps a dock ramp', s5['maxAir']>0.4 and s5['stats'].get('rampHops',0)>=1, {'maxAir': s5['maxAir'], 'hops': s5['stats'].get('rampHops'), 'landed': s5['stats'].get('airLandings')})
-    ok('airboat engine sound profile', J(f"{D}.engineState()")['profile']=='airboat', J(f"{D}.engineState()"))
+    # Boat simulation alone never ticks the audio mixer. Sample after a live
+    # frame with the airboat still selected, even on a slow software renderer.
+    engine=J("""async () => {
+        const g = __neon, boat = g.vehicle;
+        await new Promise(requestAnimationFrame);
+        return boat && boat === g.vehicle && boat.spec.kind === 'airboat' && g.debug.engineState();
+    }""")
+    ok('airboat engine sound profile', engine and engine['profile']=='airboat', engine)
     fan=J("(()=>{const v=__neon.vehicle;return v&&v.parts&&[+v.fanSpin.toFixed(1), +v.parts.fan.rotation.z.toFixed(2), +v.rudder.toFixed(2)]})()")
     J(f"{B}.sim(0.6, 1, 1)"); fan2=J("(()=>{const v=__neon.vehicle;return v&&v.parts&&[+v.fanSpin.toFixed(1), +v.parts.fan.rotation.z.toFixed(2), +v.rudder.toFixed(2)]})()")
     ok('fan spins, rudders turn', fan2 and fan2[0]>20 and abs(fan2[2])>0.2, [fan, fan2])
