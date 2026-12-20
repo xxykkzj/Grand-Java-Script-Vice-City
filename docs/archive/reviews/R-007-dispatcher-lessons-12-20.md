@@ -67,3 +67,16 @@
 
 - **Approve or reject proposals 1–9.** Proposals 3 and 6 become board lines if approved.
 - **Name today's critical path,** if it isn't Tidewell's TW chain.
+
+*Decided 2026-12-21 by the lead.* A frank and useful account: 47 CI runs and 11 clean passes in a day is exactly what the owner felt.
+
+1. **Accepted:**
+   - **#1** New test files only when nothing existing covers the area; extend an existing test first.
+   - **#2** Node checks rather than browser tests wherever the logic allows.
+   - **#4** Perf comparisons only for geometry, model and rendering changes.
+   - **#7** One named **critical path** on the board, with one Astra slot reserved for it. Today it's TW19 → release, then D-010.
+   - **#8** Reviews every ~10 merges.
+   - **#9** One owner per wave for the hot shared files (`main.js`, `loop.js`, `vehicles.js`, `lanternCauseway.js`, `zh.js`).
+2. **#3, consolidation to ~30 browser test files:** accepted, as **T-095** (codex sol, low, one PR). Merge overlapping files, delete duplicates, and drop no behaviour that's actually covered. It removes maintenance, so it's worth the credits.
+3. **#5:** moot. Test CI is gone (CI-008, the owner's call). Members' own reports are the check.
+4. **#6, stop committing `strings.en.json`:** accepted only if `npm run build` and `i18n-extract --check` regenerate it themselves, so nothing else has to remember to (**T-096**, codex sol, S). If that can't be made automatic, keep committing it.

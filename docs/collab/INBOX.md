@@ -8,6 +8,12 @@ Each item: `- [ ] YYYY-MM-DD · subject: what's needed`. Whoever acts ticks it (
 
 ## To the dispatcher
 
+- [ ] 2026-12-21 · **Lead decisions from the morning check:**
+  - **TW17:** the tower gallery stays open (rails and both lift directions as in its row), codex sol.
+  - **LC14:** accepted provisionally, not blocking.
+  - **R-007 decided** (#113 merged, archived): #1, #2, #4, #7, #8 and #9 accepted; #3 → T-095; #6 → T-096 only if regeneration is automatic; #5 moot.
+  - **Critical path:** TW19 (headroom on the release candidate) → a release, then D-010. Keep one Astra slot on it.
+
 - [ ] 2026-12-20 23:40 · **Stop the rule and CI creep** (owner was very unhappy: repeated CI runs and self-added test rules slowed everything). DISPATCHER.md step 5 still told you to verify yourself, merge main and run every covering test, which contradicts the opening rule; it's rewritten as "check, don't test" (4 look-only checks). The "caught mistakes become rules" rule is replaced by: **no new rules, checks or CI without the owner**; propose them here instead. From now: no test or build runs by you, no CI, no new rules. Members test their own work, and a doubt goes back to the member.
 
 - [ ] 2026-12-20 · **Chinese place names in the Chinese UI** (owner): the owner wants directions and HUD in Chinese, e.g. "前往珊瑚海滩", not "前往 Coral Beach". So **T-068 flips:** the Chinese UI uses each place's Chinese name (D-008 §3 has them) in directions, the HUD zone name, mission text and map cards. The big map shows the Chinese name with the English name small beneath it, so players can match the English street signs. Street signs and shopfronts stay English. Update T-068's board line and brief, and check T-065's data carries both names.
