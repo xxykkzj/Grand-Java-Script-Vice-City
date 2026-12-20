@@ -21,6 +21,7 @@ import { TIDEWELL } from '../world/tidewell.js';
 import { CAST_ROW } from '../actors/blocky.js';
 import { addLook, makeCastNPC, OY as ROOM_Y } from './interiors.js';
 import { readTime } from './cutscene.js';
+import { CAKE_RUN, createCakeDelivery } from './cakeRun.js';
 import { BUSY } from './playerState.js';
 import { WL, bedAt } from '../world/sea.js';
 import { BOARD as WHEEL_BOARD, TICKET_SPOT } from '../world/pier.js';
@@ -507,6 +508,7 @@ export function createJobs2(game, scene, hooks) {
   const onStage = (m = 2) => Math.abs(player.pos.x - STAGE.x) < STAGE.NX * STAGE.T / 2 + m && Math.abs(player.pos.z - STAGE.z) < STAGE.NZ * STAGE.T / 2 + m && !game.vehicle;
 
   const S = {
+    cake_delivery: createCakeDelivery(game, scene, spot(CAKE_RUN.steps[0].at), hooks.cakeDone),
     boat_route: {
       begin(A, s) {
         A.pts = s.points.map(spot);
