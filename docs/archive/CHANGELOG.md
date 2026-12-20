@@ -2,6 +2,7 @@
 
 `date · id · what · where`. Details are in the linked handoff or review; the full history is in git.
 
+- 2026-12-20 · T-066 · Address data bound to REGION · PR #117
 - 2026-12-20 · T-083 · The Marigold keeps continuity through the return hour · PR #116
 - 2026-12-20 · TW3 · Tidewell fauna models: skimmer and hermit crab rigs, pelican reused · PR #115
 - 2026-12-20 · T-075 · Shopfront legibility: lit signs, map icons, nearest-shop GPS · PR #114
