@@ -74,7 +74,9 @@ export async function registerDistricts({ scene, L, renderer, ocean, town, key }
       ...planModels(() => sliced(buildPalisade(scene, L, renderer))),
       zone: palisadeZoneName, dist: rectDist(PALISADE),
     })),
-    tidewell: () => timed('registerTidewell', () => sliced(buildTidewell({ scene, L }))),
+    tidewell: () => timed('registerTidewell', () => sliced(buildTidewell({
+      scene, L, multiDraw: renderer.extensions.has('WEBGL_multi_draw'),
+    }))),
     lantern: () => timed('buildLantern', () => ({
       world: buildLantern(scene, L), zone: linkZoneName,
       dist: (x, z) => Math.min(...LINKS.map(link => linkDist(link, x, z))),

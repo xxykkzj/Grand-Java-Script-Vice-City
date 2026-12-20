@@ -462,7 +462,8 @@ function boundShoreInstances(city, park) {
   return () => { for (const reset of restore) reset(); };
 }
 
-export function* buildTidewell({ scene, L }) {
+// Nearby saves can finish detail before attach runs, so registration selects the mesh path.
+export function* buildTidewell({ scene, L, multiDraw = false }) {
   const group = new THREE.Group();
   group.name = 'tidewell';
   const { anchors: A, plots: P, rect } = T;
@@ -472,7 +473,7 @@ export function* buildTidewell({ scene, L }) {
   let surfaces = createSurfaces();
   const night = { value: 0 }, silFade = { value: 0 }, level = { value: 0.5 };
   const solid = [], emissive = [];
-  let disposed = false, glow, blink = -1, multiDraw = false, restoreBounds;
+  let disposed = false, glow, blink = -1, restoreBounds;
 
   const own = r => {
     if (!owned.has(r)) {
@@ -540,8 +541,7 @@ export function* buildTidewell({ scene, L }) {
   const api = {
     group, rect, silBoxes: farBoxes(), silFade, pools, name: 'tidewell',
     galleryLift: { x: A.tank[0], y: A.galleryY, z: A.tank[1] + 3 },
-    attach({ renderer, city, parkWorld }) {
-      multiDraw = renderer.extensions.has('WEBGL_multi_draw');
+    attach({ city, parkWorld }) {
       restoreBounds = boundShoreInstances(city, parkWorld);
     },
     get surfaces() { return surfaces; },
