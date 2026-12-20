@@ -1,5 +1,6 @@
 import { PHOTO_SPOTS } from '../game/palisadeAlbum.js';
 import { tidewellCameraPins } from '../game/park.js';
+import { TIDEWELL_COUNTERS } from '../game/tidewell.js';
 // The full-screen map (M, the MAP button, or a click / tap on the minimap): an 80s neon street map of the whole
 // coast (the old town, Solano Key, Sawgrass Key and the water between) drawn from the minimap's painted ground layer
 // (ui/hud.js, 1 px a metre) with crisp vector roads, buildings, piers, the causeway and the trestle on top, names,
@@ -7,20 +8,24 @@ import { tidewellCameraPins } from '../game/park.js';
 // once and left), and it only redraws when something changes.
 //   pan: drag, the arrow keys or W A S D · zoom: the wheel, a pinch, + / - · C: back to you
 //   click / tap: a waypoint there (on an icon: at the icon, with its card); click the pin again to clear it
-//   J (or G here): a route to the current objective · X / Delete: clear · M, Tab or Esc: close
+//   J (or G here): a route to the current objective · X / Delete: clear · M or Esc: close
 //   hover an icon (mouse): its card (name, what is there, opening hours where it has them)
+//   Tab to search, then use the arrow keys or tap a result to open its card
 //   the legend's buttons switch whole categories on and off (remembered on this device)
 import { localLabel, localText, t } from '../i18n/i18n.js';
 import { resolveAddress } from '../world/addressZones.js';
+import * as catalog from 'i18n:zh';
 import { ROAD_RECTS, PIER, CAUSEWAY, KEY, MPIER, APIER, HX, HZ } from '../world/layout.js';
 import { PARK, BRIDGE, PROAD, PLAZA, CARPARK, OUTPOST, TOWER, SPRING, SANDBAR, ENTRANCE, BW, PARK_DOCK } from '../world/park.js';
 import { VIADUCT, JETTY, HELIPAD, LANDMARKS as P_LANDMARKS } from '../world/palisade.js';
-import { drawLinks } from '../world/links.js';
+import { drawLinks, LANTERN_KEY } from '../world/links.js';
 import { CHERRY_TREE, KH, KV } from '../world/key.js';
 import { WHEEL } from '../world/pier.js';
 import { HOMES } from '../game/homes.js';
 import { BERTHS } from '../vehicles/boatmodels.js';
 import { LANDMARKS } from '../game/story.js';
+import { navGrid } from '../game/nav.js';
+import { TIDEWELL } from '../world/tidewell.js';
 
 const $ = (id) => document.getElementById(id);
 const CATS = [
@@ -77,15 +82,22 @@ const MAP_NAMES = [
 ];
 const PHOTO_PINS = [...PHOTO_SPOTS, ...tidewellCameraPins];
 const ICON_ORDER = ['sight', 'stunt', 'service', 'boat', 'home', 'place', 'shop', 'police', 'job'];
+const zh = Object.values(catalog)[0];
+const searchKey = text => text.normalize('NFKC').toLowerCase().trim().replace(/\s+/g, ' ');
+
+const WALK = [
+  { anchorId: 'O1', label: 'Back Bay', desc: 'Follow the pink arrows to Coral Beach. Take the central return and head south on the west sidewalk. Use the crossings at Back Avenue 2, Back Avenue 1 and Lumina Boulevard, then walk through The Promenade to the sand.' },
+  { anchorId: 'O6', label: 'Coral Beach', desc: 'Follow the Back Bay signs north. Take the central boardwalk through The Promenade, then use the west-side crossings at Lumina Boulevard, Back Avenue 1 and Back Avenue 2. Turn west at the rear walk.' },
+];
 
 function mapAnchors(districts) {
   const anchors = new Map();
   for (const { region } of districts) {
     for (const place of [region, ...region.neighbourhoods]) {
-      const { id, name, map } = place;
+      const { id, name, map, aliases } = place;
       const district = place === region;
       const level = district || CONNECTIONS.has(id) ? 0 : MAJOR_AREAS.has(id) ? 1 : 2;
-      anchors.set(id, { id, name, point: map.anchor, district, level, leader: STRIPS.has(id) });
+      anchors.set(id, { id, name, aliases, point: map.anchor, district, level, leader: STRIPS.has(id) });
     }
   }
   for (const [id, name, x, z, level] of MAP_NAMES) {
@@ -103,7 +115,7 @@ export function createBigMap(game) {
   const anchors = mapAnchors(game.districts.entries);
   const view = { x: -300, z: 60, k: 1 };
   let open = false, dirty = true, raf = 0, W = 0, H = 0, dpr = 1, lastT = 0, lastDraw = 0, hover = null, pois = [];
-  document.addEventListener('neon-language', () => { dirty = true; });
+  let selected = null, displayed = null, searchEntries = [], returnFocus = null;
   let on = {};
   try { on = JSON.parse(localStorage.getItem(CATK) || '{}') || {}; } catch (e) { on = {}; }
   for (const c of CATS) if (typeof on[c.id] !== 'boolean') on[c.id] = true;
@@ -140,7 +152,6 @@ export function createBigMap(game) {
   nearest.selectedIndex = 0;
   $('bmobj').after(nearest);
   nearest.addEventListener('pointerdown', (e) => e.stopPropagation());
-  nearest.addEventListener('keydown', (e) => { if (e.key !== 'Escape' && e.key !== 'Tab') e.stopPropagation(); });
   nearest.addEventListener('change', () => {
     const label = nearest.value;
     nearest.selectedIndex = 0;
@@ -158,7 +169,7 @@ export function createBigMap(game) {
     view.x = best.x; view.z = best.z;
     clampView();
     const marker = pois.find((p) => p.shopKey === best.key);
-    showCard(marker, sx(best.x), sz(best.z));
+    selectCard(marker);
     dirty = true;
   });
 
@@ -166,14 +177,21 @@ export function createBigMap(game) {
   const P = (cat, x, z, name, desc, extra = {}) => ({ cat, x, z, name, desc, color: CATS.find((c) => c.id === cat).color, ...extra });
   function build() {
     const out = [];
+    const [x, z] = anchors.get('O1').point;
+    const beach = L.beach.walks.find(w => w.x === -15);
+    const endpoints = [[x, z], [beach.x, beach.z1 + 2]];
+    for (const [i, { anchorId, label, desc }] of WALK.entries()) {
+      out.push(P('sight', ...endpoints[i], label, desc, { anchorId, walk: true, shape: 'diamond', color: '#ff3fb4' }));
+    }
     for (const p of PHOTO_PINS) out.push(P('sight', p.x, p.z, p.name.toUpperCase() + ' PHOTO SPOT',
       input.touchMode ? 'TAP CAMERA OR ALBUM' : 'B RAISES THE CAMERA · L OPENS THE ALBUM', { shape: 'camera', color: '#ffe7b0' }));
     for (const q of [...Object.values(L.places), ...Object.values(L.venues)]) {
       if (q.home || game.shopSigns.some((p) => p.key === q.key)) continue;
       const d = DESC[q.key] || [''];
       let x = q.x, z = q.z;
-      if (q.up) { const u = L.venues[q.up] || L.places[q.up]; x = u.x + 9; z = u.z - 4; }
-      out.push(P(q.key === 'boats' || q.key === 'bait' ? 'boat' : q.key === 'barber' || q.key === 'realty' || q.key === 'estates' ? 'service' : 'place', x, z, q.name, d[0], { hours: d[1] || '', shape: 'sq', color: q.color, key: q.key, big: true }));
+      const door = q.up && (L.venues[q.up] || L.places[q.up]);
+      if (door) { x = door.x + 9; z = door.z - 4; }
+      out.push(P(q.key === 'boats' || q.key === 'bait' ? 'boat' : q.key === 'barber' || q.key === 'realty' || q.key === 'estates' ? 'service' : 'place', x, z, q.name, d[0], { hours: d[1] || '', shape: 'sq', color: q.color, key: q.key, door, big: true }));
     }
     // Shop destinations are independent of the private-berth labels below.
     for (const p of game.shopSigns) {
@@ -207,6 +225,19 @@ export function createBigMap(game) {
     out.push(P('sight', P_LANDMARKS.driveIn.x, P_LANDMARKS.driveIn.z, 'STARLITE DRIVE-IN', 'Terraced 80s outdoor cinema on the mid terrace.', { shape: 'diamond', color: '#ff7ac8', anchorId: 'P3' }));
     for (const c of game.palisade.courses) out.push(P('stunt', c.gates[0].x, c.gates[0].z, c.name, c.hint, { shape: 'diamond', color: '#ffe14a' }));
     out.push(P('sight', P_LANDMARKS.observatory.x, P_LANDMARKS.observatory.z, 'WAVE 86 FM OBSERVATORY', 'Art-Deco broadcast rotunda and radio mast on the summit.', { shape: 'diamond', color: '#27e8ff' }));
+    if (anchors.has('L1')) out.push(P('place', LANTERN_KEY.diner.x, LANTERN_KEY.diner.z, 'LANTERN DINER', '', { shape: 'sq' }));
+    if (anchors.has('T3')) {
+      out.push(P('sight', ...TIDEWELL.anchors.tankDoor, 'TIDEWELL WATER TOWER', '', { shape: 'diamond' }));
+      for (const [key, name, alias] of [
+        ['twYard', 'TIDEWELL REPAIR YARD', 'TIDEWELL REPAIRS'],
+        ['twMarket', 'TIDEWELL FISH EXCHANGE'],
+        ['twCourt', 'FIRST LIGHT MOTOR COURT'],
+        ['twWindow', 'TANK BURGER', 'TIDEWELL BURGER WINDOW'],
+      ]) {
+        const { x, z } = TIDEWELL_COUNTERS[key];
+        out.push(P('service', x, z, name, '', { aliases: alias ? [alias, zh[alias]] : [], shape: 'sq' }));
+      }
+    }
     out.push(P('sight', 540, 170, 'SOUTH COVE JETTY', 'Boat landing and swim ladders below the limestone bluffs.', { shape: 'anchor', color: '#27d8cf' }));
     out.push(P('stunt', HELIPAD.x, HELIPAD.z, 'SUMMIT HELIPAD', '30 m cliffside helipad beside Wave 86 FM Observatory.', { shape: 'roof', color: '#ffd447' }));
     void PARK_DOCK;
@@ -227,6 +258,123 @@ export function createBigMap(game) {
     }
     return out;
   }
+
+  // The searchable cards use the same live pins and atlas IDs as the painter.
+  function indexCards() {
+    const entries = new Map();
+    const add = (p, names) => entries.set(p, [...new Set(names.filter(Boolean).map(searchKey))]);
+    for (const p of pois) {
+      add(p, [p.name, zh[p.name], zh[p.name.toUpperCase()], ...(p.aliases || [])]);
+    }
+    const registered = [...anchors.values()].filter(a => a.aliases && a.id !== 'L7');
+    for (const a of registered) {
+      const p = pois.find(p => p.anchorId === a.id) ||
+        P('place', ...a.point, a.name, '', { anchorId: a.id, area: a.id !== 'S9' });
+      add(p, [...(entries.get(p) || []), a.name, ...a.aliases]);
+    }
+    for (const a of anchors.values()) {
+      if (a.aliases || a.id === 'islet') continue; // shared islet alias resolves to its two named places
+      add(P('place', ...a.point, a.name, '', { anchorId: a.id }), [a.name, zh[a.name], zh[a.name.toUpperCase()]]);
+    }
+    if (anchors.has('T')) {
+      const { streets, anchors: points } = TIDEWELL;
+      for (const [name, point] of [['Main Street', points.westGate], ['Market Road', streets.market.pts[1]], ['Shift Loop', streets.loop.pts[1]]]) {
+        add(P('place', ...point, name, ''), [name, zh[name]]);
+      }
+    }
+    return [...entries].sort(([a], [b]) => Number(!!b.walk) - Number(!!a.walk) || a.name.localeCompare(b.name));
+  }
+
+  const finder = document.createElement('div');
+  const search = document.createElement('input');
+  const results = document.createElement('div');
+  const resultStatus = document.createElement('span');
+  search.type = 'search'; search.id = 'bmsearch'; search.autocomplete = 'off';
+  search.setAttribute('aria-controls', 'bmresults');
+  search.setAttribute('aria-expanded', 'false');
+  results.id = 'bmresults'; results.hidden = true;
+  results.setAttribute('role', 'group');
+  localLabel(results, 'MAP SEARCH RESULTS');
+  resultStatus.setAttribute('role', 'status');
+  Object.assign(finder.style, { position: 'relative', width: 'min(200px, 70vw)', pointerEvents: 'auto' });
+  const fieldStyle = { color: 'var(--paper)', background: '#100a24', border: '1px solid #27e8ff' };
+  Object.assign(search.style, { ...fieldStyle, width: '100%', minHeight: '36px', padding: '4px 8px', font: '16px var(--disp)' });
+  Object.assign(results.style, { ...fieldStyle, position: 'absolute', top: '100%', left: '0', right: '0', maxHeight: 'min(32vh, 252px)', overflow: 'auto', overscrollBehavior: 'contain' });
+  resultStatus.style.padding = '8px';
+  finder.append(search, results);
+  head.querySelector('h2').after(finder);
+  root.tabIndex = -1;
+  root.setAttribute('aria-modal', 'true');
+
+  function searchLabel() {
+    localLabel(search, 'SEARCH THE MAP');
+    search.placeholder = t('SEARCH THE MAP');
+  }
+  searchLabel();
+
+  function showResults(show) {
+    results.hidden = !show;
+    search.setAttribute('aria-expanded', String(show));
+    dirty = true;
+  }
+  function renderResults() {
+    const query = searchKey(search.value);
+    const matches = searchEntries.map(([p, names]) => [p, names.indexOf(query) >= 0 ? 0 :
+      names.some(name => name.startsWith(query)) ? 1 : names.some(name => name.includes(query)) ? 2 : 3]);
+    matches.sort((a, b) => a[1] - b[1]);
+    const buttons = [];
+    for (const [p, rank] of matches) {
+      if (rank === 3) break;
+      const b = document.createElement('button'); b.type = 'button';
+      b.append(localText(p.name));
+      Object.assign(b.style, { display: 'block', width: '100%', textAlign: 'left', minHeight: '40px', overflowWrap: 'anywhere' });
+      b.addEventListener('focus', () => previewCard(p));
+      b.addEventListener('click', () => {
+        previewCard(p);
+        action.focus({ preventScroll: true });
+        showResults(false);
+      });
+      buttons.push(b);
+    }
+    resultStatus.replaceChildren(localText('NO MAP MATCHES'));
+    results.replaceChildren(...(buttons.length ? buttons : [resultStatus]));
+    results.scrollTop = 0;
+    showResults(true);
+  }
+  search.addEventListener('focus', renderResults);
+  search.addEventListener('click', () => { if (results.hidden) renderResults(); });
+  search.addEventListener('input', renderResults);
+  finder.addEventListener('focusout', e => { if (!finder.contains(e.relatedTarget)) showResults(false); });
+  finder.addEventListener('keydown', e => {
+    if (e.isComposing || e.keyCode === 229) { e.stopPropagation(); return; }
+    if (e.key === 'Tab' || e.key === 'Escape') return;
+    e.stopPropagation();
+    if (e.key === 'Enter' && e.target === search) {
+      e.preventDefault();
+      results.querySelector('button')?.click();
+    }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (results.hidden) renderResults();
+      const next = e.target === search ? (e.key === 'ArrowDown' ? results.firstElementChild : results.lastElementChild) :
+        e.key === 'ArrowDown' ? e.target.nextElementSibling : e.target.previousElementSibling || search;
+      next?.focus();
+    }
+  });
+  nearest.addEventListener('keydown', e => { if (e.key !== 'Escape' && e.key !== 'Tab') e.stopPropagation(); });
+  root.addEventListener('focusin', () => input.clearKeys());
+  root.addEventListener('keydown', e => {
+    if (e.key === 'Tab') {
+      e.stopPropagation();
+      const controls = [...root.querySelectorAll('button, input, select')].filter(el => el.getClientRects().length && !el.disabled);
+      const first = controls[0], last = controls.at(-1);
+      if (e.shiftKey ? e.target === first || e.target === root : e.target === last) {
+        e.preventDefault();
+        (e.shiftKey ? last : first).focus();
+      }
+    } else if (e.key === ' ' && e.target instanceof HTMLButtonElement) e.stopPropagation();
+  });
+  document.addEventListener('neon-language', () => { searchLabel(); dirty = true; });
 
   // ---- drawing
   const sx = (x) => (x - view.x) * view.k + W / 2, sz = (z) => (z - view.z) * view.k + H / 2;
@@ -319,7 +467,7 @@ export function createBigMap(game) {
     const k = view.k, detail = k > 1.6;
     labelRects.length = 0;
     // Keep captions clear of the controls, including the wrapped phone toolbar.
-    for (const el of [head, leg, stat]) {
+    for (const el of [head, leg, stat, results]) {
       const { left, top, right, bottom } = el.getBoundingClientRect();
       labelRects.push([left, top, right, bottom]);
     }
@@ -348,11 +496,12 @@ export function createBigMap(game) {
     if (detail) {
       for (const p of front) if (p !== selectedPin && isDoor(p) && hasOwnLabel(p)) drawPin(p);
     }
-    const selected = anchors.get(selectedPin?.anchorId || selectedId);
-    if (selected) drawAnchor(selected);
+    const selectedAnchor = anchors.get(selected?.anchorId || selectedPin?.anchorId || selectedId);
+    if (selectedAnchor) drawAnchor(selectedAnchor);
 
     for (const a of anchors.values()) {
-      if (a === selected || a.id === (detail ? 'L' : 'L7')) continue; // the causeway's shared district and deck label
+      if (a === selectedAnchor || (a.name === selectedAnchor?.name && a.point.every((n, i) => n === selectedAnchor.point[i])) ||
+          a.id === (detail ? 'L' : 'L7')) continue; // the causeway's shared district and deck label
       if (a.district && k > 2.6) continue;
       if ((a.level === 1 && k < 0.8) || (a.level === 2 && !detail)) continue;
       drawAnchor(a);
@@ -430,7 +579,7 @@ export function createBigMap(game) {
     g.restore();
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     // The jobs and the patrol go on top of the other icons.
-    const vis = pois.filter((p) => on[p.cat]);
+    const vis = pois.filter((p) => p.walk || on[p.cat] || p === selected);
     vis.sort((a, b) => ICON_ORDER.indexOf(a.cat) - ICON_ORDER.indexOf(b.cat));
     const r0 = Math.max(4, Math.min(7, 3 + k * 1.6));
     const pulse = 1 + Math.sin(performance.now() / 200) * 0.15;
@@ -468,40 +617,110 @@ export function createBigMap(game) {
     const dt = Math.min(0.05, (t - (lastT || t)) / 1000); lastT = t;
     // held keys pan
     const ax = input.axis(['KeyA', 'ArrowLeft'], ['KeyD', 'ArrowRight']), az = input.axis(['KeyW', 'ArrowUp'], ['KeyS', 'ArrowDown']);
-    if (ax || az) { view.x += ax * 420 / view.k * dt; view.z += az * 420 / view.k * dt; clampView(); dirty = true; }
+    if (ax || az) { view.x += ax * 420 / view.k * dt; view.z += az * 420 / view.k * dt; clampView(); selectCard(null); }
     if (dirty || (t - lastDraw > 70 && pois.some((p) => p.obj && on.job))) { lastDraw = t; draw(); }
   }
 
   // ---- hit tests, the card
   const hit = (px, py) => {
     let best = null, bd = 16;
-    for (const p of pois) { if (!on[p.cat] || p.sx === undefined) continue; const d = Math.hypot(p.sx - px, p.sy - py); if (d < bd) { bd = d; best = p; } }
+    for (const p of pois) {
+      if (!p.walk && !on[p.cat] && p !== selected) continue;
+      const d = Math.hypot(sx(p.x) - px, sz(p.z) - py);
+      if (d < bd) { bd = d; best = p; }
+    }
     return best;
   };
+  const action = document.createElement('button');
+  action.type = 'button'; action.id = 'bmcard-pin';
+  card.setAttribute('role', 'group');
+  card.setAttribute('aria-labelledby', 'bmcard-title');
+  Object.assign(action.style, { ...fieldStyle, minHeight: '36px', cursor: 'pointer', font: '800 11px var(--disp)' });
+  function cardDestination(p) {
+    if (!p.area) return p.door || p;
+    if (p.door) return p.door;
+    // Caption anchors can sit on buildings. Use the same open ground cells as walking GPS.
+    const { x0, z0, cs, w, h, cost } = navGrid(L, 'walk');
+    const col = Math.floor((p.x - x0) / cs), row = Math.floor((p.z - z0) / cs);
+    if (col >= 0 && col < w && row >= 0 && row < h && cost[row * w + col]) return p;
+    const radius = Math.ceil(32 / cs);
+    let best = p, distance = Infinity;
+    for (let j = Math.max(0, row - radius); j <= Math.min(h - 1, row + radius); j++) {
+      for (let i = Math.max(0, col - radius); i <= Math.min(w - 1, col + radius); i++) {
+        if (!cost[j * w + i]) continue;
+        const x = x0 + (i + 0.5) * cs, z = z0 + (j + 0.5) * cs;
+        const d = Math.hypot(x - p.x, z - p.z);
+        if (d < distance) { best = { x, z }; distance = d; }
+      }
+    }
+    if (best !== p) p.door = best;
+    return best;
+  }
+  function isPinned(p) {
+    if (!gps.wp) return false;
+    const { x, z } = p.area && gps.wp.label === p.name ? cardDestination(p) : p.door || p;
+    return Math.hypot(gps.wp.x - x, gps.wp.z - z) < 3;
+  }
+  function togglePin(p) {
+    if (isPinned(p)) { gps.clear(); audio.blip(false); }
+    else {
+      const { x, z } = cardDestination(p);
+      gps.set(x, z, p.name, p.obj ? 'obj' : 'pin');
+    }
+    dirty = true;
+  }
+  function pinLabel() {
+    action.replaceChildren(localText(isPinned(selected) ? 'CLEAR WAYPOINT' : 'SET WAYPOINT'));
+  }
+  action.addEventListener('click', () => { togglePin(selected); pinLabel(); });
+
+  function positionCard(px, py) {
+    const cw = card.offsetWidth, ch = card.offsetHeight;
+    const top = Math.max(head.getBoundingClientRect().bottom + 6, py + 14);
+    card.style.left = Math.max(8, Math.min(W - cw - 8, px + 14)) + 'px';
+    card.style.top = Math.max(8, Math.min(H - ch - 8, top)) + 'px';
+  }
   function showCard(p, px, py) {
+    displayed = p;
     if (!p) { card.hidden = true; return; }
     card.textContent = '';
-    const b = document.createElement('b'); b.append(localText(p.name)); b.style.color = p.color;
-    const s = document.createElement('span'); s.textContent = p.desc || '';
-    card.append(b, s);
-    if (p.hours) { const h = document.createElement('em'); h.textContent = p.hours; card.appendChild(h); }
-    const i = document.createElement('small'); i.textContent = gps.wp && Math.hypot(gps.wp.x - p.x, gps.wp.z - p.z) < 3 ? 'WAYPOINT SET · CLICK AGAIN TO CLEAR' : (input.touchMode ? 'TAP TO SET A WAYPOINT' : 'CLICK TO SET A WAYPOINT');
-    card.appendChild(i);
+    const b = document.createElement('b'); b.id = 'bmcard-title'; b.append(localText(p.name)); b.style.color = p.color;
+    card.append(b);
+    if (p.desc) { const s = document.createElement('span'); s.id = 'bmcard-desc'; s.append(localText(p.desc)); card.append(s); }
+    if (p.hours) { const h = document.createElement('em'); h.append(localText(p.hours)); card.append(h); }
+    if (selected) {
+      action.setAttribute('aria-describedby', p.desc ? 'bmcard-title bmcard-desc' : 'bmcard-title');
+      pinLabel(); card.append(action);
+    }
+    else {
+      const hint = document.createElement('small');
+      hint.append(localText(isPinned(p) ? 'WAYPOINT SET · CLICK AGAIN TO CLEAR' : 'CLICK TO SET A WAYPOINT'));
+      card.append(hint);
+    }
+    card.style.pointerEvents = selected ? 'auto' : 'none';
     card.hidden = false;
-    const cw = card.offsetWidth || 220, ch = card.offsetHeight || 80;
-    card.style.left = Math.min(W - cw - 8, Math.max(8, px + 14)) + 'px';
-    card.style.top = Math.min(H - ch - 8, Math.max(8, py + 14)) + 'px';
+    positionCard(px, py);
+  }
+  function selectCard(p) {
+    selected = p || null;
+    hover = null;
+    showCard(selected, p && sx(p.x), p && sz(p.z));
+    dirty = true;
+  }
+  function previewCard(p) {
+    view.x = p.x; view.z = p.z;
+    clampView();
+    selectCard(p);
   }
   // a click / tap: on the pin clears it; on an icon sets the waypoint there; elsewhere sets it on the spot
   function tapAt(px, py) {
-    if (gps.wp && Math.hypot(sx(gps.wp.x) - px, sz(gps.wp.z) - 17 - py) < 16) { gps.clear(); audio.blip(false); showCard(null); dirty = true; return 'clear'; }
+    if (gps.wp && Math.hypot(sx(gps.wp.x) - px, sz(gps.wp.z) - 17 - py) < 16) { gps.clear(); audio.blip(false); selectCard(null); return 'clear'; }
     const p = hit(px, py);
     if (p) {
-      if (gps.wp && Math.hypot(gps.wp.x - p.x, gps.wp.z - p.z) < 3) { gps.clear(); audio.blip(false); }
-      else gps.set(p.x, p.z, p.name, p.obj ? 'obj' : 'pin');
-      showCard(p, px, py); dirty = true; return 'icon';
+      togglePin(p);
+      selectCard(p); return 'icon';
     }
-    gps.set(wx(px), wz(py), 'WAYPOINT'); showCard(null); dirty = true;
+    gps.set(wx(px), wz(py), 'WAYPOINT'); selectCard(null);
     return 'spot';
   }
 
@@ -510,6 +729,7 @@ export function createBigMap(game) {
   let moved = 0, pinch = null;
   cv.addEventListener('pointerdown', (e) => {
     e.preventDefault();
+    root.focus({ preventScroll: true });
     try { cv.setPointerCapture(e.pointerId); } catch (err) { /* synthetic events */ }
     ptr.set(e.pointerId, { x: e.offsetX, y: e.offsetY });
     moved = 0;
@@ -517,7 +737,7 @@ export function createBigMap(game) {
   });
   cv.addEventListener('pointermove', (e) => {
     const q = ptr.get(e.pointerId);
-    if (!q) { if (e.pointerType === 'mouse') { const p = hit(e.offsetX, e.offsetY); if (p !== hover) { hover = p; showCard(p, e.offsetX, e.offsetY); } cv.style.cursor = p ? 'pointer' : 'crosshair'; } return; }
+    if (!q) { if (e.pointerType === 'mouse' && !selected) { const p = hit(e.offsetX, e.offsetY); if (p !== hover) { hover = p; showCard(p, e.offsetX, e.offsetY); } cv.style.cursor = p ? 'pointer' : 'crosshair'; } return; }
     const dx = e.offsetX - q.x, dy = e.offsetY - q.y; q.x = e.offsetX; q.y = e.offsetY;
     if (ptr.size === 2 && pinch) {
       const [a, b] = [...ptr.values()], d = Math.hypot(a.x - b.x, a.y - b.y), mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
@@ -525,7 +745,7 @@ export function createBigMap(game) {
       moved = 99; return;
     }
     moved += Math.abs(dx) + Math.abs(dy);
-    if (moved > 5) { view.x -= dx / view.k; view.z -= dy / view.k; clampView(); dirty = true; card.hidden = true; }
+    if (moved > 5) { view.x -= dx / view.k; view.z -= dy / view.k; clampView(); selectCard(null); }
   });
   const up = (e) => {
     if (!ptr.has(e.pointerId)) return;
@@ -539,17 +759,18 @@ export function createBigMap(game) {
     const ax = wx(px), az = wz(py);
     view.k *= f; clampView();
     view.x = ax - (px - W / 2) / view.k; view.z = az - (py - H / 2) / view.k; clampView();
-    dirty = true; card.hidden = true;
+    selectCard(null);
   }
-  const centre = () => { const f = gps.here(); view.x = f.x; view.z = f.z; clampView(); dirty = true; };
+  const centre = () => { const f = gps.here(); view.x = f.x; view.z = f.z; clampView(); selectCard(null); };
   const btn = (id, fn) => { const el = $(id); el.addEventListener('click', (e) => { e.stopPropagation(); fn(); }); el.addEventListener('pointerdown', (e) => e.stopPropagation()); };
   btn('bmin', () => zoomAt(W / 2, H / 2, 1.4));
   btn('bmout', () => zoomAt(W / 2, H / 2, 1 / 1.4));
   btn('bmctr', centre);
-  btn('bmobj', () => { if (gps.toObjective()) { const w = gps.wp; view.x = (w.x + gps.here().x) / 2; view.z = (w.z + gps.here().z) / 2; clampView(); } dirty = true; });
-  btn('bmclr', () => { gps.clear(); dirty = true; card.hidden = true; });
+  btn('bmobj', () => { if (gps.toObjective()) { const w = gps.wp; view.x = (w.x + gps.here().x) / 2; view.z = (w.z + gps.here().z) / 2; clampView(); } selectCard(null); });
+  const clear = () => { gps.clear(); selectCard(null); };
+  btn('bmclr', clear);
   btn('bmx', () => api.close());
-  addEventListener('resize', () => { if (open) fit(); });
+  addEventListener('resize', () => { if (open) { fit(); if (displayed) positionCard(sx(displayed.x), sz(displayed.z)); } });
 
   const api = {
     get open() { return open; },
@@ -557,9 +778,12 @@ export function createBigMap(game) {
     open_() {
       if (open) return true;
       if (!game.started || game.busy || (game.cheats && game.cheats.open) || game.paused || game.cine.active) return false;
+      returnFocus = document.activeElement;
       open = true; root.hidden = false;
       game.paused = true; input.clearKeys(); audio.suspend();
-      pois = build(); card.hidden = true; hover = null;
+      pois = build(); searchEntries = indexCards(); selectCard(null);
+      search.value = ''; showResults(false);
+      root.focus({ preventScroll: true });
       fit();
       const f = gps.here();
       view.k = Math.max(view.k, 0.9); view.x = f.x; view.z = f.z; clampView();
@@ -570,20 +794,21 @@ export function createBigMap(game) {
     },
     close() {
       if (!open) return false;
-      open = false; root.hidden = true; card.hidden = true;
+      open = false; root.hidden = true; selectCard(null); showResults(false);
+      returnFocus?.focus({ preventScroll: true });
       game.paused = false; input.clearKeys();
       if (game.started) audio.resume();
       return false;
     },
     key(e) {
       const c = e.code;
-      if (c === 'Escape' || c === 'KeyM' || c === 'Tab') { if (e.preventDefault) e.preventDefault(); api.close(); }
+      if (c === 'Escape' || c === 'KeyM') { if (e.preventDefault) e.preventDefault(); api.close(); }
       else if (c === 'Equal' || c === 'NumpadAdd' || c === 'PageUp') zoomAt(W / 2, H / 2, 1.4);
       else if (c === 'Minus' || c === 'NumpadSubtract' || c === 'PageDown') zoomAt(W / 2, H / 2, 1 / 1.4);
       else if (c === 'KeyC') centre();
       else if (c === 'KeyN') nearest.focus();
-      else if (c === 'KeyJ' || c === 'KeyG') { gps.toObjective(); dirty = true; }
-      else if (c === 'KeyX' || c === 'Delete' || c === 'Backspace') { gps.clear(); dirty = true; }
+      else if (c === 'KeyJ' || c === 'KeyG') { gps.toObjective(); selectCard(null); }
+      else if (c === 'KeyX' || c === 'Delete' || c === 'Backspace') clear();
     },
     // automated checks
     view, tapAt, zoomAt, world2screen: (x, z) => [sx(x), sz(z)], get pois() { return pois; }, redraw: () => draw(),
