@@ -2,6 +2,7 @@
 
 `date · id · what · where`. Details are in the linked handoff or review; the full history is in git.
 
+- 2026-12-20 · TW3 · Tidewell fauna models: skimmer and hermit crab rigs, pelican reused · PR #115
 - 2026-12-20 · T-075 · Shopfront legibility: lit signs, map icons, nearest-shop GPS · PR #114
 - 2026-12-20 · LC1 · City week clock and life sites (D-009 wave 0) · PR #109
 - 2026-12-20 · T-085 · Slalom keeps timing with the camera open · PR #101
