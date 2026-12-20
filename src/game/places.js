@@ -10,6 +10,7 @@ import { DRIVE_IN_MENU, PALISADE_LANDMARKS, WAVE86_RADIO_LINES } from './palisad
 import { BRANDS } from '../world/loose.js';
 import { fixHair } from './salon.js';
 import { BUSY } from './playerState.js';
+import { TIDEWELL_COUNTERS } from './tidewell.js';
 
 const $ = (id) => document.getElementById(id);
 const USE_HINT = { bar: 'ask Dee for a delivery', wear: 'try on outfits', mart: 'buy a snack', arms: 'browse the blasters' };
@@ -34,7 +35,7 @@ export function createPlaces(game, scene, camera) {
   counter('observatory', 'WAVE 86 OBSERVATORY', 'ROXY', 1, 0);
   counter('carmen', 'CASCADA VILLA SOL', 'CARMEN', 0, -1);
   const outdoor = Object.values(counters);
-  const byKey = (k) => counters[k] || L.places[k] || (L.venues && L.venues[k]);
+  const byKey = (k) => counters[k] || TIDEWELL_COUNTERS[k === 'twBurger' ? 'twWindow' : k] || L.places[k] || (L.venues && L.venues[k]);
   // a door faces along (nx, nz): +z for everything on Lumina Boulevard
   const N = (p) => [p.nx ?? 0, p.nz ?? 1];
   const faceYaw = (p) => { const [nx, nz] = N(p); return Math.atan2(nx, nz); };
@@ -156,13 +157,13 @@ export function createPlaces(game, scene, camera) {
     if (game.venues) game.venues.entered(p);
     if (game.story && game.story.dress) game.story.dress(r);      // who is in the room (Act II guests, game/jobs2.js)
   }
-  function putOutside(x, z, yaw = 0) {
+  function putOutside(x, z, yaw = 0, y = 0) {
     if (game.boats) game.boats.drop();
     if (game.inside) game.inside.room.group.visible = false;
     if (game.act) game.act.reset();
     game.inside = null; env.indoor = false; env.roomLit = false; audio.club = false; camera.layers.set(0); rimU.value.set(0); ly = 0;
     for (const p of list) p.armed = Math.hypot(p.x - x, p.z - z) > 3;
-    player.floor = 0; player.pos.set(x, 0, z); player.yaw = yaw; player.vel.set(0, 0, 0); player.vy = 0; player.speed = 0;
+    player.floor = y; player.pos.set(x, y, z); player.yaw = yaw; player.vel.set(0, 0, 0); player.vy = 0; player.speed = 0;
     cam.yaw = yaw; cam.pitch = 0.2; cam.snap(player.pos);
     exitMark.visible = useMark.visible = false;
   }
@@ -377,6 +378,11 @@ export function createPlaces(game, scene, camera) {
       for (const q of outdoor) if (Math.hypot(p.x - q.x, p.z - q.z) <= 3) q.armed = false;
     },
     list, enter, talk, putOutside, bark, byKey, openShop, closeShop, render, outside, faceYaw,
+    useTidewellCounter(q) {
+      const ev = !game.vehicle && game.story.onEnter(q.key);
+      if (ev) game.story.J.talkHere(ev.lines, ev.done);
+      else openShop(q.key);
+    },
     // a place's room (built on first use), and stepping straight into it at room (x, z) (the Spire's lift)
     roomOf: (p) => room(p),
     enterRoom(key, x, z) { const p = byKey(key); setInside(p, x, z); return p.room; },
@@ -422,7 +428,7 @@ export function createPlaces(game, scene, camera) {
       else openShop(p.roomType || p.key);
     },
     hint() {
-      if (shop) return [['W S', 'choose'], ['Enter', isWear(shop) ? 'wear / buy' : 'buy'], ['Esc', 'done']];
+      if (shop) return [['W S', 'choose'], ['Enter', prov()?.label.toLowerCase() || (isWear(shop) ? 'wear / buy' : 'buy')], ['Esc', 'done']];
       const p = game.inside, r = p.room;
       const hh = game.homes && game.homes.hint();
       if (hh) return hh;

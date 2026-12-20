@@ -1,4 +1,5 @@
 import { PHOTO_SPOTS } from '../game/palisadeAlbum.js';
+import { tidewellCameraPins } from '../game/park.js';
 // The full-screen map (M, the MAP button, or a click / tap on the minimap): an 80s neon street map of the whole
 // coast (the old town, Solano Key, Sawgrass Key and the water between) drawn from the minimap's painted ground layer
 // (ui/hud.js, 1 px a metre) with crisp vector roads, buildings, piers, the causeway and the trestle on top, names,
@@ -13,6 +14,7 @@ import { localLabel, localText, t } from '../i18n/i18n.js';
 import { ROAD_RECTS, PIER, CAUSEWAY, KEY, MPIER, APIER, HX, HZ } from '../world/layout.js';
 import { PARK, BRIDGE, PROAD, PLAZA, CARPARK, OUTPOST, TOWER, SPRING, SANDBAR, ENTRANCE, BW, PARK_DOCK } from '../world/park.js';
 import { VIADUCT, JETTY, HELIPAD, LANDMARKS as P_LANDMARKS } from '../world/palisade.js';
+import { TIDEWELL_REGION } from '../world/tidewell.js';
 import { drawLinks, LINK_LABELS } from '../world/links.js';
 import { CHERRY_TREE, KH, KV } from '../world/key.js';
 import { WHEEL } from '../world/pier.js';
@@ -72,6 +74,8 @@ const AREAS = [
   ['SAWGRASS FLATS', -880, 470, 2], ['CYPRESS BOARDWALK', -956, 352, 2], ['MANGROVE CHANNEL', -1040, 420, 2], ['SAWGRASS BAY', -780, 420, 2],
   ['THE BAY', -390, -260, 0], ['OPEN SEA', -300, 560, 0], ...LINK_LABELS,
 ];
+const TIDEWELL_AREAS = TIDEWELL_REGION.neighbourhoods.map(({ name, map }) => [name.toUpperCase(), ...map.anchor]);
+const PHOTO_PINS = [...PHOTO_SPOTS, ...tidewellCameraPins];
 
 export function createBigMap(game) {
   const { L, hud, input, audio, gps } = game;
@@ -142,7 +146,8 @@ export function createBigMap(game) {
   const P = (cat, x, z, name, desc, extra = {}) => ({ cat, x, z, name, desc, color: CATS.find((c) => c.id === cat).color, ...extra });
   function build() {
     const out = [];
-    for (const p of PHOTO_SPOTS) out.push(P('sight', p.x, p.z, p.name.toUpperCase() + ' PHOTO SPOT', 'B: CAMERA / L: ALBUM. Wildlife and vistas in the Palisade chapter.', { shape: 'camera', color: '#ffe7b0' }));
+    for (const p of PHOTO_PINS) out.push(P('sight', p.x, p.z, p.name.toUpperCase() + ' PHOTO SPOT',
+      input.touchMode ? 'TAP CAMERA OR ALBUM' : 'B RAISES THE CAMERA · L OPENS THE ALBUM', { shape: 'camera', color: '#ffe7b0' }));
     const places = game.places.list || [];
     for (const q of [...Object.values(L.places), ...Object.values(L.venues)]) {
       if (q.home || game.shopSigns.some((p) => p.key === q.key)) continue;
@@ -246,15 +251,28 @@ export function createBigMap(game) {
     g.globalAlpha = 1;
   }
   const labelRects = [];
-  function label(g, text, x, y, color, size = 11, force = false) {
-    text = t(text);
+  function label(g, name, x, y, color, size = 11, force = false, bilingual = false) {
+    const text = t(name), english = bilingual && text !== name ? name : null;
+    const small = Math.max(8, size - 3);
     g.font = `700 ${size}px ui-monospace,Menlo,Consolas,monospace`;
-    const w = g.measureText(text).width + 6, h = size + 4, r = [x - w / 2, y - h / 2, w, h];
+    let w = g.measureText(text).width + 6;
+    if (english) {
+      g.font = `700 ${small}px ui-monospace,Menlo,Consolas,monospace`;
+      w = Math.max(w, g.measureText(english).width + 6);
+      g.font = `700 ${size}px ui-monospace,Menlo,Consolas,monospace`;
+    }
+    const h = size + 4, r = [x - w / 2, y - h / 2, w, h + (english ? small + 2 : 0)];
     if (!force && labelRects.some((q) => r[0] < q[0] + q[2] && r[0] + r[2] > q[0] && r[1] < q[1] + q[3] && r[1] + r[3] > q[1])) return false;
     labelRects.push(r);
     g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
     g.lineWidth = 3.5; g.strokeStyle = 'rgba(8,4,22,.92)'; g.strokeText(text, x, y);
     g.fillStyle = color; g.fillText(text, x, y);
+    if (english) {
+      g.font = `700 ${small}px ui-monospace,Menlo,Consolas,monospace`;
+      const below = y + (size + small) / 2 + 2;
+      g.strokeText(english, x, below);
+      g.fillText(english, x, below);
+    }
     return true;
   }
   function draw() {
@@ -334,12 +352,12 @@ export function createBigMap(game) {
     }
     // names: districts always, areas from mid zoom, road names closer in
     for (const [t, x, z, lv] of AREAS) {
-      if (lv === 0 && k > 2.6) continue;
       if (lv === 0) continue;   // (the districts went first)
       if (lv === 1 && k < 0.7) continue;
       if (lv === 2 && k < 1.5) continue;
-      label(g, t, sx(x), sz(z), lv === 0 ? '#ff3fb4' : lv === 1 ? '#27e8ff' : 'rgba(233,216,255,.8)', lv === 0 ? 18 : lv === 1 ? 12 : 10, lv === 0);
+      label(g, t, sx(x), sz(z), lv === 1 ? '#27e8ff' : 'rgba(233,216,255,.8)', lv === 1 ? 12 : 10, false, t === TIDEWELL_REGION.name.toUpperCase());
     }
+    if (k >= 1.5) for (const [name, x, z] of TIDEWELL_AREAS) label(g, name, sx(x), sz(z), 'rgba(233,216,255,.8)', 10, false, true);
     if (k > 1.05) {
       const roads = [{ name: 'LUMINA BOULEVARD', x: -150, z: 53, v: false }, { name: 'LUMINA BOULEVARD', x: 160, z: 53, v: false }, { name: 'BACK AVENUE 1', x: -50, z: -4, v: false }, { name: 'BACK AVENUE 1', x: 150, z: -4, v: false }, { name: 'BACK AVENUE 2', x: -50, z: -68, v: false }, { name: 'BACK AVENUE 2', x: 150, z: -68, v: false },
         ...KH.map((h) => ({ name: h.name.toUpperCase(), x: (h.x0 + h.x1) / 2 - 60, z: h.z, v: false })), ...KV.map((v) => ({ name: v.name.toUpperCase(), x: v.x, z: (v.z0 + v.z1) / 2 + 20, v: true })),
