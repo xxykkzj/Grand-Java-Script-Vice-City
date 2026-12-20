@@ -528,9 +528,9 @@ export function* buildPark(scene, L, renderer, ocean) {
   // ---------------------------------------------------------------- the west clearing campfire place (outside the r 13
   // panther clearing so dusk crossings and parkWorld.check() stay clean, inside the sandy loop trail)
   const CAMPFIRE = { x: -1012.5, z: 328.5 };
+  const campEmberPart = place(model('cfringG', SM3.campfireGlow), CAMPFIRE.x, 0, CAMPFIRE.z);
   {
     S.push(place(model('cfring', SM3.campfireRing), CAMPFIRE.x, 0, CAMPFIRE.z));
-    N.push(place(model('cfringG', SM3.campfireGlow), CAMPFIRE.x, 0, CAMPFIRE.z));
     P.circle(CAMPFIRE.x, CAMPFIRE.z, 1.05, 0.55);
     poolLamps.push([CAMPFIRE.x, CAMPFIRE.z, 13.5, 0.62]);
     nightLamps.clearing.push([CAMPFIRE.x, CAMPFIRE.z]);
@@ -780,10 +780,14 @@ export function* buildPark(scene, L, renderer, ocean) {
   const lagoon = detailPlan();
   const glow = createGlow(group, glows.length + 6);
   for (const gw of glows) glow.add(gw[0], gw[1], gw[2], gw[3], gw[4], gw[5]);
+  const campEmbers = new THREE.Mesh(batch([campEmberPart]),
+    new THREE.MeshBasicMaterial({ vertexColors: true, color: '#a86d4e' }));
+  campEmbers.visible = false;
+  group.add(campEmbers);
   const campFire = createBeachFx(group, { fire: CAMPFIRE });
   campFire.mesh.position.y = 0.08;
   const campFg = glow.add(CAMPFIRE.x, 0.72, CAMPFIRE.z, '#ff9438', 0.01, 0);
-  const campState = { fire: campFire, fg: campFg, lit: -1, pos: CAMPFIRE };
+  const campState = { fire: campFire, embers: campEmbers, fg: campFg, lit: -1, pos: CAMPFIRE };
   glow.commit();
 
   partDone('materials');
@@ -1123,12 +1127,14 @@ export function* buildPark(scene, L, renderer, ocean) {
     plantLod(cam, false);
     phase2(cam, env);
     const h = env.tod;
-    // west clearing campfire flames & warm ember halo: lit from dusk to dawn, out in rain, culled when far
-    const cNear = Math.hypot(cam.position.x - CAMPFIRE.x, cam.position.z - CAMPFIRE.z) < (quality.high ? 145 : 110);
+    const campNearAtNight = (h > 18.1 || h < 5.6)
+      && Math.hypot(cam.position.x - CAMPFIRE.x, cam.position.z - CAMPFIRE.z) < (quality.high ? 145 : 110);
     const cRain = env.w ? env.w.rain || 0 : 0;
-    const ck = cNear ? (h > 18.1 || h < 5.6 ? 1 : 0) * (1 - Math.min(1, cRain * 1.5)) : 0;
+    const ck = campNearAtNight ? 1 - clamp(cRain / 0.6, 0, 1) : 0;
     campState.fire.mesh.material.uniforms.uK.value = ck;
     campState.fire.mesh.visible = ck > 0.02;
+    // Ordinary rain leaves low embers in the ring. Heavy rain douses those too.
+    campEmbers.visible = campNearAtNight && !campState.fire.mesh.visible && cRain <= 0.65;
     if (Math.abs(ck - campState.lit) > 0.01) {
       campState.lit = ck;
       glow.set(campState.fg, CAMPFIRE.x, 0.72, CAMPFIRE.z, '#ff8e30', ck * 3.4, ck * 0.4);

@@ -157,6 +157,12 @@ export function probe(P, L) {
       if (o.rail || o.noStand || h - p.y < min || h - feet > 2.3) continue;
       const t = hit[0] + FOOT + 0.04, x = p.x + dx * t, z = p.z + dz * t;
       if (!contains(o, x, z, FOOT)) continue;
+      // Leave a clear line for the next move over the rail before committing a swimmer to the coping.
+      if (P.swimming && o.shore && objects.some(post => {
+        if (!post.shorePost || post.off) return false;
+        const a = (post.x - x) * dx + (post.z - z) * dz;
+        return a >= 0 && a <= 2 && overlaps(post, { x: x + a * dx, z: z + a * dz }, R);
+      })) continue;
       to = { x, y: h + EPS, z, water: false, support: o }; kind = 'mantle';
     }
     const move = { kind, from: point(p), to: point(to), apexY: Math.max(h, p.y, to.y) + 0.12,

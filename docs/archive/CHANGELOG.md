@@ -2,6 +2,25 @@
 
 `date · id · what · where`. Details are in the linked handoff or review; the full history is in git.
 
+- 2026-12-20 · T-072 · Wayfinding models: double-notch arrow and destination panel · PR #123
+- 2026-12-20 · TW6 · Tidewell town assembled off-line · PR #119
+- 2026-12-20 · CI-006 · Go easy on the owner's PC: at most 2 browser tests at once (dispatcher) · PR #118
+- 2026-12-20 · T-066 · Address data bound to REGION · PR #117
+- 2026-12-20 · T-083 · The Marigold keeps continuity through the return hour · PR #116
+- 2026-12-20 · TW3 · Tidewell fauna models: skimmer and hermit crab rigs, pelican reused · PR #115
+- 2026-12-20 · T-075 · Shopfront legibility: lit signs, map icons, nearest-shop GPS · PR #114
+- 2026-12-20 · LC1 · City week clock and life sites (D-009 wave 0) · PR #109
+- 2026-12-20 · T-085 · Slalom keeps timing with the camera open · PR #101
+- 2026-12-20 · TW2 · Tidewell production models + model lab preview · PR #107
+- 2026-12-20 · T-081 · Continue without a world keeps jobs and grants once; restored boats clear a waiting rental · PR #104
+- 2026-12-20 · T-054 · District kit + REGION registry, shared silhouette fade · PR #103
+- 2026-12-20 · D-010 · The archipelago: Rainback and the sheltered keys (provisional) · PR #108
+- 2026-12-20 · D-009 · A living city: design with provisional decisions, LC1-LC10 · PR #106
+- 2026-12-20 · CI-005 · Chinese may lag English by up to 20 % (owner) · PR #105
+- 2026-12-20 · T-082 · The brand on the map; old waypoints renamed on Continue · PR #100
+- 2026-12-20 · T-060 · Scale low spots: 2.2 m doors, raised canopies, the bungalow moved · PR #95
+- 2026-12-20 · T-087 · CI checks: bridgetest required again, lantern and park flakes fixed, Node checks · PR #102
+- 2026-12-20 · TW1 · Tidewell frame: REGION entry, polygon, distance, anchors, budgets; no activation · PR #110
 - 2026-12-20 · CI-004 · Targeted CI: PRs run only what they touch; full suite nightly or with `full-ci` · PR #99
 - 2026-12-20 · T-059 · The courier at 1.80 m, scale standard in AGENTS.md · PR #91
 - 2026-12-20 · T-061 · Old town fixes: seawall break-through, Driftwood rail, Starlight stops, lights · PR #92

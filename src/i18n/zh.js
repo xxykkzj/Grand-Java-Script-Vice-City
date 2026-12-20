@@ -109,6 +109,17 @@ export const zh={
 "Give the little shells some room. They come with their own feet.":"给这些小贝壳让点道儿吧。人家自个儿长着脚呢。",
 "Skimmers off the wash lines! Lowest flying school on the coast.":"晾衣绳外边有黑剪嘴鸥！全海岸就数这群飞行学员飞得最低。",
 "At dusk they all bank together. Wish my socks would do that.":"一到黄昏，它们就齐刷刷地转弯。我的袜子要能这么齐就好了。",
+// T-075: street map and nearest-shop routes.
+"SHOPS":"商店",
+"GPS · FIND NEAREST":"导航 · 查找最近地点",
+"NEAREST FIREWORKS":"最近的烟花店",
+"NEAREST TOY BLASTERS":"最近的玩具冲击枪店",
+"NEAREST CLOTHES":"最近的服装店",
+"NEAREST FOOD":"最近的餐饮点",
+"NEAREST HOMES FOR SALE":"最近的房产中介",
+"NEAREST BOAT RENTAL":"最近的船只租赁点",
+"Smoothies, soft serve and coconuts.":"果昔、软冰淇淋和椰子。",
+"7:00 TILL 20:00":"7:00 至 20:00",
 // T-027: Palisade dialogue, counter lines and live job labels.
 "*happy chime* My credits are taller than a palm tree! Best summer ever!":"（欢快叮咚）我的署名比棕榈树还高！史上最棒的夏天！",
 "*happy whir* I mounted my wide-angle glass! Zero lens tears today, promise!":"（欢快嗡鸣）我装上了广角镜片！今天绝对不流镜头泪，保证！",

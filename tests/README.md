@@ -20,26 +20,4 @@ No dictionary fetch or font download is needed.
 
 ## CI
 
-GitHub Actions skips documentation-only pull requests to `main`. Other pull
-requests build the game once and run every standalone `tests/*.mjs` with Node
-in the build job, using the project's installed dependencies. Each script must
-exit nonzero on failure. Keep imported helpers in a subdirectory. Run a single
-check locally with e.g. `node tests/addressdata.mjs`.
-
-Each Python regression runs in its own job and uploads its log and screenshots
-on failure. All checks block on failure. `bridgetest` requires an ordinary
-traffic car to cross both ramps and the crown at deck height. `midspan`
-separately checks the story marker and scripted convertible.
-
-Open **Actions → Headless tests**. Select an existing run and choose **Re-run
-jobs**, or choose **Run workflow** and select a branch. Leave **test** blank
-for the full run or enter one exact name without `.py` or `.mjs`, such as
-`parktest` or `addressdata`. Only matching tests run after the shared build.
-A Node-only selection skips the browser setup and matrix. Unknown names fail
-the build.
-
-The build job discovers runnable files directly under `tests/*.py`. CI picks up
-new test files automatically. The workflow documents each excluded helper or
-benchmark. Its per-test overrides include `npm_dependencies: true` for checks
-whose Node subprocesses import project packages, including through tools like the
-string extractor. Each test job starts with a fresh checkout and the built HTML.
+Pull requests run one light "Build check" on GitHub (`.github/workflows/check.yml`): the build, the string-index check and every `tests/*.mjs` Node check. Browser tests don't run in CI; each member runs its task's own test and smoke once on the owner's PC. Run a Node check with e.g. `node tests/addressdata.mjs` and a browser check with `python tests/smoke.py`.
