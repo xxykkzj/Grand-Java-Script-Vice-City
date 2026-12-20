@@ -7,6 +7,11 @@ The **lead** (Claude in the cloud) plans, writes briefs and decides designs and 
   - CI is green, or the only red is a known `continue-on-error` job;
   - its own spot-check on the branch merged with main passed;
   - only the claimed files changed.
+- **CI runs only where it adds something** (owner, 12-20: "prevent totally redundant CI"; CI-004):
+  - A PR runs a targeted set: the build, `smoke`, the test files it changes, and `i18ntest` when i18n changes. Draft PRs and docs-only PRs run nothing.
+  - The full suite runs nightly on main, on demand (workflow_dispatch), and on PRs that change the workflow or carry the `full-ci` label. Add `full-ci` only for wide changes (boot, the world build, saves, shared test helpers).
+  - Open a PR only once your own spot-check passed. Never push a merge of main into a PR branch just to re-run CI; merge main only to resolve a conflict.
+  - Read the nightly run each morning. Each real failure becomes a board line; a flake goes to the known-flaky list below.
 - **It turns review findings into tasks** when the mapping is obvious: a finding with a named fix and file becomes a board line for the suggested owner.
 - **Designs go to Astra first** (the owner, 12-20: "we adjust later"). A design (D-xxx), or a review that needs decisions, goes to Codex gpt-6.3-astra. It drafts the doc *and* fills "Lead's decisions" with its recommendation, marked **provisional**. You merge it and turn the provisional decisions into board lines, so work doesn't wait. Add an INBOX item for the lead: `D-xxx provisional`. The lead (or the owner) adjusts later, and any change becomes a follow-up task. The owner's own choices inside a design still go to the owner.
 - **It asks the lead** in `docs/collab/INBOX.md` ("To the lead"), and reads "To the dispatcher" there at the start of each session and after every merge. LOG stays the record. Ask for:
