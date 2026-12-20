@@ -3,7 +3,9 @@
 import * as THREE from 'three';
 import { box, cyl, rng, PI } from '../core/util.js';
 import { HX, HZ, SIDE_X, ROADS, CAUSEWAY, EDGE_SIGNS, footprint } from './layout.js';
-import { SPAN_X0, SPAN_X1, spanGeometry } from './causewaySpan.js';
+import { HALCYON } from './halcyon.js';
+import { addHalcyonBank } from './halcyonWorld.js';
+import { spanGeometry } from './causewaySpan.js';
 import { waterfrontBuilder, waterfrontCuts, outsideBays, addWaterfrontFurniture, addChannelMarkers,
   wallRock, bedRock, rockFooting } from './waterfront.js';
 
@@ -27,11 +29,11 @@ function sign(S, glows, signs, name, x, y, z, yaw, w, color, hang = 0) {
 export function addEdges(S, glows, signs, L, N) {
   const r = rng(1312);
   const waterfront = waterfrontBuilder(L, 'old', S, N);
-  const C = CAUSEWAY, BZ = ROADS.blvd.z;
+  const C = CAUSEWAY, east = HALCYON.banks[1];
 
   // ---- seawall: a run of wall along x (alongX) or along z, centred on the island edge line
   const T = 1.2, TOP = 0.85;
-  function wall(alongX, fixed, a0, a1) {
+  function wall(alongX, fixed, start, end, a0 = start, a1 = end) {
     const cuts = waterfrontCuts('old', alongX, fixed, a0, a1);
     for (const [p0, p1] of outsideBays(a0, a1, cuts)) {
       const len = p1 - p0, mid = (p0 + p1) / 2;
@@ -39,7 +41,7 @@ export function addEdges(S, glows, signs, L, N) {
         const length = len + pad0 + pad1, centre = mid + (pad1 - pad0) / 2;
         return alongX ? box(length, h, d, centre, y, fixed, hex) : box(d, h, length, fixed, y, centre, hex);
       };
-      S.push(at((TOP - 3) / 2, TOP + 3, T, WALL_C), at(TOP + 0.07, 0.14, T + 0.25, COPING, p0 === a0 ? 0.1 : 0, p1 === a1 ? 0.1 : 0));
+      S.push(at((TOP - 3) / 2, TOP + 3, T, WALL_C), at(TOP + 0.07, 0.14, T + 0.25, COPING, p0 === start ? 0.1 : 0, p1 === end ? 0.1 : 0));
       S.push(at(TOP + 0.55, 0.06, 0.07, RAIL), at(TOP + 0.95, 0.07, 0.09, RAIL));
     }
     for (let a = a0 + 1; a < a1; a += 2.5) if (!cuts.some(r => a > r.a0 - 0.1 && a < r.a1 + 0.1)) {
@@ -55,12 +57,15 @@ export function addEdges(S, glows, signs, L, N) {
     }
     // riprap at the foot, out in the water
     S.push(rockFooting(alongX, fixed, Math.sign(fixed), a0, a1));
-    for (let a = a0; a < a1; a += 2.4) {
+    for (let a = start; a < end; a += 2.4) {
       const o = r(), s = 0.8 + r() * 0.9;
       // The original x/y/z draws were in opposite order on the side walls.
       const u = r(), v = r();
-      S.push(wallRock(rock(s), alongX, fixed, Math.sign(fixed), a + (alongX ? u : v),
-        a0, a1, -0.5 + (alongX ? v : u) * 0.3, rockColor(), o * 0.17));
+      // Sample the full legacy run so the north shore and beach keep their seeded shapes.
+      const g = rock(s), color = rockColor();
+      if (a < a0 || a >= a1 || a1 - a0 < 4) continue;
+      S.push(wallRock(g, alongX, fixed, Math.sign(fixed), a + (alongX ? u : v),
+        a0, a1, -0.5 + (alongX ? v : u) * 0.3, color, o * 0.17));
     }
   }
   const rockColor = () => ROCK[Math.floor(r() * ROCK.length)];
@@ -71,8 +76,9 @@ export function addEdges(S, glows, signs, L, N) {
   const E = HX - 0.2;                                       // wall centre: from HX - 0.8 (inner face) to HX + 0.4
   wall(false, E, -HZ - 0.4, C.z0 - 0.3);                    // east, north of the Lumina East Viaduct
   wall(false, E, C.z1 + 0.3, 78);                           // east, south of the Lumina East Viaduct
-  wall(false, -E, -HZ - 0.4, C.z0 - 0.3);                   // west, south of the causeway
-  wall(false, -E, C.z1 + 0.3, 78);                          // west, north of the causeway
+  wall(false, -E, -HZ - 0.4, C.z0 - 0.3, -HZ - 0.4, east.cut.a0);
+  wall(false, -E, C.z1 + 0.3, 78, east.cut.a1);
+  waterfront.wall(east.bay);
   wall(true, -(HZ - 0.2), -HX - 0.4, HX + 0.4);             // north, behind Back Bay
   addWaterfrontFurniture(waterfront, 'old');
   // the beach meets the sides of the island at a bank of big rocks (a groyne running into the surf)
@@ -104,6 +110,9 @@ export function addEdges(S, glows, signs, L, N) {
   };
   for (const rd of [ROADS.back1, ROADS.back2]) for (const sx of [-1, 1]) chevrons(sx * (HX - 1.4), rd.z, sx * -PI / 2, 4.2);
   for (const s of SIDE_X) { bollards(s - 5, ROADS.sideZ0 - 0.6, s + 5, ROADS.sideZ0 - 0.6, 6); chevrons(s, -HZ + 1.6, 0, 4.2); }
+  addHalcyonBank(L, east, S, N, glows);
+  // The pier and the shared coastal foundation follow this point in the town batch.
+  L.halcyon.coastStart = S.reduce((n, g) => n + g.attributes.position.count, 0);
   // east end of the boulevard now continues onto the Lumina East Viaduct to Palisade Heights
   for (const s of SIDE_X) for (let k = 0; k < 6; k++) footprint('bollard', s - 5 + k * 2, ROADS.sideZ0 - 0.6, 0.18);
 }
@@ -116,26 +125,32 @@ export function addCauseway(S, N, glows, signs, L) {
   // arched span over a boat channel (world/causewaySpan.js); here are the two flat stubs either side of it
   // and the gateway pylons at the old-town end
   const wz = C.z1 - C.z0;
-  const stubs = [[C.x0, SPAN_X0], [SPAN_X1, -HX]];
-  for (const [a0, a1] of stubs) {
+  for (const { stub, openings, railInsert: bay } of HALCYON.banks) {
+    const { x0: a0, x1: a1 } = stub;
     const len = a1 - a0, cx = (a0 + a1) / 2;
     S.push(box(len, 1.3, wz, cx, -0.65, BZ, ASPH));
     // the double yellow sits either side of the span's median line (bridgeModels.js: z = ±0.52)
     S.push(box(len, 0.02, 0.25, cx, 0.012, BZ - 0.52, '#ffd35c'), box(len, 0.02, 0.25, cx, 0.012, BZ + 0.52, '#ffd35c'));
     S.push(box(len, 0.02, 0.3, cx, 0.012, BZ - 8.75, '#ff8fc4'), box(len, 0.02, 0.3, cx, 0.012, BZ + 8.75, '#ff8fc4'));
     for (let x = a1 - 2; x > a0 + 1; x -= 7) for (const o of [-4.4, 4.4]) S.push(box(3, 0.02, 0.22, x - 1.5, 0.012, BZ + o, '#f4eef7'));
-    for (const z of [C.z0 + 0.25, C.z1 - 0.25]) {
-      const bay = { a0: a0 + 8, a1: a0 + 12 };
-      S.push(box(len, 0.9, 0.5, cx, 0.45, z, WALL_C), box(len, 0.08, 0.6, cx, 0.92, z, COPING));
-      for (const [p0, p1] of outsideBays(a0, a1, [bay])) S.push(box(p1 - p0, 0.07, 0.08, (p0 + p1) / 2, 1.5, z, RAIL));
-      for (let x = a1 - 1; x > a0; x -= 2.5) if (x < bay.a0 - 0.1 || x > bay.a1 + 0.1) S.push(box(0.09, 0.6, 0.09, x, 1.2, z, RAIL));
+    for (const opening of openings) {
+      const z = opening.z + (opening.z < BZ ? 0.25 : -0.25);
+      const gap = { a0: opening.x0, a1: opening.x1 };
+      for (const [p0, p1] of outsideBays(a0, a1, [gap])) {
+        const mid = (p0 + p1) / 2;
+        S.push(box(p1 - p0, 0.9, 0.5, mid, 0.45, z, WALL_C), box(p1 - p0, 0.08, 0.6, mid, 0.92, z, COPING));
+      }
+      const cuts = [bay, gap];
+      for (const [p0, p1] of outsideBays(a0, a1, cuts)) S.push(box(p1 - p0, 0.07, 0.08, (p0 + p1) / 2, 1.5, z, RAIL));
+      for (let x = a1 - 1; x > a0; x -= 2.5) {
+        if (!cuts.some(c => x >= c.a0 - 0.1 && x <= c.a1 + 0.1)) S.push(box(0.09, 0.6, 0.09, x, 1.2, z, RAIL));
+      }
       waterfront.add('waterfrontRailing', (bay.a0 + bay.a1) / 2, 0.96, z, z < BZ ? PI : 0);
       const lx = cx;
       footprint('causeway lamp', lx, z, 0.08);
       S.push(cyl(0.08, 0.12, 6, 6, lx, 3.4, z, '#3b3350'), box(0.1, 0.1, 1.4, lx, 6.3, z + (z < BZ ? 0.6 : -0.6), '#3b3350'));
       glows.push([lx, 6.1, z + (z < BZ ? 1.2 : -1.2), '#ffcf8a', 6.5, 0]);
     }
-    for (const x of [a0 + 8, a1 - 8]) S.push(box(3, 9, wz - 4, x, -5.6, BZ, '#cbbfb0'));
   }
   spanGeometry(S, N, glows);
   addChannelMarkers(waterfront, glows);

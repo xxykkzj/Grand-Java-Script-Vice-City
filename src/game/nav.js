@@ -18,6 +18,9 @@ import { depthAt, onDeck } from '../world/sea.js';
 import { inChannelX } from '../world/causewaySpan.js';
 import { PALISADE, onViaduct, inViaductChannel, palisadeWalkable } from '../world/palisade.js';
 import { tidewellRoad, onLinkRoad, onLinkDeck, onLinkLand, linkWaterGap } from '../world/links.js';
+import { HALCYON } from '../world/halcyon.js';
+import { halcyonBankReady } from '../world/addressZones.js';
+import { segBlocked } from '../core/util.js';
 // (the airboat's firm ground, as vehicles/boats.js airFirm has it)
 const airFirm = (x, z) => (inParkGrid(x, z) ? parkFirmD(x, z) < 0.25 : onLand(x, z) && !onDeck(x, z) && !linkWaterGap(x, z));
 
@@ -48,11 +51,72 @@ const onBoardwalk = (x, z) => {
 // within m of the boardwalk's posts and deck (boats cannot pass under it: world/park.js BW_BOXES)
 const nearBoardwalk = (x, z, m) => { for (const b of BW_BOXES) if (x > b[0] - m && x < b[1] + m && z > b[2] - m && z < b[3] + m) return true; return false; };
 
+const rect = (x0, x1, z0, z1) => ({ x0, x1, z0, z1 });
+const hullMargin = 3;
+const halcyonArea = rect(HALCYON.deck.x0 - hullMargin, HALCYON.deck.x1 + hullMargin,
+  HALCYON.banks[0].main.z0 - hullMargin, HALCYON.banks[0].shoulder.z1 + hullMargin);
+
+function halcyonBarriers(kind, L) {
+  if (kind === 'drive') return null;
+  const banks = HALCYON.banks.filter(halcyonBankReady);
+  if (!banks.length) return null;
+  if (kind !== 'walk') {
+    // A square margin is conservative at the quay corners and leaves the existing throat clear.
+    return banks.flatMap(({ main, shoulder }) => [main, shoulder].map(r =>
+      rect(r.x0 - hullMargin, r.x1 + hullMargin, r.z0 - hullMargin, r.z1 + hullMargin)));
+  }
+
+  const { deck } = HALCYON;
+  const boxes = [...banks.flatMap(bank => bank.lots), ...L.props.cols.filter(p => p.tag === 'median')];
+  for (const z of [deck.z0, deck.z1]) {
+    // Cover the parapets and the height break with continuous strips. The flat
+    // openings are wider than a grid cell, even after clearance at the ends.
+    const innerZ = z === deck.z0 ? z + 0.9 : z - 0.9;
+    const addRail = (x0, x1) => boxes.push(rect(x0, x1, Math.min(z, innerZ), Math.max(z, innerZ)));
+    let x = deck.x0;
+    for (const bank of banks) {
+      const gap = bank.openings.find(o => o.z === z);
+      addRail(x, gap.x0 + 0.4);
+      x = gap.x1 - 0.4;
+
+      // Match the gate footprints in edges.js. Both deck walk lines pass inside the posts.
+      const west = bank.dir > 0, radius = west ? 1.5 : 0.7;
+      const gateZ = z + Math.sign(z - innerZ) * (west ? 1.6 : 0.6);
+      boxes.push(rect(bank.gateX - radius, bank.gateX + radius, gateZ - radius, gateZ + radius));
+    }
+    addRail(x, deck.x1);
+  }
+  for (const bank of banks) for (const { alongX, fixed, a0, a1 } of bank.edges) {
+    if (alongX) boxes.push(rect(a0, a1, fixed, fixed));
+    else if (fixed === bank.faceX) boxes.push(rect(fixed, fixed, a0, deck.z0), rect(fixed, fixed, deck.z1, a1));
+    else boxes.push(rect(fixed, fixed, a0, a1));
+  }
+  return boxes;
+}
+
+function clearSegment(G, ax, az, bx, bz) {
+  const r = halcyonArea;
+  return !G.barriers || Math.max(ax, bx) < r.x0 || Math.min(ax, bx) > r.x1 ||
+    Math.max(az, bz) < r.z0 || Math.min(az, bz) > r.z1 || !segBlocked(ax, az, bx, bz, G.barriers);
+}
+
+const center = (origin, cs, i) => origin + (i + 0.5) * cs;
+function clearStep(G, i, j, ni, nj) {
+  return !G.barriers || clearSegment(G, center(G.x0, G.cs, i), center(G.z0, G.cs, j),
+    center(G.x0, G.cs, ni), center(G.z0, G.cs, nj));
+}
+
 function makeGrid(kind, L) {
   const B = BOUNDS[kind], cs = B.cs, w = Math.ceil((B.x1 - B.x0) / cs), h = Math.ceil((B.z1 - B.z0) / cs), n = w * h;
   // Store costs scaled x5 in Uint8Array (0, 5, 8, 11, 14, 15 = exact 0, 1, 1.6, 2.2, 2.8, 3) to keep memory compact
   const cost = new Uint8Array(n);
-  const cx = (i) => B.x0 + (i + 0.5) * cs, cz = (j) => B.z0 + (j + 0.5) * cs;
+  const cx = i => center(B.x0, cs, i), cz = j => center(B.z0, cs, j);
+  const barriers = halcyonBarriers(kind, L);
+  const clearBox = s => {
+    const i0 = Math.max(0, Math.ceil((s.x0 - B.x0) / cs - 0.5)), i1 = Math.min(w - 1, Math.floor((s.x1 - B.x0) / cs - 0.5));
+    const j0 = Math.max(0, Math.ceil((s.z0 - B.z0) / cs - 0.5)), j1 = Math.min(h - 1, Math.floor((s.z1 - B.z0) / cs - 0.5));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) cost[j * w + i] = 0;
+  };
   if (kind === 'drive') {
     for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (onRoads(cx(i), cz(j))) cost[j * w + i] = 5;
     // keep to the middle: cells next to the kerb cost more (a short chamfer distance to the nearest non-road cell)
@@ -75,9 +139,7 @@ function makeGrid(kind, L) {
     // everything solid at street level: buildings, houses, stands, crates, booths (cell centres inside a box)
     for (const s of L.solids) {
       if (s.y0 > 1 || (s.x1 - s.x0) * (s.z1 - s.z0) < 2.5) continue;
-      const i0 = Math.max(0, Math.ceil((s.x0 - B.x0) / cs - 0.5)), i1 = Math.min(w - 1, Math.floor((s.x1 - B.x0) / cs - 0.5));
-      const j0 = Math.max(0, Math.ceil((s.z0 - B.z0) / cs - 0.5)), j1 = Math.min(h - 1, Math.floor((s.z1 - B.z0) / cs - 0.5));
-      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) cost[j * w + i] = 0;
+      clearBox(s);
     }
   } else {
     const air = kind === 'air';
@@ -89,22 +151,24 @@ function makeGrid(kind, L) {
       if (ok) cost[j * w + i] = 5;
     }
   }
-  // connected components (4-neighbour, which is what 8-neighbour moves without corner cutting reach)
   const comp = new Int16Array(n).fill(-1), stack = new Int32Array(n);
+  const G = { kind, ...B, w, h, n, cost, comp, barriers };
+  if (barriers) barriers.forEach(clearBox);
+  // Component labelling and A* use the same barriers between cell centres.
   let nc = 0;
   for (let k = 0; k < n; k++) {
     if (!cost[k] || comp[k] >= 0) continue;
     let sp = 0; stack[sp++] = k; comp[k] = nc;
     while (sp) {
       const q = stack[--sp], qi = q % w, qj = (q - qi) / w;
-      if (qi > 0 && cost[q - 1] && comp[q - 1] < 0) { comp[q - 1] = nc; stack[sp++] = q - 1; }
-      if (qi < w - 1 && cost[q + 1] && comp[q + 1] < 0) { comp[q + 1] = nc; stack[sp++] = q + 1; }
-      if (qj > 0 && cost[q - w] && comp[q - w] < 0) { comp[q - w] = nc; stack[sp++] = q - w; }
-      if (qj < h - 1 && cost[q + w] && comp[q + w] < 0) { comp[q + w] = nc; stack[sp++] = q + w; }
+      if (qi > 0 && cost[q - 1] && comp[q - 1] < 0 && clearStep(G, qi, qj, qi - 1, qj)) { comp[q - 1] = nc; stack[sp++] = q - 1; }
+      if (qi < w - 1 && cost[q + 1] && comp[q + 1] < 0 && clearStep(G, qi, qj, qi + 1, qj)) { comp[q + 1] = nc; stack[sp++] = q + 1; }
+      if (qj > 0 && cost[q - w] && comp[q - w] < 0 && clearStep(G, qi, qj, qi, qj - 1)) { comp[q - w] = nc; stack[sp++] = q - w; }
+      if (qj < h - 1 && cost[q + w] && comp[q + w] < 0 && clearStep(G, qi, qj, qi, qj + 1)) { comp[q + w] = nc; stack[sp++] = q + w; }
     }
     nc++;
   }
-  return { kind, ...B, w, h, n, cost, comp };
+  return G;
 }
 
 const grids = {};
@@ -139,9 +203,9 @@ const cellOf = (G, x, z) => {
   const i = Math.floor((x - G.x0) / G.cs), j = Math.floor((z - G.z0) / G.cs);
   return i < 0 || j < 0 || i >= G.w || j >= G.h ? -1 : j * G.w + i;
 };
-const ctr = (G, k) => { const i = k % G.w; return [G.x0 + (i + 0.5) * G.cs, G.z0 + ((k - i) / G.w + 0.5) * G.cs]; };
+const ctr = (G, k) => { const i = k % G.w; return [center(G.x0, G.cs, i), center(G.z0, G.cs, (k - i) / G.w)]; };
 // the nearest open cell to (x, z) within maxD metres (in component c when given), or -1
-function nearest(G, x, z, maxD, c = -1) {
+function nearest(G, x, z, maxD, c = -1, clear = false) {
   const ci = Math.floor((x - G.x0) / G.cs), cj = Math.floor((z - G.z0) / G.cs), R = Math.ceil(maxD / G.cs);
   let best = -1, bd = Infinity;
   for (let r = 0; r <= R; r++) {
@@ -154,11 +218,19 @@ function nearest(G, x, z, maxD, c = -1) {
         const k = j * G.w + i;
         if (!G.cost[k] || (c >= 0 && G.comp[k] !== c)) continue;
         const [px, pz] = ctr(G, k), d = Math.hypot(px - x, pz - z);
-        if (d < bd) { bd = d; best = k; }
+        if (d < bd && (!clear || clearSegment(G, x, z, px, pz))) { bd = d; best = k; }
       }
     }
   }
   return best;
+}
+
+function snap(G, x, z, maxD, c) {
+  const k = nearest(G, x, z, maxD, c);
+  if (k < 0 || !G.barriers || clearSegment(G, x, z, ...ctr(G, k)) || !clearSegment(G, x, z, x, z)) return k;
+  // Immediately either side of a rail, the closest cell can be on the wrong side.
+  const visible = nearest(G, x, z, Math.min(maxD, 2 * G.cs), c, true);
+  return visible < 0 ? k : visible;
 }
 // A* with a binary heap; 8 neighbours, no cutting corners. Returns the cells from s to e, or null
 function astar(G, s, e) {
@@ -190,7 +262,8 @@ function astar(G, s, e) {
       if (ni < 0 || nj < 0 || ni >= w || nj >= G.h) continue;
       const q = nj * w + ni;
       if (!cost[q] || closed[q] === st) continue;
-      if (d >= 4 && (!cost[kj * w + ni] || !cost[nj * w + ki])) continue;
+      if (d >= 4 && (!cost[kj * w + ni] || !cost[nj * w + ki] || G.comp[q] !== G.comp[k])) continue;
+      if (!clearStep(G, ki, kj, ni, nj)) continue;
       const step = (d >= 4 ? 1.41421 : 1) * cs * (cost[k] + cost[q]) * 0.1, ng = g[k] + step;
       if (seen[q] === st && ng >= g[q]) continue;
       seen[q] = st; g[q] = ng; from[q] = k; push(q, ng + hx(q));
@@ -204,13 +277,13 @@ function astar(G, s, e) {
 // can you go straight from a to b on open cells no dearer than the dearer end (walk: a straight line never cuts
 // across a carriageway the grid path went round)
 function sight(G, ax, az, bx, bz) {
+  if (!clearSegment(G, ax, az, bx, bz)) return false;
   const d = Math.hypot(bx - ax, bz - az), n = Math.ceil(d / (G.cs * 0.4));
   const ka = cellOf(G, ax, az), kb = cellOf(G, bx, bz);
   const lim = Math.max(G.cost[ka] || 5, G.cost[kb] || 5);
   for (let t = 1; t < n; t++) {
     const k = cellOf(G, ax + (bx - ax) * t / n, az + (bz - az) * t / n);
     if (k < 0 || !G.cost[k] || (G.kind !== 'drive' && G.cost[k] > lim)) return false;
-    // (corners: the cells beside the line must be open too, so a diagonal does not graze a wall)
   }
   return true;
 }
@@ -238,18 +311,21 @@ export function route(L, mode, sx, sz, ex, ez) {
   const straight = (why) => ({ mode, pts: [[sx, sz]], tail: [ex, ez], len: Math.hypot(ex - sx, ez - sz), ok: false, why, ms: +(performance.now() - t0).toFixed(1) });
   if (mode === 'fly') return { ...straight('fly'), ok: true };
   const G = navGrid(L, mode);
-  const s = nearest(G, sx, sz, mode === 'walk' ? 60 : 120);
+  const s = snap(G, sx, sz, mode === 'walk' ? 60 : 120);
   if (s < 0) return straight('no grid near you');
-  const e = nearest(G, ex, ez, 2000, G.comp[s]);
+  const e = snap(G, ex, ez, 2000, G.comp[s]);
   if (e < 0) return straight('out of reach');
   const cells = s === e ? [s] : astar(G, s, e);
   if (!cells) return straight('no path');
   let pts = cells.map((k) => ctr(G, k));
-  pts[0] = [sx, sz];
+  if (clearSegment(G, sx, sz, ...pts[0])) {
+    if (pts.length === 1 || clearSegment(G, sx, sz, ...pts[1])) pts[0] = [sx, sz];
+    else pts.unshift([sx, sz]);
+  }
   const [lx, lz] = pts[pts.length - 1];
   const off = Math.hypot(ex - lx, ez - lz);
   let tail = null;
-  if (off > Math.max(10, G.cs * 2.5)) tail = [ex, ez];
+  if (off > Math.max(10, G.cs * 2.5) || !clearSegment(G, lx, lz, ex, ez)) tail = [ex, ez];
   else pts.push([ex, ez]);
   pts = smooth(G, pts);
   const len = polyLen(pts) + (tail ? Math.hypot(tail[0] - pts[pts.length - 1][0], tail[1] - pts[pts.length - 1][1]) : 0);

@@ -7,6 +7,8 @@ import { angleDelta, clamp, PI, dailyCurve, outOfSight, segBlocked, unseen } fro
 import { kit, blockyMaterial, instExtras, crowdAtlas, mergeParts, hairPieces, pickHair, lookMask, hairColor, CROWD_F, CROWD_M } from './blocky.js';
 import { SIDE_X, KEY, FOOTPRINTS, FOOTBOXES, onLand, onRoad } from '../world/layout.js';
 import { KH, KV, KEY_JUNCTIONS } from '../world/key.js';
+import { HALCYON } from '../world/halcyon.js';
+import { halcyonBankReady } from '../world/addressZones.js';
 import { H_ROADS, walkOK } from '../world/roads.js';
 import { createBeachgoers, BEACH_N } from './beachgoers.js';
 import { createPedProps } from './pedprops.js';
@@ -68,6 +70,23 @@ export function createPeds(scene, R, grid, game) {
       for (const sx of [-1, 1]) for (let i = 0; i < zs.length - 1; i++) {
         const j = js.find((q) => zs[i] < q.z && zs[i + 1] > q.z);
         link(at(v.x + sx * DX, zs[i]), at(v.x + sx * DX, zs[i + 1]), j ? { n: R.at(j.x, j.z), h: true } : null);
+      }
+    }
+  }
+  for (const bank of HALCYON.banks.filter(halcyonBankReady)) {
+    for (const path of Object.values(bank.paths)) {
+      const [[x0, z0], ...points] = path;
+      let prev = nodes.find(({ x, z }) => Math.abs(x - x0) < 1e-6 && Math.abs(z - z0) < 1e-6);
+      if (!prev) continue;
+      const pathNodes = new Map([[`${x0},${z0}`, prev]]);
+      const key = prev.key;
+      // The final point returns to the existing junction on this walk.
+      for (const [x, z] of points) {
+        const pos = `${x},${z}`;
+        let node = pathNodes.get(pos);
+        if (!node) { node = { x, z, adj: [], key }; pathNodes.set(pos, node); nodes.push(node); }
+        link(prev, node, null);
+        prev = node;
       }
     }
   }

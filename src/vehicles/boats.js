@@ -430,14 +430,18 @@ export function createBoats(game, scene) {
       if (b.driven && (S.seaT -= dt) <= 0) { S.seaT = 4; hud.toast('OPEN SEA: TURN BACK', 'THE SWELL GETS SERIOUS OUT HERE'); }
     }
     let impact = 0, hx = 0, hz = 0;
+    const x0 = b.x, z0 = b.z;
     for (const c of circles(b)) {
-      P2.x = c[0]; P2.z = c[1];
+      // A bow contact moves the whole hull. Test the following circles at
+      // that corrected position before resolving another wall at the turn.
+      const x = c[0] + (b.x - x0), z = c[1] + (b.z - z0);
+      P2.x = x; P2.z = z;
       pushMarine(P2, c[2]);
-      const dx = P2.x - c[0], dz = P2.z - c[1], d = Math.hypot(dx, dz);
+      const dx = P2.x - x, dz = P2.z - z, d = Math.hypot(dx, dz);
       if (d > 1e-5) {
         const nx = dx / d, nz = dz / d, vn = b.vx * nx + b.vz * nz;
         b.x += dx; b.z += dz;
-        if (vn < 0) { impact = Math.max(impact, -vn); b.vx -= 1.3 * vn * nx; b.vz -= 1.3 * vn * nz; b.yawRate *= 0.6; hx = c[0] + nx * -c[2]; hz = c[1] + nz * -c[2]; }
+        if (vn < 0) { impact = Math.max(impact, -vn); b.vx -= 1.3 * vn * nx; b.vz -= 1.3 * vn * nz; b.yawRate *= 0.6; hx = x - nx * c[2]; hz = z - nz * c[2]; }
       }
     }
     if (impact > 1.5) hit(b, impact, hx, hz);
