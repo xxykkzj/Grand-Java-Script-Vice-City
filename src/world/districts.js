@@ -12,6 +12,7 @@ import { timed } from '../app/boot.js';
 import { planModels } from './detail.js';
 import { buildPark } from './parkWorld.js';
 import { buildPalisade } from './palisadeWorld.js';
+import { buildTidewell } from './tidewellWorld.js';
 import { buildLantern } from './lanternCauseway.js';
 import { REGION } from './region.js';
 
@@ -58,6 +59,7 @@ export async function registerDistricts({ scene, L, renderer, ocean, town, key }
       ...planModels(() => sliced(buildPalisade(scene, L, renderer))),
       zone: palisadeZoneName, dist: rectDist(PALISADE),
     })),
+    tidewell: () => timed('registerTidewell', () => sliced(buildTidewell({ scene, L }))),
     lantern: () => timed('buildLantern', () => ({
       world: buildLantern(scene, L), zone: linkZoneName,
       dist: (x, z) => Math.min(...LINKS.map(link => linkDist(link, x, z))),

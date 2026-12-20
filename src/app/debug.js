@@ -12,7 +12,7 @@ import { checkBeach, BEACH_ZONES } from '../world/beach.js';
 import { LAMP_BREAK } from '../world/loose.js';
 import { LAMP_GAIN } from '../world/city.js';
 import { CLUB_CROWD } from '../game/story.js';
-import { bedAt, depthAt, islandDist } from '../world/sea.js';
+import { bedAt, depthAt, islandDist, TIDEWELL_LADDERS } from '../world/sea.js';
 import { OY } from '../game/interiors.js';
 import { signal } from '../world/roads.js';
 
@@ -187,6 +187,7 @@ export function installDebug(game, ctx) {
     sea: () => ({ ...sea.stats(), swim: swim.state(), marine: { ...marine.stats }, sink: { ...sinking.stats }, cam: { x: +camera.position.x.toFixed(1), y: +camera.position.y.toFixed(2), z: +camera.position.z.toFixed(1) } }),
     swim: () => swim.state(),
     breath: (v) => { swim.S.breath = v; return v; },
+    tidewellLadders: () => TIDEWELL_LADDERS.map(l => ({ ...l })),
     seaFn: (x, z) => ({ bed: +bedAt(x, z).toFixed(2), depth: +depthAt(x, z).toFixed(2), d: +islandDist(x, z).toFixed(1) }),
     marineSample: () => marine.sample(),
     marineForce: (s = 5) => marine.force(s),
