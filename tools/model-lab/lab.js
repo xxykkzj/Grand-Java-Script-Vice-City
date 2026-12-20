@@ -1,4 +1,5 @@
 // Standalone previews. The game entry point does not import the lab or its kits.
+// Open index.html for Tidewell/Sawgrass kits, or ?set=tidewellfauna (&view=poses) for Tidewell fauna rigs.
 import * as THREE from 'three';
 import * as sawgrass from '../../src/world/sawgrassModels.js';
 import { repairYard, yardHull, fishExchange, netShed, waterTank, quay, gateway, streetLamp, inletLamp } from '../../src/world/tidewellModels.js';
@@ -7,8 +8,10 @@ import {
   doubleNotchArrowRight, doubleNotchArrowLeft, doubleNotchMarkRight, doubleNotchMarkLeft,
   destinationPanelRight, destinationPanelLeft, wayfindingTextMesh,
 } from '../../src/world/wayfindingModels.js';
-import { merge, fogU, nightU, pointScaleU } from '../../src/core/util.js';
+import * as tidewellFauna from '../../src/world/tidewellFaunaModels.js';
+import { box, merge, fogU, nightU, pointScaleU } from '../../src/core/util.js';
 import { createGlow } from '../../src/world/glow.js';
+import { faunaMaterial } from '../../src/actors/parkfauna.js';
 
 const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
 document.body.appendChild(r.domElement);
@@ -16,9 +19,12 @@ const scene = new THREE.Scene();
 const sky = new THREE.HemisphereLight('#ffffff', '#62574c', 1.6);
 const sun = new THREE.DirectionalLight('#fff4e0', 1.6);
 sun.position.set(30, 50, 40);
-scene.add(sky, sun);
+const fill = new THREE.DirectionalLight('#8ac4f0', 0);
+fill.position.set(-20, 18, -22);
+scene.add(sky, sun, fill);
 const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
 const glowMat = new THREE.MeshBasicMaterial({ vertexColors: true });
+const faunaMat = faunaMaterial(true);
 const cam = new THREE.PerspectiveCamera(35, 1, 0.05, 4000);
 const tri = (g) => (g.index ? g.index.count : g.attributes.position.count) / 3;
 const items = new Map(), report = [];
@@ -100,16 +106,44 @@ for (const [name, build] of Object.entries(wayfinding)) {
 window.__report = report;
 window.__items = [...items.keys()];
 
+// Tidewell fauna report (pelican reuse, black skimmer, hermit crab).
+const twFaunaReport = [];
+{
+  const rigs = tidewellFauna.tidewellRigs(0);
+  for (const sp of tidewellFauna.SPECIES) {
+    const g = rigs[sp];
+    g.computeBoundingBox();
+    const s = g.boundingBox.getSize(new THREE.Vector3());
+    twFaunaReport.push([sp, Math.round(tri(g)), s.x.toFixed(2) + '×' + s.y.toFixed(2) + '×' + s.z.toFixed(2), tidewellFauna.PIVOT_SAMPLES[sp].maxLive]);
+    g.dispose();
+  }
+}
+window.__tidewellReport = twFaunaReport;
+
+// Overlay for banners and 3D-projected captions in Tidewell fauna lab views.
+const hud = document.createElement('div');
+hud.style.cssText = 'position:fixed;inset:0;pointer-events:none;font:12px/1.3 system-ui,Segoe UI,sans-serif;color:#f8fafc';
+document.body.appendChild(hud);
+
 let preview, transient = [];
-window.__show = (names, { night = false, quality = 'high', batch = false, rear = false } = {}) => {
+function clearPreview() {
   if (preview) scene.remove(preview);
   for (const resource of transient) resource.dispose();
   transient = [];
   preview = new THREE.Group();
   scene.add(preview);
+  hud.innerHTML = '';
+}
+
+window.__show = (names, { night = false, quality = 'high', batch = false, rear = false } = {}) => {
+  clearPreview();
+  menu.style.top = '.8rem';
+  menu.style.bottom = '';
   scene.background = new THREE.Color(night ? '#18263d' : '#9fc9e8');
   sky.intensity = night ? 0.46 : 1.6;
   sun.intensity = night ? 0.18 : 1.6;
+  sun.position.set(30, 50, 40);
+  fill.intensity = 0;
   nightU.value = night ? 1 : 0;
   fogU.uFogNear.value = 1000;
   fogU.uFogFar.value = 4000;
@@ -158,6 +192,7 @@ window.__show = (names, { night = false, quality = 'high', batch = false, rear =
     transient.push(glow.points.geometry, glow.points.material);
   }
   const size = bounds.getSize(new THREE.Vector3()), centre = bounds.getCenter(new THREE.Vector3());
+  cam.fov = 35;
   cam.aspect = innerWidth / innerHeight;
   cam.updateProjectionMatrix();
   const distance = (Math.max(size.x / cam.aspect, size.y, size.z * 0.55) + size.z * 0.35 + 1) * 2;
@@ -167,6 +202,170 @@ window.__show = (names, { night = false, quality = 'high', batch = false, rear =
   r.render(scene, cam);
   window.__draw = { ...r.info.render };
   return width;
+};
+
+// ---- Tidewell fauna lineup & pivot-pose views (TW3) ----
+
+function setBanner(title, sub) {
+  const b = document.createElement('div');
+  b.style.cssText = 'position:absolute;left:0;right:0;top:0;padding:10px 16px;background:rgba(24,36,52,0.92);border-bottom:1px solid rgba(255,255,255,0.12)';
+  b.innerHTML = `<div style="font-weight:700;font-size:15px">${title}</div><div style="font-size:11px;color:#cbd5e1">${sub}</div>`;
+  hud.appendChild(b);
+}
+
+function addLabel(camera, pos, title, sub, dx = 0, dy = -12) {
+  const v = new THREE.Vector3(...pos).project(camera);
+  const x = (v.x * 0.5 + 0.5) * innerWidth + dx;
+  const y = (-v.y * 0.5 + 0.5) * innerHeight + dy;
+  const el = document.createElement('div');
+  el.style.cssText = `position:absolute;left:${x}px;top:${y}px;transform:translate(-50%,-100%);padding:4px 8px;background:rgba(24,36,52,0.88);border:1px solid rgba(148,163,184,0.35);border-radius:3px;white-space:nowrap`;
+  el.innerHTML = `<div style="font-weight:700;font-size:11px">${title}</div><div style="font-size:10px;color:#93c5fd">${sub}</div>`;
+  hud.appendChild(el);
+}
+
+function addFloor(w = 18, d = 14) {
+  const parts = [box(w, 0.04, d, 0, -0.02, 0, '#cfc3a7')];
+  for (let z = -6; z <= 6; z += 0.5) parts.push(box(w, 0.004, 0.008, 0, 0.002, z, '#b9ab8d'));
+  const g = merge(parts);
+  transient.push(g);
+  preview.add(new THREE.Mesh(g, mat));
+}
+
+// 1.80 m courier reference figure with a 0.2 m tick staff beside it.
+function scaleFigure(x, z) {
+  const parts = [
+    box(0.16, 0.08, 0.24, -0.1, 0.04, 0.02, '#e2ddd2'),
+    box(0.16, 0.08, 0.24, 0.1, 0.04, 0.02, '#e2ddd2'),
+    box(0.15, 0.64, 0.15, -0.1, 0.4, 0, '#b58d6c'),
+    box(0.15, 0.64, 0.15, 0.1, 0.4, 0, '#b58d6c'),
+    box(0.38, 0.24, 0.22, 0, 0.84, 0, '#2c415e'),
+    box(0.4, 0.48, 0.22, 0, 1.2, 0, '#c86042'),
+    box(0.11, 0.46, 0.12, -0.26, 1.18, 0, '#b58d6c'),
+    box(0.11, 0.46, 0.12, 0.26, 1.18, 0, '#b58d6c'),
+    box(0.24, 0.26, 0.24, 0, 1.59, 0, '#c79e7c'),
+    box(0.26, 0.08, 0.26, 0, 1.76, 0, '#1f1b18'),
+    box(0.03, 1.8, 0.03, -0.4, 0.9, 0, '#1c2430'),
+  ];
+  for (let h = 0; h <= 1.801; h += 0.2) {
+    parts.push(box(0.11, 0.014, 0.04, -0.4, h, 0, Math.abs(h % 1) < 0.01 || Math.abs(h - 1.8) < 0.01 ? '#d9483b' : '#2f3d4e'));
+  }
+  const g = merge(parts);
+  g.translate(x, 0, z);
+  transient.push(g);
+  preview.add(new THREE.Mesh(g, mat));
+}
+
+function addRigInstance(sp, seed, x, y, z, yaw, pitch, roll, act) {
+  const rigs = tidewellFauna.tidewellRigs(seed);
+  const geo = rigs[sp];
+  for (const [k, g] of Object.entries(rigs)) if (k !== sp) g.dispose();
+  geo.setAttribute('aAct', new THREE.InstancedBufferAttribute(new Float32Array(act), 4));
+  const mesh = new THREE.InstancedMesh(geo, faunaMat, 1);
+  const m = new THREE.Matrix4();
+  const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, yaw, roll, 'YXZ'));
+  m.compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(1, 1, 1));
+  mesh.setMatrixAt(0, m);
+  mesh.frustumCulled = false;
+  transient.push(geo);
+  preview.add(mesh);
+}
+
+function beginFaunaStage({ night = false } = {}) {
+  clearPreview();
+  menu.style.top = '';
+  menu.style.bottom = '.8rem';
+  scene.background = new THREE.Color(night ? '#18263d' : '#b6dbf5');
+  sky.intensity = night ? 0.5 : 1.45;
+  sun.intensity = night ? 0.22 : 1.55;
+  sun.position.set(22, 38, 30);
+  fill.intensity = night ? 0.15 : 0.45;
+  nightU.value = night ? 1 : 0;
+  r.setPixelRatio(1);
+  r.setSize(innerWidth, innerHeight);
+}
+
+window.__showTidewellLineup = (opts = {}) => {
+  beginFaunaStage(opts);
+  addFloor(16, 12);
+  scaleFigure(-2.4, 0);
+
+  const P = tidewellFauna.PIVOT_SAMPLES;
+  addRigInstance('pelican', 0, -0.6, 1.05, -0.3, 0.22, -0.18, 0, P.pelican.actions.lift.act);
+  addRigInstance('pelican', 0, -0.6, 0.0, 0.45, 0.35, 0, 0, P.pelican.actions.pile.act);
+
+  addRigInstance('skimmer', 0, 1.25, 0.72, -0.1, 0.55, 0.04, 0, P.skimmer.actions.skim.act);
+  addRigInstance('skimmer', 2, 1.25, 0.0, 0.45, 0.55, 0, 0, P.skimmer.actions.roost.act);
+
+  addRigInstance('hermitCrab', 0, 2.32, 0.0, 0.5, 0.45, 0, 0, P.hermitCrab.actions.wave.act);
+  addRigInstance('hermitCrab', 1, 2.74, 0.0, 0.48, 0.25, 0, 0, P.hermitCrab.actions.scuttle.act);
+  addRigInstance('hermitCrab', 2, 3.14, P.hermitCrab.actions.hide.yOffset, 0.5, 0.35, 0, 0, P.hermitCrab.actions.hide.act);
+
+  const side = opts.rear ? -1 : 1;
+  cam.fov = 34;
+  cam.aspect = innerWidth / innerHeight;
+  cam.updateProjectionMatrix();
+  cam.position.set(0.35, 1.38, 6.2 * side);
+  cam.lookAt(0.35, 0.72, 0.15);
+  cam.updateMatrixWorld();
+  r.render(scene, cam);
+  window.__draw = { ...r.info.render };
+
+  setBanner(
+    'TW3 Tidewell Key Wildlife — Full Lineup vs 1.80 m Scale Figure',
+    'Grid = 0.5 m · Animated via parkfauna.js faunaMaterial(true) (aPart / aPivot / aAct) · 3 draws, 3,584 / 8,000 max live tris'
+  );
+  addLabel(cam, [-2.4, 1.9, 0], '1.80 m Figure', 'Scale ref');
+  addLabel(cam, [-0.6, 2.02, -0.3], 'Brown Pelican (Sawgrass reuse)', '2.12 m span · 192 tris · max 2');
+  addLabel(cam, [1.25, 1.15, -0.1], 'Black Skimmer (new)', '1.11 m span · 396 tris · max 4');
+  addLabel(cam, [2.72, 0.36, 0.5], 'Hermit Crab (new · 3 seeds)', '0.30 m W · 404 tris · max 4');
+  return twFaunaReport;
+};
+
+window.__showTidewellPoses = (opts = {}) => {
+  beginFaunaStage(opts);
+  addFloor(18, 14);
+
+  const pA = tidewellFauna.PIVOT_SAMPLES.pelican.actions;
+  addRigInstance('pelican', 0, -2.5, 0, -2.2, 0.35, pA.pile.pitch, pA.pile.roll, pA.pile.act);
+  addRigInstance('pelican', 0, -0.45, 0, -2.2, 0.68, pA.preen.pitch, pA.preen.roll, pA.preen.act);
+  addRigInstance('pelican', 0, 1.95, 0.28, -2.3, 0.3, pA.lift.pitch, pA.lift.roll, pA.lift.act);
+
+  const sA = tidewellFauna.PIVOT_SAMPLES.skimmer.actions;
+  addRigInstance('skimmer', 0, -1.75, 0.24, 0.25, 0.92, sA.skim.pitch, sA.skim.roll, sA.skim.act);
+  addRigInstance('skimmer', 1, 0.05, 0.3, 0.25, 0.56, sA.bank.pitch, sA.bank.roll, sA.bank.act);
+  addRigInstance('skimmer', 2, 1.6, 0, 0.25, 0.72, sA.roost.pitch, sA.roost.roll, sA.roost.act);
+
+  const cA = tidewellFauna.PIVOT_SAMPLES.hermitCrab.actions;
+  addRigInstance('hermitCrab', 0, -0.82, 0, 1.6, -0.32, cA.wave.pitch, cA.wave.roll, cA.wave.act);
+  addRigInstance('hermitCrab', 1, -0.05, 0, 1.6, -0.25, cA.scuttle.pitch, cA.scuttle.roll, cA.scuttle.act);
+  addRigInstance('hermitCrab', 2, 0.72, cA.hide.yOffset, 1.6, -0.3, cA.hide.pitch, cA.hide.roll, cA.hide.act);
+
+  const side = opts.rear ? -1 : 1;
+  cam.fov = 34;
+  cam.aspect = innerWidth / innerHeight;
+  cam.updateProjectionMatrix();
+  cam.position.set(-0.05, 2.08, 5.25 * side);
+  cam.lookAt(-0.05, 0.24, -0.15);
+  cam.updateMatrixWorld();
+  r.render(scene, cam);
+  window.__draw = { ...r.info.render };
+
+  setBanner(
+    'TW3 Tidewell Wildlife — Pivot Samples & Album Action Poses (1:1 m)',
+    'All 8 D-006 §5 album actions + crab scuttle driven by PIVOT_SAMPLES via faunaMaterial(true)'
+  );
+  addLabel(cam, [-2.5, 0.98, -2.2], 'Pelican: pile', 'act=[-0.08, 0, 0, 1]');
+  addLabel(cam, [-0.45, 0.98, -2.2], 'Pelican: preen', 'act=[0.64, 0, 0.14, 0.88]');
+  addLabel(cam, [1.95, 1.32, -2.3], 'Pelican: lift', 'act=[-0.1, 0, 0.62, 0]');
+
+  addLabel(cam, [-1.75, 0.62, 0.25], 'Skimmer: skim (day)', 'act=[0.44, 1.28, 0.42, 0]');
+  addLabel(cam, [0.05, 0.7, 0.25], 'Skimmer: bank (dusk)', 'act=[0.06, 1.28, 0.16, 0.15]');
+  addLabel(cam, [1.6, 0.38, 0.25], 'Skimmer: roost (any)', 'act=[-0.04, 0, 0, 1]');
+
+  addLabel(cam, [-0.82, 0.26, 1.6], 'Hermit Crab: wave', 'act=[-0.62, 0, 0, 0]');
+  addLabel(cam, [-0.05, 0.26, 1.6], 'Hermit Crab: scuttle', 'act=[-0.1, 0, 1.2, 0.42]');
+  addLabel(cam, [0.72, 0.26, 1.6], 'Hermit Crab: hide (tuck)', 'act=[0, -2, 0, 0]');
+  return twFaunaReport;
 };
 
 const menu = document.createElement('form');
@@ -180,6 +379,8 @@ const model = menu.elements.model;
 model.add(new Option('Tidewell kit', 'all-tidewell'));
 model.add(new Option('Sawgrass kit', 'all-sawgrass'));
 model.add(new Option('Wayfinding kit', 'all-wayfinding'));
+model.add(new Option('Tidewell fauna · lineup', 'fauna-lineup'));
+model.add(new Option('Tidewell fauna · poses', 'fauna-poses'));
 for (const [kit, names] of [['Tidewell', Object.keys(tidewell)], ['Sawgrass', Object.keys(sawgrass)], ['Wayfinding', Object.keys(wayfinding)]]) {
   const group = document.createElement('optgroup');
   group.label = kit;
@@ -187,15 +388,22 @@ for (const [kit, names] of [['Tidewell', Object.keys(tidewell)], ['Sawgrass', Ob
   model.appendChild(group);
 }
 const refresh = () => {
-  const names = {
-    'all-tidewell': Object.keys(tidewell),
-    'all-sawgrass': Object.keys(sawgrass),
-    'all-wayfinding': Object.keys(wayfinding),
-  }[model.value] || [model.value];
-  window.__show(names, { night: menu.elements.night.checked, rear: menu.elements.rear.checked });
+  const opts = { night: menu.elements.night.checked, rear: menu.elements.rear.checked };
+  if (model.value === 'fauna-lineup') window.__showTidewellLineup(opts);
+  else if (model.value === 'fauna-poses') window.__showTidewellPoses(opts);
+  else {
+    const names = { 'all-tidewell': Object.keys(tidewell), 'all-sawgrass': Object.keys(sawgrass), 'all-wayfinding': Object.keys(wayfinding) }[model.value] || [model.value];
+    window.__show(names, opts);
+  }
   const { calls, triangles } = window.__draw;
   menu.querySelector('output').textContent = `${calls} calls · ${triangles} triangles`;
 };
 menu.addEventListener('change', refresh);
 addEventListener('resize', refresh);
+
+const params = new URLSearchParams(location.search);
+if (params.get('set') === 'tidewellfauna') {
+  model.value = params.get('view') === 'poses' ? 'fauna-poses' : 'fauna-lineup';
+}
 refresh();
+window.__ready = true;
