@@ -15,6 +15,12 @@ import {
 import * as tidewellFauna from '../../src/world/tidewellFaunaModels.js';
 import { strips, cruiseBoat } from '../../src/vehicles/boatLightModels.js';
 import { BOAT_TYPES, AI_TYPES, RENT_TYPES } from '../../src/vehicles/boatmodels.js';
+import {
+  buildHalcyonLot, buildHalcyonQuay, buildHalcyonBank, halcyonCornerLight,
+} from '../../src/world/halcyonModels.js';
+import { HALCYON } from '../../src/world/halcyon.js';
+import { SPAN_X0, SPAN_Z } from '../../src/world/causewaySpan.js';
+import { spanDeck, spanBarriers, spanStructure, spanLamps, spanGlow } from '../../src/world/bridgeModels.js';
 import { box, merge, fogU, nightU, pointScaleU } from '../../src/core/util.js';
 import { createGlow } from '../../src/world/glow.js';
 import { faunaMaterial } from '../../src/actors/parkfauna.js';
@@ -154,6 +160,27 @@ const boatLights = {
   cruiseBoatAmber: () => { const c = cruiseBoat(2); return { solid: c.solid, neon: c.neon, glows: c.lights }; },
 };
 for (const [name, build] of Object.entries(boatLights)) {
+  register(name, (add) => {
+    const part = build();
+    add(part.solid);
+    add(part.neon, null, true);
+    return part;
+  });
+}
+
+// Halcyon landing models (HC2 / T-037 slice 2): 6 envelopes, corner lights, quays & banks.
+const halcyon = {
+  ...Object.fromEntries(HALCYON.lots.map((l) => [
+    `halcyon_${l.id}`, () => buildHalcyonLot(l, { world: false, aWin: false }),
+  ])),
+  halcyon_cornerLightWest: () => halcyonCornerLight({ bank: 'west' }),
+  halcyon_cornerLightEast: () => halcyonCornerLight({ bank: 'east' }),
+  halcyon_westQuay: () => buildHalcyonQuay('west', { world: false, aWin: false }),
+  halcyon_eastQuay: () => buildHalcyonQuay('east', { world: false, aWin: false }),
+  halcyon_westBank: () => buildHalcyonBank('west', { world: false, aWin: false }),
+  halcyon_eastBank: () => buildHalcyonBank('east', { world: false, aWin: false }),
+};
+for (const [name, build] of Object.entries(halcyon)) {
   register(name, (add) => {
     const part = build();
     add(part.solid);
@@ -429,6 +456,59 @@ window.__showTidewellPoses = (opts = {}) => {
   return twFaunaReport;
 };
 
+// ---- Halcyon full crossing vista (HC2): both banks in world spacing + arched span context ----
+window.__showHalcyonCrossing = ({ night = false, rear = false, bridge = true } = {}) => {
+  clearPreview();
+  menu.style.top = '.8rem';
+  menu.style.bottom = '';
+  scene.background = new THREE.Color(night ? '#121e33' : '#9fc9e8');
+  sky.intensity = night ? 0.46 : 1.6;
+  sun.intensity = night ? 0.18 : 1.6;
+  sun.position.set(40, 65, 55);
+  fill.intensity = night ? 0.12 : 0.35;
+  nightU.value = night ? 1 : 0;
+  fogU.uFogNear.value = 1000;
+  fogU.uFogFar.value = 4000;
+  r.setPixelRatio(1);
+  r.setSize(innerWidth, innerHeight);
+  pointScaleU.value = r.domElement.height * 0.9;
+
+  const ox = 390, oz = -42; // centre the 52 m canal (x = -390, z = 42) at origin
+  const solidParts = [], neonParts = [], glows = [];
+  for (const id of ['west', 'east']) {
+    const bank = buildHalcyonBank(id, { world: true, aWin: false });
+    solidParts.push(bank.solid.translate(ox, 0, oz));
+    neonParts.push(bank.neon.translate(ox, 0, oz));
+    for (const [gx, gy, gz, hex, size, base] of bank.glows) glows.push([gx + ox, gy, gz + oz, hex, size, base]);
+  }
+  // Sea surface at WL = -0.6 m + optional bridge arch context so cheek-wall joins read cleanly
+  solidParts.push(box(240, 0.08, 160, 0, -0.64, 0, night ? '#10243a' : '#2f7fa3'));
+  if (bridge) {
+    for (const g of [spanDeck(), spanBarriers(), spanStructure(), spanLamps()]) {
+      solidParts.push(g.translate(SPAN_X0 + ox, 0, SPAN_Z + oz));
+    }
+    neonParts.push(spanGlow().translate(SPAN_X0 + ox, 0, SPAN_Z + oz));
+  }
+  const sGeo = merge(solidParts), nGeo = merge(neonParts);
+  transient.push(sGeo, nGeo);
+  preview.add(new THREE.Mesh(sGeo, mat), new THREE.Mesh(nGeo, glowMat));
+  if (glows.length) {
+    const glow = createGlow(preview, glows.length);
+    for (const g of glows) glow.add(...g);
+    glow.commit();
+    transient.push(glow.points.geometry, glow.points.material);
+  }
+  const side = rear ? -1 : 1;
+  cam.fov = 38;
+  cam.aspect = innerWidth / innerHeight;
+  cam.updateProjectionMatrix();
+  cam.position.set(rear ? 0 : 12, 48, (rear ? 162 : 148) * side);
+  cam.lookAt(0, 14, -4);
+  r.render(scene, cam);
+  window.__draw = { ...r.info.render };
+  return window.__draw;
+};
+
 const menu = document.createElement('form');
 menu.style.cssText = 'position:fixed;top:.8rem;left:.8rem;padding:.7rem;background:#18263d;color:#f7eee2;font:14px system-ui;max-width:90vw';
 menu.innerHTML = `<label>Model <select name="model"></select></label>
@@ -445,7 +525,10 @@ model.add(new Option('Boat lights · fleet', 'all-boats'));
 model.add(new Option('Boat lights · cruise (3 seeds)', 'all-cruise'));
 model.add(new Option('Tidewell fauna · lineup', 'fauna-lineup'));
 model.add(new Option('Tidewell fauna · poses', 'fauna-poses'));
-for (const [kit, names] of [['Tidewell', Object.keys(tidewell)], ['Sawgrass', Object.keys(sawgrass)], ['Wayfinding', Object.keys(wayfinding)], ['Life', Object.keys(life)], ['Boat lights', Object.keys(boatLights)]]) {
+model.add(new Option('Halcyon kit · crossing (HC2)', 'halcyon-crossing'));
+model.add(new Option('Halcyon kit · 6 lots', 'all-halcyon-lots'));
+model.add(new Option('Halcyon kit · west & east banks', 'all-halcyon-banks'));
+for (const [kit, names] of [['Tidewell', Object.keys(tidewell)], ['Sawgrass', Object.keys(sawgrass)], ['Wayfinding', Object.keys(wayfinding)], ['Life', Object.keys(life)], ['Boat lights', Object.keys(boatLights)], ['Halcyon', Object.keys(halcyon)]]) {
   const group = document.createElement('optgroup');
   group.label = kit;
   for (const name of names) group.appendChild(new Option(name, name));
@@ -455,6 +538,7 @@ const refresh = () => {
   const opts = { night: menu.elements.night.checked, rear: menu.elements.rear.checked };
   if (model.value === 'fauna-lineup') window.__showTidewellLineup(opts);
   else if (model.value === 'fauna-poses') window.__showTidewellPoses(opts);
+  else if (model.value === 'halcyon-crossing') window.__showHalcyonCrossing(opts);
   else {
     const names = {
       'all-tidewell': Object.keys(tidewell),
@@ -463,6 +547,8 @@ const refresh = () => {
       'all-life': Object.keys(life),
       'all-boats': Object.keys(boatHulls).map((id) => `boat_${id}`),
       'all-cruise': ['cruiseBoatPink', 'cruiseBoatCyan', 'cruiseBoatAmber'],
+      'all-halcyon-lots': HALCYON.lots.map((l) => `halcyon_${l.id}`),
+      'all-halcyon-banks': ['halcyon_westBank', 'halcyon_eastBank'],
     }[model.value] || [model.value];
     window.__show(names, { ...opts, scaleRef: model.value === 'all-life' || model.value in life });
   }
@@ -480,6 +566,10 @@ if (params.get('set') === 'tidewellfauna') {
 } else if (params.get('set') === 'boatlights') {
   model.value = params.get('view') === 'cruise' ? 'all-cruise' : 'all-boats';
   menu.elements.night.checked = true;
+} else if (params.get('set') === 'halcyon') {
+  model.value = params.get('view') || 'halcyon-crossing';
+  if (params.get('night') === '1') menu.elements.night.checked = true;
+  if (params.get('rear') === '1') menu.elements.rear.checked = true;
 }
 refresh();
 window.__ready = true;
