@@ -59,6 +59,87 @@ def coverage():
         assert index[k].startswith('src/game/palisadeStory.js:'), k
 
 
+def boat_pins(browser):
+    fixtures = [
+        ('berth', -794.7, 168, 'YOUR JETSKI · BERTH', 1,
+         'YOUR ZIPFIN 2-SEAT · BERTH', '你的 ZIPFIN 2-SEAT · 专属泊位'),
+        ('rental', -794.7, 162.2, 'JET SKI RENTAL · STARBOARD MARINA', 0,
+         'WATER SCOOTER RENTAL · STARBOARD MARINA', '摩托艇租赁 · Starboard 码头'),
+    ]
+    url = (Path(ROOT) / 'dist/index.html').as_uri() + '?debug'
+    failures = []
+
+    def check(label, actual, expected):
+        if actual != expected:
+            failures.append(label)
+            print(f'FAIL {label} (expected {expected!r}, got {actual!r})', flush=True)
+        else:
+            print(f'PASS {label}', flush=True)
+
+    for locale in ['en-US', 'zh-CN']:
+        for kind, x, z, old, obj, english, chinese in fixtures:
+            prefix = f'{locale} {kind}'
+            expected = chinese if locale == 'zh-CN' else english
+            page = browser.new_page(locale=locale, viewport={'width': 960, 'height': 540})
+            errors = []
+            page.on('pageerror', lambda e: errors.append(str(e)))
+            js = page.evaluate
+            # Start through Continue with a slot written by the old game.
+            slot = {'v': 7, 'boats': ['jetski'], 'wp': {'x': x, 'z': z, 'label': old, 'obj': obj}}
+            page.add_init_script(f"localStorage.setItem('neon-coast-save-2', {json.dumps(json.dumps(slot))})")
+            page.goto(url)
+            page.wait_for_function("window.__neon?.debug && document.querySelector('#go').offsetParent",
+                                   timeout=180000)
+            check(f'{prefix} Continue offered', page.locator('#go').inner_text(),
+                  '继续游玩' if locale == 'zh-CN' else 'CONTINUE')
+            page.locator('#go').click()
+            page.wait_for_function('__neon.started && document.querySelector("#title").hidden')
+
+            def status():
+                return page.locator('#bmstat').inner_text()
+
+            def arrive():
+                js('''([x, z]) => {
+                    const g = __neon;
+                    g.bigmap.close();
+                    g.debug.foot(x, 0, z);
+                    g.gps.update(0);
+                }''', [x, z])
+                return page.locator('#toast small').inner_text()
+
+            check(f'{prefix} restored waypoint and objective flag', js('__neon.save.wp'),
+                  {'x': x, 'z': z, 'label': english, 'obj': obj})
+            js('__neon.bigmap.open_()')
+            check(f'{prefix} restored map status', status().startswith(expected + ' · '), True)
+            check(f'{prefix} restored arrival toast', arrive(), expected)
+
+            clicked = js('''([x, z]) => {
+                const { bigmap, debug } = __neon;
+                debug.foot(x + 30, 0, z);
+                bigmap.open_();
+                const result = bigmap.tapAt(...bigmap.world2screen(x, z));
+                bigmap.redraw();
+                return result;
+            }''', [x, z])
+            check(f'{prefix} opens an icon card', clicked, 'icon')
+            check(f'{prefix} generated card', page.locator('#bmcard b').inner_text(), expected)
+            check(f'{prefix} generated waypoint', js('__neon.save.wp'),
+                  {'x': x, 'z': z, 'label': english, 'obj': 0})
+            check(f'{prefix} generated map status', status().startswith(expected + ' · '), True)
+            check(f'{prefix} generated arrival toast', arrive(), expected)
+            if kind == 'berth':
+                other = {'x': x, 'z': z, 'label': 'MEET AT THE BERTH', 'obj': 1}
+                check(f'{locale} unrelated waypoint retained', js('''wp => {
+                    const { save, gps } = __neon;
+                    save.wp = wp;
+                    gps.restore();
+                    return save.wp;
+                }''', other), other)
+            check(f'{prefix} no page errors', errors, [])
+            page.close()
+    assert not failures, failures
+
+
 def check(browser, phone, shots):
     w, h = (390, 844) if phone else (1280, 720)
     page = browser.new_page(viewport={'width': w, 'height': h}, has_touch=phone,
@@ -211,6 +292,7 @@ if __name__ == '__main__':
     with sync_playwright() as p:
         b = p.chromium.launch(args=ARGS, executable_path=CHROME if Path(CHROME).exists() else None)
         try:
+            boat_pins(b)
             for mobile in [False, True]:
                 check(b, mobile, args.shots)
         finally:
