@@ -311,7 +311,11 @@ export const ROUTES = {
 // a lit ring on the pier deck where you step aboard. The jet-ski rentals: two at the foot of the marina pier, two
 // beside Driftwood Pier in the old town (stand on its deck).
 export const PONTOON_X = -800.6;           // the west pontoon's outer edge (world/keyCity.js builds it)
-const berth = (id, z) => { const T = BOAT_TYPES[id], back = T.deck ? Math.abs(Math.min(...T.deck.map((d) => d.z0))) : T.L / 2 + 0.3; return { id, x: PONTOON_X - 0.35 - back, z, yaw: -PI / 2, ring: { x: -794.7, z } }; };
+const berth = (id, z) => {
+  const T = BOAT_TYPES[id], back = T.deck ? Math.abs(Math.min(...T.deck.map((d) => d.z0))) : T.L / 2 + 0.3;
+  // The short showroom name fits the saved waypoint label's 40-character limit.
+  return { id, x: PONTOON_X - 0.35 - back, z, yaw: -PI / 2, ring: { x: -794.7, z }, label: `YOUR ${T.model} · BERTH` };
+};
 export const BERTHS = { jetski: berth('jetski', 168), runabout: berth('runabout', 178), sport: berth('sport', 192), motor: berth('motor', 211.5), airboat: berth('airboat', 173) };
 export const RENTAL_SITES = [
   { id: 'marina', name: 'STARBOARD MARINA', ring: { x: -794.7, z: 162.2 }, slots: [{ x: PONTOON_X - 2.1, z: 161, yaw: -PI / 2 }, { x: PONTOON_X - 2.1, z: 163.6, yaw: -PI / 2 }], stand: { x: -795.2, z: 160.2 } },
@@ -325,4 +329,9 @@ export const RENTAL_SITES = [
 export const RENT_FEE = 25;
 export const siteType = (s) => s.type || 'jetski';
 export const siteFee = (s) => s.fee ?? RENT_FEE;
+export function rentalLabel(s) {
+  const type = siteType(s);
+  const label = `${type === 'airboat' ? 'AIRBOAT' : type === 'kayak' ? 'KAYAK' : 'WATER SCOOTER'} RENTAL · ${s.name}`;
+  return label;
+}
 export const TEST_SPOT = { x: -838, z: 168, yaw: 0 };

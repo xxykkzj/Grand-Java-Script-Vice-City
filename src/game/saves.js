@@ -421,10 +421,16 @@ export function createSaves(game) {
   }
   function resume() {
     const w = world, g = game;
-    if (!w) return { where: 'start' };
+    if (g.stats) g.stats.jobs = jobs0;
+    if (!w) {
+      // Rules already supplied the starting cash. Record it before the first
+      // snapshot so the next Continue won't refill a spent balance.
+      if (!save.bankroll) { save.bankroll = 1; write(); }
+      stats.restored = 'start';
+      return { where: 'start' };
+    }
     const { env, places, player } = g;
     g.health = w.health; g.wanted = 0;
-    if (g.stats) g.stats.jobs = jobs0;
     const repaired = repairBoat(w), topUp = !save.bankroll;
     // Profile-only writes reuse this world. Keep the one-time grant and its flag
     // together even if a purchase or a page hide precedes the first clean snapshot.

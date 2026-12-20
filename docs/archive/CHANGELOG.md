@@ -2,6 +2,7 @@
 
 `date · id · what · where`. Details are in the linked handoff or review; the full history is in git.
 
+- 2026-12-20 · CI-004 · Targeted CI: PRs run only what they touch; full suite nightly or with `full-ci` · PR #99
 - 2026-12-20 · T-059 · The courier at 1.80 m, scale standard in AGENTS.md · PR #91
 - 2026-12-20 · T-061 · Old town fixes: seawall break-through, Driftwood rail, Starlight stops, lights · PR #92
 - 2026-12-20 · T-088 · Cheat toasts in one language, TIPJAR translated · PR #98
