@@ -2,6 +2,17 @@
 // Use the address book's Chinese display names in authored UI copy. Standalone names
 // and interpolated destinations also resolve through that address book in i18n.js.
 export const zh={
+// Big-map search and the signed walk between Back Bay and Coral Beach.
+"SEARCH THE MAP":"搜索地图",
+"MAP SEARCH RESULTS":"地图搜索结果",
+"NO MAP MATCHES":"未找到地点",
+"SET WAYPOINT":"设为导航点",
+"CLEAR WAYPOINT":"清除导航点",
+"LANTERN DINER":"灯湾餐厅",
+"TIDEWELL REPAIR YARD":"潮井修船厂",
+"TANK BURGER":"水塔汉堡",
+"Follow the pink arrows to Coral Beach. Take the central return and head south on the west sidewalk. Use the crossings at Back Avenue 2, Back Avenue 1 and Lumina Boulevard, then walk through The Promenade to the sand.":"沿粉色箭头前往珊瑚海滩。从中间的出口走上街道，沿西侧人行道向南。经斑马线穿过后街二路、后街一路和流光大道，再沿海滨步道走到沙滩。",
+"Follow the Back Bay signs north. Take the central boardwalk through The Promenade, then use the west-side crossings at Lumina Boulevard, Back Avenue 1 and Back Avenue 2. Turn west at the rear walk.":"沿后湾路牌向北，走中央木栈道穿过海滨步道，再经西侧斑马线穿过流光大道、后街一路和后街二路。到后侧步道后向西转。",
 // TW9 and TW11: public counters, directions, repair berth and the south shore.
 "Tidewell":"潮井岛",
 "TIDEWELL":"潮井岛",
