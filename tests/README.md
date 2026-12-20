@@ -1,3 +1,45 @@
+# Local checks by area
+
+From the repository root, use the installed npm dependencies, Python Playwright
+and Chrome. After English UI edits, run `node tools/i18n-extract.mjs` before
+`npm run build`. The browser checks open the local `dist/index.html`.
+
+Pick the check for the change and run it and `smoke.py` once each, one at a
+time. The table lists alternatives. Run `viewperf.py` only for added geometry
+or models. If a check fails, rerun it once after fixing the cause. Include
+pass and failure counts in the handoff. For example, on Windows a change to
+Tidewell's counters uses the following PowerShell commands.
+
+```powershell
+$env:CHROME = 'C:\Program Files\Google\Chrome\Application\chrome.exe'
+npm run build
+python tests/tidewellplay.py
+python tests/smoke.py
+```
+
+Use `python tests/<name>.py` for the entries below. Set `CHROME` to your
+executable if it differs from the default `/usr/bin/google-chrome`.
+
+| Area | Local check by feature |
+| --- | --- |
+| Boot and placement | `smoke` for startup, controls, placement and Fizz Run. `bootprog` for progressive loading, `boottimes` for cold-start profiling |
+| Saves, UI and input | `savetest` for slots, imports and migrations, `i18ntest` for language, `cheat` for the console, `camfollow` for camera follow |
+| World, map and directions | `regiontest` for registration, `wheretest` for addresses, `navtest` for GPS, `shopsigns` for shop routing, `signstest` for placed signs, `wayfindingmodels` for sign models |
+| Old Town and Coral Beach | `backrowtest` for Back Avenue 2, `oldtownfix` for collision and lighting, `beach` for beach life, `propstest` for street fixtures |
+| Solano and Halcyon | `solanofix` for island regressions, `bridgetest` for road and water crossings, `midspan` for Act II bridge heights |
+| Sawgrass | `parktest` for the park and album, `lagoontest` for the park lagoon, `r004fixes` for crossing regressions |
+| Palisade Heights | `palisadetest` for terrain and routes, `palisadeplay` for activities and shops, `palisadefauna` for wildlife and photos, `palisadejobs` for side jobs, `unstuck` for recovery |
+| Lantern Causeway | `lanterntest` for road, lifts and swim exits, `lanternmodels` for the model kit, `marigold` for the evening crossing and keeper's log |
+| Tidewell Key · ground and water | `tidewelltest` for live registration, road joins, GPS, ladders and Lagoon passage, `tidewellboats` for the four traffic loops and draft margins |
+| Tidewell Key · town and jobs | `tidewellplay` for counters, repair, tower, seat and wildlife lifetime, `tidewellstory` for the three jobs, retry and reload |
+| Tidewell Key · photos and models | `tidewellfauna` for camera, map pins, album, escapes and rewards, `tidewellmodels` for the kit, isolated district, lighting and disposal |
+| Waterfront and movement | `waterfronttest` for waterfront models and lights, `jettytest` for water entry, `vaulttest` for vaults and climbs, `couriertest` for courier contacts, `scaletest` for dimensions |
+| Traffic and street life | `routines` for pedestrians, `driverslots` for crowd and vehicle IDs, `services` for scheduled vehicle stops, `solidpairs` for collision pairs |
+| Vehicles and rendering | `herotest` for hero cars, `heroalloc` for allocations, `carflicker` for visibility, `popin` for causeway transitions, `postviews` for bloom, `shadowviews` for shadow proxies |
+
+The TW12 milestone runs a longer sequence once, in order. Run
+`tidewelltest`, `tidewellplay`, `tidewellfauna`, `tidewellstory`, `tidewellboats`,
+`tidewellmodels`, `i18ntest`, then `smoke`. The last entry covers the usual smoke run.
 
 ## Cake delivery
 
@@ -8,10 +50,11 @@ ending, and the Simplified Chinese touch controls.
 
 ## Language checks
 
-Run `npm install`, `node tools/i18n-extract.mjs`, `npm run build` and
-`python3 tests/i18ntest.py`. Add `--shots /tmp/zh` to save the desktop and phone views.
-Run both `smoke.py` and `savetest.py` with `NEON_LOCALE=en-US` and again with
-`NEON_LOCALE=zh-CN`. Set `CHROME` as above.
+`i18ntest.py` checks the generated index, coverage, desktop and touch layouts,
+language switching and persistence. Its default coverage floor is 80%.
+Add `--shots <directory>` to capture the desktop and phone views during that run.
+For a locale-specific task, set `NEON_LOCALE` to `en-US` or `zh-CN` before
+launching a check that uses `common.boot`.
 
 The first visit follows the browser locale. Choose **Pause → Language → English / 简体中文**
 to override it on this device. The preference lives in `neon-lang`, outside game saves.
@@ -27,4 +70,8 @@ No dictionary fetch or font download is needed.
 
 ## CI
 
-Pull requests run one light "Build check" on GitHub (`.github/workflows/check.yml`): the build, the string-index check and every `tests/*.mjs` Node check. Browser tests don't run in CI; each member runs its task's own test and smoke once on the owner's PC. Run a Node check with e.g. `node tests/addressdata.mjs` and a browser check with `python tests/smoke.py`.
+The pull request [Build check](../.github/workflows/check.yml) runs the build,
+the string-index check and the `tests/*.mjs` Node checks. These cover address
+data and bounds, the board tool, city week, activity lines, Tidewell's frame
+and its offline fauna. For an assigned Node check, use a command such as
+`node --test tests/tidewellframe.mjs`. Browser checks run locally.
