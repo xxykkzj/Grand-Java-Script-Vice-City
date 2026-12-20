@@ -107,6 +107,7 @@ export function createHud(L, groundCanvas, renderer, keyCanvas, parkCanvas, pali
   fitMap();
   // touch mode: only hints that match an on-screen button (E, F, the door) are worth showing
   const TOUCH_KEY = { E: 'E', F: 'F', 'F / E / WASD': 'F', 'F / WASD': 'F', '1-8': '1-8', Door: 'DOOR' };
+  const PHOTO_TOUCH_KEY = { B: 'CAMERA', L: 'ALBUM', 'L / Esc / Backspace': 'CLOSE', 'B / Esc': 'BACK', 'E / Esc': 'BACK' };
 
   let toastT = 0, lastHint = '', lastClock = '', mapFrame = 0, pageKB = 0, perfOn = false;
   let fpsStart = null, frames = 0;
@@ -135,14 +136,19 @@ export function createHud(L, groundCanvas, renderer, keyCanvas, parkCanvas, pali
     },
     // hints: array of [key, text]
     setHint(items) {
-      if (hud.touch) items = items.filter((i) => TOUCH_KEY[i[0]]).map((i) => [TOUCH_KEY[i[0]], i[1]]);
+      if (hud.touch) items = items.flatMap(([key, action]) => {
+        const button = PHOTO_TOUCH_KEY[key];
+        if (button) return [[button, '']];
+        return TOUCH_KEY[key] ? [[TOUCH_KEY[key], action]] : [];
+      });
       const key = items.map((i) => i.join(':')).join('|') + hud.touch;
       if (key === lastHint) return;
       lastHint = key;
       el.hint.textContent = '';
       for (const [k, text] of items) {
         const s = document.createElement('span'), kb = document.createElement('kbd');
-        kb.textContent = k; s.append(kb, localText(text)); el.hint.appendChild(s);
+        if (hud.touch && !text) kb.append(localText(k)); else kb.textContent = k;
+        s.append(kb, localText(text)); el.hint.appendChild(s);
       }
     },
     resetFps() { fpsStart = null; frames = 0; },
