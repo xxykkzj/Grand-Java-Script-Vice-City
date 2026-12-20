@@ -89,8 +89,9 @@ function paintKeyGround(K) {
   for (const [x0, x1] of [[-1074, -1008], [-992, -888]]) rect(x0, -34, x1, 38, '#7ccf8a');
   speckle(-1074, -34, -888, 38, 2000, ['#5fb886', '#9be0a8'], 0.5);
   for (const hz of K.houses) {
-    if (Math.abs(hz.x + 1000) < 30) { const sx = Math.sign(hz.x + 1000); rect(Math.min(-1000 + sx * 6, hz.x - sx * 5), hz.z + 2, Math.max(-1000 + sx * 6, hz.x - sx * 5), hz.z + 5.6, '#cdbfae'); }
-    else rect(hz.x - 1.6, 27.5, hz.x + 1.6, 38, '#cdbfae');
+    if (Math.abs(Math.sin(hz.yaw)) > 0.5) { const sx = Math.sign(hz.x + 1000); rect(Math.min(-1000 + sx * 6, hz.x - sx * 5), hz.z + 2, Math.max(-1000 + sx * 6, hz.x - sx * 5), hz.z + 5.6, '#cdbfae'); }
+    else if (hz.yaw === PI) rect(hz.x - 1.6, -40, hz.x + 1.6, hz.z - 4.6, '#cdbfae');
+    else rect(hz.x - 1.6, hz.z + 5.5, hz.x + 1.6, 38, '#cdbfae');
   }
   // the marina: boardwalk planks; the docks: concrete with yellow lines
   rect(-868, 104, -712, 150, '#c99a68');
@@ -207,6 +208,7 @@ export function buildKey(scene, L, renderer, adSigns) {
 
   // ---------------------------------------------------------------- buildings
   const front = (b) => b.door.out;
+  const decoCanopyY = 3.25;
   const roofClutter = (b, n) => {
     for (let i = 0; i < n; i++) {
       const x = b.cx + (r() - 0.5) * (b.w - 8), z = b.cz + (r() - 0.5) * (b.d - 8);
@@ -217,9 +219,11 @@ export function buildKey(scene, L, renderer, adSigns) {
   };
   const hut = (b) => {
     const { x, z } = b.door, y = b.roofY, o = front(b), fx = Math.sign(o.x - x) * (Math.abs(o.x - x) > Math.abs(o.z - z) ? 1 : 0), fz = fx ? 0 : Math.sign(o.z - z) || 1;
-    S.push(bx(2.2, 2.6, 2.2, x, y + 1.3, z, CREAM), bx(2.5, 0.2, 2.5, x, y + 2.7, z, b.accent), bx(fx ? 0.08 : 1, 2, fz ? 0.08 : 1, x + fx * 1.12, y + 1, z + fz * 1.12, '#2b2440'));
-    N.push(bx(fx ? 0.1 : 0.5, 0.1, fz ? 0.1 : 0.5, x + fx * 1.18, y + 2.25, z + fz * 1.18, '#ffe7b0'));
-    glows.push([x + fx * 1.4, y + 2.2, z + fz * 1.4, '#ffe7b0', 2.5, 0.1]);
+    S.push(bx(2.2, 2.6, 2.2, x, y + 1.3, z, CREAM), bx(2.5, 0.2, 2.5, x, y + 2.7, z, b.accent),
+      bx(fx ? 0.04 : 1.2, 2.4, fz ? 0.04 : 1.2, x + fx * 1.11, y + 1.2, z + fz * 1.11, '#b9bcc8'),
+      bx(fx ? 0.08 : 1, 2.2, fz ? 0.08 : 1, x + fx * 1.12, y + 1.1, z + fz * 1.12, '#2b2440'));
+    N.push(bx(fx ? 0.1 : 0.5, 0.1, fz ? 0.1 : 0.5, x + fx * 1.18, y + 2.48, z + fz * 1.18, '#ffe7b0'));
+    glows.push([x + fx * 1.4, y + 2.43, z + fz * 1.4, '#ffe7b0', 2.5, 0.1]);
   };
   const slabRoof = (b, hex = '#cfd3da') => S.push(bx(b.w, 0.6, b.d, b.cx, b.h + 0.3, b.cz, hex));
   const roofline = (b, y, hex = b.neon) => N.push(bx(b.w + 0.3, 0.12, 0.12, b.cx, y, b.z0 - 0.1, hex), bx(b.w + 0.3, 0.12, 0.12, b.cx, y, b.z1 + 0.1, hex), bx(0.12, 0.12, b.d + 0.3, b.x0 - 0.1, y, b.cz, hex), bx(0.12, 0.12, b.d + 0.3, b.x1 + 0.1, y, b.cz, hex));
@@ -280,7 +284,17 @@ export function buildKey(scene, L, renderer, adSigns) {
       slabRoof(b, '#efe6ee'); roofline(b, h + 0.66);
       N.push(bx(fx ? 0.1 : w + 0.7, 0.1, fx ? d + 0.7 : 0.1, faceX + fx * 0.4 || cx, 3.5, faceZ + fz * 0.4 || cz, b.neon));
       // the stepped central fin on the street face with vertical neon, a canopy, the name on top
-      S.push(onFace(0, (h + 4) / 2, 0.6, 6, h + 4, 1.6, CREAM), onFace(0, h + 5, 0.6, 3.6, 2.4, 1.6, b.accent), onFace(0, 1.6, 1.8, 8, 0.35, 3.4, b.accent), onFace(0, 1.35, 0.1, 3.2, 2.7, 0.25, '#2b2440'));
+      if (b.name === VENUE_DEFS.bait.at) {
+        // Keep the shop's usable entrance and lamps in a recess in the fin.
+        const recess = 3.1;
+        S.push(onFace(0, (h + 4 + recess) / 2, 0.6, 6, h + 4 - recess, 1.6, CREAM));
+        for (const side of [-1, 1]) S.push(onFace(side * 2.6, recess / 2, 0.6, 0.8, recess, 1.6, CREAM));
+      } else {
+        S.push(onFace(0, (h + 4) / 2, 0.6, 6, h + 4, 1.6, CREAM),
+          onFace(0, 1.2, 1.41, 3.2, 2.4, 0.05, b.accent));
+        for (const side of [-1, 1]) S.push(onFace(side * 0.76, 1.1, 1.46, 1.44, 2.2, 0.08, '#2b2440'));
+      }
+      S.push(onFace(0, h + 5, 0.6, 3.6, 2.4, 1.6, b.accent), onFace(0, decoCanopyY, 1.8, 8, 0.35, 3.4, b.accent));
       for (const o of [-1.8, 0, 1.8]) N.push(onFace(o, 4.4 + (h - 9.4) / 2, 1.45, 0.16, h - 9.4, 0.12, b.neon));
       if (b.name) sign(b.name, faceX + fx * 1.6 || cx, h - 2.6, faceZ + fz * 1.6 || cz, yawF, Math.min(along * 0.55, 15));
       glows.push([faceX + fx * 2 || cx, h * 0.55, faceZ + fz * 2 || cz, b.neon, 16, 0]);
@@ -361,7 +375,7 @@ export function buildKey(scene, L, renderer, adSigns) {
     const fxp = nx ? (nx > 0 ? b.x1 : b.x0) : b.cx + d.along, fzp = nz ? (nz > 0 ? b.z1 : b.z0) : b.cz + d.along;
     // a frame in façade coordinates: o along the wall, out from it
     // (a glass tower's lobby podium stands 0.6 m proud of its shaft: the door goes on the podium's face)
-    const o0 = b.style === 'tower' && !b.spire ? 0.62 : 0;
+    const o0 = b.style === 'tower' && !b.spire ? 0.62 : k === 'bait' ? 0.25 : 0;
     const at = (o, out) => [fxp + nx * (out + o0) + (nx ? 0 : o), fzp + nz * (out + o0) + (nz ? 0 : o)];
     const pb = (o, y, out, ww, hh, dd, hex) => { const [x, z] = at(o, out); return bx(nx ? dd : ww, hh, nx ? ww : dd, x, y, z, hex); };
     const col = d.color;
@@ -370,7 +384,9 @@ export function buildKey(scene, L, renderer, adSigns) {
         pb(0, 2.95, 0.12, 2.95, 0.2, 0.24, '#f6f1e7'), pb(-0.55, 1.2, 0.14, 0.05, 0.4, 0.06, '#d4d6de'), pb(0.55, 1.2, 0.14, 0.05, 0.4, 0.06, '#d4d6de'),
         pb(0, 0.06, 0.8, 3.0, 0.12, 1.4, '#e8e0d8'), pb(0, 0.125, 0.8, 1.8, 0.02, 0.9, '#2a2140'),
         pb(0, 3.35, 1.0, 3.8, 0.18, 1.9, col), pb(0, 3.5, 1.0, 3.9, 0.1, 2.0, '#f6f1e7'));
-      N.push(pb(0, 3.26, 1.97, 3.8, 0.06, 0.06, col), pb(0, 2.98, 0.26, 2.6, 0.04, 0.04, '#ffe9b0'));
+      // Mount the bait shop's tube below the deck of the wider deco canopy.
+      const tubeY = k === 'bait' ? decoCanopyY - 0.205 : 3.26;
+      N.push(pb(0, tubeY, 1.97, 3.8, 0.06, 0.06, col), pb(0, 2.98, 0.26, 2.6, 0.04, 0.04, '#ffe9b0'));
       for (const o of [-1.9, 1.9]) { S.push(pb(o, 2.2, 0.1, 0.18, 0.32, 0.18, '#2a2140')); N.push(pb(o, 2.2, 0.2, 0.14, 0.22, 0.06, '#ffe9b0')); const [gx, gz] = at(o, 0.5); glows.push([gx, 2.2, gz, '#ffe0b0', 3.2, 0.2]); }
       const [cx2, cz2] = at(0, 1.1); glows.push([cx2, 3.0, cz2, '#ffe9c0', 6, 0.2]);
       footBox(`door: ${d.name}`, ...(() => { const [ax, az] = at(-2, 0), [bx2, bz2] = at(2, 2.0); return [Math.min(ax, bx2), Math.max(ax, bx2), Math.min(az, bz2), Math.max(az, bz2)]; })());

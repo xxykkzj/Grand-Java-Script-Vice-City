@@ -339,10 +339,11 @@ function buildMotel(ctx) {
   const sideFrontZ = hd - 3.6;
   const wingLen = sideFrontZ - (-hd + rearD);
   const officeSide = rand() < 0.5 ? 1 : -1; // which front wing holds check-in office + roadside sign
+  const courtY = 0.06, walkY = 3.3, walkT = 0.22;
 
   // Paved courtyard deck & driveway apron (flush above y = 0, no z-fight)
   solid.push(
-    box(w - 0.2, 0.06, d - 0.2, 0, 0.03, 0, C.stucco),
+    box(w - 0.2, courtY, d - 0.2, 0, courtY / 2, 0, C.stucco),
     box(w - wingW * 2 - 0.4, 0.08, 3.8, 0, 0.04, hd - 1.9, C.asphalt),
   );
 
@@ -373,7 +374,7 @@ function buildMotel(ctx) {
     const walkX = wx - s * (wingW * 0.5 + walkW * 0.5);
     const railX = wx - s * (wingW * 0.5 + walkW - 0.08);
     solid.push(
-      box(walkW, 0.22, wingLen + 0.2, walkX, 3.3, wz, C.cream),
+      box(walkW, walkT, wingLen + 0.2, walkX, walkY, wz, C.cream),
       box(0.10, 0.92, wingLen + 0.2, railX, 3.86, wz, accent),
       box(0.14, 0.12, wingLen + 0.2, railX, 4.35, wz, C.cream),
     );
@@ -387,11 +388,14 @@ function buildMotel(ctx) {
     const innerX = wx - s * (wingW * 0.5);
     const rooms = Math.max(2, Math.floor(wingLen / 4.4));
     const rStep = wingLen / rooms;
-    for (let f = 0; f < 2; f++) {
+    for (const [f, threshold] of [courtY, walkY + walkT / 2].entries()) {
       const fy = f * 3.35;
       for (let i = 0; i < rooms; i++) {
         const rz = -hd + rearD + rStep * (i + 0.5);
-        solid.push(box(0.12, 2.05, 0.95, innerX - s * 0.04, fy + 1.05, rz - 0.65, C.door));
+        solid.push(
+          box(0.08, 2.4, 1.13, innerX - s * 0.04, threshold + 1.2, rz - 0.65, C.cream),
+          box(0.12, 2.2, 0.95, innerX - s * 0.04, threshold + 1.1, rz - 0.65, C.door),
+        );
         const lit = rand() < 0.48;
         solid.push(box(0.12, 1.35, 1.35, innerX - s * 0.04, fy + 1.55, rz + 0.72, C.cream));
         if (lit) neonParts.push(box(0.06, 1.15, 1.15, innerX - s * 0.09, fy + 1.55, rz + 0.72, C.warmWin));
@@ -409,7 +413,7 @@ function buildMotel(ctx) {
   const courtW = w - wingW * 2 - 0.2;
   const rearWalkZ = -hd + rearD + 0.72;
   solid.push(
-    box(courtW + 0.4, 0.22, 1.44, 0, 3.3, rearWalkZ, C.cream),
+    box(courtW + 0.4, walkT, 1.44, 0, walkY, rearWalkZ, C.cream),
     box(courtW + 0.4, 0.92, 0.10, 0, 3.86, rearWalkZ + 0.66, accent),
     box(courtW + 0.4, 0.12, 0.14, 0, 4.35, rearWalkZ + 0.66, C.cream),
   );
@@ -1607,16 +1611,17 @@ function buildGarden(ctx) {
   glows.push([0, pergH - 0.25, 0, C.warmGlow, 6.5]);
 
   // Pastel wooden garden tool shed in the back-right corner
-  const shW = 3.2, shD = 2.8, shH = 2.4;
+  const shW = 3.2, shD = 2.8, groundY = 0.04, shH = groundY + 3, roofH = 0.85;
   const shX = hw - shW * 0.5 - 1.0;
   const shZ = -hd + shD * 0.5 + 1.2;
   solid.push(
     box(shW, shH, shD, shX, shH * 0.5, shZ, color),
-    box(1.0, 1.85, 0.10, shX, 0.925, shZ + shD * 0.5 + 0.04, C.woodDk),
+    box(1.2, 2.4, 0.06, shX, groundY + 1.2, shZ + shD * 0.5 + 0.025, C.woodLt),
+    box(1.0, 2.2, 0.10, shX, groundY + 1.1, shZ + shD * 0.5 + 0.04, C.woodDk),
     box(0.75, 0.75, 0.10, shX - shW * 0.5 - 0.04, 1.35, shZ, C.glass),
   );
-  hipCap(solid, shW + 0.45, 0.85, shD + 0.45, shX, shH, shZ, accent, 0.08, 0.88);
-  colBox(shX, shZ, shW, shD, shH + 0.8);
+  hipCap(solid, shW + 0.45, roofH, shD + 0.45, shX, shH, shZ, accent, 0.08, 0.88);
+  colBox(shX, shZ, shW, shD, shH + roofH - 0.05);
 
   // Low pastel garden picket fence on perimeter (wide open front gate) + warm garden lamp posts
   const pfH = 1.05;
