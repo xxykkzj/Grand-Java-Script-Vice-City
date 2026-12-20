@@ -1,5 +1,6 @@
 // D-008 §3. Resolve stable IDs from terrain data, independently of scene registration,
 // translated labels and the order in which districts boot.
+import { tidewellZone } from './tidewell.js';
 import { getAddress } from './addresses.js';
 import { KEY, inKey, onMarinaPier } from './key.js';
 import { inPark, onBridge, parkFirm, parkWhere } from './park.js';
@@ -85,7 +86,7 @@ function neighbourhoodAt(x, z, surface) {
   if (surface === 'water') return sawgrass(x, z, false);
   const deck = surface !== 'land';
   if (deck && inside('O9', x, z)) return 'O9';
-  return lantern(x, z, deck) ?? sawgrass(x, z, deck) ?? palisade(x, z, deck) ??
+  return lantern(x, z, deck) ?? tidewellZone(x, z)?.id ?? sawgrass(x, z, deck) ?? palisade(x, z, deck) ??
     solano(x, z, deck) ?? town(x, z, deck);
 }
 

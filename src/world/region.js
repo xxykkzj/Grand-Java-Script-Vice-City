@@ -1,6 +1,7 @@
 // Address search boxes and neighbourhoods are available without loading any world builder.
 // A boot hook binds the existing world data (or a new district module) once per game.
 import { DISTRICTS, NEIGHBOURHOODS } from './addresses.js';
+import { TIDEWELL_REGION } from './tidewell.js';
 import { zoneFor } from './addressZones.js';
 
 const budgets = {
@@ -28,4 +29,5 @@ export const REGION = Object.freeze([
   district('park', 'L', { show: 300, hide: 330, start: 270, end: 300 }, c => c.park(), 'sawgrass'),
   district('palisade', 'L', { show: 355, hide: 365, start: 290, end: 350 }, c => c.palisade()),
   district('lantern', 'M', { show: 300, hide: 300, start: 260, end: 300 }, c => c.lantern()),
+  district(TIDEWELL_REGION.district, TIDEWELL_REGION.size, TIDEWELL_REGION.cull, c => c.tidewell()),
 ]);

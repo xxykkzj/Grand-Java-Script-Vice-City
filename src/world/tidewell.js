@@ -1,4 +1,4 @@
-// TW1 · Tidewell Key, metres (+x east, +z south). No boot hook or imports:
+// Tidewell Key, metres (+x east, +z south). No boot hook or imports:
 // even links.js must be able to read the shore before it builds its wet table.
 function freeze(data) {
   for (const value of Object.values(data))
@@ -14,7 +14,7 @@ export const TIDEWELL_POLYGON = freeze([
 
 // Euclidean metres to the nearest segment. Half-open ray crossings count a
 // shared vertex once. Negative on land, positive in water, exactly zero on a wall.
-export function tidewellSD(x, z) {
+export function tidewellSD(x, z, nearest) {
   const points = TIDEWELL_POLYGON;
   let inside = false, best = Infinity;
   for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
@@ -23,18 +23,35 @@ export function tidewellSD(x, z) {
     const dot = px * dx + pz * dz, len2 = dx * dx + dz * dz, cross = dx * pz - dz * px;
     // The next edge owns the far endpoint. A cross product keeps points
     // exactly on the slip walls at zero even for a fractional projection.
-    if (dot <= 0) best = Math.min(best, px * px + pz * pz);
-    else if (dot < len2) best = Math.min(best, cross * cross / len2);
+    const d2 = dot <= 0 ? px * px + pz * pz : dot < len2 ? cross * cross / len2 : Infinity;
+    if (d2 < best) {
+      best = d2;
+      if (nearest) {
+        const t = Math.max(0, dot / len2), length = Math.sqrt(len2);
+        nearest.x = a[0] + dx * t; nearest.z = a[1] + dz * t;
+        nearest.nx = dz / length; nearest.nz = -dx / length;
+      }
+    }
     if ((a[1] > z) !== (b[1] > z) && (cross > 0) === (dz > 0)) inside = !inside;
   }
   return best === 0 ? 0 : (inside ? -1 : 1) * Math.sqrt(best);
+}
+
+export function onTidewell(x, z, margin = 0) {
+  return x >= rect.x0 - margin && x <= rect.x1 + margin && z >= rect.z0 - margin && z <= rect.z1 + margin &&
+    tidewellSD(x, z) <= margin;
+}
+
+export function tidewellZone(x, z) {
+  if (!onTidewell(x, z)) return null;
+  return TIDEWELL_REGION.neighbourhoods.find(({ bounds: [a, b, c, d] }) => x >= a && x <= b && z >= c && z <= d);
 }
 
 const rect = { x0: -585, x1: -305, z0: 338, z1: 492 };
 const junction = [-440, 410], northGate = [-400, 345], yieldPoint = [-360, 430 - 40 / 6];
 const berthLadder = [-504, 354];
 
-// Pure portion of the T-054 descriptor. TW8 supplies the atlas rows and sliced boot.
+// Pure portion of the T-054 descriptor. The registry supplies the sliced boot hook.
 export const TIDEWELL_REGION = freeze({
   id: 'T', district: 'tidewell', region: 'Reeds', parentId: 'Reeds', phase: 2,
   name: 'Tidewell Key', aliasZh: '潮井岛', aliases: ['潮井岛', 'Tidewell 岛'],
@@ -72,6 +89,9 @@ export const TIDEWELL = freeze({
     market: { width: 8, pts: [junction, [-440, 384], [-400, 352]] },
     reserve: { halfWidth: 10, chord: [junction, northGate], spur: [[-400, 352], northGate, [-360, 250], [-322, 150], [-318, 53]] },
     loop: { width: 8, pts: [junction, [-440, 450], [-360, 450], yieldPoint], yield: yieldPoint },
+    // Forecourts, loading cuts and bays share their limits with the road grid.
+    cuts: [[-540, 388, 6], [-475, 386, 7], [-348, 407, 6], [-324, 407, 6]],
+    aprons: [[-351, -321, 402, 407], [-491, -456, 386, 396], [-429, -381, 454, 460], [-371, -356, 454, 460]],
     yardCutX: -540, parkingZ: 457, pylonOffset: 9,
   },
   // Plot envelopes [x0, x1, z0, z1]. Doors and counter approaches stay outside.
