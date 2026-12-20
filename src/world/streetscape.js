@@ -16,6 +16,7 @@ import { onRoad, inJunction, footprint, footBox, DOORS } from './layout.js';
 import { kitGeometry } from './kits.js';
 import { pickSpecies } from './streettrees.js';
 import * as STREET_PROPS from './streetPropModels.js';
+import { addWayfinding, wayfindingFaces } from './wayfinding.js';
 
 // the old town's street-tree mixes: Back Avenue 1 under coconut palms, Back Avenue 2 under fig trees
 const MIX_BACK1 = [['coconut', 0.45], ['jacaranda', 0.2], ['kit', 0.2], ['fan', 0.15]];
@@ -183,6 +184,8 @@ export function streetAtlasMesh(quads, shops = SHOPS) {
   };
   const mesh = new THREE.Mesh(merge(quads), mat);
   mesh.userData.neonK = neonK;
+  const faces = wayfindingFaces(quads.wayfinding);
+  if (faces) mesh.add(faces);
   return mesh;
 }
 
@@ -767,4 +770,5 @@ export function addStreetscape(L, S, N, glows, quads) {
   L.streetStats = { trees: L.streetTrees.length, shops: L.buildings.filter((b) => b.shop !== undefined).length, murals: L.buildings.filter((b) => b.mural).length, stops: stops.length, terraces, ...ALLEY, alleys: L.alleys.length,
     streetProps: (L.streetProps || []).filter((p) => p.district === 'oldTown').length,
     styles: L.buildings.reduce((o, b) => ((o[b.style] = (o[b.style] || 0) + 1), o), {}), facades: L.buildings.reduce((o, b) => ((o[b.facade] = (o[b.facade] || 0) + 1), o), {}) };
+  quads.wayfinding = addWayfinding(L, S, N, glows);
 }
