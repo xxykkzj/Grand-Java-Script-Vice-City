@@ -1,6 +1,7 @@
 // Bundles src/main.js with esbuild and inlines it into src/index.html,
 // producing ONE self-contained file: dist/index.html
 import * as esbuild from 'esbuild';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -80,6 +81,7 @@ if (watch) {
   fs.watch(path.join(root, 'src/index.html'), () => ctx.rebuild().catch(() => {}));
   console.log('watching src/ — open dist/index.html and refresh after each rebuild');
 } else {
+  execFileSync(process.execPath, [path.join(root, 'tools/i18n-extract.mjs')], { stdio: 'inherit' });
   emit(await esbuild.build(options));
   if (writeMusicCredits()) console.log('README: music credits updated from assets/music/manifest.json');
 }
