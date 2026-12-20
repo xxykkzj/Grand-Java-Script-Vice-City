@@ -2,6 +2,7 @@
 
 `date · id · what · where`. Details are in the linked handoff or review; the full history is in git.
 
+- 2026-12-20 · LC12 · Sunburst's evening clerk walks to the 21:10 bus after closing · PR #165
 - 2026-12-20 · LC15 · Sunburst's room inside its memory cap: shared vertices, a smaller sign atlas · PR #164
 - 2026-12-20 · LC10 · Living city acceptance: the lifewalk test, 100 % Chinese, feature map, cost gate · PR #163
 - 2026-12-20 · LC11 · Tidewell's opening hours drive live offers, map stars and GPS; rain moves the market · PR #162
