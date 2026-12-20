@@ -209,6 +209,64 @@ def live_place_names(page):
     print('PASS live English → Chinese → English place names with objective and map card open', flush=True)
 
 
+def tidewell_labels(page):
+    js = page.evaluate
+
+    def touch_label(label):
+        button = page.locator(f'#tbtns button[aria-label="{label}"] b')
+        button.wait_for(state='visible', timeout=30000)
+        assert button.inner_text() == label
+
+    def switch(lang):
+        js('lang => document.querySelector(`[data-lang="${lang}"]`).click()', lang)
+
+    js('__neon.debug.spireWarp()')
+    touch_label('电梯')
+    print('PASS the Solstice Terrace lift button still says 电梯', flush=True)
+
+    js('''() => {
+        const g = __neon, p = g.places.byKey('twCourt');
+        g.places.putOutside(p.x, p.z, 0, p.y);
+        g.player.onGround = true;
+    }''')
+    touch_label('叫早')
+    switch('en')
+    touch_label('WAKE-UP CALL')
+    switch('zh')
+    touch_label('叫早')
+    print('PASS the First Light desk button uses its own label across language switches', flush=True)
+
+    badge_ids = ['Early Riser', 'Palisade Naturalist', 'outfit:golden_ranger_uniform']
+    js('''ids => {
+        __neon.save.park.badges.push(...ids);
+        __neon.debug.park.key('KeyL');
+        document.querySelector('#palbum [data-page="tw_lift"]').click();
+    }''', badge_ids)
+    details = page.locator('#palbum .ai > span').first
+    badges = page.locator('#palbum .ab')
+    assert details.inner_text() == '起飞 · 船台湾尽头 · 任意'
+    assert badges.text_content() == '★ 早起鸟  ★ 崖岸高地博物家'
+    switch('en')
+    assert details.inner_text() == 'TAKEOFF · INLET HEAD · ANY'
+    assert badges.text_content() == '★ EARLY RISER  ★ PALISADE NATURALIST'
+    switch('zh')
+    assert details.inner_text() == '起飞 · 船台湾尽头 · 任意'
+    assert badges.text_content() == '★ 早起鸟  ★ 崖岸高地博物家'
+    assert js('__neon.save.park.badges') == badge_ids
+    print('PASS the pelican card says 起飞 and the earned badges translate individually', flush=True)
+
+    js('''document.querySelector('#palbum [data-page="crab_salute"]').click()''')
+    assert page.locator('#palbum .ar').inner_text() == '奖励：徽章（观潮者）'
+    js("__neon.debug.park.key('Escape')")
+    print('PASS the computed badge reward translates both its label and badge name', flush=True)
+
+    js('__neon.debug.foot(-10, 0, 67)')
+    assert js("__neon.debug.job('tw_wake').job") == 'tw_wake'
+    page.wait_for_function("document.querySelector('#objm').textContent === '叫早还是叫价'")
+    assert page.locator('#toast').evaluate('el => el.firstChild.textContent') == '叫早还是叫价'
+    print('PASS the original Tidewell job ID still shows 叫早还是叫价', flush=True)
+
+
 def check(browser, phone, shots):
     w, h = (390, 844) if phone else (1280, 720)
     page = browser.new_page(viewport={'width': w, 'height': h}, has_touch=phone,
@@ -341,9 +399,11 @@ def check(browser, phone, shots):
     }""")
     fits('#palbum, #palbum .ah')
     js("__neon.debug.park.key('Escape')")
+    if phone:
+        tidewell_labels(page)
     click('#bgear')
     click('[data-lang=en]')
-    assert page.locator('#objm').inner_text() == 'COLD FEET'
+    assert page.locator('#objm').inner_text() == ('WAKE-UP CALL' if phone else 'COLD FEET')
     assert page.locator('#bmleg [data-cat=place]').text_content() == 'PLACES'
     if not phone:
         click('[data-lang=zh]')
