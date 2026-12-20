@@ -2,6 +2,7 @@
 
 `date · id · what · where`. Details are in the linked handoff or review; the full history is in git.
 
+- 2026-12-20 · T-069 · Big map: one anchor per id, K9 and K10 fixed, zoom priority, two-line names · PR #143
 - 2026-12-20 · T-071 · Place names on the HUD with hysteresis, in the player's language · PR #142
 - 2026-12-20 · T-031 · Every boat glows at night; a second loan hull keeps its nav lights · PR #141
 - 2026-12-20 · LC5 · One life tick before traffic; no duplicates on pause, skip or reload; debug.life() · PR #140
