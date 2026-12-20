@@ -2,6 +2,7 @@
 
 `date · id · what · where`. Details are in the linked handoff or review; the full history is in git.
 
+- 2026-12-20 · T-025 · Palisade stunts, the Drive-In and course markers · PR #112
 - 2026-12-20 · TW4 · Tidewell story kit, data only, with Chinese lines · PR #111
 - 2026-12-20 · T-072 · Wayfinding models: double-notch arrow and destination panel · PR #123
 - 2026-12-20 · TW6 · Tidewell town assembled off-line · PR #119
