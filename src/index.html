@@ -68,6 +68,10 @@ body.touch #mapwrap{--mk:1.15}
 #obj.late b{color:#ff6a8a}
 #obj span{font-size:calc(11 * var(--u));letter-spacing:.08em;line-height:1.5}
 #tbar{display:flex;gap:calc(6 * var(--u));pointer-events:auto}
+#cakemirror{margin:0;width:min(160px,36vw);padding:2px;border:1px solid var(--pink);background:var(--ink);text-align:center;box-shadow:0 0 8px #3b234c;border-radius:5px}
+#cakemirror figcaption{font:700 9px var(--disp);letter-spacing:.12em;line-height:1.5;color:var(--paper)}
+#caketier{display:block;width:100%;height:auto;border-radius:3px}
+@media (max-height:470px) and (orientation:landscape){#cakemirror{position:fixed;top:calc(6px + var(--sat));left:50%;transform:translateX(-50%);width:min(132px,24vw)}}
 .tb{min-width:44px;height:44px;padding:0 10px;display:grid;place-items:center;font:800 11px var(--disp);letter-spacing:.14em;color:var(--paper);
   background:rgba(10,5,24,.62);border:1px solid rgba(39,232,255,.55);cursor:pointer;
   clip-path:polygon(8px 0,100% 0,100% calc(100% - 8px),calc(100% - 8px) 100%,0 100%,0 8px)}
@@ -212,6 +216,8 @@ body.touch #sub{left:calc(16px + var(--sal));transform:none;max-width:min(62ch,c
 @media (max-width:520px),(max-height:420px){#sub{font-size:max(15px,calc(20 * var(--u) * var(--subk)));padding:9px 12px 8px}}
 #skip{position:absolute;right:calc(18px + var(--sar));bottom:calc(6vh - 8px);font-size:calc(11 * var(--u));letter-spacing:.14em;color:rgba(255,246,236,.75);opacity:0;transition:opacity .4s}
 #cine.on #skip{opacity:1}
+#cakephoto{position:absolute;inset:14vh 5vw 16vh;border:clamp(3px,1vmin,8px) solid #fff0d6;border-bottom-width:clamp(7px,2vmin,16px);box-shadow:0 0 0 2px #3a223a,0 0 0 12vmax #1a0b2266}
+#cakeprint{display:block;width:100%;height:100%}
 #cine.cm::before,#cine.cm::after{transform:none}
 body.cinemode #hud,body.cinemode #tzone,body.cinemode #tctl,body.cinemode #sub{display:none !important}
 #cinetag{position:fixed;left:50%;bottom:calc(3vh);transform:translateX(-50%);z-index:2;pointer-events:none;opacity:0;transition:opacity .6s;
@@ -463,6 +469,7 @@ body:not(.touch) #bmute,body:not(.touch) #bmap{min-width:34px;height:34px;opacit
       <button id="bmute" class="tb" type="button" aria-label="Music on or off (right-click or long-press: all sound)" title="Music on / off · right-click or long-press: all sound (Shift+M)" aria-pressed="true">♪</button>
       <button id="bgear" class="tb" type="button" aria-label="Pause and settings" title="Pause and settings"><svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="21.8,10.0 22.0,12.0 19.5,13.5 19.0,14.9 20.3,17.6 19.1,19.1 16.2,18.3 14.9,19.0 14.0,21.8 12.0,22.0 10.5,19.5 9.1,19.0 6.4,20.3 4.9,19.1 5.7,16.2 5.0,14.9 2.2,14.0 2.0,12.0 4.5,10.5 5.0,9.1 3.7,6.4 4.9,4.9 7.8,5.7 9.1,5.0 10.0,2.2 12.0,2.0 13.5,4.5 14.9,5.0 17.6,3.7 19.1,4.9 18.3,7.8 19.0,9.1"/><circle cx="12" cy="12" r="3.6" fill="#0a0518"/></svg></button>
     </div>
+    <figure id="cakemirror" hidden><figcaption>CAKE MIRROR</figcaption><canvas id="caketier" width="160" height="64" aria-label="Sliding cake tier"></canvas></figure>
   </div>
   <div id="perf" class="chip" hidden></div>
   <div id="toast" role="status" aria-live="polite"></div>
@@ -483,7 +490,7 @@ body:not(.touch) #bmute,body:not(.touch) #bmap{min-width:34px;height:34px;opacit
 </div>
 
 <div id="tzone" hidden><div id="tzl"></div><div id="tzr"></div><div id="stick" class="idle"><i></i></div></div>
-<div id="cine"><div id="sub" aria-live="polite"></div><div id="skip" class="kbonly"><kbd>Space</kbd> next &nbsp; <kbd>X</kbd> skip scene</div></div>
+<div id="cine"><div id="cakephoto" hidden aria-hidden="true"><canvas id="cakeprint" width="1" height="1" hidden></canvas></div><div id="sub" aria-live="polite"></div><div id="skip" class="kbonly"><kbd>Space</kbd> next &nbsp; <kbd>X</kbd> skip scene</div></div>
 <div id="shop" hidden><h3 id="shopt"></h3><ul id="shopl"></ul><p id="shopf"></p>
   <div id="shopb" class="tonly"><button class="pbtn" type="button" data-k="Enter">BUY</button><button class="pbtn alt" type="button" data-k="Escape">DONE</button></div></div>
 <div id="arcade" hidden><canvas id="arcc" width="320" height="416"></canvas><p id="arcf"></p></div>

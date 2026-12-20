@@ -2645,5 +2645,22 @@ export const zh={
 "Fireworks over the bay. The water caught every colour.":"湾上烟花绽开，水里映出了每一种颜色。",
 "A rainbow came out over the coast.":"海岸上空出现了一道彩虹。",
 "A ribbon of colour over the bay as the sky cleared.":"雨过天晴，海湾上空挂起一道彩带。",
+// The cake run
+"THE CAKE RUN":"蛋糕快递",
+"MOONLITE MOTOR INN":"月光汽车旅馆",
+"THE CAKE RUN · +${0}":"蛋糕快递 · 奖励 ${0}",
+"TAKE THE CAKE RUN":"接下蛋糕配送",
+"Drive a birthday cake to the Moonlite Motor Inn.":"开车把生日蛋糕送到月光汽车旅馆。",
+"Three tiers for Hazel at the Moonlite. Take the bends like you’re carrying a full cup of coffee.":"给月光旅馆的海泽尔送个三层蛋糕。过弯时悠着点，就当手里端着满满一杯咖啡。",
+"I’ll give the icing the scenic route.":"我带糖霜兜个风。",
+"Take the cake to the Moonlite lot in a road car.":"找辆汽车，把蛋糕送到月光旅馆停车场。",
+"Stop in the Moonlite lot and step out.":"在月光旅馆停车场停好车，再下车。",
+"Step out in the Moonlite lot.":"在月光旅馆停车场下车。",
+"CAKE MIRROR":"蛋糕后视镜",
+"Sliding cake tier":"滑动的蛋糕顶层",
+"To another year on the coast. This one’s got character.":"敬海岸上的又一年。这蛋糕可真有个性。",
+"NEAT AS ICING":"糖霜齐整",
+"A LITTLE LEAN":"有点歪",
+"RUINED ICING":"糖霜乱了",
 };
 export default zh;

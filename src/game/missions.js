@@ -10,6 +10,7 @@ import { makeMarker } from './cutscene.js';
 import { FLOOR } from './interiors.js';
 import { BUSY } from './playerState.js';
 import { createJobs2, spot, ringR, ringY } from './jobs2.js';
+import { CAKE_RUN } from './cakeRun.js';
 
 const $ = (id) => document.getElementById(id);
 const RING_TYPES = new Set(['drop', 'route', 'boat_route']);
@@ -109,7 +110,7 @@ export function createStory(game, scene) {
   }
   function objective() {
     const s = step();
-    let text = s.text;
+    let text = H(s)?.text?.(A, s) ?? s.text;
     if (s.type === 'route' || s.type === 'boat_route') text += ` (${A.ri}/${s.points.length})`;
     if (s.type === 'boat_route' && !(game.vehicle && game.vehicle.boat)) text += ' · GET ON A BOAT';
     if (s.type === 'tiles') text += ` (${A.hits}/${s.count})`;
@@ -125,7 +126,7 @@ export function createStory(game, scene) {
   }
   const upThere = (p) => Math.abs((game.focus().y || 0) - p.y) < 8;
   function advance() {
-    if (!A) return;
+    if (!A || (A.cake && !A.cake.score)) return;
     const s = step();
     if (s.type === 'dance') { game.act.stopDance(); game.act.contest = false; game.act.rival = null; }
     if (H(s) && H(s).end) H(s).end(A, s);
@@ -161,8 +162,10 @@ export function createStory(game, scene) {
   }
   function pass() {
     const m = A.m;
+    const cake = A.cake?.score;
+    const reward = cake?.reward ?? m.reward;
     let extra = '';
-    game.money += m.reward; audio.win();
+    game.money += reward; audio.win();
     if (A.odd) game.stats.jobs++;
     else {
       if (A.side) save.side.push(m.id); else save.story++;
@@ -170,9 +173,10 @@ export function createStory(game, scene) {
       if (m.perkId) { J.grant(m.perkId); extra += ' · ' + m.perk.toUpperCase(); }
       if (!A.side && save.story === ACT1_LEN) extra += ' · ACT II UNLOCKED: DEE HAS NEWS';
       else if (!A.side && !next()) extra += ' · THE END OF ACT II (THE SIDE JOBS ARE STILL OPEN)';
-      game.persist();
     }
-    show('pass', m.passed, `${m.title} · +$${m.reward.toLocaleString('en-US')}${extra}`, 5200);
+    if (cake) game.saves.persistAward(reward);
+    else if (!A.odd) game.persist();
+    show('pass', cake?.title ?? m.passed, cake?.text ?? `${m.title} · +$${reward.toLocaleString('en-US')}${extra}`, 5200);
     game.places.disarmCounters();
     clear(); jobWait = 3;
   }
@@ -242,7 +246,13 @@ export function createStory(game, scene) {
   const api = {
     get active() { return A; },
     get J() { return J; },
-    init() { J = createJobs2(game, scene, { job: () => (A && !A.odd ? A.m.id : null) }); return api; },
+    init() {
+      J = createJobs2(game, scene, {
+        job: () => (A && !A.odd ? A.m.id : null),
+        cakeDone: (attempt) => { if (A === attempt) advance(); },
+      });
+      return api;
+    },
     next, start, fail, advance,
     cue: null,
     perk: (id) => !!J && J.perk(id),
@@ -278,8 +288,25 @@ export function createStory(game, scene) {
         done: () => start({ title: ODD_JOB.title, blurb: t.tag, giver: 'bar', reward: pay, passed: 'DELIVERED', steps: [{ type: 'drop', at: [t.x, t.z], text: `Deliver the Flamingo Fizz to ${t.tag}`, time: secs, checkpoint: true }] }, true),
       });
     },
+    askCake() {
+      if (A) { hud.toast('ONE JOB AT A TIME', game.places.bark('diner')); return; }
+      if (game.inside?.key !== 'diner') return;
+      game.places.talk({
+        lines: [
+          ['DOT', 'Three tiers for Hazel at the Moonlite. Take the bends like you’re carrying a full cup of coffee.', 'ots', 'point'],
+          ['SKYE', 'I’ll give the icing the scenic route.', 'cu', 'nod'],
+        ],
+        leave: true,
+        done: () => { if (!A) start(CAKE_RUN, true); },
+      });
+    },
     // knocked out or caught mid-job: the fail card comes up once you are back on your feet
-    onDown(why) { if (A) { pendingFail = why; mark.visible = false; } },
+    onDown(why) {
+      if (!A) return;
+      const handle = H(step());
+      if (handle?.down) { handle.down(A); return; }
+      pendingFail = why; mark.visible = false;
+    },
     key(e) {
       if (e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Space') retry();
       else if (e.code === 'Escape') { card.className = ''; game.busy = null; clear(); jobWait = 2; hud.toast('JOB DROPPED', 'IT WILL STILL BE THERE LATER'); }

@@ -6,15 +6,63 @@ import { WEATHER } from '../world/environment.js';
 import { PARK, PARK_GRID, BRIDGE, OUTPOST, TOWER, BW, CARPARK, PLAZA, PROAD } from '../world/park.js';
 import { PALISADE, PALISADE_GRID, VIADUCT, JETTY, HELIPAD, headlandSD } from '../world/palisade.js';
 import { drawLinks } from '../world/links.js';
+import { CAKE_RADIUS } from '../game/cakeRun.js';
 
 const $ = (id) => document.getElementById(id);
 
 import { perf } from '../app/perf.js';
 
+function cakeMirror() {
+  const slot = $('cakemirror'), canvas = $('caketier');
+  let ctx, backdrop, px, pz, last = -Infinity;
+  function oval(g, x, y, rx, ry, color, line) {
+    g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+    if (line) { g.strokeStyle = color; g.stroke(); }
+    else { g.fillStyle = color; g.fill(); }
+  }
+  function prepare() {
+    ctx = canvas.getContext('2d', { alpha: false });
+    backdrop = document.createElement('canvas');
+    backdrop.width = canvas.width; backdrop.height = canvas.height;
+    const g = backdrop.getContext('2d', { alpha: false });
+    g.fillStyle = '#19132a'; g.fillRect(0, 0, 160, 64);
+    g.fillStyle = '#40516c'; g.fillRect(18, 4, 124, 30);
+    g.strokeStyle = '#7f5078'; g.lineWidth = 4;
+    g.beginPath(); g.moveTo(18, 0); g.lineTo(31, 35); g.lineTo(129, 35); g.lineTo(142, 0); g.stroke();
+    g.fillStyle = '#302539'; g.fillRect(0, 34, 160, 30);
+    oval(g, 80, 50, 43, 12, '#c9976b');
+    oval(g, 80, 47, 37, 12, '#ff9eb7');
+    oval(g, 80, 42, 31, 12, '#ffd1e0');
+    oval(g, 80, 40, 30, 11, '#fff4e1');
+    g.lineWidth = 1;
+    oval(g, 80, 40, 30, 11, '#774864', true);
+    g.strokeStyle = '#774864';
+    g.beginPath(); g.moveTo(80, 27); g.lineTo(80, 31); g.moveTo(80, 49); g.lineTo(80, 53); g.stroke();
+  }
+  return {
+    hide() { if (!slot.hidden) slot.hidden = true; },
+    update(game, now) {
+      const d = game.story?.active?.cake;
+      if (!d?.car || d.car !== game.vehicle || game.paused || game.busy || game.cine.active) { this.hide(); return; }
+      const x = Math.round(d.x / CAKE_RADIUS * 15), z = Math.round(d.z / CAKE_RADIUS * 6);
+      if (!slot.hidden && (now - last < 1000 / 30 || (x === px && z === pz))) return;
+      if (!backdrop) prepare();
+      px = x; pz = z; last = now;
+      ctx.drawImage(backdrop, 0, 0);
+      oval(ctx, 80 + x, 40 + z, 14, 5.5, '#a16d46');
+      oval(ctx, 80 + x, 37 + z, 12, 5.5, '#ff8faf');
+      oval(ctx, 80 + x, 34 + z, 12, 5, '#fff4e1');
+      oval(ctx, 80 + x, 34 + z, 3, 1.5, '#a34d75');
+      slot.hidden = false;
+    },
+  };
+}
+
 export function createHud(L, groundCanvas, renderer, keyCanvas, parkCanvas, palisadeCanvas) {
   const el = {};
   for (const id of ['hud', 'time', 'phase', 'wx', 'zone', 'hint', 'toast', 'perf', 'map', 'money', 'cash', 'hpfill', 'stars', 'obj', 'objt', 'objs', 'objm']) el[id] = $(id);
   const starEls = [...el.stars.children];
+  const mirror = cakeMirror();
   // breath meter (swimming): ten bubbles, plus a thin stamina line
   const bEl = $('breath'), bubs = [...$('bubbles').children], stamEl = $('stamfill');
   let bOn = false, bKey = '';
@@ -145,7 +193,7 @@ export function createHud(L, groundCanvas, renderer, keyCanvas, parkCanvas, pali
         kb.textContent = k; s.append(kb, localText(text)); el.hint.appendChild(s);
       }
     },
-    resetFps() { fpsStart = null; frames = 0; },
+    resetFps() { fpsStart = null; frames = 0; mirror.hide(); },
     togglePerf(on = !perfOn) {
       hud.resetFps();
       perfOn = on; el.perf.hidden = !perfOn; perf.on = perfOn;
@@ -154,6 +202,7 @@ export function createHud(L, groundCanvas, renderer, keyCanvas, parkCanvas, pali
     // st: { env, focus, heading, camYaw, vehicles, inVehicle, game, counts: [cars, peds], blips: [{x, z, color, big, ring}] }
     update(dt, st, now) {
       const { env, focus, game } = st;
+      mirror.update(game, now);
       const h = Math.floor(env.tod), m = Math.floor((env.tod - h) * 60);
       const clock = String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0');
       if (clock !== lastClock) {

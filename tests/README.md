@@ -1,4 +1,11 @@
 
+## Cake delivery
+
+Run `python tests/caketest.py` to verify the repeatable diner delivery. The check
+replays the same vehicle contact at 30 and 120 simulation fps and compares the
+grade and payout. It also covers a wreck and replacement car, the postcard
+ending, and the Simplified Chinese touch controls.
+
 ## Language checks
 
 Run `npm install`, `node tools/i18n-extract.mjs`, `npm run build` and
