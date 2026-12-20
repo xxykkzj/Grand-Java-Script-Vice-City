@@ -180,6 +180,56 @@ export function createRenderer(canvas) {
     if (bloom.on) renderer.setRenderTarget(null);
   };
 
+  const streams = new WeakMap();
+  function* warmBuffers(buffers, reserved) {
+    // r187 uploads geometry before it tests material visibility. Feed one shared
+    // attribute at a time, with no colour clear, draw, sort or shadow pass.
+    const upload = new THREE.Mesh();
+    const view = new THREE.Camera();
+    upload.material.visible = false;
+    upload.frustumCulled = false;
+    for (const attr of buffers) {
+      upload.geometry.setAttribute('position', attr);
+      const length = attr.array.length;
+      const chunk = reserved ? 65536 / attr.array.BYTES_PER_ELEMENT : length;
+      for (let offset = 0; offset < length; offset += chunk) {
+        yield 'buffers';
+        if (reserved) {
+          attr.addUpdateRange(offset, Math.min(chunk, length - offset));
+          attr.needsUpdate = true;
+        }
+        const clear = renderer.autoClear, sort = renderer.sortObjects;
+        renderer.autoClear = renderer.sortObjects = false;
+        try { renderer.render(upload, view); }
+        finally { renderer.autoClear = clear; renderer.sortObjects = sort; }
+      }
+    }
+    // The attributes belong to the real geometry. Disposing the scratch object
+    // with one still attached would also free that buffer.
+    upload.geometry.deleteAttribute('position');
+    upload.geometry.dispose();
+    upload.material.dispose();
+  }
+  // Texture conversion and initial bufferData cannot be interrupted. Prepare
+  // the registered streams here so later updates use bounded bufferSubData.
+  R.reserveGroups = (groups) => {
+    for (const root of groups) {
+      const buffers = new Set();
+      root.traverse(o => {
+        if (o.material?.map) renderer.initTexture(o.material.map);
+        if (o.geometry) for (const a of Object.values(o.geometry.attributes)) {
+          if (a.array?.byteLength >= 65536) buffers.add(a);
+        }
+      });
+      for (const _ of warmBuffers(buffers, false)) { /* allocate behind the title */ }
+      streams.set(root, buffers);
+    }
+  };
+  R.warmGroup = function* (root) {
+    yield* warmBuffers(streams.get(root), true);
+    streams.delete(root);
+  };
+
   // the GPU is back: three.js re-creates its GL state and re-uploads buffers and textures on its own; refit, rebuild
   // what lived in render targets and draw one frame to prove it
   R.restore = () => {

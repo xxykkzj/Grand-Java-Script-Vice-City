@@ -1,8 +1,14 @@
 name: Headless tests
 
+# CI-004 (owner, 12-20: "prevent totally redundant CI"): a PR runs a targeted set (build, smoke, the tests it
+# changes, i18ntest when i18n changes); draft PRs run nothing; the full suite runs nightly on main, on demand,
+# when a PR changes the workflow itself or carries the `full-ci` label.
 on:
+  schedule:
+    - cron: '30 18 * * *'   # nightly full suite on main (02:30 in the owner's time zone)
   pull_request:
     branches: [main]
+    types: [opened, reopened, synchronize, ready_for_review, labeled]
     # docs-only PRs (designs, reviews, handoffs, board) skip the browser tests (owner, 12-20)
     paths-ignore:
       - 'docs/**'
@@ -16,9 +22,11 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.test || 'all' }}
+  # a label other than full-ci gets its own group, so it never cancels a running check
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.test || 'all' }}${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && format('-label-{0}', github.run_id) || '' }}
   cancel-in-progress: true
 
 env:
@@ -29,6 +37,11 @@ env:
 
 jobs:
   build:
+    # drafts run nothing; a label other than full-ci starts nothing new
+    if: >-
+      github.event_name != 'pull_request' ||
+      (!github.event.pull_request.draft &&
+       (github.event.action != 'labeled' || github.event.label.name == 'full-ci'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
@@ -44,10 +57,17 @@ jobs:
         id: select
         env:
           REQUESTED_TEST: ${{ inputs.test }}
+          EVENT: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          FULL_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'full-ci') }}
+          GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
+          if [[ "$EVENT" == pull_request ]]; then
+            gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files?per_page=100" --jq '.[].filename' > "$RUNNER_TEMP/changed.txt"
+          fi
           node --input-type=module <<'JS' >> "$GITHUB_OUTPUT"
-          import { readdirSync } from 'node:fs';
+          import { readdirSync, readFileSync, existsSync } from 'node:fs';
 
           const excluded = new Set([
             'boottimes.py', // Headed cold-boot benchmark for a real GPU.
@@ -75,11 +95,27 @@ jobs:
           if (name && !names.includes(name)) {
             throw new Error(`Unknown headless test name ${JSON.stringify(name)}. Choose one of: ${names.join(', ')}`);
           }
-          const selected = files.filter(file => !name || stem(file) === name);
+          if (!names.length) throw new Error('No runnable tests found in tests/');
+          let selected = files.filter(file => !name || stem(file) === name);
+          // Standalone Node checks (*.mjs) are cheap and run in the build job every time.
+          const nodeTests = selected.filter(file => file.endsWith('.mjs'));
+          // Pull requests: a targeted browser set, unless the workflow itself changed or the PR is labelled full-ci.
+          if (process.env.EVENT === 'pull_request' && process.env.FULL_LABEL !== 'true') {
+            const changed = readFileSync(process.env.RUNNER_TEMP + '/changed.txt', 'utf8').split('\n').filter(Boolean);
+            const full = changed.some(f => f.startsWith('.github/workflows/') || f === 'tests/common.py' || f === 'tests/smoke.py');
+            if (!full) {
+              const pick = new Set(['smoke']);
+              for (const f of changed) {
+                const m = /^tests\/([^/]+)\.py$/.exec(f);
+                if (m && names.includes(m[1])) pick.add(m[1]);
+                if (f.startsWith('src/i18n/') || f.startsWith('tools/i18n')) pick.add('i18ntest');
+              }
+              selected = selected.filter(file => file.endsWith('.py') && pick.has(stem(file)));
+            }
+          }
           const include = selected.filter(file => file.endsWith('.py')).map(stem)
             .map(test => ({ test, ...overrides.get(test) }));
-          if (!name && !include.length) throw new Error('No runnable tests found in tests/*.py');
-          console.log('node=' + JSON.stringify(selected.filter(file => file.endsWith('.mjs'))));
+          console.log('node=' + JSON.stringify(nodeTests));
           console.log('python=' + (include.length > 0));
           console.log('matrix=' + JSON.stringify({ include }));
           JS

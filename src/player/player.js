@@ -9,6 +9,11 @@ import { kit, rig, blockyMaterial, faceDriver, castAtlas, CAST_ROW, hairPieces, 
 import { pushFromSolids } from '../world/sea.js';
 
 const TEAL = '#12b5a6', MAG = '#e6258f', WHITE = '#f7f5ef', SKIN = '#c98d62', BAG = '#f2b63a', HAIR = '#2a2140', DARK = '#1b1830';
+// Neutral rig, from the bottom of a skate wheel to the cap button. Keep all
+// pivots and clothing in rig units, and the gameplay origin at the skates.
+const SKATE_Y = 0.96 - 0.44 - 0.47 - 0.052;
+const CAP_Y = 1.66 + 0.435 + 0.025 / 2;
+const SCALE = 1.80 / (CAP_Y - SKATE_Y);
 // Outfit roles: every vertex carries the index of the outfit colour it takes (-1 = keeps its own colour)
 const ROLES = ['jacket', 'trim', 'light', 'bag', 'sleeve', 'cuff', 'shorts', 'thigh', 'shin', 'zip', 'boot', 'collar', 'hair'];
 const RI = Object.fromEntries(ROLES.map((r, i) => [r, i]));
@@ -83,6 +88,7 @@ function buildModel() {
   const hairU = { value: new THREE.Vector2() };
   const mat = blockyMaterial({ atlas, row: CAST_ROW.SKYE, hair: hairU });
   const root = new THREE.Group(), body = new THREE.Group();
+  root.scale.setScalar(SCALE);
   root.add(body);
   const K = kit(atlas, { roles: RI });
   // B(w, h, d, x, y, z, colour or role, pattern, { rx, ry, rz })
@@ -356,7 +362,8 @@ export function createPlayer(scene, L) {
     // thighs forward, shins down, hands on the wheel turning with the steering; follows the car's pitch and roll
     sitIn(v, steer = 0) {
       const m = model, st = (v.spec && v.spec.seat) || [0.42, 0.66, -0.55], c = Math.cos(v.yaw), sn = Math.sin(v.yaw);
-      const lx = st[0], ly = st[1] - 0.86, lz = st[2] - 0.06;
+      // Only the offsets from the seat belong to the rig. The seat stays in vehicle metres.
+      const lx = st[0], ly = st[1] - 0.86 * SCALE, lz = st[2] - 0.06 * SCALE;
       m.root.position.set(v.x + c * lx + sn * lz, v.y + ly, v.z - sn * lx + c * lz);
       m.root.rotation.set(v.tx || 0, v.yaw, v.tz || 0, 'YXZ');
       m.body.rotation.set(-0.12, 0, 0); m.body.position.y = 0;
@@ -369,7 +376,9 @@ export function createPlayer(scene, L) {
     ride(v) {
       const m = model, fx = Math.sin(v.yaw), fz = Math.cos(v.yaw), up = Math.sin(-Math.min(v.tx, 0));
       P.pos.set(v.x, v.y, v.z); P.yaw = v.yaw; P.speed = 0; P.vel.set(0, 0, 0); P.vy = 0; P.onGround = true;
-      m.root.position.set(v.x - fx * (0.95 + up * 0.3), v.y + 0.02 + up * 0.5, v.z - fz * (0.95 + up * 0.3));
+      // Keep the tilted hip pivot over the saddle as the rig shrinks.
+      const hip = 0.96 * (1 - SCALE), back = 0.95 + up * 0.3 - hip * Math.sin(0.42);
+      m.root.position.set(v.x - fx * back, v.y + 0.02 + up * 0.5 + hip * Math.cos(0.42), v.z - fz * back);
       m.root.rotation.set(v.tx * 0.8, v.yaw, v.tz, 'YXZ');
       m.body.rotation.set(0.42, 0, 0); m.body.position.y = 0;
       m.legL.rotation.set(-1.25, 0, 0.28); m.legR.rotation.set(-1.25, 0, -0.28); knees(1.25, 1.25); drape();

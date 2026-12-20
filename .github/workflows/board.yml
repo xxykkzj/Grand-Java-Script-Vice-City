@@ -1,0 +1,102 @@
+name: Board bot
+
+on:
+  pull_request:
+    branches: [main]
+    types: [closed]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: read
+
+concurrency:
+  group: board-bot
+  # A newer run can replace the pending run. Sync catches up on the next run.
+  cancel-in-progress: false
+
+jobs:
+  board:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+      PR_BRANCH: ${{ github.event.pull_request.head.ref }}
+      PR_TITLE: ${{ github.event.pull_request.title }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node tests/boardtool.mjs
+      - name: Check whether the PR changed build inputs
+        if: github.event_name == 'pull_request'
+        id: paths
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          # A capped response may hide a build input. Renames can also remove one.
+          rebuild=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files?per_page=100" |
+            node -e '
+              const files = JSON.parse(require("node:fs").readFileSync(0, "utf8")).flat();
+              const buildInput = /^(src\/|package[^/]*\.json$)/;
+              console.log(files.length >= 3000 || files.some(file =>
+                buildInput.test(file.filename) || buildInput.test(file.previous_filename ?? "")));
+            ')
+          echo "rebuild=$rebuild" >> "$GITHUB_OUTPUT"
+      - name: Update main
+        env:
+          REBUILD: ${{ steps.paths.outputs.rebuild }}
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          merged_json=$(mktemp "${RUNNER_TEMP}/board-merges.XXXXXX")
+          trap 'rm -f -- "$merged_json"' EXIT
+          for attempt in 1 2 3; do
+            if ! git pull --rebase origin main; then
+              echo "Could not update main (attempt $attempt of 3)."
+              continue
+            fi
+            base=$(git rev-parse HEAD)
+            gh pr list --state merged --base main --limit 100 --json number,headRefName,title,mergedAt > "$merged_json"
+            message='board: sync (bot)'
+            if [[ -n "$PR_NUMBER" ]]; then
+              node tools/board.mjs merged --pr="$PR_NUMBER" --branch="$PR_BRANCH" --title="$PR_TITLE"
+              message="board: PR #$PR_NUMBER merged (bot)"
+            fi
+            node tools/board.mjs sync --merged-json "$merged_json"
+
+            git add -- docs/collab/BOARD.md docs/archive/BOARD-done.md docs/archive/CHANGELOG.md
+            # A skipped run may have left the HTML behind the code on main.
+            last_dist=$(git log -1 --format=%H -- dist/index.html)
+            if [[ "$REBUILD" == true || -z "$last_dist" ]] ||
+              ! git diff --quiet "$last_dist" -- src/ ':(glob)package*.json'; then
+              npm ci
+              npm run build
+              git restore -- README.md
+              git add -- dist/index.html
+              message='Rebuild dist; board (bot)'
+              if [[ -n "$PR_NUMBER" ]]; then
+                message="Rebuild dist after #$PR_NUMBER; board (bot)"
+              fi
+            fi
+            if git diff --cached --quiet; then
+              exit 0
+            fi
+            git commit -m "$message"
+            if git push origin HEAD:main; then
+              exit 0
+            fi
+
+            # Replay the update on the new main to avoid stale generated files.
+            git reset --hard "$base"
+            echo "Push to main failed (attempt $attempt of 3)."
+          done
+          exit 1

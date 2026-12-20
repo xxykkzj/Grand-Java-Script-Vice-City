@@ -1,5 +1,89 @@
 """Console input, feedback, buttons and effects in the running game."""
+import json
+from pathlib import Path
+
 from smoke import run
+
+
+def localized_toasts(page, check):
+    cases = [
+        ('HEAVYMETAL', 'DISCO TANK DELIVERED', '迪斯科坦克已送达'),
+        ('ROTORWASH', 'CHOPPER ON THE DECK', '直升机已就位'),
+        ('TWOWHEELS', 'ONE COMET, KEYS IN', 'Comet 跑摩已就位，钥匙插着呢'),
+        ('TWOWHEELS', 'NO COMET TO SPARE', '没有空闲的 Comet 跑摩', 'no bike'),
+        ('PITSTOP', 'PANEL-BEATEN AND GOOD AS NEW', '钣金修好了，车辆焕然一新', 'tank'),
+        ('PITSTOP', 'ROTORS BALANCED, GOOD AS NEW', '旋翼已调平，马上焕然一新', 'heli'),
+        ('PITSTOP', 'NOTHING TO FIX AROUND HERE', '附近没有车可修', 'offshore'),
+        ('NIGHTSHIFT', 'LIGHTS OUT, NEON ON', '天黑了，霓虹亮了'),
+        ('NIGHTSHIFT', 'BACK TO GOLDEN HOUR', '回到金色黄昏'),
+        ('STORMFRONT', 'HERE COMES THE RAIN', '大雨来啦'),
+        ('STORMFRONT', 'SKIES CLEARING', '天要放晴了'),
+        ('CLEARSKIES', 'NOT A CLOUD IN SIGHT', '晴空万里'),
+        ('GREYSKIES', 'CLOUDS ROLLING IN', '乌云涌过来了'),
+        ('DRIZZLE', 'SLICK STREETS AHEAD', '前方路滑'),
+        ('PEASOUP', "CAN'T SEE THE PIER FROM HERE", '雾太浓，连码头都看不见了'),
+        ('LOWPROFILE', 'COAST PATROL FORGOT YOUR FACE', '海岸巡逻队已经忘了你长啥样'),
+        ('TIPJAR', 'BIG TIPPER: $200,000', '豪爽小费：$200,000'),
+        ('MOONBOOTS', 'LOW GRAVITY ON', '低重力已开启'),
+        ('MOONBOOTS', 'GRAVITY RESTORED', '重力已恢复'),
+        ('NEONRIDE', 'EVERY RIDE HOT PINK', '全城座驾换上亮粉漆'),
+        ('NEONRIDE', 'FACTORY PAINT RESTORED', '原厂车漆已恢复'),
+        ('SPARKCRATE', 'ZIZI SENDS HER REGARDS: 1-5 OR Q TO PICK', 'Zizi 送来问候：按 1–5 或 Q 切换装备'),
+        ('FINSUP', 'THE WATER HERE IS TOO SHALLOW FOR A SHARK', '这里水太浅，鲨鱼游不过来', 'land'),
+        ('HIGHTIDE', 'SPLASH. MIND THE CURRENT PAST THE REEF', '扑通！小心礁石外的水流'),
+        ('FINSUP', 'SOMETHING IS CIRCLING...', '有东西在打转……', 'offshore'),
+        ('REWIND', 'TAPE REWOUND: STORY, WARDROBE, HAIR AND BLASTERS RESET', '录像带已倒回：剧情、衣柜、发型和冲击枪已重置'),
+    ]
+    check('toast cases cover every executable cheat', {case[0] for case in cases},
+          set(page.locator('#codes button').all_text_contents()))
+    index = json.loads((Path(__file__).resolve().parents[1] / 'src/i18n/strings.en.json').read_text(encoding='utf8'))
+    check('all cheat toast lines are in the English catalogue',
+          [en for _, en, _, *_ in cases if not index.get(en, '').startswith('src/cheats/cheats.js:')], [])
+
+    # Freeze simulation while exercising the real handlers and reading the toast they just wrote.
+    for lang, title in [('en', 'CHEAT ACTIVATED: '), ('zh', '秘籍已激活：')]:
+        actual = page.evaluate("""([lang, cases]) => {
+            const g = __neon, { debug: d, env, vehicles } = g;
+            const setLang = lang => document.querySelector(`[data-lang=${lang}]`).click();
+            const toast = document.querySelector('#toast');
+            const read = () => [toast.firstChild?.data, toast.querySelector('small')?.textContent];
+            setLang(lang);
+            g.paused = true;
+            d.foot(-10, 0, 67);
+            d.time(12);
+            env.setWeather('clear');
+            g.player.lowGravity = false;
+            vehicles.setNeon(false);
+            return cases.map(([code, setup]) => {
+                if (setup === 'tank' || setup === 'heli') {
+                    const v = setup === 'tank' ? vehicles.tank : vehicles.helis.find(h => h.hi === 0);
+                    d.foot(v.x, v.y, v.z);
+                }
+                if (setup === 'land') d.foot(-10, 0, 67);
+                if (setup === 'offshore') d.foot(0, -1.74, 300);
+                const bikes = setup === 'no bike' ? vehicles.cars.filter(c => c.kind === 'bike' && !c.driven) : [];
+                for (const bike of bikes) bike.driven = true;
+                const cash = g.money;
+                const accepted = d.cheat(code);
+                for (const bike of bikes) bike.driven = false;
+                const result = { accepted, rendered: read() };
+                if (code === 'TIPJAR') {
+                    setLang(lang === 'en' ? 'zh' : 'en');
+                    result.switched = read();
+                    setLang(lang);
+                    result.restored = read();
+                    result.cash = g.money - cash;
+                }
+                return result;
+            });
+        }""", [lang, [[code, *setup] for code, _, _, *setup in cases]])
+        for (code, en, zh, *_), result in zip(cases, actual, strict=True):
+            rendered = [title + code, en if lang == 'en' else zh]
+            check(f'{lang} {code} toast ({en})', [result['accepted'], result['rendered']], [True, rendered])
+            if code == 'TIPJAR':
+                switched = ['秘籍已激活：' + code, zh] if lang == 'en' else ['CHEAT ACTIVATED: ' + code, en]
+                check(f'{lang} TIPJAR switches both visible lines and keeps one payment',
+                      [result['switched'], result['restored'], result['cash']], [switched, rendered, 200000])
 
 
 def cheat(page, check):
@@ -80,6 +164,7 @@ def cheat(page, check):
     js('__neon.debug.cheat("HIGHTIDE")')
     page.wait_for_function('__neon.debug.swim().wet')
     check('swimming offshore', js('__neon.debug.swim().depth > 1'))
+    localized_toasts(page, check)
 
 
 if __name__ == '__main__':
