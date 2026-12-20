@@ -129,7 +129,7 @@ export function createServices(R, vehicles, grid, game) {
     const yaw = Math.atan2(target.x - p.x, target.z - p.z);
     const step = Math.min(distance(p, target), 2.35 * dt);
     const x = p.x + Math.sin(yaw) * step, z = p.z + Math.cos(yaw) * step;
-    let blocked = false;
+    let blocked = !game.peds.roomFor(p, x, z);
     grid.query(x, z, 4, o => {
       if (o === car || o === p || o.off || o.y > 1.5) return;
       if (o.isPlayer ? distance(o, { x, z }) < 0.7 :
@@ -204,7 +204,13 @@ export function createServices(R, vehicles, grid, game) {
         (home && (game.env.day !== clerkDay || game.env.tod >= CLERK_WAIT_UNTIL)) ||
         !nearby(w.ped) || !pathSite(sites, game.districts, w.site);
       const state = interrupted ? 'blocked' : advanceWalk(w, dt);
-      if (home && state === 'arrived') { w.ped.v = 0; continue; }
+      if (home && state === 'arrived') {
+        const p = w.ped, bus = arrivingBus(w.site);
+        w.bus = !!bus;
+        p.v = 0;
+        if (bus) p.yaw += angleDelta(p.yaw, Math.atan2(bus.x - p.x, bus.z - p.z)) * Math.min(1, 6 * dt);
+        continue;
+      }
       if (state !== 'walking') { endWalk(w, state === 'arrived'); continue; }
       if (w.kind === 'delivery') {
         const p = w.ped;
@@ -518,8 +524,13 @@ export function createServices(R, vehicles, grid, game) {
     return 0;
   }
 
+  function arrivingBus(site) {
+    const bus = plans[1];
+    return bus.target?.site === site && reserved.get(bus.target) === bus ? bus.car : null;
+  }
+
   return {
-    update, release, limit, exit: (c, e) => c.roadService?.target?.exits.get(e),
+    update, release, limit, arrivingBus, exit: (c, e) => c.roadService?.target?.exits.get(e),
     arrival: kind => arrivals.get(kind),
     paint: () => showTaxi(plans[2]),
     requestedType: (x, weights) => plans.find(p => p.demand && !p.car && p.id !== 'patrol' &&

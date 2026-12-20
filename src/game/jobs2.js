@@ -292,19 +292,26 @@ export function createJobs2(game, scene, hooks) {
     });
   }
   const staff = ['drivein', 'observatory', 'carmen'].map(game.places.byKey);
-  function counterCast(A) {
+  function counterCast(A, dt) {
     for (const p of staff) {
       const near = !game.inside && Math.hypot(player.pos.x - p.x, player.pos.z - p.z) < 55;
       if (!near) hideNpc(p.who);
       else if (!npcs[p.who]?.g.visible) npc(p.who, p.x - p.nx * 2.5, p.y, p.z - p.nz * 2.5, Math.atan2(p.nx, p.nz));
+      if (near) game.peds.post(npcs[p.who], dt);
     }
     const s = A?.m.steps[A.si], window = s?.place === 'twWindow';
     for (const [place, who] of TIDEWELL_STAFF) {
       const p = game.places.byKey(who === 'NELL' && window ? 'twWindow' : place);
       const inlet = who === 'KIT' && s?.target === 'TIDEWELL HULL NAME';
-      const x = inlet ? -526 : p.x + 1.65, z = inlet ? 367.8 : p.z - p.nz * 0.45;
+      // The repair ring is outside the hatch. Kit works behind the shelf,
+      // on the raised yard slab facing the public approach.
+      const yard = who === 'KIT' && !inlet;
+      const x = inlet ? -526 : p.x + (yard ? 0.75 : 1.65);
+      const y = p.y + (yard ? 0.14 : 0);
+      const z = inlet ? 367.8 : p.z - p.nz * (yard ? 3.85 : 0.45);
       if (game.inside || Math.hypot(player.pos.x - x, player.pos.z - z) >= 55) hideNpc(who);
-      else if (!npcs[who]?.g.visible || npcs[who].x !== x) npc(who, x, p.y, z, -PI / 2);
+      else if (!npcs[who]?.g.visible || npcs[who].x !== x) npc(who, x, y, z, yard ? 0 : -PI / 2);
+      if (npcs[who]?.g.visible) game.peds.post(npcs[who], dt);
     }
     const [x, z] = TIDEWELL.anchors.inletHead;
     if (!game.inside && Math.hypot(player.pos.x - x, player.pos.z - z) < 55) prop('pennyWhistle').visible = true;
@@ -737,7 +744,7 @@ export function createJobs2(game, scene, hooks) {
     tick(dt, A) {
       radioTick(dt);
       stageWorld(A);
-      counterCast(A);
+      counterCast(A, dt);
       tidewellChatter(A);
       const t = timeU.value;
       if (P.dishes && P.dishes.visible) P.dishes.rotation.y = 0;
