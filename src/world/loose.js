@@ -129,6 +129,8 @@ export function createLoose(scene, game, city, fx, audio) {
     const k = b.kind + '|' + (b.color || '') + '|' + (b.brand || '');
     if (!tpl.has(k)) tpl.set(k, template(b));
     b.g = tpl.get(k); b.o = total; b.n = b.g.attributes.position.count; total += b.n;
+    if (!b.g.boundingSphere) b.g.computeBoundingSphere();
+    b.bounds = new THREE.Sphere();
   }
   const pos = new Float32Array(total * 3), nor = new Float32Array(total * 3), colr = new Float32Array(total * 3), glw = new Float32Array(total);
   for (const b of bodies) { colr.set(b.g.attributes.color.array, b.o * 3); glw.set(b.g.attributes.aGlow.array, b.o); }
@@ -147,10 +149,24 @@ export function createLoose(scene, game, city, fx, audio) {
   const mesh = new THREE.Mesh(geo, mat);
   mesh.frustumCulled = false;
   scene.add(mesh);
+  // A single contiguous shadow draw can drop both ends of the street list.
+  // Test the actual light frustum so long sunset shadows and flying props
+  // still reach the map. The colour pass always gets the complete buffer.
+  const frustum = new THREE.Frustum(), projection = new THREE.Matrix4();
+  mesh.onBeforeShadow = (_, object, camera, shadowCamera) => {
+    frustum.setFromProjectionMatrix(projection.multiplyMatrices(shadowCamera.projectionMatrix, shadowCamera.matrixWorldInverse));
+    let first = 0, last = bodies.length - 1;
+    while (first <= last && !frustum.intersectsSphere(bodies[first].bounds)) first++;
+    while (last >= first && !frustum.intersectsSphere(bodies[last].bounds)) last--;
+    if (first > last) geo.setDrawRange(0, 0);
+    else geo.setDrawRange(bodies[first].o, bodies[last].o + bodies[last].n - bodies[first].o);
+  };
+  mesh.onAfterShadow = () => geo.setDrawRange(0, Infinity);
   const M = new THREE.Matrix4(), V = new THREE.Vector3(), S1 = new THREE.Vector3(1, 1, 1), OFF = new THREE.Vector3();
   function write(b) {
     const src = b.g.attributes.position.array, sn = b.g.attributes.normal.array, o = b.o * 3;
     if (b.hidden) { M.makeTranslation(0, -60, 0); } else { OFF.set(0, -b.K.he[1], 0).applyQuaternion(b.q); M.compose(V.set(b.x + OFF.x, b.y + OFF.y, b.z + OFF.z), b.q, S1); }
+    b.bounds.copy(b.g.boundingSphere).applyMatrix4(M);
     const e = M.elements;
     for (let i = 0; i < b.n * 3; i += 3) {
       const x = src[i], y = src[i + 1], z = src[i + 2];

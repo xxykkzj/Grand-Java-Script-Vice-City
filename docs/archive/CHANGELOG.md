@@ -2,6 +2,10 @@
 
 `date · id · what · where`. Details are in the linked handoff or review; the full history is in git.
 
+- 2026-12-20 · T-102 · Tidewell near views under TW1 ceilings: cull far halos and beds, light-frustum furniture shadows · PR #184
+- 2026-12-20 · T-105 · Peak-memory profile: lap two over 512 MiB from return decode, re-pack and texture rebuild · PR #183
+- 2026-12-20 · LC16 · Living-city people idle and side-step; no overlap with the player or each other · PR #182
+- 2026-12-20 · TW19 · Release headroom report: hold release, four follow-ups · PR #181
 - 2026-12-20 · TW17 · Tower gallery stays open: rails with collision, lift both ways by touch and keyboard · PR #180
 - 2026-12-20 · T-101 · Stop committing strings.en.json; build and --check regenerate it · PR #179
 - 2026-12-20 · T-089 · i18ntest reads each toast in the callback that raises it · PR #178
