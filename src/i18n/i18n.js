@@ -1,9 +1,16 @@
-// English stays in gameplay, save data and menu actions. Only the rendered copy changes.
+// In the Chinese UI, use the address book's Chinese names for labels and directions.
+// The big map pairs them with smaller English names to match street signs and shopfronts.
+// Gameplay, saves and physical signage use the original names.
 import * as catalog from 'i18n:zh';
+import { DISTRICTS, NEIGHBOURHOODS, REGIONS } from '../world/addresses.js';
 
 // The translator supplies one object (default or named export).
 const table = new Map(Object.entries(Object.values(catalog)[0])
   .filter(([, value]) => typeof value === 'string' && value.trim()));
+// Current callers pass both title-case names and upper-case labels.
+const placeNames = new Map([...REGIONS, ...DISTRICTS, ...NEIGHBOURHOODS]
+  .map(({ name, aliasZh }) => [name.toLowerCase(), aliasZh]));
+const tokenTranslation = text => placeNames.get(text.toLowerCase()) ?? table.get(text);
 const patterns = [];
 for (const [key, value] of table) {
   const parts = key.split(/\{(\d+)\}/);
@@ -26,8 +33,7 @@ try {
   if (saved === 'en' || saved === 'zh') lang = saved;
 } catch { /* storage may be disabled */ }
 
-function lookup(text) {
-  if (table.has(text)) return table.get(text);
+function patternTranslation(text) {
   for (const { re, slots, value } of patterns) {
     const match = re.exec(text);
     if (!match) continue;
@@ -35,7 +41,7 @@ function lookup(text) {
       const slot = slots.indexOf(id);
       if (slot < 0) return token;
       const arg = match[slot + 1];
-      return table.get(arg) ?? arg;
+      return tokenTranslation(arg) ?? arg;
     });
   }
   return null;
@@ -43,14 +49,20 @@ function lookup(text) {
 
 export function t(text) {
   if (lang === 'en' || typeof text !== 'string' || !text) return text;
-  const translated = lookup(text);
+  const direct = tokenTranslation(text);
+  if (direct != null) return direct;
+  // Jobs append live counters. Translate the objective before a trailing slot can swallow the counter.
+  const progress = /^(.*)( \(\d+\/\d+\))$/.exec(text);
+  if (progress) {
+    const objective = t(progress[1]);
+    if (objective !== progress[1]) return objective + progress[2];
+  }
+  const translated = patternTranslation(text);
   if (translated != null) return translated;
   // A shopkeeper's name and line come from separate data tables.
   const speech = /^(.+?): “(.+)”$/.exec(text);
   if (speech && table.has(speech[2])) return t(speech[1]) + '：“' + table.get(speech[2]) + '”';
-  // Jobs append live counters to the authored objective. Other chips join several labels.
-  const progress = /^(.*)( \(\d+\/\d+\))$/.exec(text);
-  if (progress) return t(progress[1]) + progress[2];
+  // Other chips join several labels.
   if (text.includes(' · ')) return text.split(' · ').map(t).join(' · ');
   return text;
 }

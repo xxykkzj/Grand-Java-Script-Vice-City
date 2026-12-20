@@ -54,7 +54,8 @@ test('Lagoon stops, pier exits and channel stay clear', () => {
   assert.equal(cm(b.stops[0] - 40), S.lagoon.call);
   assert.ok(S.lagoon.call > S.joins[1]);
   const buried = LANTERN_LADDERS.filter(l => sd(l.x, l.z) < 0);
-  assert.deepEqual(buried.map(l => l.s), W.retireStations.flatMap(s => [s, s]));
+  assert.deepEqual(buried, []);
+  assert.ok(LANTERN_LADDERS.every(l => !W.retireStations.includes(l.s)));
   for (const s of W.lagoonLandings)
     assert.equal(LANTERN_LADDERS.filter(l => cm(l.s) === s && sd(l.x, l.z) > 0).length, 2);
   const mouth = CHANNELS.find(c => c.id === 'mouth');

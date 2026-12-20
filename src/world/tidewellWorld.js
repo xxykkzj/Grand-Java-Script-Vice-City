@@ -1,4 +1,4 @@
-﻿// Offline Tidewell district. TW8 owns the coast masks, deck cut and registry boot.
+﻿// Tidewell district. The registry runs the first slice before any detail is needed.
 import * as THREE from 'three';
 import { glareU, invalidateSolids, timeU, tint } from '../core/util.js';
 import { hdr } from '../core/quality.js';
@@ -6,7 +6,7 @@ import { batch, mergeSteps } from './detail.js';
 import { createGlow } from './glow.js';
 import { LANTERN, pointAt } from './links.js';
 import { createSurfaces } from './surfaces.js';
-import { TIDEWELL as T, tidewellSD } from './tidewell.js';
+import { TIDEWELL as T, tidewellSD, tidewellZone } from './tidewell.js';
 import * as M from './tidewellModels.js';
 import * as F from './tidewellFronts.js';
 import { wetDeckMaterial } from './wetDeck.js';
@@ -138,13 +138,8 @@ function streets() {
     if (part.length >= 3) roads.push(part);
   }
 
-  const yardX = T.streets.yardCutX;
-  const burgerCuts = [-348, -324];
-  addBranch([[yardX, mainZ(yardX)], [yardX, 388]], 6, -1);
-  addBranch([[-475, mainZ(-475)], [-475, 386]], 7, -1);
-  for (const x of burgerCuts) addBranch([[x, mainZ(x)], [x, 407]], 6, -1);
-  roads.push(rectangle([-351, -321, 402, 407]), rectangle([-491, -456, 386, 396]),
-    rectangle([-429, -381, 454, 460]), rectangle([-371, -356, 454, 460]));
+  for (const [x, z, width] of T.streets.cuts) addBranch([[x, mainZ(x)], [x, z]], width, -1);
+  roads.push(...T.streets.aprons.map(rectangle));
 
   const stationAtX = x => {
     const g = LANTERN.segs[x >= jx ? east : west - 1];
@@ -152,7 +147,7 @@ function streets() {
   };
   for (const side of [-1, 1]) {
     const openings = side < 0
-      ? [[jx, 5.4], [yardX, 4], [-475, 4.5], ...burgerCuts.map(x => [x, 4])]
+      ? [[jx, 5.4], ...T.streets.cuts.map(([x, , width]) => [x, width / 2 + 1])]
       : [[jx, 5.4], [loop.yield[0], 5.2]];
     const gaps = openings.map(([x, w]) => [stationAtX(x + w), stationAtX(x - w)]);
     const nodes = [...new Set([...stations, joins[0] + 12, joins[1] - 12, ...gaps.flat()])]
@@ -472,6 +467,12 @@ export function* buildTidewell({ scene, L }) {
     surfaces.rect(Math.min(top, end), Math.max(top, end), z - 0.91, z + 0.91, y, 'landing');
     surfaces.ramp(x + sign * run / 2, z, sign * Math.PI / 2, run, 1.64, 0, y, 'stairs');
   }
+  // Register walkable levels before the first detail slice, including on resume.
+  const levels = [];
+  if (L.surf) for (const s of surfaces.list) {
+    levels.push(s.rect ? L.surf.rect(s.x0, s.x1, s.z0, s.z1, s.y, s.tag)
+      : L.surf.ramp(s.x, s.z, s.yaw, s.len, s.w, s.y0, s.y1, s.tag));
+  }
   L.solids.push(...solids);
   invalidateSolids(L.solids);
   scene.add(group);
@@ -480,9 +481,7 @@ export function* buildTidewell({ scene, L }) {
     group, rect, silBoxes: farBoxes(), silFade, pools, name: 'tidewell',
     get surfaces() { return surfaces; },
     zone(x, z) {
-      if (tidewellSD(x, z) > 0) return null;
-      return T.region.neighbourhoods.find(({ bounds: [a, b, c, d] }) => x >= a && x <= b && z >= c && z <= d)?.name
-        ?? T.region.name;
+      return tidewellZone(x, z)?.name ?? null;
     },
     paintMap(ctx) {
       function paint(points, color) {
@@ -520,6 +519,7 @@ export function* buildTidewell({ scene, L }) {
       const registered = new Set(solids);
       for (let i = L.solids.length - 1; i >= 0; i--) if (registered.has(L.solids[i])) L.solids.splice(i, 1);
       invalidateSolids(L.solids);
+      for (const s of levels) s.off = true;
       surfaces = null;
       for (const list of [solids, pieces, solid, emissive, glows]) list.length = 0;
       glow = null;

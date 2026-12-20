@@ -12,6 +12,7 @@
 import { clamp, damp, angleDelta, PI, reducedMotion, timeU } from '../core/util.js';
 import { waveAt } from '../world/waves.js';
 import { HZ, HX, PIER, KEY, MPIER, CAUSEWAY, APIER, onLand, onRoad } from '../world/layout.js';
+import { onTidewell } from '../world/tidewell.js';
 import { onLinkLand, lanternShelter, lanternLadderAt, clearSwimmer } from '../world/links.js';
 import { WL, FLOAT_Y, WADE_MAX, SAFE_D, LIMIT_D, bedAt, depthAt, islandDist, onDeck, pushFromSolids, nearLadder, nearestLand } from '../world/sea.js';
 import { inParkGrid, parkBed, BW_BOXES, BRIDGE } from '../world/park.js';
@@ -272,7 +273,7 @@ export function createSwim(game) {
       pos.set(x, y - HIP * 0, z); P.vel.set(vx, 0, vz); P.vy = -1; P.onGround = false; P.leap = false;
       clearSwimmer(pos, true);
       // A bail at a landfall can still be over dry ground or the islet.
-      if (pos.y < 0 && onLinkLand(pos.x, pos.z)) pos.y = 0;
+      if (pos.y < 0 && (onLinkLand(pos.x, pos.z) || onTidewell(pos.x, pos.z))) pos.y = 0;
     },
     // advance one frame. Returns true when it moved the courier (so player.update is skipped).
     update(dt, ctl, cam) {
