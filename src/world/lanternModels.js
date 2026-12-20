@@ -695,13 +695,37 @@ export function bascule(seed = 0, gap = 26, opts = {}) {
     LS.push(
       box(HW * 2 + 0.36, 0.28, L, 0, -0.14, zc, C.steel),
       box(HW * 2 - 2.0, 0.04, L, 0, 0.00, zc, C.asphalt),
-      // Yellow centreline markings & bold yellow/coral nose hazard beam at meeting tip
-      box(0.12, 0.014, L - 0.4, -0.17, 0.028, zc, C.laneYellow),
-      box(0.12, 0.014, L - 0.4,  0.17, 0.028, zc, C.laneYellow),
-      box(HW * 2 - 1.8, 0.03, 0.34, 0, 0.022, dir * (L - 0.19), C.hazardYel),
-      // Locking nose bumper plate under the meeting tip
-      box(HW * 2 + 0.1, 0.32, 0.26, 0, -0.22, dir * (L - 0.14), C.coral)
+      // Yellow centreline markings, crisp white edge stripes & bold yellow/coral nose hazard beam
+      box(0.12, 0.014, L - 0.5, -0.17, 0.028, zc, C.laneYellow),
+      box(0.12, 0.014, L - 0.5,  0.17, 0.028, zc, C.laneYellow),
+      box(0.12, 0.012, L - 0.4, -(HW - 1.18), 0.027, zc, C.laneWhite),
+      box(0.12, 0.012, L - 0.4,  (HW - 1.18), 0.027, zc, C.laneWhite),
+      box(HW * 2 - 1.8, 0.03, 0.44, 0, 0.022, dir * (L - 0.24), C.hazardYel),
+      box(HW * 2 - 2.2, 0.028, 0.26, 0, 0.023, dir * (L - 0.72), C.coral),
+      // Locking nose bumper plate & reflective cyan/amber tip band under the meeting tip
+      box(HW * 2 + 0.1, 0.34, 0.28, 0, -0.22, dir * (L - 0.15), C.coral),
+      box(HW * 2 - 0.8, 0.14, 0.36, 0, -0.35, dir * (L - 0.48), C.hazardYel),
+      box(HW * 2 - 1.4, 0.10, 0.22, 0, -0.36, dir * (L - 0.86), C.neonCyan)
     );
+
+    // Flush steel-grid deck expansion ribs & kerb reflector studs (reads clearly from approach when raised)
+    const ribs = 4;
+    for (let k = 1; k <= ribs; k++) {
+      const rz = dir * ((k / (ribs + 1)) * (L - 1.2) + 0.4);
+      LS.push(box(HW * 2 - 2.4, 0.016, 0.22, 0, 0.022, rz, C.steelDk));
+      for (const sx of [-1, 1]) {
+        LS.push(
+          box(0.22, 0.03, 0.46, sx * (HW - 1.02), 0.032, rz, k % 2 === 0 ? C.neonCyan : C.hazardYel)
+        );
+      }
+    }
+    // Flush angled hazard chevrons near the tip on the approach deck face
+    for (const sx of [-1, 1]) {
+      LS.push(
+        box(2.1, 0.02, 0.30, sx * 2.55, 0.025, dir * (L - 1.55), C.hazardYel, 0, sx * dir * 0.45, 0),
+        box(2.1, 0.02, 0.28, sx * 2.55, 0.025, dir * (L - 2.45), C.coral, 0, sx * dir * 0.45, 0)
+      );
+    }
 
     // Sculpted side walkways, coral-red & cream steel truss guardrails (outer |x| <= 6.32 m)
     for (const sx of [-1, 1]) {
@@ -710,7 +734,9 @@ export function bascule(seed = 0, gap = 26, opts = {}) {
         // Coral lower side girder & cream/gold upper rail
         box(0.28, 0.56, L, sx * (HW + 0.14), 0.30, zc, C.coral),
         box(0.22, 0.12, L, sx * (HW + 0.16), 0.90, zc, C.cream),
-        box(0.08, 0.10, L, sx * (HW + 0.28), 0.62, zc, C.hazardYel)
+        box(0.08, 0.11, L, sx * (HW + 0.28), 0.62, zc, C.hazardYel),
+        // Outer reflector strip along the underside edge of each leaf girder
+        box(0.10, 0.10, L - 0.6, sx * (HW + 0.14), -0.32, zc, sx > 0 ? C.neonCyan : C.neonAmber)
       );
       // Stanchions along the leaf side rail
       const railPosts = 4;
@@ -731,14 +757,33 @@ export function bascule(seed = 0, gap = 26, opts = {}) {
         // Bottom chord + diagonal truss strut
         addBeam(LS, gx, -dA, zA, gx, -dB, zB, 0.34, 0.34, C.steelDk);
         addBeam(LS, gx, -0.22, zA, gx, -dB, zB, 0.22, 0.22, C.steel);
-        addBeam(LS, gx, -dA, zA, gx, -0.22, zB, 0.18, 0.18, C.tealDeep);
+        addBeam(LS, gx, -dA, zA, gx, -0.22, zB, 0.18, 0.18, C.teal);
+      }
+
+      // Intermediate longitudinal steel stringers under the carriageway
+      LS.push(box(0.26, 0.32, L - 0.6, sx * 2.55, -0.44, zc, C.steelDk));
+    }
+
+    // Central longitudinal keel girder & bold underside hazard chevron panels across the bays
+    LS.push(
+      box(0.46, 0.44, L - 0.6, 0, -0.48, zc, C.steel),
+      box(0.22, 0.10, L - 1.0, 0, -0.71, zc, C.teal)
+    );
+    for (let k = 0; k < 3; k++) {
+      const bz = dir * ((k + 0.5) * (L * 0.26) + 1.0);
+      const col = k % 2 === 0 ? C.hazardYel : C.coral;
+      for (const sx of [-1, 1]) {
+        LS.push(box(2.7, 0.08, 0.42, sx * 2.35, -0.32, bz, col, 0, -sx * dir * 0.48, 0));
       }
     }
 
-    // Transverse floor cross-beams beneath deck (visible from boats below!)
+    // Transverse floor cross-beams & teal trim flanges beneath deck (visible from boats below!)
     for (let k = 1; k <= 3; k++) {
       const bz = dir * ((k / 4) * L);
-      LS.push(box(HW * 2 - 1.6, 0.34, 0.36, 0, -0.44, bz, C.steelDk));
+      LS.push(
+        box(HW * 2 - 1.6, 0.36, 0.38, 0, -0.46, bz, C.steelDk),
+        box(HW * 2 - 2.0, 0.10, 0.44, 0, -0.64, bz, C.teal)
+      );
     }
 
     // Heel trunnion axle beam & under-heel counterweight apron (swings down into pit on lift)

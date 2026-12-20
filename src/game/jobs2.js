@@ -15,7 +15,11 @@ import * as THREE from 'three';
 import { box, cyl, merge, PI, clamp, damp, timeU, reducedMotion, unseen } from '../core/util.js';
 import { LANDMARKS, FOLLOW_PATHS, CAST, STORY_LINE, SIDE_JOBS, COUNTER_LINES_ACT2, BARK_AFTER, PERKS } from './story.js';
 import { PALISADE_COUNTER_LINES, PALISADE_BARK_AFTER } from './palisadeStory.js';
-import { makeCastNPC, OY as ROOM_Y } from './interiors.js';
+import { TIDEWELL_COUNTER_LINES, TIDEWELL_BARK_AFTER, TIDEWELL_AMBIENT_LINES } from './tidewellStory.js';
+import { DAWN_HOUR } from './tidewell.js';
+import { TIDEWELL } from '../world/tidewell.js';
+import { CAST_ROW } from '../actors/blocky.js';
+import { addLook, makeCastNPC, OY as ROOM_Y } from './interiors.js';
 import { readTime } from './cutscene.js';
 import { BUSY } from './playerState.js';
 import { WL, bedAt } from '../world/sea.js';
@@ -27,7 +31,13 @@ const nightAt = (hour) => hour >= 21 || hour < 5.5;
 // which speakers' Act II lines a place's counter gets (story2.js COUNTER_LINES_ACT2, BARK_AFTER)
 const BARK_SPEAKERS = { bar: ['DEE', 'BEEP'], mart: ['GUS'], club: ['KILO', 'GLITZ'], wear: ['MIMI'], arms: ['ZIZI'], diner: ['DOT'], arcade: ['TOKEN'],
   motel: ['HAZEL'], mall: ['KIKI'], bait: ['RUDY'], boats: ['MARISOL'], lounge: ['BIRDIE'], spire: ['LEO'], barber: ['DOLLY'], realty: ['BRENDA'],
-  estates: ['VAUGHN'], boutique: ['CORALINE'], skybar: ['JUNE'], drivein: ['MILO'], observatory: ['ROXY'], carmen: ['CARMEN'] };
+  estates: ['VAUGHN'], boutique: ['CORALINE'], skybar: ['JUNE'], drivein: ['MILO'], observatory: ['ROXY'], carmen: ['CARMEN'],
+  twYard: ['KIT'], twMarket: ['PIKE'], twCourt: ['NELL'] };
+const TIDEWELL_STAFF = [
+  ['twYard', 'KIT', 'RUDY', '#a46e4a', '#488079', '#34434c', '#43312a'],
+  ['twMarket', 'PIKE', 'DOLLY', '#8c5b43', '#ca6852', '#47354d', '#2c2330'],
+  ['twCourt', 'NELL', 'HAZEL', '#dfaa82', '#c9a663', '#3b4b60', '#67402a'],
+];
 // the stage at the Sunbowl: NX x NZ light tiles of T metres round its middle
 const STAGE = { x: -790, z: -100, NX: 6, NZ: 4, T: 2.4 };
 const PINK_TEAL = [['#ff5fa8', '#ffd8ee'], ['#27e8d8', '#d8fff8'], ['#ff8ad0', '#fff0fa'], ['#5ff0e8', '#e8fffc']];
@@ -89,6 +99,19 @@ export function createJobs2(game, scene, hooks) {
         cyl(1.1, 0.25, 0.46, 12, 0, 0, 0, '#f6f1e7', 0.9), box(0.24, 0.26, 0.24, 0, 0.38, 0, '#ff2bd1')]);
       dish.position.set(p.x, p.y, p.z);
       return add(dish);
+    },
+    pennyWhistle() {
+      const p = spot('TIDEWELL HULL NAME');
+      const tex = textTex(256, 64, (c, w, h) => {
+        c.fillStyle = '#315d53'; c.fillRect(0, 0, w, h);
+        c.fillStyle = '#f5dfac'; c.font = 'italic bold 31px serif'; c.textAlign = 'center';
+        c.fillText('Penny Whistle', w / 2, 42);
+        c.fillStyle = '#cd9060'; c.beginPath(); c.arc(158, 18, 4, 0, PI * 2); c.fill();
+      });
+      const plate = new THREE.Mesh(new THREE.PlaneGeometry(1.38, 0.345), new THREE.MeshBasicMaterial({ map: tex }));
+      plate.position.set(p.x, p.y, p.z);
+      plate.rotation.y = PI;
+      return add(plate);
     },
     // the GLITZWALK banner across the Sunbowl field (it faces east, towards Glasswater's helipad)
     banner() {
@@ -254,14 +277,55 @@ export function createJobs2(game, scene, hooks) {
     else if (perk('rink')) npc('VEX', STAGE.x - 4.6, 0, STAGE.z + 7.2, PI - 0.4);
   }
 
-  // Only build the counter staff when their corner of the headland comes into view.
+  // Reuse face rows and the existing rig so the town only draws the staff it needs.
+  for (const [, who, face, skin, top, legs, hair] of TIDEWELL_STAFF) {
+    CAST_ROW[who] = CAST_ROW[face];
+    addLook(who, {
+      skin, top, legs, shoe: '#342e30',
+      wear(K, P) {
+        P.head.push(K.B(0.31, 0.09, 0.28, 0, 0.34, -0.015, hair, 'hair'),
+          K.B(0.3, 0.2, 0.06, 0, 0.24, -0.13, hair, 'hair'));
+      },
+    });
+  }
   const staff = ['drivein', 'observatory', 'carmen'].map(game.places.byKey);
-  function counterCast() {
+  function counterCast(A) {
     for (const p of staff) {
       const near = !game.inside && Math.hypot(player.pos.x - p.x, player.pos.z - p.z) < 55;
       if (!near) hideNpc(p.who);
       else if (!npcs[p.who]?.g.visible) npc(p.who, p.x - p.nx * 2.5, p.y, p.z - p.nz * 2.5, Math.atan2(p.nx, p.nz));
     }
+    const s = A?.m.steps[A.si], window = s?.place === 'twWindow';
+    for (const [place, who] of TIDEWELL_STAFF) {
+      const p = game.places.byKey(who === 'NELL' && window ? 'twWindow' : place);
+      const inlet = who === 'KIT' && s?.target === 'TIDEWELL HULL NAME';
+      const x = inlet ? -526 : p.x + 1.65, z = inlet ? 367.8 : p.z - p.nz * 0.45;
+      if (game.inside || Math.hypot(player.pos.x - x, player.pos.z - z) >= 55) hideNpc(who);
+      else if (!npcs[who]?.g.visible || npcs[who].x !== x) npc(who, x, p.y, z, -PI / 2);
+    }
+    const [x, z] = TIDEWELL.anchors.inletHead;
+    if (!game.inside && Math.hypot(player.pos.x - x, player.pos.z - z) < 55) prop('pennyWhistle').visible = true;
+    else if (P.pennyWhistle) P.pennyWhistle.visible = false;
+  }
+
+  const chatter = [
+    [TIDEWELL.anchors.inletHead, TIDEWELL_AMBIENT_LINES.inlet],
+    [TIDEWELL.anchors.auctionSteps, TIDEWELL_AMBIENT_LINES.steps],
+    [TIDEWELL.anchors.southWash, TIDEWELL_AMBIENT_LINES.wash],
+  ];
+  let lastChatter = null, chatterIndex = 0;
+  function tidewellChatter(A) {
+    if (A || game.busy || game.inside || game.vehicle || game.swim.wet) return;
+    const nearby = chatter.find(([[x, z]]) => Math.hypot(player.pos.x - x, player.pos.z - z) < 5 && player.pos.y < 1);
+    if (nearby && nearby !== lastChatter) {
+      const lines = nearby[1];
+      hud.toast(CAST.SKYE.name, lines[chatterIndex++ % lines.length]);
+    }
+    lastChatter = nearby;
+  }
+  for (const [place] of TIDEWELL_STAFF) {
+    const menu = game.venues.menu(place);
+    menu.greet = () => game.places.bark(place);
   }
 
   // ---- scenes on the spot -----------------------------------------------------------------------------------
@@ -359,6 +423,49 @@ export function createJobs2(game, scene, hooks) {
     return false;
   }
   let flashT = 0;
+
+  function cameraShot(A, s) {
+    const p = A.at, t = A.tgt, c = camera.position, f = player.pos;
+    if (game.vehicle || game.swim.wet || Math.hypot(f.x - p.x, f.z - p.z) >= s.camera || Math.abs(f.y - p.y) >= 1) return 'GET UP TO THE SPOT FIRST';
+    if (c.distanceTo(_v.set(t.x, t.y, t.z)) >= s.dist) return 'GET CLOSER';
+    camera.updateMatrixWorld();
+    _v.project(camera);
+    if (_v.z < -1 || _v.z >= 1 || Math.abs(_v.x) >= 0.42 || Math.abs(_v.y) >= 0.42) return 'FRAME IT IN THE YELLOW BOX';
+    if (occluded(c, t)) return 'SOMETHING IS IN THE WAY';
+    return '';
+  }
+
+  // Keep the handheld controls and shutter shared with the album. A story shot
+  // only needs the composed subject, even when it earns no album page.
+  const park = game.park, parkKey = park.key, parkCamUpdate = park.camUpdate, parkExtraButtons = park.extraButtons;
+  park.key = (e) => {
+    const A = hooks.active(), s = A?.m.steps[A.si];
+    const framed = s?.camera && park.S.scope?.kind === 'cam' && (e.code === 'Space' || e.code === 'Enter') && !cameraShot(A, s);
+    const handled = parkKey(e);
+    if (framed && handled) {
+      park.drop();
+      stats.photos++;
+      hud.toast('SNAP!', 'GOT THE SHOT');
+      hooks.finish();
+    }
+    return handled;
+  };
+  park.camUpdate = (dt) => {
+    parkCamUpdate(dt);
+    const A = hooks.active(), s = A?.m.steps[A.si];
+    if (!s?.camera || park.S.scope?.kind !== 'cam') return;
+    const why = cameraShot(A, s);
+    viewfinder(true, why ? 0 : 1, why || 'SNAP!');
+    if (game.input.clicked) park.key({ code: 'Space' });
+  };
+  park.extraButtons = () => {
+    const buttons = parkExtraButtons();
+    const A = hooks.active(), s = A?.m.steps[A.si];
+    if (s?.camera && !game.busy && !game.inside && !game.vehicle && !game.act.mode && !buttons.some(([key]) => key === 'KeyB')) {
+      return [...buttons, ['KeyB', 'CAMERA']];
+    }
+    return buttons;
+  };
 
   // ---- the follow: Marty's convertible on its path -------------------------------------------------------------
   function storyCar(kind, type, color, x, z, yaw) {
@@ -463,11 +570,13 @@ export function createJobs2(game, scene, hooks) {
           prop('repeater').position.set(p.x, p.y, p.z);
           A.photoVan = pathCar(FOLLOW_PATHS[A.m.steps[A.si + 1].target]);
         }
+        A.why = s.camera ? 'CAMERA' : null;
         A.hold = 0; A.tgt = spot(s.target); A.at = s.at ? spot(s.at) : null;
         if (s.target === 'MOONLITE SIGN') prop('dangle');
         A.lastQ = camera.quaternion.clone();
       },
       update(A, s, dt) {
+        if (s.camera) return null;
         const t = s.target === 'MOONLITE SIGN' && P.dangleAt ? P.dangleAt : A.tgt, f = game.focus(), fy = f.y || 0;
         const dist = Math.hypot(t.x - camera.position.x, (t.y || 0) - camera.position.y, t.z - camera.position.z);
         const placed = !A.at || Math.hypot(f.x - A.at.x, f.z - A.at.z) < 45 && Math.abs(fy - A.at.y) < 20;
@@ -493,13 +602,22 @@ export function createJobs2(game, scene, hooks) {
         if (A.hold >= 1.0) { viewfinder(false); flashT = 0.25; $('fade').style.background = '#fff'; $('fade').classList.add('on'); setTimeout(() => { $('fade').classList.remove('on'); setTimeout(() => { $('fade').style.background = ''; }, 300); }, 120); audio.pickup(); stats.photos++; hud.toast('SNAP!', 'GOT THE SHOT'); return 'done'; }
         return null;
       },
-      target(A) { const f = game.focus(); return A.at && Math.hypot(f.x - A.at.x, f.z - A.at.z) > 45 ? A.at : A.tgt; },
+      target(A, s) {
+        if (s.camera) return A.at;
+        const f = game.focus();
+        return A.at && Math.hypot(f.x - A.at.x, f.z - A.at.z) > 45 ? A.at : A.tgt;
+      },
       end(A) { viewfinder(false); releaseCar(A.photoVan, true); A.photoVan = null; },
     },
     wait_until: {
       begin(A, s) { A.fw = false; if (s.state === 'FIREWORKS') A.fwStarted = false; },
       update(A, s) {
         const t = env.tod, night = nightAt(t);
+        if (s.state === 'DAWN') {
+          const p = game.places.byKey(s.place);
+          return !game.vehicle && !game.inside && Math.hypot(player.pos.x - p.x, player.pos.z - p.z) < 6
+            && t >= DAWN_HOUR - 0.35 && t < DAWN_HOUR + 0.9 ? 'done' : null;
+        }
         if (s.state === 'NIGHT') return night ? 'done' : null;
         if (s.state === 'STORM NIGHT') { if (!night) return null; env.setWeather('storm', 30); env.w.rain = Math.max(env.w.rain, 0.6); hud.toast('THE SQUALL ROLLS IN', 'RAIN, WIND AND LIGHTNING OVER THE BAY'); return 'done'; }
         if (s.state === 'FIREWORKS') {
@@ -511,6 +629,7 @@ export function createJobs2(game, scene, hooks) {
         }
         return null;
       },
+      target(A, s) { return s.place ? game.places.byKey(s.place) : null; },
       label(A, s) { return game.input.touchMode ? '' : ' (N: SKIP TIME)'; },
     },
     buy: {
@@ -598,6 +717,7 @@ export function createJobs2(game, scene, hooks) {
       for (const k of BARK_SPEAKERS[key] || []) {
         if (BARK_AFTER[k] && done(BARK_AFTER[k])) for (const l of COUNTER_LINES_ACT2[k]) out.push([k, l]);
         if (PALISADE_BARK_AFTER[k] && done(PALISADE_BARK_AFTER[k])) for (const l of PALISADE_COUNTER_LINES[k]) out.push([k, l]);
+        if (TIDEWELL_BARK_AFTER[k] && done(TIDEWELL_BARK_AFTER[k])) for (const l of TIDEWELL_COUNTER_LINES[k]) out.push([k, l]);
       }
       return out;
     },
@@ -611,7 +731,8 @@ export function createJobs2(game, scene, hooks) {
     tick(dt, A) {
       radioTick(dt);
       stageWorld(A);
-      counterCast();
+      counterCast(A);
+      tidewellChatter(A);
       const t = timeU.value;
       if (P.dishes && P.dishes.visible) P.dishes.rotation.y = 0;
       if (P.pages && P.pages.visible) P.pageM.forEach((m, i) => { m.rotation.y = t * 2 + i; m.position.y = spot(['SOLSTICE LOWER LEDGE', 'GLASSWATER ATRIUM ROOF', 'TRADEWIND OVERPASS', 'SOLSTICE FORECOURT'][i]).y + 1.6 + Math.sin(t * 3 + i) * 0.25; });
