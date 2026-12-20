@@ -183,7 +183,7 @@ DRIVER = """() => {
             const outside = br.state()[idx].state;
             for (const [side, stop] of b.stops.entries()) {
                 park(stop); input.touchMode = !!side;
-                press(side ? 'Space' : 'KeyB');
+                press('KeyB');  // touch mode has its own HORN button now (R-004 #8): Space is drift/brake only
                 let open = false, other = false, closing = false, colors = lights.length === 8 * 36 + 8, phases = new Set();
                 let lowering = false, held = false;
                 for (let frame = 1; frame <= 600; frame++) {
