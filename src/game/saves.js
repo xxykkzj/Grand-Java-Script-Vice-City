@@ -529,7 +529,15 @@ export function createSaves(game) {
     get has() { return has && !!(world || savedAt || slot); },
     get storage() { return storage; },
     get world() { return world; },
-    // a profile change (a purchase, a haircut, a job done...): write it now, with a fresh snapshot if the moment is clean
+    // The caller has already credited live cash and marked the discovery. When
+    // the camera blocks a snapshot, carry just that award into the safe world.
+    persistAward(delta) {
+      if (!unsafe()) return attempt('award', true);
+      if (!world) world = cleanWorld({ cash: START_CASH });
+      world.cash += delta;
+      return write();
+    },
+    // Ordinary profile writes keep the previous world intact while unsafe.
     persist() { if (!attempt('profile', true)) write(); },
     // the motel bed: a deliberate save (the same slot)
     manual() {

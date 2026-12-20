@@ -182,6 +182,58 @@ def saves(page, check):
     check('cancel keeps progress, no second top-up', js('[__neon.money, __neon.save.story, __neon.save.arcade]'),
           [12345, 2, 1234])
 
+    # Stop simulation before the shutter/landing. Even pagehide must keep the safe
+    # pose and unrelated cash, while persisting the first award in the same slot.
+    award = """([kind,first]) => {
+        const g=__neon, d=g.debug, p=d.park, save=g.save;
+        g.paused=true;
+        if(first) {
+            d.foot(-10,0,67);
+            g.money=4000;
+            if(!d.saveNow()) throw Error(g.saves.unsafe());
+            g.money+=71;
+        }
+        const before=g.money;
+        if(kind==='jump') {
+            const r=g.L.ramps[0], v=d.car(d.asType('sedan',r.x,r.z,r.yaw));
+            d.drive(v);
+            g.vehicles.onTakeoff(v,{stunt:r},30);
+            v.x=(r.land.x0+r.land.x1)/2; v.z=(r.land.z0+r.land.z1)/2;
+            g.vehicles.onLand(v,0,null,0);
+        } else {
+            const saw=kind==='saw';
+            const ids=saw ? 'spoonbill_liftoff gator_slide heron_stalk pelican_perch ibis_probe crab_salute mullet_flash turtle_glide raccoon_raid manatee_cruise heron_flight crab_crowd pelican_dive manatee_roll dolphin_leap gator_heron_ride spoonbill_sunset raccoon_hat panther_dusk'
+                : 'dive nest stoop sun tuck swirl flock pod sunset cinema bridge';
+            if(first) for(const id of ids.split(' ')) save.park.album[saw?id:'pal_'+id]={d:1,h:12};
+            d.time(10.5);
+            const a=g.fauna.gatorAt(0);
+            if(saw) {
+                Object.assign(a,{st:'bask',t:0,x:a.home.x,z:a.home.z});
+                d.foot(a.x-4,0,a.z-19); g.fauna.update(1/30);
+            } else d.foot(786,29,45);
+            p.key('KeyB'); p.zoom(30);
+            if(saw) p.aim(a.x,-.3,a.z); else p.aim(400,45,20);
+            p.snap();
+        }
+        const slot=JSON.parse(localStorage.getItem('neon-coast-save-2'));
+        return [g.money-before,slot.world.cash,!!g.saves.unsafe(),slot.world.vehicle,
+                kind==='jump' ? slot.stunts.includes(g.L.ramps[0].id) :
+                slot.park.badges.includes(kind==='saw'?'Honorary Ranger':'Palisade Naturalist')];
+    }"""
+    for kind, amount in [('pal', 1800), ('saw', 2750), ('jump', None)]:
+        result = js(award, [kind, True])
+        if amount is None:
+            amount = result[0]
+            check('first landing earned a bonus', amount > 250)
+        check(kind + ' immediate award while unsafe', result, [amount, 4000+amount, True, None, True])
+        page.reload(timeout=180000)
+        title()
+        resume()
+        check(kind + ' survives reload', js('__neon.money'), 4000+amount)
+        retry = js(award, [kind, False])
+        check(kind + ' retry excludes first bonus', retry[0], amount-250 if kind=='jump' else 0)
+        js("() => { __neon.park.drop(); __neon.paused=false; }")
+
 
 if __name__ == '__main__':
     run(saves)

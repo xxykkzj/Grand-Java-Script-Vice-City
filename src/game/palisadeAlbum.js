@@ -26,6 +26,7 @@ export const PALISADE_ALBUM = [
   page('skyline', 'Coast to Coast', 'vista_skyline', 'view', 'summit', 'any', 'Face the old town from South Summit Overlook.', 'Room for the whole coast in one frame.'),
 ];
 export const PALISADE_REWARD = { cash: 1500, badge: 'Palisade Naturalist', filter: 'instant' };
+export const PALISADE_CHAPTER = { pages: PALISADE_ALBUM, reward: PALISADE_REWARD };
 export const VISTAS = [
   { spot: 'balcony', species: 'vista_sunset', x: 300, y: 32, z: -40 },
   { spot: 'west', species: 'vista_cinema', x: 585, y: 22, z: 14 },

@@ -959,8 +959,8 @@ export function createBoats(game, scene) {
         b.emit.x = wx; b.emit.z = wz;
         const vf = Math.max(0, b.vx * fx + b.vz * fz);
         const foamCap = T.kind === 'airboat' ? 1.1 - 0.6 * nightU.value : 1.1;
-        b.wakeStrength = clamp(0.3 + vf / (T.top || T.speed * 2) * 0.95, 0, foamCap) * (b.role === 'ai' ? T.wake : 1);
-        water.emit(b.wk, wx, wz, rx, rz, vf, T.B * 0.8, b.wakeStrength);
+        const strength = clamp(0.3 + vf / (T.top || T.speed * 2) * 0.95, 0, foamCap) * (b.role === 'ai' ? T.wake : 1);
+        water.emit(b.wk, wx, wz, rx, rz, vf, T.B * 0.8, strength);
       }
     } else if (sp < 0.6) b.wk.last = null;
     if (near > 160) return;
@@ -1197,7 +1197,7 @@ export function createBoats(game, scene) {
       lighting() {
         const a = glow.points.geometry.attributes;
         return { night: nightU.value, rings: siteRings.map((m, i) => ({ id: RENTAL_SITES[i].id, color: m.material.uniforms.uCol.value.toArray() })),
-          airboats: boats.filter((b) => b.spec.kind === 'airboat' && !b.off).map((b) => ({ sizes: [0, 1, 2].map((i) => a.aSize.getX(b.g + i)), wake: b.wakeStrength ?? 0 })), wakeLamp: water.lamp.value.w };
+          airboats: boats.filter((b) => b.spec.kind === 'airboat' && !b.off).map((b) => ({ sizes: [0, 1, 2].map((i) => a.aSize.getX(b.g + i)), driven: b === game.vehicle, wake: b.wk.last?.str ?? 0 })), wakeLamp: water.lamp.value.w };
       },
       state() {
         const v = game.vehicle, b = v && v.boat ? v : S.aboard ? S.aboard.boat : null;

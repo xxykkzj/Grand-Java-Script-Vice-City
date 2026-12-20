@@ -3,42 +3,10 @@ import * as THREE from 'three';
 import { palisadeRigs, rigged, PART } from '../world/palisadeFaunaModels.js';
 import { dolphin } from '../world/sawgrassModels2.js';
 import { LANDMARKS, palisadeY } from '../world/palisade.js';
-const GLSL = /* glsl */`
-  attribute float aPart; attribute vec3 aPivot; attribute vec4 aAct;
-  vec3 rX(vec3 p, float a){ float c = cos(a), s = sin(a); return vec3(p.x, p.y * c - p.z * s, p.y * s + p.z * c); }
-  vec3 rY(vec3 p, float a){ float c = cos(a), s = sin(a); return vec3(p.x * c + p.z * s, p.y, -p.x * s + p.z * c); }
-  vec3 rZ(vec3 p, float a){ float c = cos(a), s = sin(a); return vec3(p.x * c - p.y * s, p.x * s + p.y * c, p.z); }
-  vec3 animPart(vec3 q, bool nrm){
-    float pt = aPart;
-    if (pt < 0.5) return q;
-    if (pt < 1.5) return rY(q, aAct.x);                                         // tail: sweep
-    if (pt < 2.5) return rX(q, aAct.y);                                         // jaw: open
-    if (pt < 4.5) {                                                             // wings: fold back, then flap
-      float side = pt < 3.5 ? -1.0 : 1.0;
-      if (!nrm) { q.x *= 1.0 - 0.32 * aAct.w; q.y -= 0.04 * aAct.w; }
-      q = rY(q, side * aAct.w * 1.42);
-      return rZ(q, side * aAct.z);
-    }
-    if (pt < 5.5) return rX(q, aAct.y);                                         // legs: tuck back in flight
-    if (pt < 6.5) return rX(q, aAct.x);                                         // neck / bill
-    if (pt < 10.5) { float off = (pt < 7.5 || pt > 9.5) ? 0.0 : 3.14159; return rX(q, sin(aAct.z + off) * aAct.w); }   // a cat's stride
-    if (pt < 11.5) return rX(q, aAct.x);                                        // the manatee's paddle, the dolphin's flukes
-    if (pt < 12.5) return rZ(q, aAct.x);                                        // the fiddler crab's big claw: waving
-    return nrm ? q : q * aAct.w;                                                // a hat (the raccoon's stolen one): w = 1 shows it
-  }`;
-function material() {
-  const m = new THREE.MeshLambertMaterial({ vertexColors: true });
-  m.customProgramCacheKey = () => 'palisadefauna';
-  m.onBeforeCompile = (sh) => {
-    sh.vertexShader = GLSL + '\n' + sh.vertexShader
-      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n  objectNormal = animPart(objectNormal, true);')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\n  transformed = aPivot + animPart(position - aPivot, false); if (aAct.y < -1.5 && aPart > 5.5) transformed = vec3(position.x * 0.2, 0.09, position.z * 0.2);');
-  };
-  return m;
-}
+import { faunaMaterial } from './parkfauna.js';
 
 export function createPalisadeFauna(scene, game, world) {
-  const rigs = palisadeRigs(26), mat = material(), animals = [], meshes = {};
+  const rigs = palisadeRigs(26), mat = faunaMaterial(true), animals = [], meshes = {};
   const d = dolphin;
   rigs.dolphin = rigged([[d.body(), PART.BODY], [d.tail(), PART.TAILP, d.tailAt], [d.flipperLeft(), PART.WING_L, d.flipperLeftAt], [d.flipperRight(), PART.WING_R, d.flipperRightAt]]);
   // The nest is static; the tucked pose retracts tagged head and legs into the same shell instance.
@@ -64,16 +32,28 @@ export function createPalisadeFauna(scene, game, world) {
     m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = false; m.visible = false;
     world.group.add(m); meshes[sp] = { m, act, list };
   }
+  const batches = Object.values(meshes), subjects = [], candidates = new Map();
+  for (const a of animals) {
+    const sp = a.species;
+    a.reach = ['monarch','tortoise','iguana'].includes(sp) ? 65 : 220;
+    candidates.set(a, { a, chapter: 'Palisade', species: sp, tags: a.tags,
+      size: sp === 'monarch' || sp === 'swallow' ? 2 : sp === 'tortoise' ? 0.43 : 1.5 });
+  }
   const obj = new THREE.Object3D(), stats = { scares: 0 };
   function step(a,dt) {
     a.t += dt; a.pitch = 0;
     const p = game.vehicle || game.player.pos, [hx,hy,hz] = a.home;
     const crowded = game.started && !game.inside && Math.hypot(p.x-a.x,(p.y||0)-a.y,p.z-a.z) < (game.vehicle ? 12 : 5);
-    if (crowded) { if (!a.fear) stats.scares++; a.fear = 5; a.away = Math.atan2(a.x-p.x,a.z-p.z); }
-    else a.fear = Math.max(0,a.fear-dt);
+    if (crowded && !a.fear) {
+      stats.scares++;
+      a.away = Math.atan2(a.x-p.x,a.z-p.z);
+      a.fear = 5;
+    }
+    // Refreshing the timer every frame used to pin a fleeing animal three metres away.
+    a.fear = Math.max(crowded ? 0.01 : 0, a.fear-dt);
     const t = a.t, u = (t % 40)/40, sp = a.species;
     a.on = sp !== 'swallow' || (game.env.tod >= 18.8 && game.env.tod < 21.2);
-    a.act = [Math.sin(t*3)*0.12,0,Math.sin(t*8)*0.5,0];
+    a.act[0]=Math.sin(t*3)*0.12; a.act[1]=0; a.act[2]=Math.sin(t*8)*0.5; a.act[3]=0;
     if (sp === 'osprey') {
       if (u < 0.4) { a.x=hx; a.y=hy+0.41; a.z=hz; a.st='nest'; a.where='mast'; a.act[3]=1; }
       else {
@@ -92,7 +72,7 @@ export function createPalisadeFauna(scene, game, world) {
     } else if (sp === 'tortoise') {
       a.st=a.fear?'tucked':'plod';
       if (!a.fear) { a.x=hx+Math.sin(t*0.04)*1.5; a.y=palisadeY(a.x,a.z); }
-      a.act=[0,a.fear?-2:0,t*2,a.fear?0:0.25];
+      a.act[0]=0; a.act[1]=a.fear?-2:0; a.act[2]=t*2; a.act[3]=a.fear?0:0.25;
     } else if (sp === 'monarch' || sp === 'swallow') {
       a.st=sp==='monarch'?'swirl':'flock'; const r=sp==='monarch'?3:14;
       a.x=hx+Math.sin(t*0.7)*r; a.z=hz+Math.cos(t*0.7)*r*0.3; a.y=hy+Math.sin(t*1.1)*0.7;
@@ -109,18 +89,27 @@ export function createPalisadeFauna(scene, game, world) {
       a.y+=sp==='iguana'?-Math.min(1.5,0.4+k):sp==='dolphin'?-1.5:3+k;
       a.act[3]=0;
     }
-    a.tags = a.on ? [a.st] : [];
+    if (a.on) a.tags[0] = a.st; else a.tags.length = 0;
   }
+  let lastX, lastZ;
   function update(dt) {
+    const steps = Math.max(1, Math.ceil(dt * 30));
+    subjects.length = 0;
     const cam=game.camera.position, visible=world.group.visible && !game.inside;
+    lastX = cam.x; lastZ = cam.z;
     nest.visible=visible && Math.hypot(cam.x-home[0],cam.z-home[2])<180;
-    for (const {m,act,list} of Object.values(meshes)) {
+    for (const {m,act,list} of batches) {
       let n=0;
       for (const a of list) {
-        if (!visible || Math.hypot(a.home[0]-cam.x,a.home[2]-cam.z)>330) continue;
-        step(a,dt);
-        const reach=['monarch','tortoise','iguana'].includes(a.species)?65:220;
-        if (!a.on || a.y < -1.4 || Math.hypot(a.x-cam.x,a.z-cam.z)>reach) continue;
+        // A fishing trip spans the whole headland. Advance even beyond the nest's
+        // draw radius, then use the live position for both the lens and the mesh.
+        if (!visible) continue;
+        for (let i=0; i<steps; i++) step(a,dt/steps);
+        if (!a.on || a.y < -1.4 || Math.hypot(a.x-cam.x,a.z-cam.z)>a.reach) continue;
+        const subject = candidates.get(a);
+        subject.x=a.x; subject.z=a.z; subject.y=a.y+(a.species==='tortoise'?0.1:0.2);
+        subject.where=a.where;
+        subjects.push(subject);
         obj.position.set(a.x,a.y,a.z); obj.rotation.set(a.pitch,a.yaw,0,'YXZ'); obj.updateMatrix();
         m.setMatrixAt(n,obj.matrix); act.setXYZW(n,...a.act); n++;
       }
@@ -129,10 +118,15 @@ export function createPalisadeFauna(scene, game, world) {
     }
   }
   const api={ animals, meshes, stats, update,
-    sightable:()=>world.group.visible ? animals.filter(a=>a.on && a.tags.length && a.y>-1.4 && Math.hypot(a.x-game.camera.position.x,a.z-game.camera.position.z)<(['monarch','tortoise','iguana'].includes(a.species)?65:220)).map(a=>({a,chapter:'Palisade',species:a.species,x:a.x,y:a.y+(a.species==='tortoise'?0.1:0.2),z:a.z,tags:a.tags,where:a.where,size:a.species==='monarch'?2:a.species==='swallow'?2:a.species==='tortoise'?0.43:1.5})) : [],
-    state:()=>({animals:animals.map(({species,x,y,z,st,on,fear,tags})=>({species,x,y,z,st,on,fear,tags})),stats:{...stats},drawn:Object.fromEntries(Object.entries(meshes).map(([k,v])=>[k,v.m.count]))}),
+    sightable() {
+      // A paused aim can move the camera between the actor and lens passes.
+      const p = game.camera.position;
+      if (p.x !== lastX || p.z !== lastZ) update(0);
+      return world.group.visible && !game.inside ? subjects : [];
+    },
+    state:()=>({animals:animals.map(({species,x,y,z,st,on,fear,tags})=>({species,x,y,z,st,on,fear,tags:[...tags]})),stats:{...stats},drawn:Object.fromEntries(Object.entries(meshes).map(([k,v])=>[k,v.m.count]))}),
     // Deterministic clock control runs the real behaviour, without granting pages or fabricating tags.
-    seek(species,t=0) { for(const a of animals) if(a.species===species) { a.t=t; a.fear=0; step(a,0); } return api.sightable().find(a=>a.species===species); },
+    seek(species,t=0) { for(const a of animals) if(a.species===species) { a.t=t; a.fear=0; } update(0); return api.sightable().find(a=>a.species===species); },
   };
   update(0); return api;
 }

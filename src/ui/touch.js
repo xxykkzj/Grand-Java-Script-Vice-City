@@ -130,9 +130,9 @@ export function createTouch(game) {
     if (b) return [];
     // weapons (game/combat.js): FIRE, a firework BANG (DROP behind a vehicle) and SWAP, all with auto-aim
     const wb = game.combat ? game.combat.touchButtons() : [];
-    { const bb = game.boats && game.boats.touchButtons(); if (bb) return bb; }
+    { const bb = game.boats && game.boats.touchButtons(); if (bb) return v?.boat ? [...bb, ...game.park.extraButtons()] : bb; }
     if (v) {
-      if (v.kind === 'car') return [['Space', 'DRIFT'], ['KeyE', 'EXIT'], ['KeyS', 'BRAKE'], ...wb];
+      if (v.kind === 'car') return [['Space', 'DRIFT'], ['KeyE', 'EXIT'], ['KeyS', 'BRAKE'], ...(game.lantern.canHonk() ? [['KeyB', 'HORN']] : []), ...wb];
       if (v.kind === 'bike') return [['KeyS', 'BRAKE'], ['KeyE', 'GET OFF'], ...wb];
       if (v.kind === 'tank') return [['KeyF', 'FIRE'], ['KeyE', 'EXIT']];
       return [['Space', 'UP'], ['KeyC', 'DOWN'], ['KeyE', v.y - (v.floor || 0) > 0.6 ? 'LAND' : 'EXIT']];
