@@ -65,7 +65,7 @@ export function createStory(game, scene) {
     try { stored = JSON.parse(sessionStorage.getItem(JOB_SESSION)); } catch { return; }
     if (!stored) return;
     const { id, si, cp, ri, t } = stored;
-    const m = !A && game.saves.stats.restored && J.sideOpen().find((job) => job.resume && job.id === id);
+    const m = !A && game.saves.stats.restored && J.resumeSide(id);
     const s = m && Number.isInteger(si) && m.steps[si];
     if (!s || !Number.isInteger(cp) || cp < 0 || cp > si || (cp && !m.steps[cp].checkpoint)) {
       rememberJob(null);

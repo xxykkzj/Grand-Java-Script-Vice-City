@@ -272,7 +272,14 @@ def tidewell_story(page, check):
     spawn_to_town(page, check)
     offshore_markers(page, check)
     check('Tidewell jobs are locked before the regatta', available(), [])
-    js("() => { __neon.debug.chapter(11); __neon.save.side.push('brass_bell', 'bay_dash'); }")
+    js("""() => {
+        const g = __neon;
+        g.debug.chapter(11);
+        g.save.side.push('brass_bell', 'bay_dash');
+        g.env.speed = 0;
+        g.env.setWeather('clear');
+        g.debug.time(12);
+    }""")
     check('the regatta unlocks Rudy first', available(), ids[:1])
     cash = js('__neon.money')
     enter(page, 'bait')
@@ -287,13 +294,15 @@ def tidewell_story(page, check):
     check('road retry rewinds the route', state()['ri'], 0)
     ring(0)
     check('Sawgrass ring records progress before reload', state()['ri'], 1)
+    js('() => { __neon.debug.time(23); __neon.persist(); }')
     page.reload(timeout=180000)
     page.wait_for_function("""window.__neon?.debug && !document.querySelector('#go').disabled
                            && document.querySelector('#go').offsetParent""", timeout=180000)
     js("document.querySelector('#go').click()")
     wait_world(page)
     page.wait_for_function("__neon.story.active?.m.id === 'tw_reels'")
-    step('Continue restores the active road checkpoint', ids[0], 1, 1)
+    step('Continue restores the active road checkpoint after hours', ids[0], 1, 1)
+    check('Continue restores outside the offer window', [available(), js('__neon.env.tod >= 18')], [[], True])
     check('Continue keeps the next ring and its bonus', [state()['ri'], state()['t'] > 240], [1, True])
     js('__neon.story.update(__neon.story.active.t + 1)')
     key('Enter')
@@ -323,6 +332,8 @@ def tidewell_story(page, check):
     visit('twMarket')
     paid(ids[0], cash, 900, ids[:1])
     check('Rudy remembers the auction', js("__neon.story.barkPool('bait').length"), 4)
+    check('the completed late visit leaves the next offer closed', available(), [])
+    js('__neon.debug.time(12)')
     check('Dot Pike is the next giver', available(), ids[1:2])
 
     cash = js('__neon.money')

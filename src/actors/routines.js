@@ -60,6 +60,15 @@ function chatPaths(door) {
   }));
 }
 
+function exchangePaths(point, laneSpacing) {
+  return [-1, 1].map(side => [0, 1, 2].map(i => {
+    const z = point.z + laneSpacing * i;
+    // Approach along the quay or canopy frontage, outside the counter footprint.
+    return [at(point.x + side * (5.5 + 2 * i), z),
+      stop(at(point.x + side * 1.35, z), Infinity, null, point)];
+  }));
+}
+
 function nightPaths(from, to) {
   const dir = Math.sign(to.x - from.x);
   return [0, 1].map(i => [5.4, 4.8, 6.2, 3.8, 6.9, 2.8, 2.1].map(front => {
@@ -73,24 +82,29 @@ function nightPaths(from, to) {
 
 export function createRoutines(game, street) {
   const sites = resolveLifeSites(game.L);
-  const { promenade, tradewind, sunburst, spinwash, prism, flamingo } = sites;
+  const { promenade, tradewind, sunburst, spinwash, prism, flamingo, exchange } = sites;
   const plans = [];
-  const add = (kind, site, anchor, paths, start, end, other = null) => {
+  const add = (kind, site, anchor, paths, start, end, other = null, windowCue) => {
     if (!site) return;
-    plans.push({ kind, site: site.id, other: other?.id, anchor, paths, start, end, group: null, retry: 0, checked: [] });
+    plans.push({ kind, site: site.id, other: other?.id, anchor, paths, start, end, windowCue, group: null, retry: 0, checked: [] });
   };
   if (tradewind) add('shift', tradewind, tradewind.door, shiftPaths(tradewind.door), 6, 22);
   for (const site of [sunburst, spinwash]) if (site?.stop) {
     add('queue', site, site.stop, queuePaths(site), 5, 23);
   }
   add('dawn', promenade, at((PIER.x0 + PIER.x1) / 2, promenade?.anchor[1]), dawnPaths(), 5.5, 7.5);
+  if (exchange) {
+    const steps = at(...exchange.anchor), cover = exchange.coveredCounter;
+    add('exchange', exchange, steps, exchangePaths(steps, -0.5), null, null, null, null);
+    add('exchange', exchange, cover, exchangePaths(cover, 0.12), null, null, null, 'coveredCounter');
+  }
   if (prism && flamingo) {
     add('chat', prism, prism.door, chatPaths(prism.door), 9, 20);
     add('night', prism, prism.door, nightPaths(prism.door, flamingo.door), 20, 1, flamingo);
     add('night', flamingo, flamingo.door, nightPaths(flamingo.door, prism.door), 20, 1, prism);
   }
 
-  const groups = new Set(), completed = { dawn: 0, shift: 0, queue: 0, chat: 0, night: 0 };
+  const groups = new Set(), completed = { dawn: 0, shift: 0, queue: 0, chat: 0, night: 0, exchange: 0 };
   let elapsed = 0, next = 0, lastSample = null, wet = false, borrowed = 0, assignments = 0;
 
   function detach(member, far = false) {
@@ -126,6 +140,10 @@ export function createRoutines(game, street) {
 
   const ready = plan => pathSite(sites, game.districts, plan.site) &&
     (!plan.other || pathSite(sites, game.districts, plan.other));
+  const planOwner = (plan, clock) => {
+    if (plan.kind !== 'exchange') return shiftDay(clock, plan.start, plan.end);
+    return clock.window?.site === plan.site && clock.windowCue === plan.windowCue ? clock.day : null;
+  };
   const valid = path => path.every((point, i) => street.pathClear(i ? path[i - 1] : point, point));
 
   function start(plan, owner, clock) {
@@ -186,10 +204,10 @@ export function createRoutines(game, street) {
     const focus = game.focus();
     // Only the two nearest eligible sites can hold the ordinary street pool.
     const eligible = plans.filter(plan => ready(plan) && distance(plan.anchor, focus) <= NEAR &&
-      shiftDay(clock, plan.start, plan.end) !== null).sort((a, b) => distance(a.anchor, focus) - distance(b.anchor, focus));
+      planOwner(plan, clock) !== null).sort((a, b) => distance(a.anchor, focus) - distance(b.anchor, focus));
     const nearby = new Set([...new Set(eligible.map(plan => plan.site))].slice(0, 2));
     for (const group of groups) {
-      const { plan } = group, owner = shiftDay(clock, plan.start, plan.end);
+      const { plan } = group, owner = planOwner(plan, clock);
       if (!ready(plan) || jump || (owner !== null && group.owner !== owner)) end(group);
       else if (plan.kind === 'shift') {
         if (!group.departing && (owner === null || group.shift === 0 && clock.hour >= 14)) departShift(group, owner !== null);
@@ -199,12 +217,13 @@ export function createRoutines(game, street) {
       if (borrowed <= street.target() && new Set([...nearby, ...Array.from(groups, g => g.plan.site)]).size <= 2) break;
       if (borrowed > street.target() || !nearby.has(group.plan.site)) end(group);
     }
-    if (wet || jump) return;
+    if (jump) return;
     // Keep staff ahead of the line, then use remaining capacity for the pairs.
     for (const plan of plans) {
       if (!nearby.has(plan.site) || !eligible.includes(plan) || plan.group || elapsed < plan.retry) continue;
+      if (wet && plan.kind !== 'exchange') continue;
       if (plan.kind === 'queue' && Array.from(groups).some(g => g.plan.kind === 'queue')) continue;
-      start(plan, shiftDay(clock, plan.start, plan.end), clock);
+      start(plan, planOwner(plan, clock), clock);
       if (assignments === MAX_ASSIGN) break;
     }
   }
@@ -260,7 +279,8 @@ export function createRoutines(game, street) {
     wet = storm || (wet ? rain >= 0.15 : rain > 0.30);
     for (const group of groups) {
       const far = distance(group.plan.anchor, focus) > AWAY || group.members.some(m => !m.done && distance(m.ped, focus) > AWAY);
-      if (far || wet || game.inside || group.members.some(m => !m.done && (m.ped.evt || m.ped.evtLock))) end(group, { far });
+      if (far || (wet && group.plan.kind !== 'exchange') || game.inside ||
+          group.members.some(m => !m.done && (m.ped.evt || m.ped.evtLock))) end(group, { far });
     }
     if (game.inside) return;
     if (elapsed >= next) {
