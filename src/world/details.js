@@ -330,7 +330,7 @@ export function addDetails(L, S, N, glows, addWin, signs) {
   S.push(box(0.14, 2.6, 0.14, -40, 1.3, 97.6, CREAM), box(0.14, 2.6, 0.14, -40, 1.3, 107.4, CREAM), box(0.05, 0.9, 9.8, -40, 2.1, 102.5, '#ffffff'), box(0.07, 0.08, 9.8, -40, 2.56, 102.5, '#ff4fa3'));
   // the rest of the beach (kiosk, rental stand, boardwalks, showers, bins, fire pit, sandcastles, kayaks,
   // towels, dune grass, shells, surfboards): world/beach.js
-  beachGeometry(L.beach, S);
+  beachGeometry(L.beach, S, N);
   pierDetails(L, S, N, glows, { bench: (x, z, yaw) => { bench(x, z, yaw); const b = L.loose[L.loose.length - 1]; return b && b.kind === 'bench' && Math.abs(b.hx - x) < 0.01 ? b : null; } });
   glows.push([L.beach.fire.x, 0.9, L.beach.fire.z, '#ff9a3d', 7, 0]);
   for (const x of [20, -200, 230]) {

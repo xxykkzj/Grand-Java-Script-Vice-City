@@ -1,8 +1,18 @@
 name: Headless tests
 
+# CI-004 (owner, 12-20: "prevent totally redundant CI"): a PR runs a targeted set (build, smoke, the tests it
+# changes, i18ntest when i18n changes); draft PRs run nothing; the full suite runs nightly on main, on demand,
+# when a PR changes the workflow itself or carries the `full-ci` label.
 on:
+  schedule:
+    - cron: '30 18 * * *'   # nightly full suite on main (02:30 in the owner's time zone)
   pull_request:
     branches: [main]
+    types: [opened, reopened, synchronize, ready_for_review, labeled]
+    # docs-only PRs (designs, reviews, handoffs, board) skip the browser tests (owner, 12-20)
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
   workflow_dispatch:
     inputs:
       test:
@@ -12,16 +22,26 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.test || 'all' }}
+  # a label other than full-ci gets its own group, so it never cancels a running check
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.test || 'all' }}${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && format('-label-{0}', github.run_id) || '' }}
   cancel-in-progress: true
 
 env:
   NODE_VERSION: '24'
+  PYTHON_VERSION: '3.12'
+  PLAYWRIGHT_VERSION: '1.66.0'
+  PYTHONPATH: ${{ github.workspace }}/.headless-python
 
 jobs:
   build:
+    # drafts run nothing; a label other than full-ci starts nothing new
+    if: >-
+      github.event_name != 'pull_request' ||
+      (!github.event.pull_request.draft &&
+       (github.event.action != 'labeled' || github.event.label.name == 'full-ci'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
@@ -36,10 +56,17 @@ jobs:
         id: select
         env:
           REQUESTED_TEST: ${{ inputs.test }}
+          EVENT: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          FULL_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'full-ci') }}
+          GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
+          if [[ "$EVENT" == pull_request ]]; then
+            gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files?per_page=100" --jq '.[].filename' > "$RUNNER_TEMP/changed.txt"
+          fi
           node --input-type=module <<'JS' >> "$GITHUB_OUTPUT"
-          import { readdirSync } from 'node:fs';
+          import { readdirSync, readFileSync, existsSync } from 'node:fs';
 
           const excluded = new Set([
             'boottimes.py', // Headed cold-boot benchmark for a real GPU.
@@ -50,6 +77,7 @@ jobs:
             // bridgetest.py:62 can time out in wait_for_function on slow runners.
             ['bridgetest', { 'continue-on-error': true }],
             ['carflicker', { timeout_minutes: 25 }],
+            ['postviews', { timeout_minutes: 30 }],  // SwiftShader renders every view; ~15 min on a busy runner
             // Node subprocesses that import npm packages, directly or through tools.
             ['heroalloc', { npm_dependencies: true }],
             ['herotest', { npm_dependencies: true }],
@@ -67,19 +95,27 @@ jobs:
             throw new Error(`Unknown headless test name ${JSON.stringify(name)}. Choose one of: ${names.join(', ')}`);
           }
           if (!names.length) throw new Error('No runnable tests found in tests/*.py');
-          const selected = name ? [name] : names;
+          let selected = name ? [name] : names;
+          // Pull requests: a targeted set, unless the workflow itself changed or the PR is labelled full-ci.
+          if (process.env.EVENT === 'pull_request' && process.env.FULL_LABEL !== 'true') {
+            const changed = readFileSync(process.env.RUNNER_TEMP + '/changed.txt', 'utf8').split('\n').filter(Boolean);
+            const full = changed.some(f => f.startsWith('.github/workflows/') || f === 'tests/common.py' || f === 'tests/smoke.py');
+            if (!full) {
+              const pick = new Set(['smoke']);
+              for (const f of changed) {
+                const m = /^tests\/([^/]+)\.py$/.exec(f);
+                if (m && names.includes(m[1])) pick.add(m[1]);
+                if (f.startsWith('src/i18n/') || f.startsWith('tools/i18n')) pick.add('i18ntest');
+              }
+              selected = names.filter(n => pick.has(n));
+            }
+          }
           const include = selected.map(test => ({ test, ...overrides.get(test) }));
           console.log('matrix=' + JSON.stringify({ include }));
           JS
       - run: npm ci
       - name: Check the English string index
-        shell: bash
-        run: |
-          if grep -Eq "['\"]--check['\"]" tools/i18n-extract.mjs; then
-            node tools/i18n-extract.mjs --check
-          else
-            echo 'Skipping string index check (--check is unavailable).'
-          fi
+        run: node tools/i18n-extract.mjs --check
       - run: npm run build
       - uses: actions/upload-artifact@v4
         with:
@@ -87,6 +123,24 @@ jobs:
           path: dist/index.html
           if-no-files-found: error
           retention-days: 7
+      - name: Look up the shared Playwright install
+        id: playwright
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.PYTHONPATH }}
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-py${{ env.PYTHON_VERSION }}-${{ env.PLAYWRIGHT_VERSION }}
+          lookup-only: true
+      - if: steps.playwright.outputs.cache-hit != 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - if: steps.playwright.outputs.cache-hit != 'true'
+        run: python -m pip install --target "$PYTHONPATH" "playwright==$PLAYWRIGHT_VERSION"
+      - if: steps.playwright.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ env.PYTHONPATH }}
+          key: ${{ steps.playwright.outputs.cache-primary-key }}
 
   tests:
     needs: build
@@ -97,6 +151,7 @@ jobs:
       fail-fast: false
       matrix: ${{ fromJSON(needs.build.outputs.matrix) }}
     env:
+      # The hosted image supplies Chrome. Playwright only needs its Python driver.
       CHROME: /usr/bin/google-chrome
       PYTHONUNBUFFERED: '1'
       TEST_NAME: ${{ matrix.test }}
@@ -114,13 +169,20 @@ jobs:
         run: npm ci
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.12'
-          cache: pip
-          cache-dependency-path: .github/workflows/tests.yml
-      - run: pip install playwright
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Restore the shared Playwright install
+        id: playwright
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.PYTHONPATH }}
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-py${{ env.PYTHON_VERSION }}-${{ env.PLAYWRIGHT_VERSION }}
+      - name: Install Playwright if the cache is unavailable
+        if: steps.playwright.outputs.cache-hit != 'true'
+        run: python -m pip install --target "$PYTHONPATH" "playwright==$PLAYWRIGHT_VERSION"
       - name: Run the check
         shell: bash
         run: |
+          test -x "$CHROME"
           mkdir -p test-results
           python "tests/$TEST_NAME.py" 2>&1 | tee test-results/test.log
           # The bridge script prints failed assertions without setting its exit code.
