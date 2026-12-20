@@ -411,7 +411,8 @@ export function* buildPalisade(scene, L, renderer) {
     const y = opts.y !== undefined ? opts.y : palisadeY(x, z);
     // Capture asymmetric local bounds before placePiece rotates and translates the meshes.
     const box = new THREE.Box3();
-    for (const geo of [piece.solid, piece.neon]) {
+    // Planned channels hold local parts, while an empty channel is a geometry.
+    for (const geo of [piece.solid, piece.neon].flat()) {
       if (!geo?.attributes.position?.count) continue;
       geo.computeBoundingBox();
       box.union(geo.boundingBox);

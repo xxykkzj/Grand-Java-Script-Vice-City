@@ -35,14 +35,19 @@ class BoxPart {
     const { position, normal, color } = scratch.attributes;
     normal.array.set(unit.normal.array);
     colour.set(hex);
+    // Most facade parts only translate. Fold that into the copy, retaining
+    // the Float32 rounding that precedes translation in the geometry builder.
+    const rotated = rx || ry || rz;
+    const dx = rotated ? 0 : x, dy = rotated ? 0 : y, dz = rotated ? 0 : z;
     for (let i = 0; i < 36; i++) {
-      position.setXYZ(i, unit.position.getX(i) * w, unit.position.getY(i) * h, unit.position.getZ(i) * d);
+      position.setXYZ(i, Math.fround(unit.position.getX(i) * w) + dx,
+        Math.fround(unit.position.getY(i) * h) + dy, Math.fround(unit.position.getZ(i) * d) + dz);
       color.setXYZ(i, colour.r, colour.g, colour.b);
     }
     if (rx) scratch.rotateX(rx);
     if (rz) scratch.rotateZ(rz);
     if (ry) scratch.rotateY(ry);
-    scratch.translate(x, y, z);
+    if (rotated) scratch.translate(x, y, z);
     if (this.pose) {
       const { x, y, z, yaw } = this.pose;
       if (yaw) scratch.rotateY(yaw);
@@ -75,9 +80,32 @@ export function batch(list) {
   return geometry;
 }
 
+// Sorting needs the same box sphere as the eager build. Keep the inner loop
+// on packed XYZ floats, with a deadline check between short runs of vertices.
+function* boundsSteps(positions) {
+  const bounds = new THREE.Box3(), { min, max } = bounds;
+  for (let start = 0; start < positions.length; start += 128 * 3) {
+    yield 'bounds';
+    const end = Math.min(start + 128 * 3, positions.length);
+    for (let i = start; i < end; i += 3) {
+      const x = positions[i], y = positions[i + 1], z = positions[i + 2];
+      if (x < min.x) min.x = x;
+      if (y < min.y) min.y = y;
+      if (z < min.z) min.z = z;
+      if (x > max.x) max.x = x;
+      if (y > max.y) max.y = y;
+      if (z > max.z) max.z = z;
+    }
+  }
+  return bounds.getBoundingSphere(new THREE.Sphere());
+}
+
 export function* mergeSteps(list, target = batch(list)) {
   const attributes = Object.entries(target.attributes);
   const view = new THREE.BufferGeometry();
+  // Reuse the attribute wrappers across placement windows. Only the typed
+  // array views change. This geometry never reaches the renderer.
+  for (const name of ['position', 'normal']) view.setAttribute(name, new THREE.BufferAttribute(new Float32Array(0), 3));
   let offset = 0;
   for (let i = 0; i < list.length; i++) {
     const p = list[i], box = p instanceof BoxPart;
@@ -92,12 +120,13 @@ export function* mergeSteps(list, target = batch(list)) {
     }
     const count = g.attributes.position.count;
     if (p instanceof Placement) {
-      for (let j = 0; j < count; j += 384) {
+      for (let j = 0; j < count; j += 128) {
         if (j) yield;
-        const start = (offset + j) * 3, end = start + Math.min(384, count - j) * 3;
+        const start = (offset + j) * 3, end = start + Math.min(128, count - j) * 3;
         for (const name of ['position', 'normal']) {
-          const data = target.attributes[name].array.subarray(start, end);
-          view.setAttribute(name, new THREE.BufferAttribute(data, 3));
+          const attr = view.attributes[name];
+          attr.array = target.attributes[name].array.subarray(start, end);
+          attr.count = (end - start) / 3;
         }
         p.transform(view);
       }
@@ -108,14 +137,7 @@ export function* mergeSteps(list, target = batch(list)) {
   }
   list.length = 0;
   if (offset !== target.attributes.position.count) throw Error('Static batch size changed');
-  yield 'bounds';
-  // Sorting asks even uncullable meshes for a sphere on first draw.
-  const pos = target.attributes.position, bounds = new THREE.Box3(), v = new THREE.Vector3();
-  for (let i = 0; i < pos.count; i++) {
-    if (!(i % 1024)) yield;
-    bounds.expandByPoint(v.fromBufferAttribute(pos, i));
-  }
-  target.boundingSphere = bounds.getBoundingSphere(new THREE.Sphere());
+  target.boundingSphere = yield* boundsSteps(target.attributes.position.array);
   return target;
 }
 

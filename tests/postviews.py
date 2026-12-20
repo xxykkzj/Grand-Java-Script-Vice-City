@@ -11,7 +11,7 @@ import hashlib
 import json
 from pathlib import Path
 
-from common import ARGS, CHROME, ROOT, sync_playwright
+from common import ARGS, CHROME, ROOT, sync_playwright, wait_world
 from viewperf import INIT, SAMPLE, STREET, summarize
 
 
@@ -111,6 +111,7 @@ def run(args):
                 page.goto(html.resolve().as_uri() + '?debug&perf')
                 page.wait_for_function("window.__neon?.debug && document.getElementById('go').offsetParent !== null",
                                        timeout=180000)
+                wait_world(page)  # T-039: compare views of the finished world
                 device = page.evaluate(INIT, level)
                 check(level + ' placement', device.pop('checks') == [[]] * 6)
                 print('DEVICE', level, json.dumps(device), flush=True)

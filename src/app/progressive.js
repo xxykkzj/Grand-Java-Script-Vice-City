@@ -18,6 +18,10 @@ export function prepareAreas(districts, jobs, saves, L, spawn) {
       for (const _ of steps) { /* start detail and both approaches of a crossing */ }
     } else {
       area.steps = steps;
+      // Preserve the registered scene order even if a warp changes build order.
+      // The next district may itself be absent when this one finishes.
+      const siblings = area.group.parent.children;
+      area.following = siblings.slice(siblings.indexOf(area.group) + 1);
       area.group.removeFromParent();
       area.group.visible = false;
     }
@@ -106,7 +110,7 @@ export function progressive(game, gpu, full) {
 
   function* build(area) {
     const done = begin('detail/' + area.name);
-    area.phase = 'parts';
+    area.buildPhase = 'parts';
     yield* area.steps;
     area.steps = null;
     yield 'shadows';
@@ -114,7 +118,14 @@ export function progressive(game, gpu, full) {
     yield 'buffers';
     yield* gpu.warmGroup(area.group);
     yield 'attach';
+    const next = area.following.find(child => child.parent === scene);
+    area.following = null;
     scene.add(area.group);
+    if (next) {
+      const children = scene.children;
+      children.splice(children.indexOf(area.group), 1);
+      children.splice(children.indexOf(next), 0, area.group);
+    }
     stats.order.push(area.name);
     done();
   }
@@ -140,9 +151,9 @@ export function progressive(game, gpu, full) {
         do {
           const step = area.work.next();
           const now = performance.now();
-          if (now - last > peak) { peak = now - last; phase = area.phase; }
+          if (now - last > peak) { peak = now - last; phase = area.buildPhase; }
           last = now;
-          if (step.value) area.phase = step.value;
+          if (step.value) area.buildPhase = step.value;
           if (step.done) { pending.shift(); area.work = null; break; }
           if (last >= deadline) break;
           // Poll at most four times per ms even for very small parts.

@@ -1,5 +1,6 @@
 """R-004. Simulate in bounded game time, including a forced 15 Hz step."""
 from smoke import run
+from common import wait_world
 
 
 DRIVE = """hz => {
@@ -398,6 +399,7 @@ def fixes(page, check):
         js("document.querySelector('#go').click()")
         page.wait_for_function('__neon.started', timeout=180000)
         js("() => { for(let i=0;i<8;i++) __neon.debug.skip(); }")
+        wait_world(page)  # T-039: a reload starts a fresh progressive boot
 
     check('touch horn, barriers and signal windows at all four stops', js(HORNS), [True]*4)
     check('map before discovery', js(MAP), [9,9,40,440,False])

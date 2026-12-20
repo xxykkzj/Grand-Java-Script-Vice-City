@@ -187,7 +187,7 @@ function* groundGeometry(G) {
   // share a frame with input. The index references the same heightfield grid.
   const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
   for (let i = 0; i < idx.length; i += 3) {
-    if (!(i % 1536)) yield;
+    if (!(i % 384)) yield 'terrain-faces';
     a.fromArray(pos, idx[i] * 3); b.fromArray(pos, idx[i + 1] * 3); c.fromArray(pos, idx[i + 2] * 3);
     c.sub(b).cross(a.sub(b));
     for (let j = i; j < i + 3; j++) {
@@ -196,7 +196,7 @@ function* groundGeometry(G) {
     }
   }
   for (let i = 0; i < normals.length; i += 3) {
-    if (!(i % 3072)) yield;
+    if (!(i % 384)) yield 'terrain-normals';
     a.fromArray(normals, i).normalize().toArray(normals, i);
   }
   geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(G.x0 + G.w / 2, 0, G.z0 + G.h / 2), Math.hypot(G.w, G.h) / 2);
@@ -212,6 +212,7 @@ function* waterMask(G) {
     const z = G.z0 + (j + 0.5) * dz, rGr = fGr.row(j);
     const sdz = z - SANDBAR.z, dsZ = z - SPRING.z;
     for (let i = 0; i < MW; i++) {
+      if (i && !(i % 64)) yield;
       const x = G.x0 + (i + 0.5) * dx, b = parkBed(x, z), k = parkKind(x, z), dep = Math.max(0, WL - b);
       let sh = 1 - clamp((dep - 0.2) / 1.6, 0, 1), gr = 0;
       if (k === K.SEA) sh *= clamp(1 - (dep - 0.6) / 1.2, 0, 1) * 0.6;
@@ -1005,13 +1006,26 @@ export function* buildPark(scene, L, renderer, ocean) {
   }
   {
     const pr = rng(8080), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), s3 = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
+    // Reuse fixed exclusion zones for all candidate cells. Keep the seeded
+    // placement order and the same strict edge tests across yields.
+    const circles = [
+      ...SLALOM.pts.map(([x, z]) => ({ x, z, r2: 49 })),
+      { ...PARK_DOCK.ring, r2: 81 },
+      ...PARK_DOCK.slots.map(({ x, z }) => ({ x, z, r2: 25 })),
+      ...MUDBANKS.map(([x, z, r]) => ({ x, z, r2: (r * 0.9) ** 2 })),
+    ];
+    const ramps = RAMPS.map(r => ({ x: r.x, z: r.z, sin: Math.sin(r.yaw), cos: Math.cos(r.yaw) }));
     const keepClear = (x, z) => {
-      for (const [gx, gz] of SLALOM.pts) if (Math.hypot(x - gx, z - gz) < 7) return true;
-      for (const rp of RAMPS) { const dx = x - rp.x, dz = z - rp.z, a = dx * Math.sin(rp.yaw) + dz * Math.cos(rp.yaw), b = dx * Math.cos(rp.yaw) - dz * Math.sin(rp.yaw); if (Math.abs(b) < 4 && a > -22 && a < 30) return true; }
-      if (Math.hypot(x - PARK_DOCK.ring.x, z - PARK_DOCK.ring.z) < 9 || PARK_DOCK.slots.some((s) => Math.hypot(x - s.x, z - s.z) < 5)) return true;
+      for (const c of circles) {
+        const dx = x - c.x, dz = z - c.z;
+        if (dx * dx + dz * dz < c.r2) return true;
+      }
+      for (const rp of ramps) {
+        const dx = x - rp.x, dz = z - rp.z, a = dx * rp.sin + dz * rp.cos;
+        if (a > -22 && a < 30 && Math.abs(dx * rp.cos - dz * rp.sin) < 4) return true;
+      }
       if (x > BW.xW - 2.5 && x < BW.xE + 2.5 && z > BW.zN - 2.5 && z < BW.zS + 2.5 && !(x > BW.xW + 2.5 && x < BW.xE - 2.5 && z > BW.zN + 2.5 && z < BW.zS - 2.5)) return true;
       for (const sp of BW.spurs) if (Math.abs(z - sp.z) < 2.5 && (x - sp.x0) * sp.dir > -2 && (x - sp.x0) * sp.dir < 11) return true;
-      for (const [mx, mz, mr] of MUDBANKS) if (Math.hypot(x - mx, z - mz) < mr * 0.9) return true;
       if (linkHit(LANTERN, x, z, 1.5)) return true;                         // nothing grows through the causeway's deck
       return false;
     };
@@ -1025,7 +1039,7 @@ export function* buildPark(scene, L, renderer, ocean) {
     };
     let cell = 0;
     for (let z = PARK.z0; z < PARK.z1; z += 1.45) for (let x = PARK.x0; x < PARK.x1; x += 1.45) {
-      if (!(cell++ % 64)) yield 'scatter';
+      if (!(cell++ % 24)) yield 'scatter';
       const jx = x + (pr() - 0.5) * 1.3, jz = z + (pr() - 0.5) * 1.3, k = parkKind(jx, jz), b = parkBed(jx, jz);
       if (k === K.SEA || k === K.FIRM) {
         // cattails along the firm banks
