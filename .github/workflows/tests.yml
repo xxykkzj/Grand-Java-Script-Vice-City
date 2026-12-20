@@ -1,18 +1,10 @@
 name: Headless tests
 
-# CI-004 (owner, 12-20: "prevent totally redundant CI"): a PR runs a targeted set (build, smoke, the tests it
-# changes, i18ntest when i18n changes); draft PRs run nothing; the full suite runs nightly on main, on demand,
-# when a PR changes the workflow itself or carries the `full-ci` label.
+# CI-007 (owner, 12-20): PRs run no CI. Members run their own tests before they deliver, and that report is
+# the check. This workflow runs only nightly on main and by hand (workflow_dispatch).
 on:
   schedule:
     - cron: '30 18 * * *'   # nightly full suite on main (02:30 in the owner's time zone)
-  pull_request:
-    branches: [main]
-    types: [opened, reopened, synchronize, ready_for_review, labeled]
-    # docs-only PRs (designs, reviews, handoffs, board) skip the browser tests (owner, 12-20)
-    paths-ignore:
-      - 'docs/**'
-      - '**/*.md'
   workflow_dispatch:
     inputs:
       test:

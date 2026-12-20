@@ -8,11 +8,7 @@ The **lead** (Claude in the cloud) plans, writes briefs and decides designs and 
   - CI is green, or the only red is a known `continue-on-error` job;
   - its own spot-check on the branch merged with main passed;
   - only the claimed files changed.
-- **CI runs only where it adds something** (owner, 12-20: "prevent totally redundant CI"; CI-004):
-  - A PR runs a targeted set: the build, `smoke`, the test files it changes, and `i18ntest` when i18n changes. Draft PRs and docs-only PRs run nothing.
-  - The full suite runs nightly on main, on demand (workflow_dispatch), and on PRs that change the workflow or carry the `full-ci` label. Add `full-ci` only for wide changes (boot, the world build, saves, shared test helpers).
-  - Open a PR only once your own spot-check passed. Never push a merge of main into a PR branch just to re-run CI; merge main only to resolve a conflict.
-  - Read the nightly run each morning. Each real failure becomes a board line; a flake goes to the known-flaky list below.
+- **No CI on PRs, no re-checking by the dispatcher** (owner, 12-20, CI-007: "other chats already checked what they deliver"): a member's report of its own test runs is the check. Merge when the report shows its tests passing; look closer only when the report shows a failure or a doubt. The full suite runs nightly on main; read it each morning and turn a red into a board line. Never add CI triggers or test files without the owner asking.
 - **Chinese may lag by up to 20 %** (owner, 12-20; CI-005): briefs no longer ask for translations of new lines. When i18ntest prints `NOTE n lines wait for Chinese` and n passes about 150, queue a T-020c batch for Antigravity.
 - **The owner's PC is shared with everything** (owner, 12-20: it froze with three headless Chromes and several agents at once, 1.2 of 15.8 GB free):
   - at most **2 browser-test runs at once** across all members; agents still write code in parallel;
