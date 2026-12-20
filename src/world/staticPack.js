@@ -15,8 +15,7 @@ function eligible(mesh) {
 // Four-byte alignment without a fourth shader component. In particular the
 // town shares its RGB material with unpacked lamps and animated objects.
 class PackedAttribute extends THREE.InterleavedBufferAttribute {
-  constructor(count, signed, probe) {
-    const bytes = signed ? new Int8Array(count * 4) : new Uint8Array(count * 4);
+  constructor(count, signed, probe, bytes = new (signed ? Int8Array : Uint8Array)(count * 4)) {
     super(new THREE.InterleavedBuffer(bytes, 4), 3, 0, true);
     this.signed = signed;
     // The frontage survey reads tightly packed float XYZ directly in these
@@ -44,12 +43,15 @@ function* encode(attr, src) {
   let runs = 0, start = 0;
   for (let i = 0; i < words.length; i++) {
     if (!(i % 4096)) yield 'pack';
-    for (let j = 0; j < 3; j++) {
-      const v = src[i * 3 + j];
-      if (!(v >= (signed ? -1.00001 : 0) && v <= 1.00001)) return false;
-      dst[i * 4 + j] = Math.round(v * scale);
+    // On return the padded bytes are already final. Only rebuild their runs.
+    if (src) {
+      for (let j = 0; j < 3; j++) {
+        const v = src[i * 3 + j];
+        if (!(v >= (signed ? -1.00001 : 0) && v <= 1.00001)) return false;
+        dst[i * 4 + j] = Math.round(v * scale);
+      }
     }
-    if (!i || words[i] !== words[start] || i - start === 256) { runs++; start = i; }
+    if (!probe && (!i || words[i] !== words[start] || i - start === 256)) { runs++; start = i; }
   }
   if (!probe && runs < words.length) {
     const backup = data.runs = new Uint32Array(runs);
@@ -84,6 +86,24 @@ function restore(attr) {
 // One page owns one renderer. Its restore hook must also see streams packed
 // on later visits, after the initial reservation table has been consumed.
 const recover = new Set();
+
+function track(geometry, attr, buffers) {
+  if (!attr.data.runs && !attr.probe) return;
+  recover.add(attr);
+  // A render list can outlive the last draw of a retired district. Drop
+  // both recovery formats immediately, including the frontage survey.
+  function retire() {
+    geometry.removeEventListener('dispose', retire);
+    recover.delete(attr);
+    attr.data.runs = attr.data.array = attr.probe = null;
+    attr.data.onUpload(() => {});
+  }
+  geometry.addEventListener('dispose', retire);
+  attr.data.onUpload(function () {
+    // r187 also calls this after every partial bufferSubData.
+    if (!buffers?.has(attr)) this.array = null;
+  });
+}
 
 export function staticPack() {
 
@@ -121,21 +141,7 @@ export function staticPack() {
         continue;
       }
       geometry.setAttribute(name, attr);
-      if (!attr.data.runs && !attr.probe) continue;
-      recover.add(attr);
-      // A render list can outlive the last draw of a retired district. Drop
-      // both recovery formats immediately, including the frontage survey.
-      function retire() {
-        geometry.removeEventListener('dispose', retire);
-        recover.delete(attr);
-        attr.data.runs = attr.data.array = attr.probe = null;
-        attr.data.onUpload(() => {});
-      }
-      geometry.addEventListener('dispose', retire);
-      attr.data.onUpload(function () {
-        // r187 also calls this after every partial bufferSubData.
-        if (!buffers?.has(attr)) this.array = null;
-      });
+      track(geometry, attr, buffers);
     }
     replacements.clear();
   }
@@ -156,10 +162,10 @@ export function archiveBatch(geometry) {
   const layout = [], parts = [];
   const save = (name, a) => {
     const packed = a instanceof PackedAttribute;
-    if (packed) restore(a);
+    if (packed && !a.probe) restore(a);
     const data = a.array;
     layout.push({ name, type: data.constructor, length: data.length, size: a.itemSize,
-      packed: packed && !a.probe, normalized: !packed && a.normalized });
+      packed, probe: packed && !!a.probe, normalized: !packed && a.normalized });
     parts.push(data);
   };
   for (const [name, a] of Object.entries(geometry.attributes)) save(name, a);
@@ -175,27 +181,50 @@ export function* waitFor(promise) {
   return value;
 }
 
-export function* rebuildBatch(batch) {
-  const bytes = yield* waitFor(batch.bytes);
+// Chunks can split an element or span several attributes. Write byte views of
+// independent, aligned allocations so a live position never pins other streams.
+async function decode(batch) {
+  const bytes = await batch.bytes;
   const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate'));
-  const decoded = yield* waitFor(new Response(stream).arrayBuffer());
+  const reader = stream.getReader(), arrays = [];
+  let chunk, offset = 0;
+  for (const { type, length } of batch.layout) {
+    const data = new type(length), dest = new Uint8Array(data.buffer);
+    for (let written = 0; written < dest.length;) {
+      if (!chunk || offset === chunk.length) {
+        chunk = (await reader.read()).value;
+        if (!chunk) throw Error('Short district stream');
+        offset = 0;
+      }
+      const n = Math.min(dest.length - written, chunk.length - offset);
+      dest.set(chunk.subarray(offset, offset + n), written);
+      offset += n;
+      written += n;
+    }
+    arrays.push(data);
+  }
+  // Drain through EOF so a deflate checksum error also rejects the batch.
+  if (offset < chunk?.length || !(await reader.read()).done) {
+    await reader.cancel();
+    throw Error('Long district stream');
+  }
+  return arrays;
+}
+
+export function* rebuildBatch(batch) {
+  const arrays = yield* waitFor(decode(batch));
   const g = new THREE.BufferGeometry();
   g.boundingBox = batch.box;
   g.boundingSphere = batch.sphere;
-  let offset = 0;
-  for (const { name, type, length, size, packed, normalized } of batch.layout) {
-    // Separate buffers so the position view cannot retain the other streams.
-    const end = offset + type.BYTES_PER_ELEMENT * length;
-    const data = new type(decoded.slice(offset, end));
-    offset = end;
+  for (const [i, { name, size, packed, probe, normalized }] of batch.layout.entries()) {
+    const data = arrays[i];
     let a;
     if (packed) {
-      const values = new Float32Array(length / 4 * 3), scale = type === Int8Array ? 127 : 255;
-      for (let i = 0, j = 0; i < length; i += 4) {
-        if (!(i % 16384)) yield 'unpack';
-        for (let k = 0; k < 3; k++) values[j++] = data[i + k] / scale;
-      }
-      a = new THREE.BufferAttribute(values, size);
+      // Only frontage normals need their exact float source and a new GPU copy.
+      a = probe ? new PackedAttribute(data.length / 3, true, data)
+        : new PackedAttribute(data.length / 4, data instanceof Int8Array, null, data);
+      yield* encode(a, a.probe);
+      track(g, a);
     } else a = new THREE.BufferAttribute(data, size, normalized);
     if (name === null) g.setIndex(a);
     else g.setAttribute(name, a);
