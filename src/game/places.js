@@ -487,7 +487,9 @@ export function createPlaces(game, scene, camera) {
             continue;
           }
           const shut = q.home && !(game.homes && game.homes.owned(q.key)) && !(game.story.opens && game.story.opens(q.key));
-          q.mark.visible = show && !shut;
+          // The pillar shader fades to zero at 170 m. Allow for its rim and
+          // the camera step after this tick. Door use still follows the player.
+          q.mark.visible = show && !shut && camera.position.distanceToSquared(q.mark.position) < 200 ** 2;
           if (!q.armed) { if (d > 3) q.armed = true; continue; }
           if (shut) { if (show && !game.busy && !game.vehicle && d < 1.7 && player.pos.y < 2) { q.armed = false; game.homes.forSale(q); } continue; }
           if (show && !game.busy && !game.vehicle && d < 1.7 && player.pos.y < 2) { enter(q, game.story.onEnter(q.key) || firstVisit(q.key)); break; }
