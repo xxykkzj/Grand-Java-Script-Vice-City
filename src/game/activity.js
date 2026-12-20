@@ -47,12 +47,12 @@ export function createActivity(game) {
     return !!r && game.inside.key === 'club' && !!r.tileAt(player.pos.x - r.ox, player.pos.z - r.oz);
   };
 
-  // ---- seated poses (the courier's legs pivot 0.96 m up)
+  // ---- seated poses (seat height is in metres, the hip pivot is in rig units)
   const ground = (kind) => kind === 'sand' || kind === 'towel' || kind === 'ground';
   function sitTarget(s, o, t) {
     const H = 0.96, y = s.y + (ground(s.kind) ? 0.12 : 0.06);
     copyPose(stand, o);
-    o.y = y - H; o.hx = 0; o.knee = 1;
+    o.y = y / player.model.root.scale.y - H; o.hx = 0; o.knee = 1;
     if (ground(s.kind)) {
       o.rx = -0.3; o.lL[0] = -1.35; o.lR[0] = -1.2; o.lL[1] = 0.12; o.lR[1] = -0.12;
       o.aL[0] = 0.75; o.aL[2] = 0.35; o.aR[0] = 0.75; o.aR[2] = -0.35;
