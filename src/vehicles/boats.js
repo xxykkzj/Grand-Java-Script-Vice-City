@@ -1144,6 +1144,7 @@ export function createBoats(game, scene) {
       if (v === S.test && !S.loan) out.push(['E', `end the test ride (${Math.max(0, Math.ceil(S.testT))} s)`]);
       else if (v === S.rent && nearRentalReturn(v) >= 0) out.push(['E', v.spec.kind === 'airboat' ? 'return the airboat' : v.spec.kind === 'kayak' ? 'return the kayak' : 'return the water scooter']);
       else out.push(['E', v.spec.deck ? 'leave the helm' : 'get off']);
+      if (game.tidewell?.repairNear()) out.push(['F', 'repair the hull']);
       out.push(['V', 'camera view']);
       return out;
     }
@@ -1167,7 +1168,8 @@ export function createBoats(game, scene) {
   function touchButtons() {
     if (game.lantern.keeperLog?.near()) return [['KeyE', 'READ LOG']];
     const v = game.vehicle;
-    if (v && v.boat) return [['KeyS', 'REVERSE'], ['KeyE', v === S.test && !S.loan ? 'END' : v === S.rent && nearRentalReturn(v) >= 0 ? 'RETURN' : v.spec.deck ? 'LEAVE HELM' : 'GET OFF'], ...(v.spec.kind === 'jetski' ? [['Space', 'JUMP']] : v.spec.kind === 'airboat' ? [['Space', 'HORN']] : [])];
+    if (v && v.boat) return [['KeyS', 'REVERSE'], ['KeyE', v === S.test && !S.loan ? 'END' : v === S.rent && nearRentalReturn(v) >= 0 ? 'RETURN' : v.spec.deck ? 'LEAVE HELM' : 'GET OFF'], ...(v.spec.kind === 'jetski' ? [['Space', 'JUMP']] : v.spec.kind === 'airboat' ? [['Space', 'HORN']] : []),
+      ...(game.tidewell?.repairNear() ? [['KeyF', 'REPAIR']] : [])];
     if (v) return null;
     if (game.swim && game.swim.wet) { const b = ladderNear(player.pos.x, player.pos.z); if (b) return [['KeyE', 'CLIMB ABOARD'], ...game.swim.touchButtons().filter((q) => q[0] !== 'KeyE')]; return nearSite() >= 0 ? [['KeyE', 'RENT'], ...game.swim.touchButtons().filter((q) => q[0] !== 'KeyE')] : null; }
     if (S.aboard) {
@@ -1266,7 +1268,19 @@ export function createBoats(game, scene) {
     // an Act II perk (game/jobs2.js): the craft is yours (at your berth) and painted
     gift(id, tint) { if (!owns(id)) { if (!save.boats) save.boats = []; save.boats.push(id); ensureOwned(); home(own[id]); } api.tint(id, tint); return true; },
     tint(id, c) { const b = own[id]; if (!b) return false; b.tint = c; b.mat.color.set(c); return true; },
-    update, deck, pose, camLate, interact, hint, touchButtons, blips, seatNear, seatedView, wait, aboardOwned, resumeAboard, toWorld, ensureOwned,
+    update, deck, pose, camLate, interact, hint, blips, seatNear, seatedView, wait, aboardOwned, resumeAboard, toWorld, ensureOwned,
+    // Tidewell's quay uses the existing contextual touch controls.
+    touchButtons: () => touchButtons() || game.tidewell?.touchButtons(),
+    repairActive(price) {
+      const b = game.vehicle;
+      if (!b?.boat || b.down || b.off || b.hp >= b.maxHp) { audio.blip(false); return 'THE HULL IS ALREADY SOUND'; }
+      if (game.money < price) { audio.blip(false); return `HULL REPAIR COSTS $${price}`; }
+      game.money -= price;
+      resetDamage(b);
+      audio.cash();
+      game.persist();
+      return `HULL REPAIRED · $${price}`;
+    },
     // put somewhere else entirely (a respawn, a warp, a door, a scene): off the boat, the boat stays where she is
     drop() { const v = game.vehicle; if (v && v.boat) { v.driven = false; game.vehicle = null; game.mode = 'foot'; } if (S.aboard) { S.aboard = null; if (game.act.mode) game.act.reset(); } player.setHidden(false); },
     // F on deck by a seat (game/activity.js sits her down; the seat rides along with the boat)
