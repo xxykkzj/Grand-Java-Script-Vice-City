@@ -1,4 +1,7 @@
 """TW10. Exercise the live shared camera, album, map pins and rewards."""
+import argparse
+from functools import partial
+
 from smoke import run
 
 
@@ -102,7 +105,7 @@ def lagoon_driver(page, check):
           ['closed', 'warning', 0, before_boat['horns']])
 
 
-def tidewell(page, check):
+def tidewell(page, check, *, atlas_only=False):
     js = page.evaluate
     press = page.keyboard.press
     page.wait_for_function('!__neon.busy && !__neon.rules.walking')
@@ -147,25 +150,26 @@ def tidewell(page, check):
             page.wait_for_function('id => __neon.park.debug.state().thumbs.includes(id)', arg=id)
         check(id + ' records its photo, snapshot and cash', status[:2], [True, cash + award])
 
-    foot(-520, 367)
-    page.wait_for_function("Array.from(document.querySelectorAll('#hint kbd'), n => n.textContent).includes('L')")
-    check('on-foot HUD offers camera and album',
-          js("Array.from(document.querySelectorAll('#hint kbd'), n => n.textContent).filter(k => k === 'B' || k === 'L')"), ['B', 'L'])
-    press('KeyL')
-    check('the shared album opens at Tidewell', js("""() => [
-        document.querySelectorAll('#palbum .ac').length,
-        document.querySelector('#palbum .sel').dataset.page,
-        document.querySelector('#palbum .sel b').textContent
-    ]"""), [44, 'tw_pile', 'TIDEWELL KEY / ???'])
-    press('ArrowRight')
-    press('ArrowDown')
-    check('arrows move one card and then one visible row',
-          js("document.querySelector('#palbum .sel').dataset.page"), 'tw_bank')
-    for key in ('Escape', 'KeyL', 'Backspace'):
-        press(key)
-        check(f'{key} closes the album and releases input', js("!__neon.busy && document.querySelector('#palbum').hidden"))
-        if key != 'Backspace':
-            press('KeyL')
+    if not atlas_only:
+        foot(-520, 367)
+        page.wait_for_function("Array.from(document.querySelectorAll('#hint kbd'), n => n.textContent).includes('L')")
+        check('on-foot HUD offers camera and album',
+              js("Array.from(document.querySelectorAll('#hint kbd'), n => n.textContent).filter(k => k === 'B' || k === 'L')"), ['B', 'L'])
+        press('KeyL')
+        check('the shared album opens at Tidewell', js("""() => [
+            document.querySelectorAll('#palbum .ac').length,
+            document.querySelector('#palbum .sel').dataset.page,
+            document.querySelector('#palbum .sel b').textContent
+        ]"""), [44, 'tw_pile', 'TIDEWELL KEY / ???'])
+        press('ArrowRight')
+        press('ArrowDown')
+        check('arrows move one card and then one visible row',
+              js("document.querySelector('#palbum .sel').dataset.page"), 'tw_bank')
+        for key in ('Escape', 'KeyL', 'Backspace'):
+            press(key)
+            check(f'{key} closes the album and releases input', js("!__neon.busy && document.querySelector('#palbum').hidden"))
+            if key != 'Backspace':
+                press('KeyL')
 
     # Map clicks exercise pin hit testing and the same canonical waypoint used by the GPS.
     foot(-455, 416)
@@ -181,25 +185,48 @@ def tidewell(page, check):
             return [p.name, p.x, p.z, match];
         });
     }""")
-    check('all five Tidewell pins open a card and set their waypoint', map_pins, [
-        ['INLET HEAD PHOTO SPOT', -520, 367, True],
-        ['AUCTION STEPS PHOTO SPOT', -451, 350, True],
-        ['SOUTH WASH PHOTO SPOT', -480, 488, True],
-        ['COURT BREEZEWAY PHOTO SPOT', -376, 457, True],
-        ['WEST WALL PHOTO SPOT', -581, 403, True],
-    ])
-    labels = js("""() => {
+    if not atlas_only:
+        check('all five Tidewell pins open a card and set their waypoint', map_pins, [
+            ['INLET HEAD PHOTO SPOT', -520, 367, True],
+            ['AUCTION STEPS PHOTO SPOT', -451, 350, True],
+            ['SOUTH WASH PHOTO SPOT', -480, 488, True],
+            ['COURT BREEZEWAY PHOTO SPOT', -376, 457, True],
+            ['WEST WALL PHOTO SPOT', -581, 403, True],
+        ])
+    atlas = js("""() => {
+        const map = __neon.bigmap, expected = ['潮井岛', 'TIDEWELL KEY'];
         document.querySelector('[data-lang="zh"]').click();
         const ctx = document.querySelector('#bmc').getContext('2d');
-        const fill = ctx.fillText, labels = [];
+        const fill = ctx.fillText, measure = ctx.measureText, labels = [], captionMetrics = [];
         ctx.fillText = function (text, ...rest) { labels.push(text); fill.call(this, text, ...rest); };
-        try { __neon.bigmap.redraw(); } finally { ctx.fillText = fill; }
-        document.querySelector('[data-lang="en"]').click();
-        return labels;
+        ctx.measureText = function (text) {
+            const metrics = measure.call(this, text);
+            if (expected.includes(text)) captionMetrics.push({ text, font: this.font, width: metrics.width,
+                ascent: metrics.actualBoundingBoxAscent, descent: metrics.actualBoundingBoxDescent });
+            return metrics;
+        };
+        try {
+            map.redraw();
+            const controls = Object.fromEntries(['bmhead', 'bmleg', 'bmstat', 'bmresults'].flatMap(id => {
+                const rect = document.getElementById(id)?.getBoundingClientRect();
+                return rect ? [[id, [rect.left, rect.top, rect.right, rect.bottom]]] : [];
+            }));
+            const point = map.debug().anchors.T;
+            return { labels, missing: expected.filter(text => !labels.includes(text)), captionMetrics, controls,
+                anchor: point ? map.world2screen(...point) : null };
+        } finally {
+            ctx.fillText = fill;
+            ctx.measureText = measure;
+            document.querySelector('[data-lang="en"]').click();
+        }
     }""")
-    check('Chinese atlas draws Tidewell Key and its English sign name',
-          '潮井岛' in labels and 'TIDEWELL KEY' in labels, True)
+    print('Chinese atlas drew', atlas['labels'], flush=True)
+    if atlas['missing']:
+        print('Chinese atlas layout', {key: atlas[key] for key in ('anchor', 'captionMetrics', 'controls')}, flush=True)
+    check('Chinese atlas draws both Tidewell captions (missing lines listed on failure)', atlas['missing'], [])
     press('Escape')
+    if atlas_only:
+        return
 
     for id, species, action, hour, ground in ANIMAL_PAGES:
         foot(*ground)
@@ -372,4 +399,7 @@ def tidewell(page, check):
 
 
 if __name__ == '__main__':
-    run(tidewell)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--atlas-only', action='store_true', help='run only the bilingual map caption check')
+    args = parser.parse_args()
+    run(partial(tidewell, atlas_only=args.atlas_only))

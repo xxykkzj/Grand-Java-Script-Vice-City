@@ -48,6 +48,7 @@ const chapterPages = Object.values(CHAPTERS).flatMap(chapter => chapter.pages);
 const ALBUM = [...SAWGRASS.pages, ...chapterPages];
 const spotFor = e => CHAPTERS[e.chapter]?.spots.find(pin => pin.id === e.where);
 const placeFor = e => spotFor(e)?.name || PARK_ZONES[e.where] || e.where || 'anywhere';
+const actionLabel = action => action === 'lift' ? 'TAKEOFF' : (action || 'any').toUpperCase();
 const $ = (id) => document.getElementById(id);
 const WL = -0.6;
 export const ALBUM_KEY = 'neon-coast-album';
@@ -324,7 +325,7 @@ export function createPark(game, scene, parkWorld, fauna) {
     const name = subject?.e.action === 'view' ? subject.e.title.toUpperCase() : (subject?.o || inBox[0]).species.toUpperCase();
     if (page && !PK.album[page.e.id]) return { any: true, page, label: 'ALBUM PAGE: ' + page.e.title.toUpperCase() + ' · SPACE!' };
     if (page) return { any: true, page: null, repeat: page, label: `${name} · ALREADY IN THE ALBUM` };
-    if (near) return { any: true, page: null, near, label: `${name} · THE ALBUM WANTS IT ${!near.okA ? String(near.e.action).toUpperCase() : !near.okW ? 'IN THE ' + placeFor(near.e).toUpperCase() : 'AT ' + String(near.e.when).toUpperCase()}` };
+    if (near) return { any: true, page: null, near, label: `${name} · THE ALBUM WANTS IT ${!near.okA ? actionLabel(near.e.action) : !near.okW ? 'IN THE ' + placeFor(near.e).toUpperCase() : 'AT ' + String(near.e.when).toUpperCase()}` };
     return { any: true, page: null, label: `${name} · NICE SHOT` };
   }
   // a small snapshot of the frame just drawn (app/loop.js calls game.afterDraw right after rendering)
@@ -448,7 +449,10 @@ export function createPark(game, scene, parkWorld, fauna) {
     const fl = document.createElement('span'); fl.className = 'af';
     fl.append(localText(`FILTER: ${PK.filter ? filterLabel(PK.filter) : 'NONE'}`));
     if (PK.filters.length) fl.append(' (F)');
-    const bd = document.createElement('span'); bd.className = 'ab'; bd.textContent = PK.badges.filter((x) => !x.startsWith('outfit:')).map((x) => '★ ' + x.toUpperCase()).join('  ') || 'NO BADGES YET';
+    const bd = document.createElement('span'); bd.className = 'ab';
+    const badges = PK.badges.filter(badge => !badge.startsWith('outfit:'));
+    if (!badges.length) bd.append(localText('NO BADGES YET'));
+    badges.forEach((badge, i) => bd.append(i ? '  ★ ' : '★ ', localText(badge.toUpperCase())));
     head.append(t, n, fl, bd);
     const scroll = grid.scrollTop;
     grid.textContent = '';
@@ -478,7 +482,7 @@ export function createPark(game, scene, parkWorld, fauna) {
       h.append(localText(got ? e.title : 'NOT YET PHOTOGRAPHED'));
       if (e.action !== 'view') h.append(' · ', localText(e.subject === 'hermitCrab' ? 'HERMIT CRAB' : e.subject.toUpperCase()));
       const w = document.createElement('span');
-      w.append(localText((e.action || 'any').toUpperCase()), ' · ', localText(placeFor(e).toUpperCase()), ' · ', localText((e.when || 'any').toUpperCase()));
+      w.append(localText(actionLabel(e.action)), ' · ', localText(placeFor(e).toUpperCase()), ' · ', localText((e.when || 'any').toUpperCase()));
       const hint = document.createElement('p'); hint.textContent = known ? (spotFor(e)?.hint || e.hint) : 'Not seen on Sawgrass Key yet. Maybe one day.';
       const note = document.createElement('p'); note.className = 'an'; note.textContent = got ? e.note : '';
       const rw = document.createElement('span'); rw.className = 'ar';
@@ -489,7 +493,8 @@ export function createPark(game, scene, parkWorld, fauna) {
   }
   function rewardText(r) {
     if (r?.filter && !r.cash && !r.outfit) return localText(`REWARD: FILTER (${filterLabel(r.filter)})`);
-    const prize = r?.cash ? '$' + r.cash : r?.outfit ? 'OUTFIT (' + r.outfit.toUpperCase() + ')' : r?.badge ? 'BADGE (' + r.badge.toUpperCase() + ')' : '—';
+    if (r?.badge && !r.cash && !r.outfit) return localText(`REWARD: BADGE (${r.badge.toUpperCase()})`);
+    const prize = r?.cash ? '$' + r.cash : r?.outfit ? 'OUTFIT (' + r.outfit.toUpperCase() + ')' : '—';
     return localText(`REWARD: ${prize}`);
   }
   function openAlbum() {
