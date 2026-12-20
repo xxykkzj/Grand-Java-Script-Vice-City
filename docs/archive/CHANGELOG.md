@@ -2,6 +2,7 @@
 
 `date · id · what · where`. Details are in the linked handoff or review; the full history is in git.
 
+- 2026-12-20 · T-040 · Static vertex packing 36 to 20 bytes and CPU release; about 25 MB less geometry after a tour · PR #170
 - 2026-12-20 · HC1 · Halcyon plan frozen: banks, cuts, lots, paths, clearances · PR #169
 - 2026-12-20 · T-096 · Every GPS prompt in Chinese: whole-phrase turns, continue, fly, arrival · PR #168
 - 2026-12-20 · T-095 · Tidewell's ground no longer goes black at night: glass colour was fed in as glare (NaN) · PR #167
