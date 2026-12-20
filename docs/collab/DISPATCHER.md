@@ -2,7 +2,8 @@
 
 The **lead** (Claude in the cloud) plans, writes briefs and decides designs and reviews. It can't reach the owner's computer, so a **dispatcher** does the hands-on relay there: a Claude Code session on the owner's Windows machine, using the **agent-cast** skill to drive the Codex and Antigravity installs already signed in on that machine.
 
-**Since 2026-12-20 the dispatcher is also the integrator** (the owner: "merging goes to the dispatcher, so I don't have to remind the lead"). It merges PRs, resolves conflicts, rebuilds and commits `dist/index.html` on `main`, archives handoffs, and keeps BOARD, LOG and CHANGELOG, following COLLAB §9.
+**Since 2026-12-20 the dispatcher is also the integrator** (the owner: "merging goes to the dispatcher, so I don't have to remind the lead"). It merges PRs, resolves conflicts and archives handoffs, following COLLAB §9.
+- **The board bot (CI-003)** archives finished rows, prunes the dispatch queue and writes CHANGELOG after merges. It rebuilds `dist/index.html` when a merge changes `src/` or `package*.json`. Check the bot's commit, run `node tools/board.mjs tidy` after manual board edits, and keep writing LOG lines yourself.
 - **It merges a PR when:**
   - CI is green, or the only red is a known `continue-on-error` job;
   - its own spot-check on the branch merged with main passed;
