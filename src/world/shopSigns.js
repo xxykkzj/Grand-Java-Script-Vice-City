@@ -1,6 +1,6 @@
 // Shared destinations for the street signs, map markers and nearest-shop routes.
 import * as THREE from 'three';
-import { box, merge, PI } from '../core/util.js';
+import { box, merge, PI, VIEW } from '../core/util.js';
 import { boards, P } from '../game/dress.js';
 import { RENTAL_SITES, rentalLabel, siteType, siteFee } from '../vehicles/boatmodels.js';
 import { KIOSK, KIOSK_SPOT } from './beach.js';
@@ -14,6 +14,8 @@ const TYPES = {
   sale: { color: '#9de4ff', glyph: '⌂' },
   rental: { color: '#7ffbd8', glyph: '⚓' },
 };
+
+const SIGN_DETAIL_RANGE = 350;
 
 export function buildShopSigns(L, scene) {
   const sites = [];
@@ -55,8 +57,9 @@ export function buildShopSigns(L, scene) {
     }, [craft, 'RENTALS'], { fee: siteFee(s) });
   }
 
-  const faces = boards(1024), frames = [];
+  const faces = boards(1024), frames = [], bounds = [];
   for (const { sign: { x, y, z, w, h, yaw, post, lines }, color } of sites) {
+    const firstFrame = frames.length;
     const nx = Math.sin(yaw), nz = Math.cos(yaw);
     const paint = (c, W, H) => {
       P.fill(c, W, H, '#19132e');
@@ -81,6 +84,13 @@ export function buildShopSigns(L, scene) {
       }
       frames.push(box(2.8, h + 0.10, 0.18, bx, y, bz, color, 0, yaw + PI / 2));
     }
+    const boundsAtSign = new THREE.Box3();
+    for (let i = firstFrame; i < frames.length; i++) {
+      frames[i].computeBoundingBox();
+      boundsAtSign.union(frames[i].boundingBox);
+    }
+    // Lettering sits 1 cm in front of the frame. Include it in the frustum test.
+    bounds.push(boundsAtSign.expandByScalar(0.02));
   }
   const panels = faces.mesh();
   panels.name = 'shop-sign-faces';
@@ -88,6 +98,20 @@ export function buildShopSigns(L, scene) {
   panels.material.toneMapped = false;
   const backing = new THREE.Mesh(merge(frames), new THREE.MeshBasicMaterial({ vertexColors: true }));
   backing.name = 'shop-sign-frames';
-  scene.add(panels, backing);
+  const signs = new THREE.Group();
+  signs.add(panels, backing);
+  scene.add(signs);
+
+  // The island-wide batches can intersect the frustum even when every sign is
+  // off screen or beyond street detail range. Keep both batches intact when needed.
+  const frustum = new THREE.Frustum(), projection = new THREE.Matrix4(), eye = new THREE.Vector3();
+  const beforeRender = scene.onBeforeRender;
+  scene.onBeforeRender = function (renderer, world, camera, target) {
+    beforeRender.call(this, renderer, world, camera, target);
+    frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    eye.setFromMatrixPosition(camera.matrixWorld);
+    const range = SIGN_DETAIL_RANGE * VIEW.far;
+    signs.visible = bounds.some(b => frustum.intersectsBox(b) && b.distanceToPoint(eye) <= range);
+  };
   return sites;
 }

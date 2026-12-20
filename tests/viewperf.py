@@ -8,6 +8,7 @@ Use --html for a saved build. For a short smoke run use --frames 20 --warmup 10.
 --tidewell runs the original tour plus all five shots at three times with Lagoon
 down and up, then approaches the middle of the fade from both directions.
 Add --check-tw1 to check cumulative geometry against the pre-activation survey.
+Use --check-d009 for the LC10 tour and the affected street views' +4 call limit.
 """
 import argparse
 import json
@@ -54,6 +55,32 @@ for direction in ('in', 'out'):
                                        None, 'closed', direction]
 # Keep the original tour and its saved reports compatible unless explicitly requested.
 STANDARD = list(VIEWS)
+
+# LC10 measured these after the standard tour and the five closed Lagoon noon shots.
+D009_FRONTAGES = {
+    'sunburst': [8, 'clear', [-22.501756547950208, 0, -87.05],
+                 [-22.501756547950208, 2.5, -87.05, -22.501756547950208, 1, -95.05]],
+    'spinwash': [8, 'clear', [20.942326777428388, 0, -72.14999999999999],
+                 [20.942326777428388, 2.5, -72.14999999999999, 20.942326777428388, 1, -80.14999999999999]],
+    'mirabel': [8, 'clear', [-519, 0, 61.239999999999995],
+                [-519, 2.5, 61.239999999999995, -519, 1, 69.24]],
+}
+# Low / High before living city, from docs/collab/handoffs/LC10-life-accept.md.
+D009_BASELINE_CALLS = {'rain': (83, 87), 'tw-auction': (106, 114),
+                       'tw-south': (117, 125), 'sunburst': (67, 99)}
+
+
+def check_d009(report):
+    failed = False
+    for name, baseline in D009_BASELINE_CALLS.items():
+        for level, base in zip(('low', 'high'), baseline):
+            key = f'{level}/{name}'
+            delta = report['results'][key]['calls'] - base
+            limit = min(4, math.floor(base * .10))
+            print('FAIL' if delta > limit else 'PASS', key, 'D-009 calls', f'{delta:+g} (max +{limit})')
+            failed |= delta > limit
+    return failed
+
 
 # bd563d7, SwiftShader 960x540, seed 19, 4 warmup + 6 measured frames.
 # Low calls, triangles, High calls, triangles. Medians include live traffic.
@@ -309,6 +336,7 @@ if __name__ == '__main__':
     tour = parser.add_mutually_exclusive_group()
     tour.add_argument('--views', nargs='+', choices=[*VIEWS, *TW_TOUR], default=STANDARD)
     tour.add_argument('--tidewell', action='store_true', help='include the full TW1 matrix and fade passes')
+    tour.add_argument('--check-d009', action='store_true', help='use LC10 views and cumulative street call limits')
     parser.add_argument('--check-tw1', action='store_true', help='use TW1 settings and cumulative geometry limits')
     parser.add_argument('--seed', type=int, help='seed procedural variation in each fresh page')
     parser.add_argument('--hardware', action='store_true', help='launch without the SwiftShader flags')
@@ -321,6 +349,14 @@ if __name__ == '__main__':
                 args.seed not in (None, 19) or args.frames not in (None, 6) or args.warmup not in (None, 4)):
             parser.error('--check-tw1 requires --tidewell, SwiftShader, 960x540, seed 19, 4 warmup and 6 frames')
         args.seed, args.warmup, args.frames = 19, 4, 6
+    if args.check_d009:
+        if args.hardware or (args.width, args.height) != (960, 540) or (
+                args.seed not in (None, 19) or args.frames not in (None, 6) or args.warmup not in (None, 4)):
+            parser.error('--check-d009 requires SwiftShader, 960x540, seed 19, 4 warmup and 6 frames')
+        args.seed, args.warmup, args.frames = 19, 4, 6
+        VIEWS.update(TW_TOUR)
+        VIEWS.update(D009_FRONTAGES)
+        args.views = STANDARD + [f'tw-{place}' for place in TW_CAMERAS] + list(D009_FRONTAGES)
     if args.frames is None:
         args.frames = 300
     if args.warmup is None:
@@ -342,4 +378,6 @@ if __name__ == '__main__':
     failed = compare(baseline, result) if baseline is not None else False
     if args.check_tw1:
         failed |= check_tw1(result)
+    if args.check_d009:
+        failed |= check_d009(result)
     raise SystemExit(int(failed))
