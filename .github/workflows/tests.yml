@@ -39,42 +39,36 @@ jobs:
         shell: bash
         run: |
           node --input-type=module <<'JS' >> "$GITHUB_OUTPUT"
-          // common.py is a helper. boottimes and viewperf need real GPUs or a local baseline.
-          // npm_dependencies covers Node subprocesses importing project packages.
-          const tests = [
-            { test: 'backrowtest' },
-            { test: 'beach' },
+          import { readdirSync } from 'node:fs';
+
+          const excluded = new Set([
+            'boottimes.py', // Headed cold-boot benchmark for a real GPU.
+            'common.py',   // Shared boot helper with no standalone checks.
+            'viewperf.py', // Performance regression gate needs a same-machine baseline.
+          ]);
+          const overrides = new Map([
             // bridgetest.py:62 can time out in wait_for_function on slow runners.
-            { test: 'bridgetest', 'continue-on-error': true },
-            { test: 'camfollow' },
-            { test: 'carflicker' },
-            { test: 'cheat' },
-            { test: 'driverslots' },
-            { test: 'heroalloc', npm_dependencies: true },
-            { test: 'herotest', npm_dependencies: true },
-            { test: 'i18ntest', npm_dependencies: true },
-            { test: 'jettytest' },
-            { test: 'lagoontest' },
-            { test: 'lanternmodels', npm_dependencies: true },
-            { test: 'lanterntest' },
-            { test: 'navtest' },
-            { test: 'palisadefauna' },
-            { test: 'palisadeplay' },
-            { test: 'palisadetest' },
-            { test: 'parktest' },
-            { test: 'popin' },
-            { test: 'postviews' },
-            { test: 'propstest' },
-            { test: 'savetest' },
-            { test: 'shadowviews' },
-            { test: 'smoke' },
-            { test: 'solidpairs', npm_dependencies: true },
-            { test: 'vaulttest' },
-            { test: 'waterfronttest', npm_dependencies: true },
-          ];
-          const name = process.env.REQUESTED_TEST.trim();
-          const include = name ? tests.filter(t => t.test === name) : tests;
-          if (!include.length) throw new Error('Unknown headless test name');
+            ['bridgetest', { 'continue-on-error': true }],
+            ['carflicker', { timeout_minutes: 25 }],
+            // Node subprocesses that import npm packages, directly or through tools.
+            ['heroalloc', { npm_dependencies: true }],
+            ['herotest', { npm_dependencies: true }],
+            ['i18ntest', { npm_dependencies: true }], // The extractor imports acorn.
+            ['lanternmodels', { npm_dependencies: true }],
+            ['solidpairs', { npm_dependencies: true }],
+            ['waterfronttest', { npm_dependencies: true }],
+          ]);
+          const names = readdirSync('tests', { withFileTypes: true })
+            .filter(file => file.isFile() && file.name.endsWith('.py') && !excluded.has(file.name))
+            .map(file => file.name.slice(0, -3))
+            .sort();
+          const name = (process.env.REQUESTED_TEST ?? '').trim();
+          if (name && !names.includes(name)) {
+            throw new Error(`Unknown headless test name ${JSON.stringify(name)}. Choose one of: ${names.join(', ')}`);
+          }
+          if (!names.length) throw new Error('No runnable tests found in tests/*.py');
+          const selected = name ? [name] : names;
+          const include = selected.map(test => ({ test, ...overrides.get(test) }));
           console.log('matrix=' + JSON.stringify({ include }));
           JS
       - run: npm ci
@@ -97,7 +91,7 @@ jobs:
   tests:
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ matrix.test == 'carflicker' && 25 || 15 }}
+    timeout-minutes: ${{ matrix.timeout_minutes || 15 }}
     continue-on-error: ${{ matrix['continue-on-error'] == true }}
     strategy:
       fail-fast: false
