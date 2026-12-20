@@ -29,6 +29,9 @@ export function progressive(game, gpu, full) {
   const { districts, scene, camera, input, quality } = game;
   const pending = districts.areas.filter(a => a.steps);
   const stats = game.worldBuild = { slices: 0, longestMs: 0, overruns: 0, order: [], holds: 0 };
+  // Diagnostic tuples are [district, slowest step, entire slice ms, peak step ms].
+  // Elapsed time includes input polling, browser stalls and scheduling delays.
+  const trace = game.perf.on ? (stats.trace = []) : null;
   game.worldFullyBuilt = false;
   game.arrivalHold = null;
   game.worldBuildError = null;
@@ -103,10 +106,14 @@ export function progressive(game, gpu, full) {
 
   function* build(area) {
     const done = begin('detail/' + area.name);
+    area.phase = 'parts';
     yield* area.steps;
     area.steps = null;
+    yield 'shadows';
     yield* gpu.shadows.tagSteps(area.group);
+    yield 'buffers';
     yield* gpu.warmGroup(area.group);
+    yield 'attach';
     scene.add(area.group);
     stats.order.push(area.name);
     done();
@@ -115,8 +122,9 @@ export function progressive(game, gpu, full) {
   function pump() {
     if (!game.started || game.worldFullyBuilt || game.worldBuildError || gpu.lost) return;
     const start = performance.now(), budget = quality.high ? 2 : 3;
-    // Reserve part of the budget for the next non-preemptible operation.
-    const deadline = start + budget - 0.65;
+    // Leave most of the budget in reserve. A generator, driver call or allocation
+    // already in progress cannot be interrupted at the deadline.
+    const deadline = start + budget * 0.4;
     const p = game.inside || game.focus(), v = game.vehicle;
     const x = p.x + (v?.vx || 0) * 2, z = p.z + (v?.vz || 0) * 2;
     const score = (a) => {
@@ -125,14 +133,24 @@ export function progressive(game, gpu, full) {
     };
     pending.sort((a, b) => score(a) - score(b));
     const area = pending[0];
+    let last = start, poll = start, peak = -1, phase = 'start';
     try {
       if (area) {
         area.work ||= build(area);
         do {
           const step = area.work.next();
+          const now = performance.now();
+          if (now - last > peak) { peak = now - last; phase = area.phase; }
+          last = now;
+          if (step.value) area.phase = step.value;
           if (step.done) { pending.shift(); area.work = null; break; }
-          if (step.value === 'wait' || navigator.scheduling?.isInputPending?.()) break;
-        } while (performance.now() < deadline);
+          if (last >= deadline) break;
+          // Poll at most four times per ms even for very small parts.
+          if (now >= poll) {
+            if (navigator.scheduling?.isInputPending?.() || performance.now() >= deadline) break;
+            poll = now + 0.25;
+          }
+        } while (true);
       }
       if (!pending.length) {
         game.worldFullyBuilt = true;
@@ -143,6 +161,7 @@ export function progressive(game, gpu, full) {
       console.error(game.worldBuildError, err);
     }
     const elapsed = performance.now() - start;
+    if (trace) trace.push([area?.name, phase, elapsed, peak]);
     stats.slices++;
     stats.longestMs = Math.max(stats.longestMs, elapsed);
     if (elapsed > budget) stats.overruns++;

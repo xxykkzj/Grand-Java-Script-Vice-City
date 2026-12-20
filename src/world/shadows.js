@@ -36,25 +36,42 @@ function* tileProxies(mesh) {
   const n = idx ? idx.count / 3 : pos.count / 3;
   if (n < 3000) return null;                       // small: not worth it, keep casting as is
   mesh.updateMatrixWorld(true);
-  const buckets = new Map();
+  // Count first. Growing JS arrays for a densely populated tile can copy an
+  // entire bucket in one push, regardless of the generator's yield interval.
+  const buckets = new Map(), tile = new Int32Array(n);
   for (let t = 0; t < n; t++) {
-    if (!(t % 512)) yield;
+    if (!(t % 256)) yield 'shadow-buckets';
     const a = idx ? idx.getX(t * 3) : t * 3, b = idx ? idx.getX(t * 3 + 1) : t * 3 + 1, c = idx ? idx.getX(t * 3 + 2) : t * 3 + 2;
     const cx = (pos.getX(a) + pos.getX(b) + pos.getX(c)) / 3, cz = (pos.getZ(a) + pos.getZ(b) + pos.getZ(c)) / 3;
     const k = Math.floor(cx / TILE) * 4096 + Math.floor(cz / TILE);
-    let L = buckets.get(k); if (!L) buckets.set(k, L = []);
-    L.push(a, b, c);
+    tile[t] = k;
+    let bucket = buckets.get(k);
+    if (!bucket) buckets.set(k, bucket = { size: 0, write: 0 });
+    bucket.size += 3;
+  }
+  const Index = pos.count > 65535 ? Uint32Array : Uint16Array;
+  const v = new THREE.Vector3();
+  for (const bucket of buckets.values()) {
+    yield 'shadow-index';
+    bucket.index = new Index(bucket.size);
+    bucket.bounds = new THREE.Box3();
+  }
+  for (let t = 0; t < n; t++) {
+    if (!(t % 256)) yield;
+    const bucket = buckets.get(tile[t]);
+    for (let j = 0; j < 3; j++) {
+      const i = idx ? idx.getX(t * 3 + j) : t * 3 + j;
+      bucket.index[bucket.write++] = i;
+      bucket.bounds.expandByPoint(v.fromBufferAttribute(pos, i));
+    }
   }
   const out = [];
-  for (const L of buckets.values()) {
-    yield;
+  for (const { index, bounds } of buckets.values()) {
+    yield 'shadow-mesh';
     const tg = new THREE.BufferGeometry();
     tg.setAttribute('position', pos);                // shared: the same GPU buffer as the visible mesh
-    tg.setIndex(pos.count > 65535 ? new THREE.Uint32BufferAttribute(L, 1) : new THREE.Uint16BufferAttribute(L, 1));
-    // bounds of this tile only (computeBoundingSphere would walk every vertex of the shared buffer)
-    const bb = new THREE.Box3(), v = new THREE.Vector3();
-    for (let i = 0; i < L.length; i++) { if (!(i % 4096)) yield; bb.expandByPoint(v.fromBufferAttribute(pos, L[i])); }
-    tg.boundingBox = bb; tg.boundingSphere = bb.getBoundingSphere(new THREE.Sphere());
+    tg.setIndex(new THREE.BufferAttribute(index, 1));
+    tg.boundingBox = bounds; tg.boundingSphere = bounds.getBoundingSphere(new THREE.Sphere());
     const m = new THREE.Mesh(tg, mesh.material);
     m.matrixAutoUpdate = false; m.matrix.copy(mesh.matrix); m.matrixWorldNeedsUpdate = true;
     m.layers.set(SHADOW_LAYER); m.castShadow = true; m.receiveShadow = false;

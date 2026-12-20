@@ -428,16 +428,21 @@ async function boot() {
   cam.snap(titleFocus);
   cam.update(0.016, input, 'foot', titleFocus, player.yaw, 0, fx, 0);
   sea.warm(true); marine.warm(true);
-  // Detached detail is compiled on its own turn, with these same live lights.
+  // Compile registered materials against the same lighting as their first draw.
+  const staged = districts.areas.filter(a => a.steps).map(a => a.group);
+  timed('reserveGroups', () => gpu.reserveGroups(staged));
+  const roots = [scene, ...staged];
   await progress(0.96, 'COMPILING THE NEON…');
   const parallel = renderer.compileAsync && renderer.extensions.has('KHR_parallel_shader_compile');
   const compiled = begin(parallel ? 'compileAsync' : 'compile');
   gpu.prepareCompile();
   try {
     const post = bloom.on && bloom.warm(parallel);
-    if (parallel) await Promise.all([renderer.compileAsync(scene, camera), post]);
-    else renderer.compile(scene, camera);
-  } catch (e) { timed('compileFallback', () => renderer.compile(scene, camera)); }
+    if (parallel) await Promise.all([...roots.map(root => renderer.compileAsync(root, camera, scene)), post]);
+    else for (const root of roots) renderer.compile(root, camera, scene);
+  } catch (e) {
+    timed('compileFallback', () => { for (const root of roots) renderer.compile(root, camera, scene); });
+  }
   finally { gpu.finishCompile(); compiled(); }
   sea.warm(false); marine.warm(false);
   districts.update(camera);

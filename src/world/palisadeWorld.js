@@ -7,7 +7,7 @@
 //   - a 1-draw-call horizon silhouette that world/districts.js dissolves in when far away (lod, 290..350 m).
 //
 // Uses P1's procedural models from src/world/palisadeModels.js ({ solid, neon, colliders, glows, anchors }).
-import { mergeSteps, placeParts } from './detail.js';
+import { batch, mergeSteps, placeParts } from './detail.js';
 import { phases } from '../app/boot.js';
 import * as THREE from 'three';
 import { box, cyl, merge, rng, PI, clamp } from '../core/util.js';
@@ -29,7 +29,7 @@ import {
 // ============================================================================
 // Painted terrain texture & lamp light map
 // ============================================================================
-function* paintGround(G) {
+function paintGround(G) {
   const PXM = 2.0, tk = texScale();
   const CW = Math.round(G.w * PXM * tk), CH = Math.round(G.h * PXM * tk);
   const cv = document.createElement('canvas');
@@ -53,7 +53,6 @@ function* paintGround(G) {
     const th = CH + step * 2;
     tierY = new Float32Array(tierStride * th);
     for (let ty = 0; ty < th; ty++) {
-      yield;
       const wz = G.z0 + (ty - step) * invS, rowO = ty * tierStride;
       for (let tx = 0; tx < tierStride; tx++) {
         tierY[rowO + tx] = palisadeTierY(G.x0 + (tx - step) * invS, wz);
@@ -62,7 +61,6 @@ function* paintGround(G) {
   }
 
   for (let py = 0; py < CH; py++) {
-    yield;
     const wz = G.z0 + py * invS;
     const rSd1 = fSd1.row(py), rSd2 = fSd2.row(py), rN = fN.row(py), rN2 = fN2.row(py);
     const tRow = useTierGrid ? (py + step) * tierStride + step : 0;
@@ -114,11 +112,7 @@ function* paintGround(G) {
       o += 4;
     }
   }
-  for (let y = 0; y < CH; y += 32) {
-    yield;
-    g.putImageData(img, 0, 0, 0, y, CW, 32);
-  }
-  yield;
+  g.putImageData(img, 0, 0);
 
   const X = (x) => (x - G.x0) * s, Z = (z) => (z - G.z0) * s;
   const rect = (x0, z0, x1, z1, col) => { g.fillStyle = col; g.fillRect(X(x0), Z(z0), (x1 - x0) * s, (z1 - z0) * s); };
@@ -807,12 +801,8 @@ export function* buildPalisade(scene, L, renderer) {
   }
   // The distant hull and the final ground share the same sampled elevations.
   const groundGeo = groundGeometry(G);
-  const map = document.createElement('canvas');
-  map.width = G.w; map.height = G.h;
-  const ctx = map.getContext('2d');
-  ctx.fillStyle = '#85a871'; ctx.fillRect(0, 0, G.w, G.h);
-  ctx.fillStyle = '#484254';
-  for (const r of PALISADE_ROAD_RECTS) ctx.fillRect(r.x0 - G.x0, r.z0 - G.z0, r.x1 - r.x0, r.z1 - r.z0);
+  // One painting serves the map from frame one and the detailed ground later.
+  const gc = paintGround(G);
 
   // ---- 10. 1-draw-call distant silhouette: [x0, x1, z0, z1, h, hex, win, y0] boxes for the viaduct, gate, landmarks
   // and jetty (world/horizon.js builds them), plus the hull terrain below that fadeSil merges in. Every part
@@ -894,7 +884,7 @@ export function* buildPalisade(scene, L, renderer) {
 
   const api = {
     group,
-    groundCanvas: map,
+    groundCanvas: gc,
     silBoxes,
     anchors,
     stats,
@@ -933,13 +923,11 @@ export function* buildPalisade(scene, L, renderer) {
       return bad;
     },
   };
-  yield api;
 
   const palmM = palms.length ? palmMesh(palms) : null;
   if (palmM) group.add(palmM);
 
   // ---- 8. Signboards (1 draw call via boards() atlas)
-  yield;
   const Bd = boards(512);
   {
     Bd.add(11.5, 1.5, 457.3, 12.8, VIADUCT.z, -PI / 2, (c, W, H) => {
@@ -961,11 +949,9 @@ export function* buildPalisade(scene, L, renderer) {
 
   partDone('palmsSigns');
   // ---- 9. Final merged district meshes & terrain
-  const gc = yield* paintGround(G);
   const gtex = new THREE.CanvasTexture(gc);
   gtex.colorSpace = THREE.SRGBColorSpace;
   gtex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-  yield;
   const lampTex = lampMap(G, poolLamps);
 
 
@@ -978,24 +964,27 @@ export function* buildPalisade(scene, L, renderer) {
   const bodyMat = shadowTag(new THREE.MeshLambertMaterial({ vertexColors: true }), true, true);
   bodyMat.customProgramCacheKey = () => 'lamp-lambert';
   bodyMat.onBeforeCompile = (sh) => lampPatch(sh);
-  const body = shadowStatic(new THREE.Mesh(yield* mergeSteps(S), bodyMat));
+  const body = shadowStatic(new THREE.Mesh(batch(S), bodyMat));
   body.frustumCulled = false;
   group.add(body);
 
   const neonMat = new THREE.MeshBasicMaterial({ vertexColors: true });
-  const neon = new THREE.Mesh(yield* mergeSteps(N), neonMat);
+  const neon = new THREE.Mesh(batch(N), neonMat);
   neon.frustumCulled = false;
   group.add(neon);
 
-  stats.tris = Math.round((body.geometry.attributes.position.count + neon.geometry.attributes.position.count) / 3);
-
-  yield;
   const glow = createGlow(group, glows.length + 4);
   for (const gw of glows) glow.add(gw[0], gw[1], gw[2], gw[3], gw[4], gw[5] || 0);
   glow.commit();
 
+  yield api;
+  yield 'body';
+  yield* mergeSteps(S, body.geometry);
+  yield 'neon';
+  yield* mergeSteps(N, neon.geometry);
+  stats.tris = Math.round((body.geometry.attributes.position.count + neon.geometry.attributes.position.count) / 3);
+
   partDone('merge');
-  api.groundCanvas = gc;
   api.setLights = neonK => neonMat.color.setScalar((0.5 + neonK * 0.9) * (1 + hdr.neon * neonK));
   return api;
 }

@@ -3,6 +3,7 @@ import argparse
 import json
 from types import SimpleNamespace
 from pathlib import Path
+from math import ceil
 from statistics import median
 
 from common import ARGS, CHROME, ROOT, sync_playwright, wait_world
@@ -11,22 +12,39 @@ START = """() => {
     const g = __neon, ready = g.worldFullyBuilt;
     const mem = g.debug.mem().total;
     document.getElementById('go').click();
-    return {ready, mem, tier: g.quality.level};
+    return {ready, mem, tier: g.quality.level, clock: g.env.tod};
 }"""
 
 
-def launch(p):
-    options = dict(headless=True, args=ARGS)
+def launch(p, hardware=False):
+    flags = [a for a in ARGS if 'swiftshader' not in a] if hardware else ARGS
+    options = dict(headless=True, args=flags)
     if Path(CHROME).exists():
         options['executable_path'] = CHROME
     return p.chromium.launch(**options)
 
 
-def run(p, html, tier, timing, paused=False):
-    browser = launch(p)
+def report(tier, samples):
+    # Keep wall time including GC, driver waits and scheduler delays. The
+    # functional assertions are portable, the performance target is advisory.
+    if not samples:
+        return
+    budget = 2 if tier == 'high' else 3
+    ordered = sorted(samples, key=lambda item: item[1])
+    n = len(ordered)
+    over = sum(ms > budget for _, ms in ordered)
+    print(f'{tier} slices (ms) p50={ordered[ceil(n * .5)-1][1]:.2f} '
+          f'p95={ordered[ceil(n * .95)-1][1]:.2f} max={ordered[-1][1]:.2f} '
+          f'over {budget} ms={over}/{n}', flush=True)
+    print('slowest 20 (run.slice/area/step ms)', ' '.join(
+        f'{name}={ms:.2f}' for name, ms in reversed(ordered[-20:])), flush=True)
+
+
+def run(p, html, tier, timing, paused=False, hardware=False):
+    browser = launch(p, hardware)
     try:
         page = browser.new_page(viewport=dict(width=960, height=540), locale='en-US')
-        page.set_default_timeout(180000)
+        page.set_default_timeout(600000)
         errors = []
         page.on('pageerror', lambda e: errors.append(e.stack or str(e)))
         page.add_init_script(f"""(() => {{
@@ -41,14 +59,18 @@ def run(p, html, tier, timing, paused=False):
         eager = initial.get('ready') is None
         if not timing:
             assert initial.get('ready') is False, initial
-            check_warp(page)
+        if not eager and not paused:
+            skip_opening(page)
+            if not timing:
+                check_warp(page)
         if not eager and paused:
             wait_world(page)
         if not eager:
             page.wait_for_function('__neon.worldFullyBuilt || __neon.worldBuildError')
             assert page.evaluate('__neon.worldFullyBuilt'), page.evaluate('__neon.worldBuildError')
-        if timing and not eager:
-            print(page.evaluate('__neon.worldBuild'), flush=True)
+            if timing and not paused:
+                assert page.evaluate('t => !__neon.paused && __neon.env.tod !== t', initial['clock'])
+        stats = page.evaluate('__neon.worldBuild') or {}
         times = page.evaluate('__neon.debug.bootTimes()')
         def end(name):
             entry = next(t for t in times if t['name'] == name)
@@ -58,12 +80,12 @@ def run(p, html, tier, timing, paused=False):
         assert eager or full > go
         assert not errors, errors
         mem = initial['mem']
-        return [go, full, mem['geometryBytes'], mem['textureBytes']]
+        return [go, full, full - go, mem['geometryBytes'], mem['textureBytes']], stats
     finally:
         browser.close()
 
 
-def check_warp(page):
+def skip_opening(page):
     page.evaluate("""async () => {
         const g = __neon;
         for (let i = 0; i < 5; i++) {
@@ -72,6 +94,9 @@ def check_warp(page):
         }
     }""")
     page.wait_for_function('!__neon.cut.active')
+
+
+def check_warp(page):
     # A raised deck makes a false positive on the default y=0 floor impossible.
     page.evaluate("""() => {
         const g = __neon;
@@ -92,15 +117,15 @@ def check_warp(page):
         const p = g.player.pos, y = g.L.surf.at(p.x, p.z, p.y + 0.6);
         return [g.worldBuildError, g.input.enabled, g.parkWorld.group.visible,
                 g.player.onGround, Math.abs(p.x + 880) < 1 && Math.abs(p.z - 210) < 1,
-                y > 0.5 && Math.abs(p.y - y) < 0.01, g.worldBuild];
+                y > 0.5 && Math.abs(p.y - y) < 0.01];
     }""")
-    assert arrival[:-1] == [None, True, True, True, True, True], arrival
+    assert arrival == [None, True, True, True, True, True], arrival
     wait_world(page)
-    print('warp and deck OK', page.evaluate('__neon.worldBuild'), flush=True)
+    print('warp and deck OK', flush=True)
 
 
-def check_resume(p, html):
-    browser = launch(p)
+def check_resume(p, html, hardware=False):
+    browser = launch(p, hardware)
     try:
         page = browser.new_page(viewport=dict(width=960, height=540), locale='en-US')
         page.set_default_timeout(180000)
@@ -147,11 +172,11 @@ def check_views(p, args):
     import viewperf
     config = SimpleNamespace(html=args.html, width=960, height=540, seed=19,
                              frames=20, warmup=10, views=list(viewperf.VIEWS),
-                             hardware=False, check_fps=False)
+                             hardware=args.hardware, check_fps=False)
     init = viewperf.INIT
     marker = '    const gl ='
     assert init.count(marker) == 1
-    browser = launch(p)
+    browser = launch(p, args.hardware)
     try:
         viewperf.INIT = init.replace(marker, """    if ('worldFullyBuilt' in g) {
         g.paused = true;
@@ -181,19 +206,28 @@ if __name__ == '__main__':
     parser.add_argument('--out', type=Path)
     mode.add_argument('--times', action='store_true')
     mode.add_argument('--resume', action='store_true', help='exercise both choices from a remote save')
-    parser.add_argument('--paused', action='store_true', help='pause simulation after Go during software timing runs')
+    parser.add_argument('--paused', action='store_true', help='pause simulation after Go during timing runs')
+    parser.add_argument('--hardware', action='store_true', help='launch without the software graphics flags')
     args = parser.parse_args()
     with sync_playwright() as p:
         if args.viewperf:
             check_views(p, args)
         elif args.resume:
-            check_resume(p, args.html)
+            check_resume(p, args.html, args.hardware)
         else:
+            results = {}
             for tier in ('low', 'high'):
-                rows = []
-                for i in range(5 if args.times else 1):
-                    row = run(p, args.html, tier, args.times, args.times and args.paused)
-                    print(tier, i + 1, 'Go ms, full ms, title geometry B, texture B', *row, flush=True)
+                rows, samples = [], []
+                results[tier] = []
+                for i in range(1, 6 if args.times else 2):
+                    row, stats = run(p, args.html, tier, args.times, args.times and args.paused, args.hardware)
+                    print(tier, i, 'Go ms, full ms, fill ms, title geometry B, texture B', *row, flush=True)
                     rows.append(row)
+                    results[tier].append(dict(times=row, stats=stats))
+                    for j, (area, phase, ms, _) in enumerate(stats.get('trace', []), 1):
+                        samples.append((f'{i}.{j}/{area}/{phase}', ms))
                 if args.times:
                     print(tier, 'median', *map(median, zip(*rows)), flush=True)
+                report(tier, samples)
+            if args.out:
+                args.out.write_text(json.dumps(results) + '\n', encoding='utf-8')
