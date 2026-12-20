@@ -16,6 +16,7 @@ import { box, cyl, merge, PI, clamp, damp, timeU, reducedMotion, unseen } from '
 import { LANDMARKS, FOLLOW_PATHS, CAST, STORY_LINE, SIDE_JOBS, COUNTER_LINES_ACT2, BARK_AFTER, PERKS } from './story.js';
 import { PALISADE_COUNTER_LINES, PALISADE_BARK_AFTER } from './palisadeStory.js';
 import { TIDEWELL_COUNTER_LINES, TIDEWELL_BARK_AFTER, TIDEWELL_AMBIENT_LINES } from './tidewellStory.js';
+import { tidewellOfferOpen } from './cityWeek.js';
 import { DAWN_HOUR } from './tidewell.js';
 import { TIDEWELL } from '../world/tidewell.js';
 import { CAST_ROW } from '../actors/blocky.js';
@@ -63,6 +64,7 @@ export function createJobs2(game, scene, hooks) {
   const done = (id) => { const i = STORY_LINE.findIndex((m) => m.id === id); return i >= 0 ? save.story > i : save.side.includes(id); };
   const perk = (id) => save.perks.includes(id);
   const act2 = () => save.story >= 4;
+  const sideEligible = (m) => act2() && !save.side.includes(m.id) && (!m.after || done(m.after));
 
   // ---- props -----------------------------------------------------------------------------------------------
   const P = {};
@@ -706,7 +708,9 @@ export function createJobs2(game, scene, hooks) {
     grant(id) { if (!id || save.perks.includes(id)) return; save.perks.push(id); stats.perks++; applyPerk(id, true); },
     homeDiscount(id) { const h = HOME_OFF[id]; return h && perk(h[0]) ? h[1] : 0; },
     // the side jobs open now (each from its giver's door)
-    sideOpen: () => (act2() ? SIDE_JOBS.filter((m) => !save.side.includes(m.id) && (!m.after || done(m.after))) : []),
+    sideOpen: () => SIDE_JOBS.filter((m) => sideEligible(m) && tidewellOfferOpen(env, m)),
+    // Continue restores an accepted job even if its next offer is closed.
+    resumeSide: (id) => SIDE_JOBS.find((m) => m.id === id && m.resume && sideEligible(m)),
     // the extra people in a room: hidden unless the scene about to play has them, or they live there now
     dress(room, lines) {
       for (const k in room.npc) {
