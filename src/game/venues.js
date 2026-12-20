@@ -42,8 +42,16 @@ export function createVenues(game) {
     salon,
     diner: {
       title: 'SUNSET STRIP DINER', label: 'ORDER',
-      items: () => DINER_MENU, greet: () => say('diner', n++),
-      pick: (o) => feed(o),
+      items: () => game.story.active ? DINER_MENU : [...DINER_MENU, {
+        id: 'cake_run', name: 'TAKE THE CAKE RUN', note: 'Drive a birthday cake to the Moonlite Motor Inn.',
+      }],
+      greet: () => say('diner', n++),
+      pick(o) {
+        if (o.id !== 'cake_run') return feed(o);
+        api.closeMenu();
+        game.story.askCake();
+        return null;
+      },
     },
     twYard: {
       title: 'TIDEWELL REPAIRS', label: 'ASK',
