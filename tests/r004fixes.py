@@ -106,6 +106,63 @@ TOUCH = """() => {
     return [drift,horn,!!helm,album];
 }"""
 
+SLALOM_CAMERA = """touch => {
+    const g = __neon, boats = g.boats, park = g.park, dt = 1/30;
+    const ctl = {throttle: 0, steer: 0, up: false};
+    const state = () => park.debug.state().slalom;
+    function place(gate, offset) {
+        const [x, z, yaw] = park.debug.slalomGate(gate);
+        boats.debug.put(x + offset*Math.sin(yaw), z + offset*Math.cos(yaw), yaw);
+        park.update(dt);
+        return yaw;
+    }
+    function key(code) {
+        for (const type of ['keydown', 'keyup']) window.dispatchEvent(new KeyboardEvent(type, {code}));
+        g.input.endFrame();
+    }
+    function cameraButton() {
+        g.touch.update();
+        const button = document.querySelector('#tbtns [aria-label="CAMERA"]');
+        if (button) {
+            for (const type of ['pointerdown', 'pointerup']) {
+                button.dispatchEvent(new PointerEvent(type, {pointerId: 7, pointerType: 'touch'}));
+            }
+        }
+        g.input.endFrame();
+    }
+
+    g.debug.leave();
+    boats.debug.rent(3);
+    g.touch.setMode(touch ? 'touch' : 'keys', false);
+    place(0, -3);
+    place(0, 3);
+    const yaw = place(1, -10), before = state(), v = g.vehicle;
+    const start = [v.x, v.z];
+    Object.assign(v, {vx: 10*Math.sin(yaw), vz: 10*Math.cos(yaw), speed: 10});
+    if (touch) cameraButton(); else key('KeyB');
+    const opened = park.camOn;
+    for (let i = 0; i < 60; i++) {
+        boats.update(dt, ctl);
+        park.update(dt);
+    }
+    const during = state(), distance = Math.hypot(v.x - start[0], v.z - start[1]);
+    key('Escape');
+    boats.update(dt, ctl);
+    park.update(dt);
+    const after = state();
+
+    // Leaving while a view is open must also clear the previous position.
+    place(0, -3);
+    key('KeyL');
+    g.debug.leave();
+    park.update(dt);
+    const cancelled = !state();
+    key('Escape');
+    g.vehicle = v;
+    place(0, 3);
+    return {opened, distance, before, during, after, cancelled, noNewRun: !state()};
+}"""
+
 LEAP = """hz => {
     const g=__neon, d=g.debug, br=g.lantern.debug, b=br.state()[0], dt=1/hz;
     d.leave(); d.foot(40,0,400);
@@ -420,6 +477,17 @@ def fixes(page, check):
     check('rotated dressing footprints and region exclusions', js(DRESSING), [])
     check('muzzle matches barrel on street, terrace and summit', js(TANK), [True]*3)
     check('touch drift, horn, helm camera and album', js(TOUCH), [True]*4)
+    for touch in (True, False):
+        reset()
+        mode = 'touch' if touch else 'keyboard'
+        slalom = js(SLALOM_CAMERA, touch)
+        print(f'{mode} slalom camera', slalom)
+        check(f'{mode} camera opens and the boat cruises', slalom['opened'] and slalom['distance'] > 10)
+        check(f'{mode} camera charges two seconds and counts one ring',
+              [slalom['before'], slalom['during']], [{'t': 0.03, 'next': 1}, {'t': 2.03, 'next': 2}])
+        check(f'{mode} camera closes without a catch-up crossing', slalom['after'], {'t': 2.07, 'next': 2})
+        check(f'{mode} departure clears the run and the previous position',
+              [slalom['cancelled'], slalom['noNewRun']], [True, True])
     reset()
     check('street, terrace, summit targets, slope impact and deck clearance', js(IMPACTS), [True]*5)
     for hz in (30, 15):

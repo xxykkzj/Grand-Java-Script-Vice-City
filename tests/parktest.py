@@ -123,20 +123,33 @@ with sync_playwright() as p:
     fan=J("(()=>{const v=__neon.vehicle;return v&&v.parts&&[+v.fanSpin.toFixed(1), +v.parts.fan.rotation.z.toFixed(2), +v.rudder.toFixed(2)]})()")
     J(f"{B}.sim(0.6, 1, 1)"); fan2=J("(()=>{const v=__neon.vehicle;return v&&v.parts&&[+v.fanSpin.toFixed(1), +v.parts.fan.rotation.z.toFixed(2), +v.rudder.toFixed(2)]})()")
     ok('fan spins, rudders turn', fan2 and fan2[0]>20 and abs(fan2[2])>0.2, [fan, fan2])
-    # --- the slalom: through every ring in order (the boat is placed either side of each ring, a frame apart)
-    # The crossing detector needs a game update on each side, even below 1 fps.
-    J("""async () => {
-        const g = __neon;
-        for (let i = 0; i < 9; i++) {
-            const [x, z, yaw] = g.debug.park.slalomGate(i);
+    # Drive the fixture positions at 15 m/s in fixed 30 Hz steps, independent of rendering speed.
+    run_slalom = """withAlbum => {
+        const g = __neon, park = g.park, dt = 1/30;
+        const cash = g.money;
+        let previous, run;
+        for (let i = 0, gate; (gate = park.debug.slalomGate(i)); i++) {
+            const [x, z, yaw] = gate;
             for (const offset of [-3, 3]) {
-                g.boats.debug.put(x + offset * Math.sin(yaw), z + offset * Math.cos(yaw), yaw);
-                await new Promise(requestAnimationFrame);
+                const px = x + offset * Math.sin(yaw), pz = z + offset * Math.cos(yaw);
+                const [fromX, fromZ] = previous || [px, pz];
+                const steps = Math.max(1, Math.ceil(Math.hypot(px - fromX, pz - fromZ) / 0.5));
+                for (let step = 1; step <= steps; step++) {
+                    const f = step / steps;
+                    g.boats.debug.put(fromX + (px - fromX)*f, fromZ + (pz - fromZ)*f, yaw);
+                    park.update(dt);
+                    run ||= park.S.slalom;
+                }
+                previous = [px, pz];
+                if (withAlbum && i === 1) park.debug.key('KeyL');
             }
         }
-    }""")
-    st=J(f"{D}.park.state()")
-    ok('slalom completes with a time', st['park']['best'].get('slalom',0)>0, {'best': st['park']['best'], 'toast': J("document.getElementById('toast').textContent")})
+        return {best: {...g.save.park.best}, missed: run?.missed, finished: !park.S.slalom, award: g.money - cash};
+    }"""
+    first = J(run_slalom, True)
+    best = first['best'].get('slalom', 0)
+    ok('slalom finishes without misses and pays the first prize', first['finished'] and
+       first.get('missed') == 0 and best > 1 and first['best'].get('last') == best and first['award'] == 500, first)
     J(f"{B}.e()"); time.sleep(0.5)
     # --- Ranger Sunny
     J(f"{D}.time(10)"); J(f"{D}.park.sunny()"); time.sleep(1.2)
@@ -239,6 +252,17 @@ with sync_playwright() as p:
     J(f"__neon.camera.position.set(-1007, 2, 336); {D}.time(22); __neon.env.setWeather('clear'); Object.assign(__neon.env.w, {{cloud:0.1,rain:0,fog:0}}); __neon.env.update(0); __neon.parkWorld.update(__neon.camera, 0)")
     night_fire=J("__neon.parkWorld.campState.fire.lit")
     ok('clearing campfire is night-only', (not day_fire) and bool(night_fire), {'day': day_fire, 'night': night_fire})
+    pg.reload(timeout=180000)
+    pg.wait_for_function("""window.__neon?.debug && !document.querySelector('#go').disabled &&
+        document.querySelector('#go').offsetParent""", timeout=180000)
+    J("document.querySelector('#go').click()")
+    pg.wait_for_function('__neon.started && __neon.saves.stats.restored', timeout=180000)
+    restored = J("__neon.save.park.best")
+    ok('Continue retains both slalom records', best > 1 and restored == first['best'], restored)
+    J(f"{D}.leave(); {B}.rent(3)")
+    repeat = J(run_slalom, False)
+    ok('an equal slalom run pays no second first prize',
+       best > 1 and repeat == {**first, 'award': 0}, repeat)
     ok('no page errors', not errs, errs[:10])
     print('errors', errs[:10])
     b.close()
