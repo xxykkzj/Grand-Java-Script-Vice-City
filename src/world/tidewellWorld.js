@@ -280,9 +280,9 @@ function farBoxes() {
 function lightPlan(roads) {
   const pools = [], posts = [];
   const add = (x, z, color = AMBER, radius = 22, strength = 0.72) => pools.push({ x, z, color, radius, strength });
-  const streetPost = (x, z, dx, dz, side, offset) => {
+  const streetPost = (x, z, dx, dz, side, offset, movableForSpur = false) => {
     const px = x - side * dz * offset, pz = z + side * dx * offset;
-    posts.push([px, pz, Math.atan2(x - px, z - pz)]);
+    posts.push({ x: px, z: pz, yaw: Math.atan2(x - px, z - pz), movableForSpur });
   };
   let side = 1;
   for (let s = joins[0] + 14; s < joins[1]; s += 33) {
@@ -295,14 +295,17 @@ function lightPlan(roads) {
     const [x, z] = mainAt(s);
     if (!pools.some(p => Math.hypot(p.x - x, p.z - z) < 8)) add(x, z, AMBER, 20, 0.46);
   }
-  for (const { pts } of [market, loop]) {
+  for (const street of [market, loop]) {
+    const { pts } = street;
+    // Keep Market's curb lighting until T-037 can relocate fixtures along the chosen spur.
+    const movableForSpur = street === market;
     let travelled = 0, next = 17;
     for (let i = 1; i < pts.length; i++) {
       const a = pts[i - 1], b = pts[i], { dx, dz, len } = direction(a, b);
       while (next < travelled + len) {
         const [x, z] = mix(a, b, (next - travelled) / len);
         add(x, z);
-        if (next + 5 < travelled + len) streetPost(x, z, dx, dz, 1, 5.1);
+        if (next + 5 < travelled + len) streetPost(x, z, dx, dz, 1, 5.1, movableForSpur);
         next += 33;
       }
       travelled += len;
@@ -463,14 +466,14 @@ export function* buildTidewell({ scene, L }) {
     }
     return r;
   };
-  function place(factory, x, z, yaw, y, tag) {
+  function place(factory, x, z, yaw, y, tag, flags) {
     const c = Math.cos(yaw), s = Math.sin(yaw);
     const world = ([u, v, w]) => [x + u * c + w * s, y + v, z - u * s + w * c];
     for (const [x0, x1, z0, z1, h] of FOOTPRINTS[tag]) {
       const corners = rectangle([x0, x1, z0, z1]).map(([u, w]) => world([u, 0, w]));
       const xs = corners.map(p => p[0]), zs = corners.map(p => p[2]);
       solids.push({ x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs),
-        h: y + h, tidewell: true, tag });
+        h: y + h, tidewell: true, tag, ...flags });
     }
     pieces.push({ factory, x, y, z, yaw, tag, world });
     return world;
@@ -488,9 +491,9 @@ export function* buildTidewell({ scene, L }) {
     const p = pointAt(LANTERN, LANTERN.vs[i]);
     place(M.gateway, ...anchor, Math.atan2(p.ux, p.uz), 0, 'gate');
   }
-  for (const [x, z, yaw] of posts) {
+  for (const { x, z, yaw, movableForSpur } of posts) {
     if (solids.some(b => x + 0.4 > b.x0 && x - 0.4 < b.x1 && z + 0.4 > b.z0 && z - 0.4 < b.z1)) continue;
-    place(M.streetLamp, x, z, yaw, 0.16, 'street lamp');
+    place(M.streetLamp, x, z, yaw, 0.16, 'street lamp', { movableForSpur });
   }
   for (const [x, z] of green) place(M.inletLamp, x, z, 0, 0, 'inlet lamp');
 

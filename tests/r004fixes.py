@@ -319,6 +319,56 @@ WRECK = """() => {
     return [blocked,raised,!!bailed,down,boat,requested,car,!!v.sink && !v.off];
 }"""
 
+TANK_LIFT = """() => {
+    const g = __neon, d = g.debug, br = g.lantern.debug, spans = br.state(), rows = [];
+    d.leave(); d.foot(-10, 0, 67);
+    for (const c of g.vehicles.cars) {
+        const h = br.hit(c.x, c.z);
+        if (h && spans.some(b => Math.abs(h.s - b.s) < 80)) c.off = true;
+    }
+    for (const boat of g.boats.boats) boat.off = true;
+    const boat = {type: 'ski', off: true, vx: 0, vz: 0};
+    g.boats.boats.push(boat);
+
+    for (const [index, b] of spans.entries()) {
+        const deck = br.point(b.s), gate = br.point(b.gates[0] - 1), exit = br.point(b.stops[1] + 8);
+        Object.assign(boat, {x: deck.x - 25 * deck.uz, z: deck.z + 25 * deck.ux});
+        for (const source of ['approaching boat', 'boat horn', 'driver horn', 'timed request']) {
+            br.tick(40);
+            if (source === 'timed request') {
+                // Arrive after the warning begins and stay past the request timer.
+                br.ask(b.id, 3);
+                br.tick(1);
+            }
+            const tank = g.vehicles.spawnTank(deck.x, deck.z, Math.atan2(deck.ux, deck.uz), deck.y);
+            if (source === 'approaching boat') boat.off = false;
+            if (source === 'boat horn') {
+                d.drive(tank);
+                g.boats.onHorn(boat);
+            }
+            let driver;
+            if (source === 'driver horn') {
+                driver = d.car(d.asType('sedan', gate.x, gate.z, Math.atan2(gate.ux, gate.uz)));
+                d.drive(driver);
+                g.input.vkey('KeyB', true);
+                g.lantern.update(1 / 30);
+                g.input.endFrame();
+                g.input.vkey('KeyB', false);
+            }
+            const blocked = br.tick(5)[index];
+            d.put(tank, exit.x, exit.z);
+            const clear = br.tick(7)[index];
+            rows.push([b.id, source, blocked.state, blocked.lift, clear.state, clear.lift]);
+            boat.off = true;
+            d.leave(); d.foot(-10, 0, 67);
+            if (driver) driver.off = true;
+            g.vehicles.removeTank();
+        }
+    }
+    g.boats.boats.pop();
+    return rows;
+}"""
+
 SUNNY = """() => {
     const g=__neon, p=g.park.debug, old=setTimeout, toast=g.hud.toast, seen=[];
     const album=g.save.park.album;
@@ -557,6 +607,9 @@ def fixes(page, check):
     check('same saved balance at 20, 30, 60 and 120 Hz', len(set(balances)), 1)
     reset()
     check('map after saved jump', js(MAP), [12,12,40,440,True])
+    reset()
+    for span, source, *states in js(TANK_LIFT):
+        check(f'{span} {source} waits for the tank to clear', states, ['warning', 0, 'open', 1])
 
 
 if __name__ == '__main__':
