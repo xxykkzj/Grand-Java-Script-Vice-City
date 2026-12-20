@@ -7,9 +7,9 @@ This protocol lets several agents (Claude Code, Codex, Gemini/Antigravity, plus 
 | Role | Who (default) | Does |
 | --- | --- | --- |
 | **Owner** | the human | Sets the direction, has the final say on look and feel and on the rules, relays work to agents that can't read the repo by themselves. |
-| **Lead** | Claude (the "founder" seat) | Owns the roadmap and the board, splits work into tasks with briefs and acceptance criteria, assigns them, reviews handoffs and diffs, decides, merges. Writes code itself only for small fixes, integration glue or when a task is blocked, so its context stays free for decisions. Decides and merges PRs on its own (the owner's standing authorisation, 2026-12-14), and **reviews every open PR whenever it is active, without being asked** (the owner, 2026-12-16). |
-| **Dispatcher** | a Claude Code session on the owner's computer | Relays queued tasks to Codex and Antigravity through agent-cast, verifies, opens PRs. Never merges. See `docs/collab/DISPATCHER.md`. |
-| **Integrator** | the lead, unless it hands this over | Merges feature branches, rebuilds `dist/`, runs the full checks, deploys. The only role that commits `dist/index.html`. |
+| **Lead** | Claude (the "founder" seat) | Owns the roadmap and the board, splits work into tasks with briefs and acceptance criteria, assigns them, reviews handoffs and diffs, decides, merges. Writes code itself only for small fixes, integration glue or when a task is blocked, so its context stays free for decisions. Decides designs (D-xxx), reviews ("Lead's decisions"), scope and priorities. Since 2026-12-20 merging is the dispatcher's (below), so the lead reads LOG for `→ lead` items whenever it's active, and audits merged work through the periodic Astra reviews. |
+| **Dispatcher** | a Claude Code session on the owner's computer | Relays queued tasks to Codex and Antigravity through agent-cast, verifies, opens PRs, and **merges them as the integrator** (since 2026-12-20). See `docs/collab/DISPATCHER.md`. |
+| **Integrator** | the dispatcher (handed over by the owner, 2026-12-20) | Merges feature branches, rebuilds `dist/`, runs the full checks, deploys. The only role that commits `dist/index.html`. |
 | **Builder** | Antigravity for the heavy lifting (models, whole districts, big content); Codex for systems, wiring and tests | Implements one claimed task on its own branch. |
 | **Content author** | e.g. Gemini | Writes self-contained files from a brief (`docs/*_BRIEF.md`, task briefs in `docs/collab/briefs/`; delivered briefs move to `docs/archive/briefs/`): models, scripts, lines, data. Never edits existing files. |
 | **Reviewer / advisor** | any agent other than the builder (e.g. ChatGPT via its GitHub connector) | Reads a branch's diff and leaves findings in the handoff (see §6). Cross-model review is encouraged. |
@@ -119,7 +119,7 @@ Agents don't read the archive unless their task links to it.
 
 1. Read the handoff and diff; check that only the claimed files changed.
 2. Merge `main` into the branch, or rebase it. Resolve shared-file hooks.
-3. **Trust the verified numbers; don't repeat them** (owner, 12-20). The member's own run, the dispatcher's spot-check on the branch merged with main, and the CI run on the PR (`.github/workflows/tests.yml`) are the checks. The lead runs tests itself only when:
+3. **Trust the verified numbers; don't repeat them** (owner, 12-20). The member's own run, the dispatcher's spot-check on the branch merged with main, and the CI run on the PR (`.github/workflows/tests.yml`) are the checks. The integrator runs tests itself only when:
    - it resolved a conflict by hand: `npm run build` plus smoke and the tests of the files it touched;
    - the reported numbers disagree with each other or with CI;
    - something the owner reported is being fixed.

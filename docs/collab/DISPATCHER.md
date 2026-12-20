@@ -1,8 +1,20 @@
 # Dispatcher: a local Claude Code that hands tasks to Codex and Antigravity
 
-The **lead** (Claude in the cloud) plans, writes briefs, reviews and merges. It can't reach the owner's computer, so a **dispatcher** does the hands-on relay there: a Claude Code session on the owner's Windows machine, using the **agent-cast** skill to drive the Codex and Antigravity installs already signed in on that machine.
+The **lead** (Claude in the cloud) plans, writes briefs and decides designs and reviews. It can't reach the owner's computer, so a **dispatcher** does the hands-on relay there: a Claude Code session on the owner's Windows machine, using the **agent-cast** skill to drive the Codex and Antigravity installs already signed in on that machine.
 
-The dispatcher **does not** set priorities, merge PRs, push code to `main`, or change `AGENTS.md`/`COLLAB.md`. It may push only board claims and LOG lines to `main`.
+**Since 2026-12-20 the dispatcher is also the integrator** (the owner: "merging goes to the dispatcher, so I don't have to remind the lead"). It merges PRs, resolves conflicts, rebuilds and commits `dist/index.html` on `main`, archives handoffs, and keeps BOARD, LOG and CHANGELOG, following COLLAB §9.
+- **It merges a PR when:**
+  - CI is green, or the only red is a known `continue-on-error` job;
+  - its own spot-check on the branch merged with main passed;
+  - only the claimed files changed.
+- **It turns review findings into tasks** when the mapping is obvious: a finding with a named fix and file becomes a board line for the suggested owner.
+- **It asks the lead** (a LOG line `→ lead`; the lead reads LOG whenever it's active) for:
+  - design decisions (D-xxx), changes of scope, priorities or phases;
+  - anything touching `AGENTS.md`/`COLLAB.md` rules;
+  - a fourth fixing round;
+  - two reviews that disagree.
+- **It asks the owner directly** for the owner's own choices (taste, the target device, names, what's in or out).
+- It still never force-pushes or rewrites `main`.
 
 ## One-time setup (Windows, PowerShell)
 ```powershell
@@ -97,10 +109,10 @@ The lead keeps an ordered **Dispatch queue** at the bottom of `docs/collab/BOARD
    - **Timing gates** (probe budgets, p50/p95): run them with no other browser job going, write the CPU load next to the number, and call a timing failure only on an idle PC. The calls/triangles gates are not affected.
    - A member's "N/N passed" is a claim: PR bodies label each number as the member's or yours, and the task's own test is always one you reran. If a task changes what a generator produces (e.g. `strings.en.json`), regenerate it in the same PR.
 
-   Fix small gaps yourself, or send it back with `run work ... --resume <session id> --allow-dirty` (at most 2 fixing rounds; a round that only measures doesn't count; past 2, ask the lead in LOG).
+   Fix small gaps yourself, or send it back with `run work ... --resume <session id> --allow-dirty` (at most 3 fixing rounds; a round that only measures doesn't count; past 3, ask the lead in LOG).
 6. **Cross-review (optional, for code tasks):** run `py -3 $CAST run review ..\gjsvc-T-xxx "review this change against the brief" --to <the other member> --diff origin/main --me claude` and paste its findings under the handoff's Review heading as "advisory review".
 7. **Ship:** commit in the worktree (`T-xxx <title>` with the member named, and the member's co-author trailer as the last lines of the message, so GitHub credits it: Codex `Co-authored-by: Codex <noreply@openai.com>`; antigravity `Co-authored-by: gemini-code-assist[bot] <176961590+gemini-code-assist[bot]@users.noreply.github.com>`, never `antigravity@google.com`, which belongs to a stranger's account; see `AGENTS.md` "Commit credit"), `git push -u origin HEAD`, then `gh pr create --base main --title "T-xxx <title>" --body-file docs/collab/handoffs/T-xxx-<short>.md`. Set the board status to `review` and add a LOG line with the PR link.
-8. **Clean up** after the lead merges: `git worktree remove ..\gjsvc-T-xxx`.
+8. **Clean up** after the merge: `git worktree remove ..\gjsvc-T-xxx`.
 
 ## Usage: don't burn through a subscription
 - **Codex:** after every Codex run, read the newest `token_count` event in `~\.codex\sessions\**\*.jsonl`, under `payload.rate_limits`:
@@ -136,4 +148,4 @@ The lead keeps an ordered **Dispatch queue** at the bottom of `docs/collab/BOARD
 - **Known flaky (ignore when it is the only failure, note it in the PR):** `tests/bridgetest.py` timing out at line 62 (`!__neon.saves.unsafe()`), and parktest's "airboat engine sound profile".
 - **A member fails twice:** set the task to `blocked` with the reason in LOG, and move on to the next entry.
 - **Anything that needs the owner** (a sign-in, a design choice, a cost decision): write it in LOG with `@owner` and stop that task.
-- **Never** force-push, never rewrite `main`, never merge.
+- **Never** force-push, never rewrite `main`. Merge only as the integrator rules above allow.
