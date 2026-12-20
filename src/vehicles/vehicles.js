@@ -2,7 +2,7 @@
 import { phases } from '../app/boot.js';
 import * as THREE from 'three';
 import { clamp, damp, angleDelta, pushOut, nextSolidIndex, PI, reducedMotion, nightU, wetU, rng } from '../core/util.js';
-import { clampToWorld, seaPull } from '../world/layout.js';
+import { clampToWorld, HX, pastWestSeawall, seaPull } from '../world/layout.js';
 import { carGeometry, carGlassGeometry, patrolKitGeometry, tankGeometry, heliGeometry, bikeGeometry } from './models.js';
 import { kitGeometry, kitPaint } from '../world/kits.js';
 import { createGlow } from '../world/glow.js';
@@ -410,13 +410,18 @@ export function createVehicles(scene, L, fx, audio) {
     return hit;
   }
   // keep every circle inside the world (seawall, beach, pier, causeway)
-  function clampShape(c) {
+  function clampShape(c, px, pz) {
     let hit = false;
     // out of reach of the seawall unless you hit it very hard; the pier rail gives at modest speed; the beach runs on into the sea
     // (game/sinking.js takes over once something is in the water). Traffic stays on its lanes: it never goes in.
-    const sp = Math.hypot(c.vx, c.vz), wf = c.ai ? 0 : 1 | (sp > 8 ? 2 : 0) | (sp > 22 ? 4 : 0);
-    for (const [off, r] of SHAPES[c.shape || c.kind] || SHAPES.car) {
-      tp.x = c.x + Math.sin(c.yaw) * off; tp.z = c.z + Math.cos(c.yaw) * off;
+    const kind = c.shape || c.kind, shape = SHAPES[kind] || SHAPES.car;
+    const fx = Math.sin(c.yaw), fz = Math.cos(c.yaw), sp = Math.hypot(c.vx, c.vz);
+    // Once a circle is over the west wall, rolling drag must not make the trailing circles hit it again.
+    const clearingWestWall = !c.ai && sp <= 22 && c.vx < 0 && Math.abs(px + HX) < (REACH[kind] || REACH.car) + 2
+      && shape.some(([off]) => pastWestSeawall(px + fx * off, pz + fz * off));
+    const wf = c.ai ? 0 : 1 | (sp > 8 ? 2 : 0) | (sp > 22 || clearingWestWall ? 4 : 0);
+    for (const [off, r] of shape) {
+      tp.x = c.x + fx * off; tp.z = c.z + fz * off;
       const x0 = tp.x, z0 = tp.z;
       if (clampToWorld(tp, Math.min(r, 1), wf)) {
         hit = true;
@@ -683,7 +688,7 @@ export function createVehicles(scene, L, fx, audio) {
     hitSolids(c, 0.35);
     if (c.impact > 0 && api.onImpact) api.onImpact(c, c.impact, null);
     if (B && c.driven && sp0 - Math.hypot(c.vx, c.vz) > 11 && api.onThrow) api.onThrow(c, sp0);
-    clampShape(c);
+    clampShape(c, px, pz);
     // a push-out (a retaining wall, the world's edge) must never leave the car buried in a bank higher than it
     // stands, out of reach of its own climb check (the owner, 12-18: stuck inside a Palisade hillside); go back
     // to where this frame started instead
