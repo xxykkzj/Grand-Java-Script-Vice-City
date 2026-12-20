@@ -2,6 +2,7 @@
 
 `date · id · what · where`. Details are in the linked handoff or review; the full history is in git.
 
+- 2026-12-20 · T-072 · Wayfinding models: double-notch arrow and destination panel · PR #123
 - 2026-12-20 · TW6 · Tidewell town assembled off-line · PR #119
 - 2026-12-20 · CI-006 · Go easy on the owner's PC: at most 2 browser tests at once (dispatcher) · PR #118
 - 2026-12-20 · T-066 · Address data bound to REGION · PR #117
