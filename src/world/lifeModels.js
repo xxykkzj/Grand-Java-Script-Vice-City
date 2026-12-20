@@ -26,6 +26,7 @@
  */
 
 import * as THREE from 'three';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { box, cyl, merge, nightU, PI } from '../core/util.js';
 import { shaped } from '../vehicles/models.js';
 
@@ -102,6 +103,14 @@ function emptyGeometry() {
 
 function finalizeParts(list) {
   return list.length ? merge(list) : emptyGeometry();
+}
+
+function indexParts(list) {
+  const geometry = finalizeParts(list);
+  // Share duplicate triangle corners while keeping face normals and colours for the room bake.
+  const indexed = mergeVertices(geometry, 1e-8);
+  geometry.dispose();
+  return indexed;
 }
 
 function discPool(x, y, z, r, hex, k, axis = 'y') {
@@ -593,7 +602,7 @@ export function sunburstRoom(opts = {}) {
   }
   pools.push(discPool(standX + 0.55, 0.015, standZ, 1.45, '#ffbe6b', 0.45));
 
-  // --- Shared English Painted Boards (1 single 512x256 CanvasTexture = 0.50 MiB) ---
+  // --- Shared English Painted Boards (512x256 layout, rasterised at 448x224) ---
   boardEntries.push(
     // 1. Main Bodega header sign over the back counter
     {
@@ -641,12 +650,12 @@ export function sunburstRoom(opts = {}) {
   return {
     key: 'sunburst',
     hx, hz, h,
-    solid: finalizeParts(solid),
-    neon: finalizeParts(neon),
-    boards: { width: 512, height: 256, entries: boardEntries },
+    solid: indexParts(solid),
+    neon: indexParts(neon),
+    boards: { width: 512, height: 256, scale: 7 / 8, entries: boardEntries },
     props: {
       produceDisplay: {
-        geometry: finalizeParts(produceDisplayParts),
+        geometry: indexParts(produceDisplayParts),
         at: [cntX - 0.42, 1.02, cntZ + 0.04],
       },
     },
@@ -1497,7 +1506,7 @@ function emissiveCanvasMaterial(canvas, cacheKey, { unlit = false } = {}) {
 
 /**
  * Paint ONE shared procedural CanvasTexture atlas for a room kit's `boards` spec
- * (`{ width, height, entries }`) and return ONE single-sided Mesh (1 draw call).
+ * (`{ width, height, scale?, entries }`) and return ONE single-sided Mesh (1 draw call).
  * Pass `{ unlit: true }` in game/interiors.js (unlit baked rooms); omit in Model Lab
  * so boards stay balanced by day and glow legibly at night.
  */
@@ -1505,10 +1514,13 @@ export function lifeBoardsMesh(boardSpec, opts = {}) {
   if (!boardSpec || !boardSpec.entries || !boardSpec.entries.length) return null;
   const W = boardSpec.width || 512;
   const H = boardSpec.height || 256;
+  const scale = boardSpec.scale ?? 1;
   const cv = document.createElement('canvas');
-  cv.width = W;
-  cv.height = H;
+  cv.width = W * scale;
+  cv.height = H * scale;
   const ctx = cv.getContext('2d');
+  // Draw and map UVs in the authored layout so the signs keep their proportions.
+  ctx.scale(cv.width / W, cv.height / H);
   ctx.fillStyle = PAL.ink;
   ctx.fillRect(0, 0, W, H);
 
@@ -1566,7 +1578,7 @@ export function lifeBoardsMesh(boardSpec, opts = {}) {
     geometry,
     material,
     texture,
-    textureBytes: W * H * 4,
+    textureBytes: cv.width * cv.height * 4,
     dispose() {
       geometry.dispose();
       material.dispose();
