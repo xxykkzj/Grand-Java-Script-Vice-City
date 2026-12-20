@@ -456,11 +456,14 @@ export function buildLantern(scene, L) {
     if (v) return !v.boat && !v.sink && v.y > -0.3 && v.y < 5 && betweenGates(b, v.x, v.z);
     return p.y > -0.3 && betweenGates(b, p.x, p.z);
   };
-  // the deck between the barriers is clear of cars and of you
+  // All lift requests wait here for the deck between the barriers to clear.
   const clearOf = (b) => {
     if (game) {
       // A swimmer beside a pier is within the traffic buffer but below the deck.
       if (!game.vehicle && playerOnDeck(b)) return false;
+      // The tank is stored separately from the car pool, even when parked.
+      const tank = game.vehicles.tank;
+      if (tank && !tank.off && !tank.sink && tank.y > -0.3 && betweenGates(b, tank.x, tank.z)) return false;
       for (const c of game.vehicles.cars) {
         if (c.off || c.sink) continue;
         // A driver can pull right up to the gate, still six metres short of the hinge.
