@@ -227,7 +227,7 @@ export function createPeds(scene, R, grid, game) {
       shadow.setMatrixAt(i, M.makeTranslation(p.x, gy + 0.03, p.z));
       return;
     }
-    const g = p.evt && p.state !== DOWN ? p.evt.gesture : p.routine?.gesture;
+    const g = p.serviceWalk?.gesture || (p.evt && p.state !== DOWN ? p.evt.gesture : p.routine?.gesture);
     const fist = p.state === FIST || g === 'fist' ? -2.4 + Math.sin((p.t || p.phase) * 16) * 0.35 : g === 'wave' ? -2.7 + Math.sin(p.phase * 4) * 0.35 : g === 'point' ? -1.5 : g === 'stretch' ? -2.6 : g === 'bag' ? -0.5 : p.leash && p.state === WALK ? -0.75 : 0;
     const flail = p.state === DOWN ? 2.6 : p.state === LIE ? 2.9 : 0;
     // in the rain: an umbrella held up in the right hand (walking, waiting, standing about); none on the beach
@@ -692,28 +692,28 @@ export function createPeds(scene, R, grid, game) {
     // someone left far behind (the other district) goes home, so they can come out again near you
     if (active >= target) {
       const f = game.focus();
-      const far = peds.find((p) => !p.off && !p.routine && !p.evtLock && p.state !== DOWN && Math.hypot(p.x - f.x, p.z - f.z) > 340);
+      const far = peds.find((p) => !p.off && !p.routine && !p.serviceWalk && !p.evtLock && p.state !== DOWN && Math.hypot(p.x - f.x, p.z - f.z) > 340);
       if (far) { release(far); active--; return; }
     }
     if (active > target) {
       // send home someone out of sight; people standing in the "wrong" place for the hour go first
       let best = null, bs = -1;
       for (const p of peds) {
-        if (p.off || p.routine || p.state === DOWN || p.state === FIST || p.evtLock || !hid(p.x, p.z, 45)) continue;
+        if (p.off || p.routine || p.serviceWalk || p.state === DOWN || p.state === FIST || p.evtLock || !hid(p.x, p.z, 45)) continue;
         const wrong = p.hang && ((p.hang.kind === 'shelter' && rainK < 0.15) || (p.hang.kind === 'beach' && !day) || (p.hang.kind === 'seat' && !day && p.state === SIT && (p.sitK === 'lounger' || p.sitK === 'towel')) || (p.hang.kind !== 'beach' && p.hang.kind !== 'seat' && !night));
         const sc = Math.random() + (wrong ? 2 : 0);
         if (sc > bs) { bs = sc; best = p; }
       }
       if (best) { release(best); active--; }
     } else if (active < target) {
-      const p = peds.find((k) => k.off);
+      const p = peds.find((k) => k.off && !k.routine);
       if (p && spawn(p)) active++;
     } else if (churnT <= 0) {
       // slow turnover so the crowd drifts towards the club at night and the beach by day
       churnT = 4;
       const p = peds[Math.floor(Math.random() * N)];
       const wrong = !p.off && (p.hang ? (p.hang.kind === 'shelter' ? rainK < 0.15 : p.hang.kind === 'beach' ? !day : p.hang.kind === 'seat' ? Math.random() < 0.3 : !night) : (night || day) && Math.random() < 0.35);
-      if (wrong && !p.routine && !p.evtLock && p.state !== DOWN && p.state !== FIST && hid(p.x, p.z, 45)) { release(p); spawn(p); }
+      if (wrong && !p.routine && !p.serviceWalk && !p.evtLock && p.state !== DOWN && p.state !== FIST && hid(p.x, p.z, 45)) { release(p); spawn(p); }
     }
   }
 
@@ -739,7 +739,7 @@ export function createPeds(scene, R, grid, game) {
     borrow(count) {
       const slots = [];
       for (const p of peds) {
-        if (p.evt || p.evtLock || p.hang || p.routine || p.flee > 0 || p.state !== WALK) continue;
+        if (p.evt || p.evtLock || p.hang || p.routine || p.serviceWalk || p.flee > 0 || p.state !== WALK) continue;
         if (p.off ? active + slots.filter(s => s.off).length >= target : !routineHidden(p)) continue;
         slots.push(p);
         if (slots.length === count) break;
@@ -789,6 +789,40 @@ export function createPeds(scene, R, grid, game) {
   const all = () => (beach.on ? [...peds, ...beach.list] : peds);
   const api = {
     peds, count: N, beach, routines, carStats: stats, collide: true, avoidProps: true, props: PROPS,
+    // A person leaving a vehicle borrows a hidden slot within the crowd target.
+    serviceActor(at, colors) {
+      const p = active < target && peds.find(p => p.off && !p.routine)
+        || peds.find(p => !p.off && !p.routine && !p.serviceWalk && !p.hang && !p.evtLock &&
+          p.state === WALK && p.flee <= 0 && routineHidden(p));
+      if (!p) return null;
+      if (p.off) active++;
+      dress(p);
+      Object.assign(p, { x: at.x, z: at.z, gy: 0, off: false, v: 0, tilt: 0, flee: 0, hat: false });
+      if (colors) {
+        const { i } = p;
+        torso.setColorAt(i, col.set(colors.top)); xT.b(i, colors.legs); xT.c(i, colors.top);
+        head.setColorAt(i, col.set(colors.skin));
+        api.restyle(p, { style: 'crew', color: 'black' });
+        for (let k = 0; k < 4; k++) {
+          const cloth = k < 2 ? colors.legs : colors.top;
+          limb.setColorAt(i * 4 + k, col.set(cloth));
+          xL.b(i * 4 + k, cloth); xL.c(i * 4 + k, k < 2 ? '#2d2636' : colors.skin);
+        }
+      }
+      return p;
+    },
+    canBoard(p) {
+      return p && !p.off && !p.hang && !p.evtLock && !p.serviceWalk && p.flee <= 0 &&
+        (p.state === WALK || p.state === WAIT);
+    },
+    endServiceWalk(p, arrived) {
+      p.serviceWalk = null;
+      if (arrived) {
+        if (p.routine) p.routine.done = true;
+        despawn(p);
+        active--;
+      } else if (!p.off && !p.routine) rejoin(p);
+    },
     // give someone a particular look (automated checks, the line-up): { style, color, facial, fem, hat, face }
     restyle(p, o) {
       const fem = !!o.fem, face = o.face ?? (fem ? CROWD_F : CROWD_M)[p.i % (fem ? CROWD_F.length : CROWD_M.length)];
@@ -844,7 +878,7 @@ export function createPeds(scene, R, grid, game) {
     walkers(x, z, rmin, rmax) {
       const out = [];
       for (const p of peds) {
-        if (p.off || p.hang || p.routine || p.evtLock || p.state !== WALK || p.flee > 0) continue;
+        if (p.off || p.hang || p.routine || p.serviceWalk || p.evtLock || p.state !== WALK || p.flee > 0) continue;
         const d = Math.hypot(p.x - x, p.z - z);
         if (d >= rmin && d <= rmax) out.push([d, p]);
       }
@@ -852,8 +886,8 @@ export function createPeds(scene, R, grid, game) {
     },
     // bring someone out at the sidewalk node nearest (x, z): a spare person, or the furthest one out of sight
     spawnNear(x, z) {
-      let p = peds.find((k) => k.off);
-      if (!p) { let bd = -1; for (const o of peds) { const d = Math.hypot(o.x - x, o.z - z); if (!o.routine && !o.evtLock && o.state !== DOWN && d > bd && hid(o.x, o.z, 40)) { bd = d; p = o; } } }
+      let p = peds.find((k) => k.off && !k.routine);
+      if (!p) { let bd = -1; for (const o of peds) { const d = Math.hypot(o.x - x, o.z - z); if (!o.routine && !o.serviceWalk && !o.evtLock && o.state !== DOWN && d > bd && hid(o.x, o.z, 40)) { bd = d; p = o; } } }
       if (!p) return null;
       if (p.hang) release(p);
       let a = nodes[0], ad = 1e9;
@@ -879,7 +913,7 @@ export function createPeds(scene, R, grid, game) {
     eject(x, z, vx, vz, angry = true) {
       const f = game.focus();
       let p = null, bd = 0;
-      for (const o of peds) { const d = o.off ? 1e6 : Math.hypot(o.x - f.x, o.z - f.z); if (d > bd && o.state !== DOWN && !o.evtLock && !o.routine) { bd = d; p = o; } }
+      for (const o of peds) { const d = o.off ? 1e6 : Math.hypot(o.x - f.x, o.z - f.z); if (d > bd && o.state !== DOWN && !o.evtLock && !o.routine && !o.serviceWalk) { bd = d; p = o; } }
       if (!p) return null;
       p.off = false; p.hang = null; p.tilt = 0;
       let a = nodes[0], ad = 1e9;
@@ -905,6 +939,7 @@ export function createPeds(scene, R, grid, game) {
     get target() { return target; },
     update(dt, t, frame, cars) {
       const f = game.focus();
+      game.traffic?.services.paint();
       if (!propsOn && api.collide) { PROPS.build(); if (game.loose) PROPS.bindLoose(game.loose); propsOn = true; }
       if (propsOn && game.loose && frame % 8 === 0) PROPS.scan();
       density(dt);
@@ -912,7 +947,7 @@ export function createPeds(scene, R, grid, game) {
       for (const p of peds) {
         if (p.off) continue;
         const far = (p.x - f.x) ** 2 + (p.z - f.z) ** 2 > 8100;
-        if (p.routine) hitCheck(p);
+        if (p.routine || p.serviceWalk) hitCheck(p);
         else if (far) { if ((frame + p.i) % 4) continue; update(p, dt * 4, t); } else update(p, dt, t);
         draw(p);
       }

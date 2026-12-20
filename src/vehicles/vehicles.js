@@ -425,9 +425,17 @@ export function createVehicles(scene, L, fx, audio) {
       const x0 = tp.x, z0 = tp.z;
       if (clampToWorld(tp, Math.min(r, 1), wf)) {
         hit = true;
-        if (tp.x !== x0) c.vx *= -0.3;
-        if (tp.z !== z0) c.vz *= -0.3;
-        c.x += tp.x - x0; c.z += tp.z - z0;
+        const dx = tp.x - x0, dz = tp.z - z0;
+        const into = c.vx * dx + c.vz * dz;
+        // A diagonal parapet should bounce the inward component and keep
+        // the speed along the rail, so a long vehicle can steer out of contact.
+        if (into < 0) {
+          const bounce = 1.3 * into / (dx * dx + dz * dz);
+          c.vx -= dx * bounce;
+          c.vz -= dz * bounce;
+        }
+        c.x += dx;
+        c.z += dz;
       }
     }
     return hit;

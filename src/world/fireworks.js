@@ -239,7 +239,7 @@ export function createFireworks(game, scene) {
     update(dt) {
       const env = game.env, tod = env.tod, n = nightOf(env.day || 1, tod), prev = S.prevTod ?? tod;
       S.prevTod = tod;
-      if (game.started && !S.on && showNight(n) && env.weather !== 'storm') {
+      if (game.started && !S.on && showNight(n) && env.weather !== 'storm' && game.boats?.cruiseReady() !== false) {
         // 21:00 sharp (or the clock running past it while you wait or sleep through)
         const crossed = (prev < FW.start && tod >= FW.start) || (tod >= FW.start && tod < FW.start + FW.window);
         if (S.played !== n && crossed) { S.played = n; start('scheduled'); }
@@ -260,6 +260,7 @@ export function createFireworks(game, scene) {
       sky.material.uniforms.uHaze.value = sea.material.uniforms.uHaze.value = U.uHaze.value = hz * (reducedMotion ? 0.8 : 1);
       const wh = where();
       if (wh !== 'indoors' && game.busy !== BUSY.CUT) S.seen = n;
+      if (S.t >= 2.5) game.boats?.watchCruiseFireworks();
       // the booms: sound takes its time over the water
       if (S.booms.length) {
         const [ex, ey, ez] = eye(), audio = game.audio;

@@ -1,4 +1,4 @@
-"""D-008 atlas labels in desktop and phone layouts."""
+"""D-008 atlas labels, search and cards in desktop and phone layouts."""
 from collections import Counter
 from itertools import combinations
 
@@ -129,6 +129,106 @@ def exercise(page, check, layout):
         check(f'{layout} no caption overlap at {tag}', overlaps(view), [])
 
 
+def keyboard_cards(page, check):
+    search = page.locator('#bmsearch')
+    results = page.locator('#bmresults button')
+    card = page.locator('#bmcard')
+    active = lambda: page.evaluate('document.activeElement.id')
+    waypoint = lambda: page.evaluate('__neon.gps.wp')
+
+    page.keyboard.press('Tab')
+    check('Tab reaches search and leaves the map open', [active(), page.evaluate('__neon.bigmap.open')],
+          ['bmsearch', True])
+    check('both walk endpoints are listed without a query', results.all_text_contents()[:2],
+          ['Back Bay', 'Coral Beach'])
+    page.keyboard.type('sawgrass key national park')
+    check('English alias resolves to the district', results.first.inner_text(), 'Sawgrass Key')
+    page.keyboard.press('ArrowDown')
+    check('focused result previews its card without setting a waypoint', [card.locator('b').inner_text(), waypoint()],
+          ['Sawgrass Key', None])
+    page.keyboard.press('ArrowUp')
+    check('ArrowUp goes back to the query', active(), 'bmsearch')
+
+    for query, expected in [('Ｌｕｍｉｎａ  大道', 'Lumina Boulevard'), ('泻湖开合桥', 'Lagoon Bascule'),
+                            ('水塔汉堡', 'TANK BURGER'), ('市场路', 'Market Road')]:
+        search.fill(query)
+        check(f'alias {query} resolves in English UI', results.first.inner_text(), expected)
+    search.fill('灯湾岛')
+    check('a shared alias keeps both registered destinations', sorted(results.all_text_contents()),
+          ['Lookout Point', 'Toll Court'])
+    search.fill('Ember Isle')
+    check('future districts are excluded from search', page.locator('#bmresults').inner_text(), 'NO MAP MATCHES')
+
+    view = page.evaluate('__neon.bigmap.view')
+    search.fill('BACK BA')
+    page.keyboard.press('KeyY')
+    page.keyboard.press('ArrowLeft')
+    check('typing and caret movement leave map controls alone',
+          [search.input_value().lower(), page.evaluate('__neon.bigmap.view'), waypoint()], ['back bay', view, None])
+    page.keyboard.press('ArrowDown')
+    check('exact walk result outranks longer names', card.locator('b').inner_text(), 'Back Bay')
+    check('Back Bay gives the coastbound crossings in order',
+          'Back Avenue 2, Back Avenue 1 and Lumina Boulevard' in card.locator('span').inner_text(), True)
+    page.keyboard.press('Enter')
+    check('Enter moves focus to the card waypoint button', active(), 'bmcard-pin')
+    page.keyboard.press('Space')
+    check('keyboard waypoint uses the Back Bay rear walk', waypoint(),
+          {'x': -50, 'z': -136, 'label': 'Back Bay', 'kind': 'pin'})
+    check('GPS finds an on-foot approach to Back Bay',
+          page.evaluate('(({mode, ok}) => [mode, ok])(__neon.gps.state())'), ['walk', True])
+    page.evaluate("document.querySelector('[data-lang=zh]').click()")
+    check('open card, directions and pin button switch to Chinese',
+          [card.locator('b').inner_text(), '粉色箭头前往珊瑚海滩' in card.locator('span').inner_text(),
+           card.locator('button').inner_text()], ['后湾', True, '清除导航点'])
+    page.keyboard.press('Enter')
+    check('keyboard clears the waypoint and preserves focus', [waypoint(), active()], [None, 'bmcard-pin'])
+    search.fill('水塔广场')
+    page.keyboard.press('Enter')
+    page.keyboard.press('Enter')
+    check('area waypoint clears ground-level buildings near its caption anchor', page.evaluate('''() => {
+        const { L, gps } = __neon;
+        const { x, z, label } = gps.wp;
+        return [label, Math.hypot(x + 356, z - 387) < 32,
+            L.solids.some(b => (b.y0 || 0) <= 1 && x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1)];
+    }'''), ['Tank Square', True, False])
+    page.keyboard.press('Enter')
+    page.keyboard.press('Escape')
+    check('Escape closes the map from the card', page.evaluate('__neon.bigmap.open'), False)
+    page.keyboard.press('KeyM')
+    page.wait_for_function('__neon.bigmap.open')
+
+
+def tap(page, cdp, locator):
+    bounds = locator.bounding_box()
+    touch_at(cdp, bounds['x'] + bounds['width'] / 2, bounds['y'] + bounds['height'] / 2)
+
+
+def touch_at(cdp, x, y):
+    cdp.send('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': [{'x': x, 'y': y}]})
+    cdp.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []})
+
+
+def touch_cards(page, cdp, check):
+    page.evaluate("document.querySelector('[data-lang=zh]').click()")
+    tap(page, cdp, page.locator('#bmsearch'))
+    page.locator('#bmsearch').fill('珊瑚海滩')
+    tap(page, cdp, page.get_by_role('button', name='珊瑚海滩', exact=True))
+    check('touching a Chinese search result opens the return card',
+          page.locator('#bmcard b').inner_text(), '珊瑚海滩')
+    check('the return card shows the translated directions',
+          '沿后湾路牌向北' in page.locator('#bmcard span').inner_text(), True)
+    tap(page, cdp, page.locator('#bmcard-pin'))
+    check('the card touch action pins the sand end of the central boardwalk',
+          page.evaluate('__neon.gps.wp'), {'x': -15, 'z': 116, 'label': 'Coral Beach', 'kind': 'pin'})
+    check('GPS finds an on-foot approach to Coral Beach',
+          page.evaluate('(({mode, ok}) => [mode, ok])(__neon.gps.state())'), ['walk', True])
+    tap(page, cdp, page.locator('#bmcard-pin'))
+    x, y = page.evaluate('__neon.bigmap.world2screen(-15, 116)')
+    touch_at(cdp, x, y)
+    check('the beach marker itself is touchable and sets the same waypoint',
+          [page.locator('#bmcard b').inner_text(), page.evaluate('__neon.gps.wp?.z')], ['珊瑚海滩', 116])
+
+
 def run():
     results = []
 
@@ -155,6 +255,7 @@ def run():
             check('all active address IDs use their registered anchors', anchors['missing'], [])
             check('K9 warehouse and K10 berth coordinates', anchors['docks'], [[-1040, 82], [-790, 211]])
             exercise(page, check, 'desktop')
+            keyboard_cards(page, check)
 
             page.set_viewport_size({'width': 390, 'height': 844})
             page.evaluate("document.querySelector('[data-mode=touch]').click()")
@@ -162,13 +263,10 @@ def run():
             before = page.evaluate('__neon.bigmap.view.k')
             cdp = page.context.new_cdp_session(page)
             cdp.send('Emulation.setTouchEmulationEnabled', {'enabled': True, 'maxTouchPoints': 2})
-            bounds = page.locator('#bmin').bounding_box()
-            cdp.send('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': [
-                {'x': bounds['x'] + bounds['width'] / 2, 'y': bounds['y'] + bounds['height'] / 2},
-            ]})
-            cdp.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []})
+            tap(page, cdp, page.locator('#bmin'))
             check('phone zoom button responds to touch', page.evaluate('__neon.bigmap.view.k') > before, True)
             exercise(page, check, 'phone')
+            touch_cards(page, cdp, check)
         finally:
             browser.close()
             check('no page errors', errors, [])
