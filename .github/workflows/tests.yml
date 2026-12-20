@@ -57,6 +57,7 @@ jobs:
             // bridgetest.py:62 can time out in wait_for_function on slow runners.
             ['bridgetest', { 'continue-on-error': true }],
             ['carflicker', { timeout_minutes: 25 }],
+            ['postviews', { timeout_minutes: 30 }],  // SwiftShader renders every view; ~15 min on a busy runner
             // Node subprocesses that import npm packages, directly or through tools.
             ['heroalloc', { npm_dependencies: true }],
             ['herotest', { npm_dependencies: true }],
