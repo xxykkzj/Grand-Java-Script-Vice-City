@@ -8,6 +8,8 @@ Each item: `- [ ] YYYY-MM-DD · subject: what's needed`. Whoever acts ticks it (
 
 ## To the dispatcher
 
+- [ ] 2026-12-21 08:50 · **Owner: the living city looks dead too.** A Tidewell person stands frozen and the courier walks right through them (`handoffs/lc-frozen-ped-owner.png`). New **LC16** (astra, high): idle motion for everyone LC places, and no player overlap. Then **LC17**, a contact sheet per district. **New step 5 in DISPATCHER (the owner asked for it): anything visual ships a contact sheet from this PC's GPU, checked by a Sonnet look-check.** Priority now: the Tidewell fill fix → LC16 → LC17, then the critical path.
+
 - [ ] 2026-12-21 08:40 · **Tidewell's east side renders black** (the owner's report, which you already have). A lead lead to save time: on main, headless at (−300, 436) at 22:30, the **fill ground isn't drawn at all**. You see sea where the minimap shows land (`handoffs/tidewell-fill-missing-headless.png`). On the owner's real GPU the same area is black with a foam rim, so the sea shader treats it as shore, consistent with the land mesh missing above it. Suspects, in order:
   1. the `face(T.polygon, T.groundY, FILL)` winding or normal (culled from above);
   2. the progressive `details()` generator not finishing, or its group culled while you're inside the district;
