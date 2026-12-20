@@ -132,11 +132,15 @@ export function makeKey(props, solids, surf) {
     hi++;
   }
   // and along the north side of Halcyon Avenue between the grove and Dockside Road
-  for (let x = -980; x <= -905; x += 15) {
-    houses.push({ id: HOUSE[hi % HOUSE.length], x, z: 22, yaw: 0, color: PASTEL[(hi * 5 + 1) % PASTEL.length], roof: ACCENT[(hi * 3) % ACCENT.length] });
-    solids.push({ x0: x - 5, x1: x + 5, z0: 17, z1: 27.5, h: 6.5, house: true });
-    fences.push({ x, z: 32.6, yaw: 0, gate: true });
-    trees.push({ x: x + 6.5, z: 33.5, s: 0.9, yaw: r() * 6.28, big: hi % 3 === 0 });
+  // the corner bungalow now fronts Stadium Way on the open east lawn
+  for (let lotX = -980; lotX <= -905; lotX += 15) {
+    const stadiumFront = lotX === -980;
+    const x = stadiumFront ? -950 : lotX, z = stadiumFront ? -22 : 22;
+    const front = stadiumFront ? -1 : 1, yaw = stadiumFront ? Math.PI : 0;
+    houses.push({ id: HOUSE[hi % HOUSE.length], x, z, yaw, color: PASTEL[(hi * 5 + 1) % PASTEL.length], roof: ACCENT[(hi * 3) % ACCENT.length] });
+    solids.push({ x0: x - 5, x1: x + 5, z0: z - 5.25 + front * 0.25, z1: z + 5.25 + front * 0.25, h: 6.5, house: true });
+    fences.push({ x, z: z + front * 10.6, yaw, gate: true });
+    trees.push({ x: x + front * 6.5, z: z + front * 11.5, s: 0.9, yaw: r() * 6.28, big: hi % 3 === 0 });
     hi++;
   }
 
