@@ -42,7 +42,7 @@ const fin = (v) => typeof v === 'number' && Number.isFinite(v);
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 export const parkDefaults = () => ({ album: {}, best: {}, rents: 0, badges: [], filters: [], filter: null, visits: 0, shown: 0, done: 0, relic: 0 });
-export const profileDefaults = () => ({ outfit: 'classic', owned: [], story: 0, gift: {}, arms: {}, armsIntro: 0, vest: 0, motel: null, arcade: 0, hair: { ...DEFAULT_HAIR }, cap: 1, stunts: [], homes: [], garage: {}, lastHome: null, bankroll: 1, boats: [], side: [], perks: [], park: parkDefaults(), palisade: { best: {}, driveInVisits: 0 }, wp: null });
+export const profileDefaults = () => ({ outfit: 'classic', owned: [], story: 0, gift: {}, arms: {}, armsIntro: 0, vest: 0, motel: null, arcade: 0, hair: { ...DEFAULT_HAIR }, cap: 1, stunts: [], homes: [], garage: {}, lastHome: null, bankroll: 1, boats: [], side: [], perks: [], park: parkDefaults(), palisade: { best: {}, driveInVisits: 0 }, wp: null, neonYard: null });
 const PROFILE_KEYS = Object.keys(profileDefaults());
 
 // FNV-1a over the JSON text: catches a code that got cut short or edited
@@ -140,6 +140,18 @@ export function cleanSlot(raw) {
   }
   // the GPS waypoint (game/gps.js): a point on the map and its label
   { const w = raw.wp; if (w && fin(w.x) && fin(w.z) && Math.abs(w.x) < 4000 && Math.abs(w.z) < 4000) s.wp = { x: +w.x.toFixed(1), z: +w.z.toFixed(1), label: typeof w.label === 'string' ? w.label.slice(0, 40) : 'WAYPOINT', obj: w.obj ? 1 : 0 }; }
+  // Otis's Neon Yard (game/neonYard.js): optional save field (no schema bump)
+  if (raw.neonYard && typeof raw.neonYard === 'object' && !Array.isArray(raw.neonYard)) {
+    const ny = raw.neonYard, rows = [0, 0, 0], signs = {};
+    if (Array.isArray(ny.rows)) for (let i = 0; i < 3; i++) rows[i] = ny.rows[i] ? 1 : 0;
+    if (ny.signs && typeof ny.signs === 'object' && !Array.isArray(ny.signs)) for (const id of HOME_IDS) {
+      const e = ny.signs[id];
+      if (e && typeof e === 'object' && typeof e.shape === 'string' && /^[a-z0-9_-]{1,16}$/i.test(e.shape) && typeof e.color === 'string' && /^#[0-9a-f]{6}$/i.test(e.color)) {
+        signs[id] = { shape: e.shape, color: e.color.toLowerCase() };
+      }
+    }
+    s.neonYard = { rows, fixed: ny.fixed ? 1 : 0, tested: ny.tested ? 1 : 0, signs };
+  }
   return {
     profile: s,
     jobs: fin(raw.jobs) ? clamp(Math.floor(raw.jobs), 0, 1e6) : 0,
@@ -468,6 +480,7 @@ export function createSaves(game) {
     const g = game;
     if (g.combat) g.combat.reset();
     if (g.palisade) g.palisade.reset();
+    if (g.neonYard) g.neonYard.reset();
     if (g.player) { g.player.model.setOutfit(OUTFITS.find((o) => o.id === 'classic') || OUTFITS[0]); g.player.model.setHair(save.hair, true); }
   }
   function newGame() {

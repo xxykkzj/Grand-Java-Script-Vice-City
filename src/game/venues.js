@@ -301,7 +301,7 @@ export function createVenues(game) {
   const api = {
     stats, arcade: A, canvas: cv, salon,
     get vest() { return !!save.vest; },
-    menu: (kind) => (game.inside?.lifeDoor && lifeRoomMenu(game, kind)) || MENUS[kind] || (game.boats && game.boats.menu(kind)) || (game.homes ? game.homes.menu(kind) : null),
+    menu: (kind) => (game.inside?.lifeDoor && lifeRoomMenu(game, kind)) || MENUS[kind] || (game.boats && game.boats.menu(kind)) || (game.neonYard && game.neonYard.menu(kind)) || (game.homes ? game.homes.menu(kind) : null),
     closeMenu: () => game.places.closeShop(),
     entered(p) {
       sitSeen = null; if (p.room.arcadeScreen) { A.mode = 'attract'; screenT = 0; }
