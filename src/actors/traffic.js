@@ -11,6 +11,7 @@ import { SPAN_X0, SPAN_X1, spanY, spanSlope } from '../world/causewaySpan.js';
 import { palisadeY, palisadeSlope } from '../world/palisade.js';
 import { linkY, linkSlope, bridgeStop } from '../world/links.js';
 import { CAPS, trafficWeights, pickWeighted } from '../vehicles/types.js';
+import { createServices, pullIn } from './services.js';
 
 const TRAFFIC = 36, POLICE = 6, TBIKES = 4;
 // Share of the traffic fleet on the road by hour: dead quiet 01:00-05:00, rush hours at 07-09 and 17-19,
@@ -20,6 +21,7 @@ export const TRAFFIC_CURVE = [[0, 0.42], [1, 0.2], [2, 0.12], [5, 0.12], [6.5, 0
 export function createTraffic(R, vehicles, grid, game) {
   const { cars } = vehicles, solids = game.L.solids;
   const P = { x: 0, z: 0 };
+  const services = createServices(R, vehicles, grid, game);
   let frame = 0;
 
   function setPath(ai, pts) {
@@ -34,11 +36,17 @@ export function createTraffic(R, vehicles, grid, game) {
     while (i < pts.length - 1 && cum[i] < s) i++;
     const k = clamp((s - cum[i - 1]) / Math.max(cum[i] - cum[i - 1], 1e-4), 0, 1), a = pts[i - 1], b = pts[i];
     P.x = a[0] + (b[0] - a[0]) * k; P.z = a[1] + (b[1] - a[1]) * k;
+    if (ai.bay) {
+      const { dx, dz } = ai.edge, offset = pullIn(ai.bay, s);
+      const slope = (pullIn(ai.bay, s + 0.1) - pullIn(ai.bay, s - 0.1)) / 0.2;
+      P.x -= dz * offset; P.z += dx * offset;
+      return Math.atan2(dx - dz * slope, dz + dx * slope);
+    }
     return Math.atan2(b[0] - a[0], b[1] - a[1]);
   }
   function rail(c, e, s) {
     const ai = c.ai || (c.ai = { inp: { throttle: 0, steer: 0, hand: false } });
-    Object.assign(ai, { edge: e, next: null, inConn: false, s, speed: 0, stun: 0, recover: false, pursuit: false, wait: 0, ghost: 0, hold: false, braking: false, stuck: 0, rev: 0, siren: false, honk: 0 });
+    Object.assign(ai, { edge: e, next: null, inConn: false, s, speed: 0, stun: 0, recover: false, pursuit: false, wait: 0, ghost: 0, hold: false, braking: false, stuck: 0, rev: 0, siren: false, honk: 0, bay: null });
     ai.cruise = (8.5 + Math.random() * 3.5) * ((c.spec && c.spec.cruise) || 1);
     setPath(ai, lane(e));
     c.yaw = posAt(ai, s); c.x = P.x; c.z = P.z; c.y = c.gy = linkY(c.x, c.z) ?? (c.x > 299 ? palisadeY(c.x, c.z) : spanY(c.x, c.z)); c.vx = c.vy = c.vz = 0; c.tx = c.tz = c.spin = 0;
@@ -61,6 +69,7 @@ export function createTraffic(R, vehicles, grid, game) {
       if (d < far || (d > NEAR && i < 75)) continue;
       if (hide && !hiddenAt(x, z)) continue;
       if (cars.some((o) => o !== c && !o.off && Math.hypot(o.x - x, o.z - z) < 11)) continue;
+      services.release(c, 'recycled');
       if (c.traffic && !c.police) retype(c, x);
       rail(c, e, s);
       resetDamage(c); vehicles.retint(c); c.evtCar = false; c.ai.chase = null; c.ai.getaway = false;
@@ -89,7 +98,7 @@ export function createTraffic(R, vehicles, grid, game) {
     if (c.kind === 'bike') { vehicles.setType(c, Math.random() < (x < -470 ? 0.3 : 0.5) ? 'scooter' : 'comet', vehicles.BIKE_PAINT[Math.floor(Math.random() * vehicles.BIKE_PAINT.length)], 'recycle/retype'); return; }
     const w = trafficWeights(x < -470, game.env ? game.env.tod : 12);
     for (const k in CAPS) if (cars.filter((o) => o !== c && !o.off && o.ai && o.type === k).length >= CAPS[k]) w[k] = 0;
-    const id = pickWeighted(w);
+    const id = services.requestedType(x, w) ?? pickWeighted(w);
     vehicles.setType(c, id, vehicles.PAINTS[Math.floor(Math.random() * vehicles.PAINTS.length)], 'recycle/retype');
   }
   for (let i = 0; i < TRAFFIC; i++) {
@@ -111,7 +120,7 @@ export function createTraffic(R, vehicles, grid, game) {
     const n = e.to;
     let opts = n.exits.filter((x) => x.to !== e.from);
     if (!opts.length) opts = n.exits;
-    if (!chase) return opts[Math.floor(Math.random() * opts.length)];
+    if (!chase) return services.exit(c, e) ?? opts[Math.floor(Math.random() * opts.length)];
     let best = opts[0], bd = 1e9;
     for (const x of opts) { const d = Math.hypot(x.to.x - f.x, x.to.z - f.z) + (x.to.light ? 0 : 40); if (d < bd) { bd = d; best = x; } }
     return best;
@@ -125,6 +134,7 @@ export function createTraffic(R, vehicles, grid, game) {
     const tgt = ai.chase && !ai.chase.off ? ai.chase : null;
     const chase = c.police && (tgt ? true : game.wanted >= 2 && !game.busy);
     ai.siren = chase;
+    const bridge = bridgeStop(c.x, c.z, Math.sin(c.yaw), Math.cos(c.yaw));
     if (ai.stun > 0) {
       ai.stun -= dt;
       if (ai.stun <= 0) { if (c.y > (c.gy || 0) + 0.05 || Math.hypot(c.vx, c.vz) > 2) ai.stun = 0.3; else if (ai.pursuit) ai.stun = 0; else rejoin(c); }
@@ -141,7 +151,7 @@ export function createTraffic(R, vehicles, grid, game) {
       if (Math.abs(vf) < 0.8 && dp > 7) ai.stuck += dt; else ai.stuck = Math.max(0, ai.stuck - dt);
       if (ai.stuck > 1.4) { ai.rev = 1.1; ai.stuck = 0; }
       if (ai.rev > 0) { ai.rev -= dt; inp.throttle = -1; inp.steer = -inp.steer; }
-      if (!chase || dp > 70) { ai.pursuit = false; rejoin(c); }
+      if (!chase || dp > 70 || bridge !== null) { ai.pursuit = false; rejoin(c); }
       return;
     }
     if (ai.recover) {
@@ -160,7 +170,7 @@ export function createTraffic(R, vehicles, grid, game) {
     const onFoot = tgt && tgt.isPed;
     // three stars and up, you in a vehicle: a patrol car on the road ahead of you stops across it (a roadblock),
     // then joins the chase once you are close or after a few seconds
-    if (chase && !tgt && game.wanted >= 3 && game.vehicle) {
+    if (chase && bridge === null && !tgt && game.wanted >= 3 && game.vehicle) {
       const v = game.vehicle, sp = Math.hypot(v.vx || 0, v.vz || 0);
       if (ai.block > 0) {
         ai.block -= dt; ai.speed = 0; c.vx = c.vz = 0; ai.braking = true;
@@ -171,7 +181,7 @@ export function createTraffic(R, vehicles, grid, game) {
       ai.blockCd = (ai.blockCd || 0) - dt;
       if (ai.blockCd <= 0 && sp > 8 && dp > 15 && dp < 45 && -(v.vx * dxp + v.vz * dzp) / (sp * dp) > 0.85) { ai.block = 4; ai.blockYaw = Math.atan2(v.vx, v.vz) + Math.PI / 2; api.blocks++; return; }
     }
-    if (chase && !onFoot && dp < (game.wanted >= 3 ? 42 : 32) && (ai.los = !segBlocked(c.x, c.z, f.x, f.z, solids))) { ai.pursuit = true; ai.stuck = 0; return; }
+    if (chase && bridge === null && !ai.bay && !onFoot && dp < (game.wanted >= 3 ? 42 : 32) && (ai.los = !segBlocked(c.x, c.z, f.x, f.z, solids))) { ai.pursuit = true; ai.stuck = 0; return; }
 
     const e = ai.edge;
     let vmax = ai.inConn ? 6 : ai.cruise, red = false;
@@ -184,10 +194,11 @@ export function createTraffic(R, vehicles, grid, game) {
       if (d > -1.5 && (sg === 2 || (sg === 1 && d > 5))) { vmax = Math.min(vmax, d < 0.4 ? 0 : Math.sqrt(d * 9)); red = true; }
     }
     // a drawbridge that is not down (world/links.js, world/lanternCauseway.js): wait at its stop line, even a chase
-    if (!ai.inConn) {
-      const d = bridgeStop(c.x, c.z, Math.sin(c.yaw), Math.cos(c.yaw));
-      if (d !== null) { vmax = Math.min(vmax, d < 0.6 ? 0 : Math.sqrt(d * 7)); red = true; }
-    }
+    const bridgeRoom = bridge === null ? Infinity : Math.max(0, bridge - Math.max(0, (c.len - 4.4) / 2));
+    if (bridge !== null) { vmax = Math.min(vmax, bridgeRoom < 0.6 ? 0 : Math.sqrt(bridgeRoom * 7)); red = true; }
+    const serviceLimit = services.limit(c, dt, bridge);
+    if (serviceLimit !== Infinity) { vmax = Math.min(vmax, serviceLimit); red = true; }
+    if (ai.bay) vmax = Math.min(vmax, 5);
     // anything in the way? other cars ahead in lane, pedestrians, the player
     const hl = (c.len || 4.4) / 2, fx = Math.sin(c.yaw), fz = Math.cos(c.yaw), reach = 7 + ai.speed * 1.1 + Math.max(0, hl - 2.2) * 2;
     let gap = 99, byPlayer = false;
@@ -200,8 +211,9 @@ export function createTraffic(R, vehicles, grid, game) {
       if (o.isPed) { if (lat > 1.7 || (chase && !o.isPlayer)) return; g = fw - hl - 1.2; }
       else {
         if (lat > 1.9) return;
-        if (onRails(o) && (ai.ghost > 0 || Math.sin(o.yaw) * fx + Math.cos(o.yaw) * fz < 0.2)) return;
-        if (ai.ghost > 0 && !o.driven) return;
+        const ghost = ai.ghost > 0 && !ai.bay && !o.ai?.bay;
+        if (onRails(o) && (ghost || Math.sin(o.yaw) * fx + Math.cos(o.yaw) * fz < 0.2)) return;
+        if (ghost && !o.driven) return;
         g = fw - hl - (o.len || 4.4) / 2 - 1;
       }
       if (g < gap) { gap = g; byPlayer = !!o.isPlayer || !!o.driven; }
@@ -215,9 +227,13 @@ export function createTraffic(R, vehicles, grid, game) {
     ai.ghost -= dt; ai.honk -= dt;
     if (ai.speed < vmax) ai.speed = Math.min(vmax, ai.speed + 5 * dt);
     else { ai.braking = ai.speed - vmax > 0.4; ai.speed = Math.max(vmax, ai.speed - 16 * dt); }
-    ai.s += ai.speed * dt;
+    const room = Math.min(bridgeRoom, ai.bay?.stop ? Math.max(0, ai.bay.s - ai.s) : Infinity);
+    const advance = Math.min(room, ai.speed * dt);
+    if (advance < ai.speed * dt) { ai.speed = 0; ai.braking = true; }
+    ai.s += advance;
     while (ai.s >= ai.len) {
       ai.s -= ai.len;
+      ai.bay = null;
       if (ai.inConn) { ai.inConn = false; ai.edge = ai.next; setPath(ai, lane(ai.edge)); }
       else { ai.next = chooseExit(c, e, chase, f); ai.inConn = true; setPath(ai, connector(e, ai.next)); }
     }
@@ -235,7 +251,7 @@ export function createTraffic(R, vehicles, grid, game) {
   // ---- time of day: park cars out of sight when the town goes quiet, bring them back for the rush
   const fleet = cars.filter((c) => c.traffic);
   let target = fleet.length, densT = 0;
-  const parkable = (c) => c.ai && !c.off && !c.driven && !c.jacking && !c.ai.pursuit && !c.ai.hold && !(c.ai.stun > 0) && !c.evtCar;
+  const parkable = (c) => c.ai && !c.off && !c.driven && !c.jacking && !c.ai.pursuit && !c.ai.hold && !(c.ai.stun > 0) && !c.evtCar && !c.roadService && !c.ai.bay;
   function density(dt) {
     const h = game.env.tod, night = h >= 20 || h < 2;
     target = Math.round(fleet.length * dailyCurve(TRAFFIC_CURVE, h));
@@ -266,11 +282,12 @@ export function createTraffic(R, vehicles, grid, game) {
   }
 
   const api = {
-    police, blocks: 0, count: () => cars.reduce((n, c) => n + (c.ai && !c.off ? 1 : 0), 0),
+    police, services, blocks: 0, count: () => cars.reduce((n, c) => n + (c.ai && !c.off ? 1 : 0), 0),
     get target() { return target; },
     place,
     // put a car on the lane nearest to (x, z), heading along yaw (street events)
     railNear(c, x, z, yaw) {
+      services.release(c, 'rerouted');
       const hx = Math.sin(yaw), hz = Math.cos(yaw);
       let best = null, bd = 1e9, bs = 0;
       for (const e of R.edges) {
@@ -282,10 +299,11 @@ export function createTraffic(R, vehicles, grid, game) {
       return c;
     },
     // freeze a car for the carjack animation, then hand it to the player
-    release(c) { c.ai = null; c.hasDriver = false; },
+    release(c) { services.release(c, 'takeover'); c.ai = null; c.hasDriver = false; },
     update(dt, t) {
       frame++;
       const f = game.focus();
+      if (dt > 0 && game.started && !game.paused && !game.arrivalHold) services.update(dt);
       density(dt);
       // patrol roster: two cars always on the beat, more as the stars climb (six at five stars)
       const want = game.wanted >= 5 ? 6 : game.wanted >= 4 ? 5 : game.wanted >= 3 ? 3 : 2;
