@@ -57,7 +57,7 @@ export const KEY_WALLS = [
   [true, SOUTH, MPIER.x1 + 0.2, KEY.x1],
 ];
 
-export function addKeyEdging(push, glows, lamps, r, pieces, alongX, fixed, a0, a1, gap) {
+export function addKeyEdging(push, glows, lamps, r, pieces, alongX, fixed, a0, a1, gap, props) {
   const side = alongX ? Math.sign(fixed) : fixed === E ? 1 : -1;
   for (const [lo, hi] of gap ? [[a0, gap[0]], [gap[1], a1]] : [[a0, a1]]) {
     push(rockFooting(alongX, fixed, side, lo, hi));
@@ -67,10 +67,12 @@ export function addKeyEdging(push, glows, lamps, r, pieces, alongX, fixed, a0, a
     const step = (hi - lo) / Math.ceil((hi - lo) / 40);
     for (let a = lo + step / 2; a < hi; a += step) {
       const x = alongX ? a : fixed - side * 0.2, z = alongX ? fixed - side * 0.2 : a;
-      push(cyl(0.07, 0.1, 4.2, 6, x, 2.95, z, '#3b3350'));
-      push(box(0.45, 0.16, 0.45, x, 5.1, z, '#fff2c8'));
-      glows.push([x, 4.95, z, '#ffcf8a', 5.5, 0]);
+      const base = 0.85, radius = 0.1, height = 4.2, top = base + height;
+      push(cyl(0.07, radius, height, 6, x, base + height / 2, z, '#3b3350'));
+      push(box(0.45, 0.16, 0.45, x, top + 0.05, z, '#fff2c8'));
+      glows.push([x, top - 0.1, z, '#ffcf8a', 5.5, 0]);
       lamps.push({ x, z });
+      if (props) Object.assign(props.circle(x, z, radius, top, base), { noStand: true, noTraverse: true, shorePost: true });
     }
   }
   for (let a = a0; a < a1; a += 3) {
@@ -204,7 +206,7 @@ export function addWaterfrontFurniture(w, district, glows) {
     put('lifebuoyStand', -861.5, 146, PI);
     put('warningSign', -1019, 146, PI, 1);
     put('harbourBeacon', -483, 146, 0, 0);
-    glows.push([-483, SPEC.harbourBeacon.beaconCenter[1], 146, '#3dff8b', 6, 0.12]);
+    glows.push([-483, SPEC.harbourBeacon.beaconCenter[1], 146, '#3dff8b', 6, 0.12, 340]);
     w.add('tideGauge', -1024, SPEC.tideGauge.worldY, 151.15);
   }
 }
@@ -216,7 +218,7 @@ export function addChannelMarkers(w, glows) {
       const y = SPEC.channelBuoy.worldY;
       w.add('channelBuoy', x, y, z, 0, seed);
       w.stats.pieces.at(-1).halo = glows.length;
-      glows.push([x, y + 2.85, z, seed ? '#ff384c' : '#3dff8b', 4.5, 0.12]);
+      glows.push([x, y + 2.85, z, seed ? '#ff384c' : '#3dff8b', 4.5, 0.12, 215]);
     }
   }
 }
