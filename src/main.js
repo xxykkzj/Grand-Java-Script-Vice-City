@@ -304,6 +304,7 @@ async function boot() {
     if (!v && pier.use()) return;
     if (!v && cat.canPat() && cat.pat()) { story.onPat(); return; }
     if (!v && cherry.canPick() && cherry.pick()) return;
+    if (game.palisade && game.palisade.interact()) return;
     if (v) {
       // what it stands on: a heli's landing floor, a ground vehicle's surface (a roof, a deck, the causeway's arched span)
       const floor = v.floor || (v.kind !== 'heli' ? v.gy : 0) || 0;
@@ -350,6 +351,7 @@ async function boot() {
     }
     // Sawgrass Key: the camera (B), the album (L), the telescope; the album and the viewfinder take every key
     if (park.key(e)) return;
+    if (game.palisade && game.palisade.key(e)) return;
     // riding the Starlight Wheel: its own keys (look, wait, skip, step out); the music and time keys still work
     if (game.busy === BUSY.RIDE) { if (pier.key(e) !== 'pass') return; }
     if (game.busy === BUSY.SHOP) { places.key(e); return; }

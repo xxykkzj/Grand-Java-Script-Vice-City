@@ -4,18 +4,25 @@
 // "stunts found x/9"). The vertical physics are in vehicles/vehicles.js (onTakeoff / onLand).
 import { reducedMotion, damp, clamp } from '../core/util.js';
 import { LANTERN, BASCULE_MAX_LIFT, BASCULE_STUNT_MIN, basculeLanded } from '../world/links.js';
+import { PALISADE_RAMPS } from '../world/palisade.js';
 import * as THREE from 'three';
 
 const $ = (id) => document.getElementById(id);
-// Dynamic drawbridge stunt (T-045): kept here so i18n-extract picks up the English name for T-020c.
+// Dynamic drawbridge stunt (T-045) and Palisade stunts (T-025b): names kept here so i18n-extract picks them up for T-020c.
 const DRIFTWOOD_STUNT = { id: 'driftwood', name: 'DRIFTWOOD LEAP', vmin: 14 };
+const PALISADE_STUNT_NAMES = [
+  { id: 'canyonLeap', name: 'CANYON LEAP' },
+  { id: 'coveSplash', name: 'COVE SPLASH' },
+  { id: 'summitKicker', name: 'SUMMIT KICKER' },
+];
+void PALISADE_STUNT_NAMES;
 
 export function createStunts(game) {
   const { vehicles, hud, audio, L, camera } = game;
   const save = game.save;
   if (!Array.isArray(save.stunts)) save.stunts = [];
   const span = LANTERN.bascules.find(b => b.id === DRIFTWOOD_STUNT.id);
-  const ramps = L.ramps;
+  const ramps = [...L.ramps, ...PALISADE_RAMPS];
   const discoveries = [...ramps, { ...DRIFTWOOD_STUNT, x: span.x, z: span.z }];
   const total = discoveries.length;
   const stats = { jumps: 0, clean: 0, last: null };
@@ -112,7 +119,9 @@ export function createStunts(game) {
       const r = ramps.find((k) => k.id === id), v = game.vehicle;
       if (!r || !v) return null;
       const fx = Math.sin(r.yaw), fz = Math.cos(r.yaw), back = r.len / 2 + (r.deck ? 5 : 8);
-      Object.assign(v, { x: r.x - fx * back, z: r.z - fz * back, yaw: r.yaw, vx: fx * speed, vz: fz * speed, vy: 0, y: 0, air: false, surf: null, tx: 0, tz: 0, spin: 0 });
+      const x = r.x - fx * back, z = r.z - fz * back;
+      const y = r.base ? L.surf.at(x, z, 99) : 0;
+      Object.assign(v, { x, z, yaw: r.yaw, vx: fx * speed, vz: fz * speed, vy: 0, y, gy: y, air: false, surf: null, tx: 0, tz: 0, spin: 0 });
       return r;
     },
   };

@@ -4,6 +4,7 @@
 // Cove Jetty (+540, +170) and the Wave 86 FM Summit Helipad (+735, -15).
 // Pure data only (no Three.js rendering) so layout, sea, nav, traffic, GPS, maps and world meshes share one truth.
 import { clamp } from '../core/util.js';
+import { registerRamps } from './surfaces.js';
 
 const PI = Math.PI;
 const WL = -0.6;
@@ -26,6 +27,20 @@ export const JETTY_LADDERS = [
 
 // Summit Helipad on Tier 3 (y = 30 m)
 export const HELIPAD = { x: 735, z: -15, y: 30, r: 9 };
+
+// Palisade Heights stunt jumps (T-025b): registered on surf here, built in palisadeWorld.js, tracked in game/stunts.js.
+// Names are mirrored in game/stunts.js so tools/i18n-extract.mjs picks them up.
+export const PALISADE_RAMPS = [
+  // Canyon Leap: launch west from the east apron straight down Starlite Drive-In Lane
+  { id: 'canyonLeap', name: 'CANYON LEAP', x: 621, z: 40, yaw: -PI / 2, len: 8, w: 5, h: 2.5, base: 14,
+    land: { x0: 565, x1: 612, z0: 33, z1: 47 }, vmin: 15, clear: { x0: 565, x1: 642, z0: 34, z1: 46 } },
+  // Cove Splash: straight down South Cove Road and launch out into deep South Cove water
+  { id: 'coveSplash', name: 'COVE SPLASH', x: 505, z: 146.5, yaw: 0, len: 8, w: 5, h: 2.2, base: 0,
+    land: { x0: 490, x1: 526, z0: 154, z1: 210 }, vmin: 14, sea: true, clear: { x0: 498, x1: 512, z0: 120, z1: 156 } },
+  // Summit Kicker: west down Summit South Drive, leaping off the Tier 3 cliff across Switchback Upper onto Tier 2
+  { id: 'summitKicker', name: 'SUMMIT KICKER', x: 686, z: 78, yaw: -PI / 2, len: 9, w: 5, h: 2.4, base: 28,
+    land: { x0: 622, x1: 664, z0: 66, z1: 94 }, vmin: 15, clear: { x0: 622, x1: 716, z0: 71, z1: 85 } },
+];
 
 // Key landmark placements & named anchors left ready for T-025 (activities, Drive-In, Villa Sol, stunts) and T-026 (wildlife)
 export const LANDMARKS = {
@@ -60,11 +75,7 @@ export const LANDMARKS = {
     hillclimbFinish: { x: 745, z: -95, y: 30, yaw: PI / 2 },
     skateStart: { x: 710, z: -60, y: 30, yaw: -PI / 2 },
     skateFinish: { x: 482, z: 53, y: 0, yaw: -PI / 2 },
-    stunts: [
-      { id: 'canyonLeap', x: 632, z: 40, y: 14, yaw: -PI / 2 },
-      { id: 'coveSplash', x: 522, z: 136, y: 0, yaw: 0 },
-      { id: 'summitKicker', x: 704, z: 50, y: 28.8, yaw: PI },
-    ],
+    stunts: PALISADE_RAMPS.map(({ id, x, z, base, yaw }) => ({ id, x, z, y: base, yaw })),
   },
 };
 
@@ -426,8 +437,10 @@ export function clampPalisade(o, m, w = 0) {
     if (o.z > JETTY.z1 - m) { o.z = JETTY.z1 - m; hit = true; }
     return hit;
   }
-  // Already off South Cove Jetty in the cove water: never snap a player or vehicle back onto the headland.
-  if ((w & 1) && o.z > 142 && o.x > JETTY.x0 - 20 && o.x < JETTY.x1 + 20 && headlandSD(o.x, o.z) > -0.2) return false;
+  // Already off South Cove Jetty or Cove Splash ramp in cove water: never snap a player or vehicle back onto the headland.
+  if ((w & 1) && o.z > 142 && o.x > 488 && o.x < JETTY.x1 + 20 && headlandSD(o.x, o.z) > -0.2) return false;
+  // Fast player vehicles launching off Cove Splash may fly across the south cove rim into the sea.
+  if ((w & 2) && o.z > 142 && o.x > 495 && o.x < 528) return false;
   const sd = headlandSD(o.x, o.z), lim = -(m + 0.8);
   if (sd > lim) {
     // Allow vehicles and walkers across the Lumina East Viaduct landing seam (x ~ 460, z 44..62)
@@ -519,4 +532,6 @@ export function registerPalisade(surf) {
   );
   // Summit Helipad flat pad surface (exact y = 30.05 m for helicopters and walkers)
   surf.rect(HELIPAD.x - HELIPAD.r, HELIPAD.x + HELIPAD.r, HELIPAD.z - HELIPAD.r, HELIPAD.z + HELIPAD.r, HELIPAD.y + 0.04, 'pad', { palisade: true, helipad: true });
+  // Palisade stunt ramps (canyonLeap, coveSplash, summitKicker)
+  registerRamps(surf, PALISADE_RAMPS, []);
 }
