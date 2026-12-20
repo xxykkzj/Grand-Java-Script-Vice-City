@@ -12,6 +12,7 @@ import { checkBeach, BEACH_ZONES } from '../world/beach.js';
 import { LAMP_BREAK } from '../world/loose.js';
 import { LAMP_GAIN } from '../world/city.js';
 import { CLUB_CROWD } from '../game/story.js';
+import { lifeNotice } from '../game/lifeLines.js';
 import { bedAt, depthAt, islandDist, TIDEWELL_LADDERS } from '../world/sea.js';
 import { OY } from '../game/interiors.js';
 import { signal } from '../world/roads.js';
@@ -181,6 +182,34 @@ export function installDebug(game, ctx) {
     fwSeek: (t) => fireworks.seek(t),
     fwSchedule: (from = 1, days = 9) => fireworks.schedule(from, days),
     day: (d) => { if (d !== undefined) env.day = d; return env.day; },
+    // Allocate the detailed rosters only on inspection. Count occupied slots
+    // even when one member has finished its path but still belongs to a pair.
+    life() {
+      const { clock, ticks, jumps, skipping } = game.life;
+      const { borrowed, assignments, wet, groups, completed } = peds.routines.snapshot();
+      const roles = {};
+      for (const p of peds.peds) if (p.routine) {
+        const kind = p.routine.group.plan.kind;
+        roles[kind] = (roles[kind] || 0) + 1;
+      }
+      const stops = {};
+      let active = 0, held = 0, served = 0;
+      const plans = traffic.services.snapshot();
+      for (const { id, car, site, held: reserved, completed, skipped, pickups } of plans) {
+        stops[id] = { car, site, held: reserved, completed, skipped, pickups };
+        if (car !== null) active++;
+        if (reserved) held++;
+        served += completed;
+      }
+      // Each dispatch pass checks every plan, including off-duty services.
+      const work = { assignments: skipping ? 0 : assignments, serviceChecks: clock && !skipping ? plans.length : 0 };
+      const notices = clock && {
+        today: lifeNotice(clock.today.id, { wet, closed: clock.hour >= clock.today.end }),
+        tomorrow: lifeNotice(clock.tomorrow.id, { wet }),
+      };
+      return { ticks, jumps, skipping, clock: clock && { ...clock }, notices, wet,
+        borrowed, roles, groups, completed, stops, active, held, served, work };
+    },
     keeperLog: () => game.lantern.keeperLog.entries(),
     counts: () => ({ cars: traffic.count(), carTarget: traffic.target, peds: peds.active, pedTarget: peds.target, animals: animals.count(), ...animals.stats, dog: { ...animals.dog } }),
     interact: () => interact(),
