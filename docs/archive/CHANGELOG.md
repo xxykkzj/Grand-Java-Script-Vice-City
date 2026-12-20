@@ -2,6 +2,7 @@
 
 `date · id · what · where`. Details are in the linked handoff or review; the full history is in git.
 
+- 2026-12-20 · LC3 · Room kits (Sunburst, Spin Wash, Mirabel) and a reversible open/closed sign, in the model lab · PR #132
 - 2026-12-20 · T-073 · Back Bay returns, crossing pairs and beach signs · PR #131
 - 2026-12-20 · A7 · Boat light strips for every boat type and a two-deck harbour cruise boat · PR #130
 - 2026-12-20 · T-068 · The Chinese UI uses Chinese place names; one language contract · PR #129
