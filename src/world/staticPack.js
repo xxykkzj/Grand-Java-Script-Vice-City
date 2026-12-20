@@ -81,8 +81,11 @@ function restore(attr) {
   }
 }
 
+// One page owns one renderer. Its restore hook must also see streams packed
+// on later visits, after the initial reservation table has been consumed.
+const recover = new Set();
+
 export function staticPack() {
-  const recover = new Set();
 
   // Staged districts still have empty float streams at reserve time. Reserve
   // the smaller GPU buffers instead, but let mergeSteps finish on floats.
@@ -120,7 +123,15 @@ export function staticPack() {
       geometry.setAttribute(name, attr);
       if (!attr.data.runs && !attr.probe) continue;
       recover.add(attr);
-      geometry.addEventListener('dispose', () => recover.delete(attr));
+      // A render list can outlive the last draw of a retired district. Drop
+      // both recovery formats immediately, including the frontage survey.
+      function retire() {
+        geometry.removeEventListener('dispose', retire);
+        recover.delete(attr);
+        attr.data.runs = attr.data.array = attr.probe = null;
+        attr.data.onUpload(() => {});
+      }
+      geometry.addEventListener('dispose', retire);
       attr.data.onUpload(function () {
         // r187 also calls this after every partial bufferSubData.
         if (!buffers?.has(attr)) this.array = null;
@@ -130,4 +141,65 @@ export function staticPack() {
   }
 
   return { prepare, finish, restore() { for (const attr of recover) restore(attr); } };
+}
+
+// The city builders also register collision, traffic and interactive props.
+// Replaying registration would duplicate them. Keep a lossless, compressed
+// vertex source for immutable batches only. Never retain the geometry, upload
+// buffers, recovery runs or a generator closed over the placement lists.
+function compress(bytes) {
+  const stream = bytes.stream().pipeThrough(new CompressionStream('deflate'));
+  return new Response(stream).arrayBuffer();
+}
+
+export function archiveBatch(geometry) {
+  const layout = [], parts = [];
+  const save = (name, a) => {
+    const packed = a instanceof PackedAttribute;
+    if (packed) restore(a);
+    const data = a.array;
+    layout.push({ name, type: data.constructor, length: data.length, size: a.itemSize,
+      packed: packed && !a.probe, normalized: !packed && a.normalized });
+    parts.push(data);
+  };
+  for (const [name, a] of Object.entries(geometry.attributes)) save(name, a);
+  if (geometry.index) save(null, geometry.index);
+  return { layout, bytes: compress(new Blob(parts)), box: geometry.boundingBox, sphere: geometry.boundingSphere };
+}
+
+export function* waitFor(promise) {
+  let done = false, value, error;
+  promise.then(result => { value = result; done = true; }, err => { error = err; done = true; });
+  while (!done) yield 'decode';
+  if (error) throw error;
+  return value;
+}
+
+export function* rebuildBatch(batch) {
+  const bytes = yield* waitFor(batch.bytes);
+  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate'));
+  const decoded = yield* waitFor(new Response(stream).arrayBuffer());
+  const g = new THREE.BufferGeometry();
+  g.boundingBox = batch.box;
+  g.boundingSphere = batch.sphere;
+  let offset = 0;
+  for (const { name, type, length, size, packed, normalized } of batch.layout) {
+    // Separate buffers so the position view cannot retain the other streams.
+    const end = offset + type.BYTES_PER_ELEMENT * length;
+    const data = new type(decoded.slice(offset, end));
+    offset = end;
+    let a;
+    if (packed) {
+      const values = new Float32Array(length / 4 * 3), scale = type === Int8Array ? 127 : 255;
+      for (let i = 0, j = 0; i < length; i += 4) {
+        if (!(i % 16384)) yield 'unpack';
+        for (let k = 0; k < 3; k++) values[j++] = data[i + k] / scale;
+      }
+      a = new THREE.BufferAttribute(values, size);
+    } else a = new THREE.BufferAttribute(data, size, normalized);
+    if (name === null) g.setIndex(a);
+    else g.setAttribute(name, a);
+    yield 'streams';
+  }
+  return g;
 }
