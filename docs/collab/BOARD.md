@@ -27,7 +27,6 @@ The lead decides designs, scope and priorities; the dispatcher merges as the int
 | T-093 | Drive GPS around the marina office: from Marisol's outdoor road checkpoint to Sawgrass Lantern Turn, the first segment clips the office footprint. Clear tidewellstory's known failure | codex (sol) | in progress | agent/codex/T-093-gps-marina | src/game/nav.js, src/game/gps.js, tests/tidewellstory.py | From TW15 (handoff TW15-landing-coverage.md) |
 | T-062 | Solano and Sawgrass fixes (I-008): vaulting through the seawall posts and lamp clips, the bandstand and the pond, the Sunbowl car park at night, the campfire in rain, nav lights in fog | codex (sol) | built, not merged yet: dispatcher check and PR next | agent/codex/T-062-solano-sawgrass | per finding |
 | A12 | The north edge behind the old town back row (I-007 #6): dressing, lit at night | antigravity | built, not merged yet: dispatcher check and PR next | agent/antigravity/A12-north-edge | src/world/*Models*.js |
-| T-074 | After T-067, T-070, T-071 and T-073, walk Back Bay → Coral Beach and back at noon and 22:00. Check O1–O6 order, arrow sightlines, map and HUD in both locales. | codex (sol) | in progress | agent/codex/T-074-address-walk | tests/addresswalk.py | D-008 phase 1 (provisional, #88) |
 | LC9 | Wave 4: connect Tidewell to the city week; rain fallbacks, job suppression | codex (sol) | in progress | agent/codex/LC9-life-week | src/world/lifeSites.js, src/game/cityWeek.js, tests/lifeweek.py (new) | D-009 (provisional, #106) |
 | LC10 | Wave 5: strings, both languages, opening to close on keys and touch, feature map, total cost gate | codex (astra) | blocked (after wave 4) | — | src/i18n/zh.js, src/i18n/strings.en.json, tests/lifewalk.py (new), tests/README.md, README.md | D-009 (provisional, #106) |
 | AR00 | **Archipelago build** (umbrella) (D-010 P6, provisional, #108): 18 slices AR01–AR18 in phases 3–4, after phase 2's phone pass, LC10 and T-040. The dispatcher opens one board line per slice as each wave starts | — | blocked (phase 3) | — | per slice | D-010 §P6 |
@@ -40,7 +39,6 @@ Cleaned up 12-20 by the dispatcher (owner's request): finished entries removed, 
 
    - **T-054 (astra) starts the moment T-039 merges** (it reworks the same boot and district code; TW waits on T-054).
    - Then: T-060 (sol) → T-062 (sol, after T-061: shared world files) → T-040 (astra, before phase 3). Running besides: T-052, T-065, CI-003, T-063 fix round (with T-080).
-   - D-008 phase 1 (#88, provisional): T-065 and T-072 can start now; T-066…T-074 follow their dependencies (T-039, T-054, T-061).
 1. **Antigravity** (Gemini quota back 12-20 16:38): T-025b (Drive-In visuals) → A12 (north edge) → T-072 (wayfinding sign models) → A11 → A10 → T-020c batches.
 2. Inspection passes (Sonnet subagents) whenever the queue waits.
 4. Blocked: TW (after T-054), T-037 (phase 2), T-041 (after T-039; before phase 4). Deferred: R-002.
