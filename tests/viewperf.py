@@ -5,6 +5,9 @@ python3 tests/viewperf.py --baseline /tmp/before.json --out /tmp/after.json
 Both tiers gate on calls and triangles (at most +10%). JS ms and p50/p95 are advisory
 on software and hardware renderers; hardware frame times need owner review before release.
 Use --html for a saved build. For a short smoke run use --frames 20 --warmup 10.
+--tidewell runs the original tour plus all five shots at three times with Lagoon
+down and up, then approaches the middle of the fade from both directions.
+Add --check-tw1 to check cumulative geometry against the pre-activation survey.
 """
 import argparse
 import json
@@ -12,7 +15,7 @@ import math
 from pathlib import Path
 from statistics import median
 
-from common import ARGS, CHROME, ROOT, sync_playwright
+from common import ARGS, CHROME, ROOT, sync_playwright, wait_world
 
 # Clock, weather, player and camera. Keep the player near the camera for crowd spawning and LOD.
 STREET = [-10, 0, 67], [-10, 2.5, 67, -14, 1, 51]
@@ -30,6 +33,79 @@ VIEWS = {
     'crown': [12, 'clear', [-390, 9.5, 48], [-390, 12, 48, -300, 3, 53]],
     'west-wall': [12, 'clear', [-298, 0, 67], [-298, 2.5, 67, -390, 9.5, 53]],
 }
+
+# TW1. Keep these independent of the build under test, including for a parent
+# HTML without Tidewell. The last field pins focus even over open water.
+TW_CAMERAS = {
+    'east': [-320, 3, 430, -440, 4, 410],
+    'auction': [-474, 2, 395, -474, 4, 370],
+    'lagoon': [-666, 3, 397, -550, 6, 390],
+    'south': [-445, 3, 548, -356, 20, 387],
+    'tower': [-356, 19.6, 396, -550, 3, 400],
+}
+TW_TOUR = {}
+for state in ('closed', 'open'):
+    for sky, hour, weather in [('noon', 12, 'clear'), ('sunset', 19, 'clear'), ('rain', 21, 'rain')]:
+        for place, shot in TW_CAMERAS.items():
+            name = f'tw-{place}' if (sky, state) == ('noon', 'closed') else f'tw-{place}-{sky}-{state}'
+            TW_TOUR[name] = [hour, weather, [shot[0], 0, shot[2]], shot, None, state]
+for direction in ('in', 'out'):
+    TW_TOUR[f'tw-fade-{direction}'] = [12, 'clear', [-445, 0, 717], [-445, 3, 717, -356, 20, 387],
+                                       None, 'closed', direction]
+# Keep the original tour and its saved reports compatible unless explicitly requested.
+STANDARD = list(VIEWS)
+
+# bd563d7, SwiftShader 960x540, seed 19, 4 warmup + 6 measured frames.
+# Low calls, triangles, High calls, triangles. Medians include live traffic.
+TW1_BASELINE = {
+    'tw-east': (99, 619582, 107, 668545),
+    'tw-auction': (102, 973013, 110, 1021760),
+    'tw-lagoon': (109, 994657, 119, 1043334),
+    'tw-south': (111.5, 986375, 120, 1034384),
+    'tw-tower': (98, 619998, 106, 668961),
+    'tw-east-sunset-closed': (100, 621348, 114, 675369),
+    'tw-auction-sunset-closed': (105, 973685, 115, 1027358),
+    'tw-lagoon-sunset-closed': (110, 997177, 122.5, 1051510),
+    'tw-south-sunset-closed': (114, 989792, 125, 1042553),
+    'tw-tower-sunset-closed': (101, 623450, 117, 685033),
+    'tw-east-rain-closed': (104.5, 627138, 109.5, 642791),
+    'tw-auction-rain-closed': (106, 975293, 111, 986786),
+    'tw-lagoon-rain-closed': (113, 999290, 120, 1012289),
+    'tw-south-rain-closed': (116, 991076, 120, 1001643),
+    'tw-tower-rain-closed': (102, 624694, 106, 636431),
+    'tw-east-noon-open': (100, 624758, 112, 676357),
+    'tw-auction-noon-open': (103, 971430, 115, 1029687),
+    'tw-lagoon-noon-open': (109, 995066, 120, 1046395),
+    'tw-south-noon-open': (112, 986756, 120, 1035057),
+    'tw-tower-noon-open': (98, 621910, 106, 671465),
+    'tw-east-sunset-open': (100, 627862, 114, 686405),
+    'tw-auction-sunset-open': (103, 971502, 118, 1034813),
+    'tw-lagoon-sunset-open': (110, 997278, 126, 1053943),
+    'tw-south-sunset-open': (113, 988256, 123, 1040817),
+    'tw-tower-sunset-open': (99, 624378, 116, 685733),
+    'tw-east-rain-open': (103, 630586, 108, 642195),
+    'tw-auction-rain-open': (107, 974322, 111, 985791),
+    'tw-lagoon-rain-open': (113, 999146, 119, 1012713),
+    'tw-south-rain-open': (116, 990116, 120, 1000767),
+    'tw-tower-rain-open': (102, 626886, 106, 639407),
+    'tw-fade-in': (76, 329869, 85, 377846),
+    'tw-fade-out': (77, 329869, 84, 377966),
+}
+
+
+def check_tw1(report):
+    failed = False
+    for name, row in TW1_BASELINE.items():
+        for level, offset in [('low', 0), ('high', 2)]:
+            key = f'{level}/{name}'
+            for i, (metric, target) in enumerate([('calls', 6), ('tris', 48000)]):
+                base = row[offset + i]
+                delta = report['results'][key][metric] - base
+                limit = min(target, math.floor(base * .10))
+                print('FAIL' if delta > limit else 'PASS', key, metric, f'{delta:+g} (max +{limit})')
+                failed |= delta > limit
+    return failed
+
 
 # A separate page per tier is essential: texture sizes are chosen at startup.
 INIT = """async level => {
@@ -51,8 +127,28 @@ INIT = """async level => {
 }"""
 
 SAMPLE = """async ([view, warmup, frames]) => {
-    const [hour, weather, pos, shot, lift] = view;
+    const [hour, weather, pos, shot, lift, lagoon, fade] = view;
     const g = __neon, d = g.debug, frame = () => new Promise(requestAnimationFrame);
+    const focus = g.focus, br = g.lantern?.debug;
+    if (lagoon) {
+        if (fade) {
+            const far = d.view().far;
+            pos[2] = shot[2] = 492 + 225 * far;
+            d.shot([shot[0], shot[1], 492 + (fade === 'in' ? 280 : 200) * far, ...shot.slice(3)]);
+            await frame();
+            await frame();
+        }
+        const fixed = g.player.pos.clone().set(...pos);
+        g.focus = () => fixed;
+        const span = () => br.state().find(b => b.id === 'lagoon');
+        br.ask('lagoon', lagoon === 'open' ? 3600 : 0);
+        // Clear any warning queue before the sample. A frozen car can hold the lift down.
+        for (let i = 0; span().state !== lagoon && i < 900; i++) {
+            g.traffic.update(1 / 30, i / 30);
+            br.tick(1 / 30);
+        }
+        if (span().state !== lagoon) throw Error('Lagoon did not settle: ' + JSON.stringify(span()));
+    }
     g.env.speed = 0;
     d.time(hour);
     g.env.setWeather(weather);
@@ -62,7 +158,6 @@ SAMPLE = """async ([view, warmup, frames]) => {
     g.player.pos.set(...pos);
     d.shot(shot);
     if (lift) {
-        const br = g.lantern.debug;
         br.ask(lift, 20);
         const span = br.tick(4).find(b => b.id === lift);
         if (span?.state !== 'opening') throw Error('span did not lift: ' + JSON.stringify(span));
@@ -81,6 +176,11 @@ SAMPLE = """async ([view, warmup, frames]) => {
                    cars: g.traffic.count(), peds: g.peds.active});
         builds = next;
         prev = now;
+    }
+    if (lagoon) {
+        g.focus = focus;
+        if (br.state().find(b => b.id === 'lagoon').state !== lagoon)
+            throw Error('Lagoon moved during sample');
     }
     return rows;
 }"""
@@ -144,6 +244,8 @@ def measure(browser, args):
         page.wait_for_function("window.__neon?.debug && document.getElementById('go').offsetParent !== null",
                                timeout=180000)
         device = page.evaluate(INIT, level)
+        if any(name in TW_TOUR for name in args.views):
+            wait_world(page)
         checks = device.pop('checks')
         if checks != [[]] * 6 or errors:
             raise RuntimeError((checks, errors))
@@ -200,17 +302,33 @@ def compare(before, after):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--html', type=Path, default=Path(ROOT) / 'dist/index.html')
-    parser.add_argument('--frames', type=int, default=300)
-    parser.add_argument('--warmup', type=int, default=240)
+    parser.add_argument('--frames', type=int)
+    parser.add_argument('--warmup', type=int)
     parser.add_argument('--width', type=int, default=960)
     parser.add_argument('--height', type=int, default=540)
-    parser.add_argument('--views', nargs='+', choices=VIEWS, default=list(VIEWS))
+    tour = parser.add_mutually_exclusive_group()
+    tour.add_argument('--views', nargs='+', choices=[*VIEWS, *TW_TOUR], default=STANDARD)
+    tour.add_argument('--tidewell', action='store_true', help='include the full TW1 matrix and fade passes')
+    parser.add_argument('--check-tw1', action='store_true', help='use TW1 settings and cumulative geometry limits')
     parser.add_argument('--seed', type=int, help='seed procedural variation in each fresh page')
     parser.add_argument('--hardware', action='store_true', help='launch without the SwiftShader flags')
     parser.add_argument('--check-fps', action='store_true', help='also check HUD timing on T-008+ builds')
     parser.add_argument('--out', type=Path)
     parser.add_argument('--baseline', type=Path)
     args = parser.parse_args()
+    if args.check_tw1:
+        if not args.tidewell or args.hardware or (args.width, args.height) != (960, 540) or (
+                args.seed not in (None, 19) or args.frames not in (None, 6) or args.warmup not in (None, 4)):
+            parser.error('--check-tw1 requires --tidewell, SwiftShader, 960x540, seed 19, 4 warmup and 6 frames')
+        args.seed, args.warmup, args.frames = 19, 4, 6
+    if args.frames is None:
+        args.frames = 300
+    if args.warmup is None:
+        args.warmup = 240
+    if args.tidewell or any(name in TW_TOUR for name in args.views):
+        VIEWS.update(TW_TOUR)
+    if args.tidewell:
+        args.views = STANDARD + list(TW_TOUR)
     if min(args.frames, args.width, args.height) <= 0 or args.warmup < 0:
         parser.error('expected positive dimensions and frames, nonnegative warmup')
     baseline = json.loads(args.baseline.read_text()) if args.baseline else None
@@ -221,5 +339,7 @@ if __name__ == '__main__':
         browser.close()
     if args.out:
         args.out.write_text(json.dumps(result, indent=2) + '\n')
-    if baseline is not None:
-        raise SystemExit(int(compare(baseline, result)))
+    failed = compare(baseline, result) if baseline is not None else False
+    if args.check_tw1:
+        failed |= check_tw1(result)
+    raise SystemExit(int(failed))

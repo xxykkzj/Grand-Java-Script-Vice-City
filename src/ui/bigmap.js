@@ -9,20 +9,21 @@ import { PHOTO_SPOTS } from '../game/palisadeAlbum.js';
 //   J (or G here): a route to the current objective · X / Delete: clear · M, Tab or Esc: close
 //   hover an icon (mouse): its card (name, what is there, opening hours where it has them)
 //   the legend's buttons switch whole categories on and off (remembered on this device)
-import { localText, t } from '../i18n/i18n.js';
+import { localLabel, localText, t } from '../i18n/i18n.js';
 import { ROAD_RECTS, PIER, CAUSEWAY, KEY, MPIER, APIER, HX, HZ } from '../world/layout.js';
 import { PARK, BRIDGE, PROAD, PLAZA, CARPARK, OUTPOST, TOWER, SPRING, SANDBAR, ENTRANCE, BW, PARK_DOCK } from '../world/park.js';
 import { VIADUCT, JETTY, HELIPAD, LANDMARKS as P_LANDMARKS } from '../world/palisade.js';
 import { drawLinks, LINK_LABELS } from '../world/links.js';
 import { CHERRY_TREE, KH, KV } from '../world/key.js';
-import { WHEEL, CANDY } from '../world/pier.js';
+import { WHEEL } from '../world/pier.js';
 import { HOMES } from '../game/homes.js';
-import { BERTHS, RENTAL_SITES, rentalLabel, siteType, siteFee } from '../vehicles/boatmodels.js';
+import { BERTHS } from '../vehicles/boatmodels.js';
 import { LANDMARKS } from '../game/story.js';
 
 const $ = (id) => document.getElementById(id);
 const CATS = [
   { id: 'place', label: 'PLACES', color: '#ff3fb4' },
+  { id: 'shop', label: 'SHOPS', color: '#ffe178' },
   { id: 'home', label: 'HOMES', color: '#7fe0ff' },
   { id: 'boat', label: 'BOATS', color: '#27d8cf' },
   { id: 'service', label: 'SERVICES', color: '#8dffb0' },
@@ -32,6 +33,14 @@ const CATS = [
   { id: 'police', label: 'PATROL', color: '#ff3a4a' },
 ];
 const CATK = 'neon-coast-mapcats';
+const NEAREST_SHOPS = [
+  { type: 'sparks', label: 'NEAREST FIREWORKS' },
+  { type: 'sparks', label: 'NEAREST TOY BLASTERS' },
+  { type: 'clothes', label: 'NEAREST CLOTHES' },
+  { type: 'food', label: 'NEAREST FOOD' },
+  { type: 'sale', label: 'NEAREST HOMES FOR SALE' },
+  { type: 'rental', label: 'NEAREST BOAT RENTAL' },
+];
 // what is inside each place you can walk into (README "Places you can walk into")
 const DESC = {
   bar: ["Dee's bar. Story scenes, and timed odd jobs at the counter (E)."],
@@ -40,6 +49,8 @@ const DESC = {
   mart: ["Gus's corner store: soda, hot dogs, candy bars.", 'OPEN 24 HOURS'],
   arms: ["Zizi's neon blasters, ammo and firework bangs."],
   diner: ['Dot serves meals and milkshakes; a jukebox, booths to sit in.'],
+  kiosk: ['Smoothies, soft serve and coconuts.', '7:00 TILL 20:00'],
+  candy: ['Cotton candy and treats on Starlight Pier.', '10:00 TILL 0:30'],
   arcade: ['Eight cabinets, pinball and Skate Surge ($1 a go).'],
   motel: ['Room 7: sleep till morning or golden hour, or just save.'],
   mall: ["The atrium fountain, Kiki's pretzel cart; the escalator up to Velvet Rope Couture."],
@@ -84,6 +95,49 @@ export function createBigMap(game) {
     leg.appendChild(b);
   }
 
+  const nearest = document.createElement('select');
+  nearest.id = 'bmnearest';
+  Object.assign(nearest.style, {
+    pointerEvents: 'auto', color: 'var(--paper)', background: '#100a24',
+    border: '1px solid #27e8ff', font: '800 11px var(--disp)', minHeight: '34px',
+  });
+  localLabel(nearest, 'GPS · FIND NEAREST');
+  nearest.setAttribute('aria-keyshortcuts', 'N');
+  const prompt = new Option('', '');
+  prompt.disabled = true;
+  prompt.append(localText('GPS · FIND NEAREST'));
+  if (!input.touchMode) prompt.appendChild(document.createTextNode(' (N)'));
+  nearest.appendChild(prompt);
+  for (const { type, label } of NEAREST_SHOPS) {
+    const option = new Option('', label);
+    option.append(game.shopSigns.find((p) => p.type === type).glyph + ' · ', localText(label));
+    nearest.appendChild(option);
+  }
+  nearest.selectedIndex = 0;
+  $('bmobj').after(nearest);
+  nearest.addEventListener('pointerdown', (e) => e.stopPropagation());
+  nearest.addEventListener('keydown', (e) => { if (e.key !== 'Escape' && e.key !== 'Tab') e.stopPropagation(); });
+  nearest.addEventListener('change', () => {
+    const label = nearest.value;
+    nearest.selectedIndex = 0;
+    const type = NEAREST_SHOPS.find((entry) => entry.label === label)?.type;
+    if (!type) return;
+    const f = gps.here();
+    let best, distance = Infinity;
+    for (const p of game.shopSigns) {
+      if (p.type !== type) continue;
+      const d = Math.hypot(f.x - p.x, f.z - p.z);
+      if (d < distance) { best = p; distance = d; }
+    }
+    gps.set(best.x, best.z, label);
+    hud.toast(label, best.name);
+    view.x = best.x; view.z = best.z;
+    clampView();
+    const marker = pois.find((p) => p.shopKey === best.key);
+    showCard(marker, sx(best.x), sz(best.z));
+    dirty = true;
+  });
+
   // ---- what goes on the map (rebuilt when it opens: homes owned, the jobs, the patrol change)
   const P = (cat, x, z, name, desc, extra = {}) => ({ cat, x, z, name, desc, color: CATS.find((c) => c.id === cat).color, ...extra });
   function build() {
@@ -91,26 +145,32 @@ export function createBigMap(game) {
     for (const p of PHOTO_SPOTS) out.push(P('sight', p.x, p.z, p.name.toUpperCase() + ' PHOTO SPOT', 'B: CAMERA / L: ALBUM. Wildlife and vistas in the Palisade chapter.', { shape: 'camera', color: '#ffe7b0' }));
     const places = game.places.list || [];
     for (const q of [...Object.values(L.places), ...Object.values(L.venues)]) {
-      if (q.home) continue;
+      if (q.home || game.shopSigns.some((p) => p.key === q.key)) continue;
       const d = DESC[q.key] || [''];
       let x = q.x, z = q.z;
       if (q.up) { const u = L.venues[q.up] || L.places[q.up]; x = u.x + 9; z = u.z - 4; }
       out.push(P(q.key === 'boats' || q.key === 'bait' ? 'boat' : q.key === 'barber' || q.key === 'realty' || q.key === 'estates' ? 'service' : 'place', x, z, q.name, d[0], { hours: d[1] || '', shape: 'sq', color: q.color, key: q.key, big: true }));
     }
     void places;
+    // Shop destinations are independent of the private-berth labels below.
+    for (const p of game.shopSigns) {
+      const d = DESC[p.key] || [];
+      out.push(P(p.type === 'rental' ? 'boat' : 'shop', p.x, p.z, p.name,
+        p.type === 'rental' ? `$${p.fee} a go. E at the ring.` : d[0], {
+        shape: 'shop', glyph: p.glyph, color: p.color, shopKey: p.key, hours: d[1] || '', big: true,
+      }));
+    }
     for (const h of HOMES) {
       const v = L.venues[h.id]; if (!v) continue;
       const own = game.homes && game.homes.owned(h.id);
       out.push(P('home', v.x, v.z, v.name, own ? 'YOURS. Walk into the ring to go home: sleep, shower, the wardrobe.' : `FOR SALE · $${game.homes.priceOf(h).toLocaleString('en-US')} · ask at Coral Keys Realty or Skyline Estates.`, { shape: 'house', dim: !own, hours: h.tier }));
     }
     for (const b of Object.values(BERTHS)) if ((game.save.boats || []).includes(b.id)) out.push(P('boat', b.ring.x, b.ring.z, b.label, 'Step into the ring on the marina pier to go aboard.', { shape: 'anchor' }));
-    for (const s of RENTAL_SITES) { const t = siteType(s); out.push(P('boat', s.ring.x, s.ring.z, rentalLabel(s), `$${siteFee(s)} a go. E at the ring.`, { shape: 'anchor', color: t === 'airboat' ? '#ffd166' : t === 'kayak' ? '#ff8a3d' : '#ff9ad5' })); }
     out.push(P('service', L.clinic.x, L.clinic.z, 'SEABREEZE CLINIC', 'Where you wake up after a knock-out (for a bill).', { shape: 'cross' }));
     out.push(P('service', L.station.x, L.station.z, 'COAST PATROL STATION', 'The patrol\'s base. Keep your nose clean round here.', { shape: 'shield', color: '#9fd8ff' }));
     const lm = (k) => LANDMARKS[k].at;
     out.push(P('sight', lm('AFTERGLOW BAR')[0] + 6, lm('AFTERGLOW BAR')[1] - 8, 'SOLSTICE TERRACE · FLOOR 33', 'The roof of the Spire: loungers, the Afterglow Bar, the sunset. Up by the lobby lift.', { shape: 'diamond', hours: 'GUESTS 6:00 TILL 2:00' }));
     out.push(P('sight', WHEEL.x, WHEEL.z, 'STARLIGHT WHEEL', 'The Ferris wheel at the end of Starlight Pier; rides, the candy stand.', { shape: 'diamond', hours: 'RIDES 9:00 TILL 2:00' }));
-    out.push(P('sight', CANDY.x, CANDY.z, 'SUGAR TIDE CANDY', 'Cotton candy and treats on Starlight Pier.', { shape: 'diamond', hours: '10:00 TILL 0:30' }));
     out.push(P('sight', 40, 233, 'DRIFTWOOD PIER', 'The old pier off Coral Beach; water-scooter rentals at its foot.', { shape: 'diamond' }));
     out.push(P('sight', CHERRY_TREE.x, CHERRY_TREE.z, 'CHERRY DREAM TREE', 'Fernwood Park\'s cherry tree: E by the trunk picks a pair.', { shape: 'tree', color: '#ff9ad5' }));
     if (game.cat) out.push(P('sight', game.cat.spot.x, game.cat.spot.z, 'MARMALADE', 'The alley cat on her windowsill. Pat her (E).', { shape: 'cat', color: '#ffb05a' }));
@@ -164,7 +224,7 @@ export function createBigMap(game) {
     g.beginPath();
     switch (p.shape) {
       case 'camera': g.rect(x-r,y-r*0.6,r*2,r*1.3); g.rect(x-r*0.5,y-r,r*0.7,r*0.4); break;
-      case 'sq': g.rect(x - r, y - r, r * 2, r * 2); break;
+      case 'shop': case 'sq': g.rect(x - r, y - r, r * 2, r * 2); break;
       case 'house': g.moveTo(x, y - r - 2); g.lineTo(x + r + 2, y); g.lineTo(x + r - 1, y); g.lineTo(x + r - 1, y + r); g.lineTo(x - r + 1, y + r); g.lineTo(x - r + 1, y); g.lineTo(x - r - 2, y); g.closePath(); break;
       case 'diamond': g.moveTo(x, y - r - 2); g.lineTo(x + r + 2, y); g.lineTo(x, y + r + 2); g.lineTo(x - r - 2, y); g.closePath(); break;
       case 'tri': g.moveTo(x, y - r - 2); g.lineTo(x + r + 1, y + r); g.lineTo(x - r - 1, y + r); g.closePath(); break;
@@ -182,7 +242,7 @@ export function createBigMap(game) {
     g.fillStyle = '#0a0518';
     if (p.shape === 'camera') { g.beginPath(); g.arc(x,y,r*0.4,0,Math.PI*2); g.fill(); }
     else if (p.shape === 'cross') { g.fillRect(x - 1.2, y - r + 2, 2.4, r * 2 - 4); g.fillRect(x - r + 2, y - 1.2, r * 2 - 4, 2.4); }
-    else if (p.shape === 'anchor') { g.font = `900 ${r + 3}px ui-monospace,monospace`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('⚓', x, y + 0.5); }
+    else if (p.glyph || p.shape === 'anchor') { g.font = `900 ${r + 3}px ui-monospace,monospace`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(p.glyph || '⚓', x, y + 0.5); }
     g.globalAlpha = 1;
   }
   const labelRects = [];
@@ -257,7 +317,7 @@ export function createBigMap(game) {
     for (const [t, x, z, lv] of AREAS) if (lv === 0 && k <= 2.6) label(g, t, sx(x), sz(z), '#ff3fb4', 18, true);
     // icons (the jobs and the patrol last, on top), then their names where there is room
     const vis = pois.filter((p) => on[p.cat]);
-    const order = ['sight', 'stunt', 'service', 'boat', 'home', 'place', 'police', 'job'];
+    const order = ['sight', 'stunt', 'service', 'boat', 'home', 'place', 'shop', 'police', 'job'];
     vis.sort((a, b) => order.indexOf(a.cat) - order.indexOf(b.cat));
     const r0 = Math.max(4, Math.min(7, 3 + k * 1.6));
     const pulse = 1 + Math.sin(performance.now() / 200) * 0.15;
@@ -439,6 +499,7 @@ export function createBigMap(game) {
       else if (c === 'Equal' || c === 'NumpadAdd' || c === 'PageUp') zoomAt(W / 2, H / 2, 1.4);
       else if (c === 'Minus' || c === 'NumpadSubtract' || c === 'PageDown') zoomAt(W / 2, H / 2, 1 / 1.4);
       else if (c === 'KeyC') centre();
+      else if (c === 'KeyN') nearest.focus();
       else if (c === 'KeyJ' || c === 'KeyG') { gps.toObjective(); dirty = true; }
       else if (c === 'KeyX' || c === 'Delete' || c === 'Backspace') { gps.clear(); dirty = true; }
     },
