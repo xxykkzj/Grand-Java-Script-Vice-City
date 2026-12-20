@@ -12,7 +12,8 @@ export { APIER };
 import { KEY, MPIER, makeKey, KEY_ROAD_RECTS, KEY_JUNCTIONS, inKey, onMarinaPier, keyZone } from './key.js';
 import { PARK, PARK_C, BRIDGE, LAGOON, PARK_ROAD_RECTS, onBridge, onParkLand, parkFirmD, inParkGrid, parkZoneName } from './park.js';
 import { PALISADE, PALISADE_C, VIADUCT, PALISADE_ROAD_RECTS, onViaduct, onPalisadeLand, onJetty, clampPalisade, palisadeZoneName, registerPalisade } from './palisade.js';
-import { onLinkRoad, onLinkLand, clampLink, linkZoneName, registerLinks, LINKS } from './links.js';
+import { onTidewell, tidewellZone } from './tidewell.js';
+import { tidewellRoad, onLinkRoad, onLinkLand, clampLink, linkZoneName, registerLinks, LINKS } from './links.js';
 export { KEY, MPIER };
 
 export const HX = 300, HZ = 150;                          // island half extents
@@ -364,7 +365,7 @@ export function inJunction(x, z, r = 0) {
 }
 export function onRoad(x, z, r = 0) {
   for (const b of ROAD_RECTS) if (x > b.x0 - r && x < b.x1 + r && z > b.z0 - r && z < b.z1 + r) return b;
-  return onLinkRoad(x, z, r);                                // the road polylines (world/links.js): a link has a name too
+  return onLinkRoad(x, z, r) || tidewellRoad(x, z, r);
 }
 // Move a footprint the shortest way off the road (onto the kerb side), or null if it cannot be done.
 export function offRoad(x, z, r = 0, m = 0.3) {
@@ -396,7 +397,9 @@ export function footprintsOnRoad() {
   for (const f of FOOTPRINTS) {
     if (pastLanes(f.x)) continue;
     // the causeway: its lanes run between the two parapets (the parapets themselves are wall, not lane)
-    const b = f.x < -HX && f.x > KEY.x1 ? (f.z + f.r > CAUSEWAY.z0 + 0.5 && f.z - f.r < CAUSEWAY.z1 - 0.5 ? { name: 'Halcyon Causeway deck' } : null) : onRoad(f.x, f.z, f.r);
+    const span = f.x < -HX && f.x > KEY.x1 && f.z + f.r >= CAUSEWAY.z0 - 2 && f.z - f.r <= CAUSEWAY.z1 + 2;
+    const b = span ? (f.z + f.r > CAUSEWAY.z0 + 0.5 && f.z - f.r < CAUSEWAY.z1 - 0.5
+      ? { name: 'Halcyon Causeway deck' } : null) : onRoad(f.x, f.z, f.r);
     if (b) bad.push({ what: f.what, x: +f.x.toFixed(2), z: +f.z.toFixed(2), road: b.name });
     else if (inJunction(f.x, f.z, 0) && !/mast|signal/.test(f.what)) bad.push({ what: f.what, x: +f.x.toFixed(2), z: +f.z.toFixed(2), road: 'junction' });
   }
@@ -404,7 +407,7 @@ export function footprintsOnRoad() {
     let b = ROAD_RECTS.find((q) => f.x0 < q.x1 - 0.05 && f.x1 > q.x0 + 0.05 && f.z0 < q.z1 - 0.05 && f.z1 > q.z0 + 0.05);
     // (and the road polylines: sample the box, a metre apart)
     if (!b && LINKS.some((L) => f.x1 > L.box.x0 && f.x0 < L.box.x1 && f.z1 > L.box.z0 && f.z0 < L.box.z1)) {
-      for (let x = f.x0 + 0.05; x <= f.x1 - 0.05 && !b; x += Math.max(0.2, Math.min(1, (f.x1 - f.x0) / 2))) for (let z = f.z0 + 0.05; z <= f.z1 - 0.05 && !b; z += Math.max(0.2, Math.min(1, (f.z1 - f.z0) / 2))) b = onLinkRoad(x, z);
+      for (let x = f.x0 + 0.05; x <= f.x1 - 0.05 && !b; x += Math.max(0.2, Math.min(1, (f.x1 - f.x0) / 2))) for (let z = f.z0 + 0.05; z <= f.z1 - 0.05 && !b; z += Math.max(0.2, Math.min(1, (f.z1 - f.z0) / 2))) b = onLinkRoad(x, z) || tidewellRoad(x, z);
     }
     if (b) bad.push({ what: f.what, x: +((f.x0 + f.x1) / 2).toFixed(2), z: +((f.z0 + f.z1) / 2).toFixed(2), box: [f.x0, f.x1, f.z0, f.z1].map((v) => +v.toFixed(2)), road: b.name });
   }
@@ -454,7 +457,7 @@ export const EDGE_SIGNS = ['Halcyon Causeway · Solano Key', 'Lumina Point · Ro
 export const onIsland = (x, z) => Math.abs(x) <= HX && Math.abs(z) <= HZ;
 export const onCauseway = (x, z, m = 0) => x < -HX + m && x > KEY.x1 - m && z > CAUSEWAY.z0 - m && z < CAUSEWAY.z1 + m;
 // dry ground you can stand on: any island, the causeway, the viaduct, either pier or jetty
-export const onLand = (x, z) => onIsland(x, z) || onLinkLand(x, z) || inKey(x, z) || onCauseway(x, z, 0.5) || onViaduct(x, z, 0.5) || onPalisadeLand(x, z) || onJetty(x, z, 0.5) || onBridge(x, z, 0.3) || onParkLand(x, z) || onMarinaPier(x, z, 0.5) || (x > PIER.x0 - 1 && x < PIER.x1 + 1 && z > 0 && z < PIER.z1 + 1) || onAPier(x, z, 1);
+export const onLand = (x, z) => onIsland(x, z) || onTidewell(x, z) || onLinkLand(x, z) || inKey(x, z) || onCauseway(x, z, 0.5) || onViaduct(x, z, 0.5) || onPalisadeLand(x, z) || onJetty(x, z, 0.5) || onBridge(x, z, 0.3) || onParkLand(x, z) || onMarinaPier(x, z, 0.5) || (x > PIER.x0 - 1 && x < PIER.x1 + 1 && z > 0 && z < PIER.z1 + 1) || onAPier(x, z, 1);
 
 // Keep something inside the walkable world (both islands inside their seawalls, the piers and the causeway).
 // w (default 0: stay dry) is a set of bits for things that may leave it by water:
@@ -466,6 +469,8 @@ export function clampToWorld(o, m, w = 0) {
   let hit = false;
   // the road polylines over the water (world/links.js: the Lantern Causeway's deck, Lantern Key, the drawbridges)
   { const lk = clampLink(o, m, w); if (lk !== null) return lk; }
+  // Unrailed quay edges lead into the swim/sink systems, never to the strait.
+  if (onTidewell(o.x, o.z, m + 3)) return false;
   const x = m > 1 ? 1.4 : 0, e = WALL + m + x, C = CAUSEWAY;   // vehicles keep their noses off the wall
   const deck = o.z > C.z0 + m - 0.4 && o.z < C.z1 - m + 0.4;
   if (o.x < -HX + e && o.x > KEY.x1 - e) {
@@ -570,6 +575,8 @@ export const takeEdge = () => { const e = edgeHit; edgeHit = null; return e; };
 export function zoneName(x, z) {
   if (onCauseway(x, z, 2)) return 'HALCYON CAUSEWAY';
   { const l = linkZoneName(x, z); if (l) return l; }
+  const local = tidewellZone(x, z);
+  if (local) return local.name.toUpperCase();
   { const p = parkZoneName(x, z); if (p) return p; }
   { const h = palisadeZoneName(x, z); if (h) return h; }
   const k = keyZone(x, z);

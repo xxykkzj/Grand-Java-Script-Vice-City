@@ -3,13 +3,14 @@
 // cost five draw calls. Refined blocks with pixel faces (actors/blocky.js). They walk a sidewalk graph and cross on the walk phase.
 import { shadowMoving } from '../world/shadows.js';
 import * as THREE from 'three';
-import { angleDelta, clamp, PI, dailyCurve, outOfSight } from '../core/util.js';
+import { angleDelta, clamp, PI, dailyCurve, outOfSight, segBlocked, unseen } from '../core/util.js';
 import { kit, blockyMaterial, instExtras, crowdAtlas, mergeParts, hairPieces, pickHair, lookMask, hairColor, CROWD_F, CROWD_M } from './blocky.js';
-import { SIDE_X, KEY, FOOTPRINTS, FOOTBOXES, onRoad } from '../world/layout.js';
+import { SIDE_X, KEY, FOOTPRINTS, FOOTBOXES, onLand, onRoad } from '../world/layout.js';
 import { KH, KV, KEY_JUNCTIONS } from '../world/key.js';
 import { H_ROADS, walkOK } from '../world/roads.js';
 import { createBeachgoers, BEACH_N } from './beachgoers.js';
 import { createPedProps } from './pedprops.js';
+import { createRoutines } from './routines.js';
 
 // BN: the beach crowd (actors/beachgoers.js) shares the meshes; DRIVERS: one per vehicle slot (vehicles.js CAP)
 const N = 52, DRIVERS = 110, BN = BEACH_N;
@@ -129,23 +130,23 @@ export function createPeds(scene, R, grid, game) {
   shadow.material.userData.blob = 0.26;     // fades out while the real sun shadow is on (High, world/shadows.js)
 
   const ZERO0 = new THREE.Matrix4().makeScale(0, 0, 0);
-  const col = new THREE.Color(), pick = (a) => a[Math.floor(Math.random() * a.length)];
+  const col = new THREE.Color(), pick = (a, random = Math.random) => a[Math.floor(random() * a.length)];
   const peds = [];
   // hair is what tells people apart now (style, colour, facial hair: actors/blocky.js pickHair); hats are an
   // accessory on some. The mask follows the hat: when it is on, the crown pieces go (hatShow below).
   const hairOf = (p, h) => { p.hair = h; p.hm = lookMask(h); p.hmHat = lookMask(h, true); p.hatShown = null; xH.b(p.i, h.hex); xH.face(p.i, h.face); };
   const hatShow = (p, on) => { if (p.hatShown === on) return; p.hatShown = on; xH.hair(p.i, on ? p.hmHat : p.hm); };
   const SHOE = ['#f6f1e7', '#22203a', '#ff3f6a', '#27d8cf', '#c9b38a', '#ffd447', '#5a3a1a'];
-  function dress(p) {
-    const i = p.i, skin = pick(SKIN), shirt = pick(SHIRT), legs = pick(LEGS);
-    torso.setColorAt(i, col.set(shirt)); xT.b(i, legs); xT.c(i, Math.random() < 0.45 ? pick(SHIRT) : shirt);
-    head.setColorAt(i, col.set(skin)); hairOf(p, pickHair());
-    const long = Math.random() < 0.5, shorts = Math.random() < 0.35, shoe = pick(SHOE);
+  function dress(p, random = Math.random) {
+    const i = p.i, skin = pick(SKIN, random), shirt = pick(SHIRT, random), legs = pick(LEGS, random);
+    torso.setColorAt(i, col.set(shirt)); xT.b(i, legs); xT.c(i, random() < 0.45 ? pick(SHIRT, random) : shirt);
+    head.setColorAt(i, col.set(skin)); hairOf(p, pickHair(random));
+    const long = random() < 0.5, shorts = random() < 0.35, shoe = pick(SHOE, random);
     for (const k of [0, 1]) { limb.setColorAt(i * 4 + k, col.set(legs)); xL.b(i * 4 + k, shorts ? skin : legs); xL.c(i * 4 + k, shoe); }
     for (const k of [2, 3]) { limb.setColorAt(i * 4 + k, col.set(shirt)); xL.b(i * 4 + k, long ? shirt : skin); xL.c(i * 4 + k, skin); }
-    hat.setColorAt(i, col.set(pick(HAT))); xHat.b(i, pick(SHIRT));
-    p.umb = Math.random() < 0.62; p.hurry = 0.5 + Math.random() * 0.7;
-    p.hat = Math.random() < (p.hair.age === 'old' ? 0.22 : 0.1); p.h = (p.hair.fem ? 0.88 : 0.93) + Math.random() * 0.17; p.w = 0.88 + Math.random() * 0.3; p.voice = 0.75 + Math.random() * 0.6;
+    hat.setColorAt(i, col.set(pick(HAT, random))); xHat.b(i, pick(SHIRT, random));
+    p.umb = random() < 0.62; p.hurry = 0.5 + random() * 0.7;
+    p.hat = random() < (p.hair.age === 'old' ? 0.22 : 0.1); p.h = (p.hair.fem ? 0.88 : 0.93) + random() * 0.17; p.w = 0.88 + random() * 0.3; p.voice = 0.75 + random() * 0.6;
     for (const m of [torso, head, limb, hat]) m.instanceColor.needsUpdate = true;
   }
   // beach clothes: swimwear and bare feet, or a vest and shorts for sport (actors/beachgoers.js)
@@ -226,8 +227,8 @@ export function createPeds(scene, R, grid, game) {
       shadow.setMatrixAt(i, M.makeTranslation(p.x, gy + 0.03, p.z));
       return;
     }
-    const g = p.evt && p.state !== DOWN ? p.evt.gesture : null;
-    const fist = p.state === FIST || g === 'fist' ? -2.4 + Math.sin((p.t || p.phase) * 16) * 0.35 : g === 'wave' ? -2.7 + Math.sin(p.phase * 4) * 0.35 : g === 'point' ? -1.5 : g === 'bag' ? -0.5 : p.leash && p.state === WALK ? -0.75 : 0;
+    const g = p.evt && p.state !== DOWN ? p.evt.gesture : p.routine?.gesture;
+    const fist = p.state === FIST || g === 'fist' ? -2.4 + Math.sin((p.t || p.phase) * 16) * 0.35 : g === 'wave' ? -2.7 + Math.sin(p.phase * 4) * 0.35 : g === 'point' ? -1.5 : g === 'stretch' ? -2.6 : g === 'bag' ? -0.5 : p.leash && p.state === WALK ? -0.75 : 0;
     const flail = p.state === DOWN ? 2.6 : p.state === LIE ? 2.9 : 0;
     // in the rain: an umbrella held up in the right hand (walking, waiting, standing about); none on the beach
     const brolly = i < N && p.umb && rainK > 0.15 && (p.state === WALK || p.state === WAIT) && !g && p.flee <= 0 && !(p.hang && p.hang.kind === 'shelter');
@@ -237,7 +238,7 @@ export function createPeds(scene, R, grid, game) {
     part(limb, i * 4, 0.1 * p.w, 0.86, 0, s, 0, 1, 1.38);
     part(limb, i * 4 + 1, -0.1 * p.w, 0.86, 0, -s, 0, 1, 1.38);
     part(limb, i * 4 + 2, 0.27 * p.w, 1.38, 0, fist || -s - flail, g === 'wave' ? 0.4 : 0.08, 0.85, 1);
-    part(limb, i * 4 + 3, -0.27 * p.w, 1.38, 0, brolly ? -1.05 : s - flail, -0.08, 0.85, 1);
+    part(limb, i * 4 + 3, -0.27 * p.w, 1.38, 0, brolly ? -1.05 : g === 'stretch' ? -2.6 : s - flail, -0.08, 0.85, 1);
     const hatOn = !!p.hat && p.state !== LIE;
     if (hatOn) part(hat, i, 0, 1.5, 0, 0, 0, 1, 1); else hat.setMatrixAt(i, ZERO);
     hatShow(p, hatOn);
@@ -247,6 +248,7 @@ export function createPeds(scene, R, grid, game) {
   function standUp(p) { if (p.hang && p.hang.seat && p.hang.seat.taken === p) p.hang.seat.taken = null; }
   function knock(p, vx, vz, long = 2.2) {
     if (p.state === DOWN) return false;
+    if (p.routine) routines.interrupt(p, p.x - vx, p.z - vz);
     if (p.state === SIT) standUp(p);
     if (p.state === LIE) p.tilt = 0;
     p.state = DOWN; p.t = long; p.ovx = vx; p.ovz = vz; p.dir = Math.random() < 0.5 ? 1 : -1;
@@ -690,14 +692,14 @@ export function createPeds(scene, R, grid, game) {
     // someone left far behind (the other district) goes home, so they can come out again near you
     if (active >= target) {
       const f = game.focus();
-      const far = peds.find((p) => !p.off && !p.evtLock && p.state !== DOWN && Math.hypot(p.x - f.x, p.z - f.z) > 340);
+      const far = peds.find((p) => !p.off && !p.routine && !p.evtLock && p.state !== DOWN && Math.hypot(p.x - f.x, p.z - f.z) > 340);
       if (far) { release(far); active--; return; }
     }
     if (active > target) {
       // send home someone out of sight; people standing in the "wrong" place for the hour go first
       let best = null, bs = -1;
       for (const p of peds) {
-        if (p.off || p.state === DOWN || p.state === FIST || p.evtLock || !hid(p.x, p.z, 45)) continue;
+        if (p.off || p.routine || p.state === DOWN || p.state === FIST || p.evtLock || !hid(p.x, p.z, 45)) continue;
         const wrong = p.hang && ((p.hang.kind === 'shelter' && rainK < 0.15) || (p.hang.kind === 'beach' && !day) || (p.hang.kind === 'seat' && !day && p.state === SIT && (p.sitK === 'lounger' || p.sitK === 'towel')) || (p.hang.kind !== 'beach' && p.hang.kind !== 'seat' && !night));
         const sc = Math.random() + (wrong ? 2 : 0);
         if (sc > bs) { bs = sc; best = p; }
@@ -711,9 +713,73 @@ export function createPeds(scene, R, grid, game) {
       churnT = 4;
       const p = peds[Math.floor(Math.random() * N)];
       const wrong = !p.off && (p.hang ? (p.hang.kind === 'shelter' ? rainK < 0.15 : p.hang.kind === 'beach' ? !day : p.hang.kind === 'seat' ? Math.random() < 0.3 : !night) : (night || day) && Math.random() < 0.35);
-      if (wrong && !p.evtLock && p.state !== DOWN && p.state !== FIST && hid(p.x, p.z, 45)) { release(p); spawn(p); }
+      if (wrong && !p.routine && !p.evtLock && p.state !== DOWN && p.state !== FIST && hid(p.x, p.z, 45)) { release(p); spawn(p); }
     }
   }
+
+  const routineHidden = ({ x, z }) => unseen(game.camera, x, z, 18, Infinity, -3.1, 1.2);
+  // Rejoin a non-crossing edge from the actor's current world position. Preserve
+  // the offset so cancellation and the first flee frame cannot snap to a node.
+  function rejoin(p) {
+    let from, edge, along, best = Infinity;
+    for (const a of nodes) for (const e of a.adj) {
+      if (e.cross) continue;
+      const ux = (e.to.x - a.x) / e.len, uz = (e.to.z - a.z) / e.len;
+      const s = clamp((p.x - a.x) * ux + (p.z - a.z) * uz, 0, e.len);
+      const d = (p.x - a.x - ux * s) ** 2 + (p.z - a.z - uz * s) ** 2;
+      if (d < best) { best = d; from = a; edge = e; along = s; }
+    }
+    const ux = (edge.to.x - from.x) / edge.len, uz = (edge.to.z - from.z) / edge.len;
+    Object.assign(p, { a: from, b: edge.to, e: edge, d: along, lane: 0, sx: 0, sxv: 0,
+      ox: p.x - from.x - ux * along, oz: p.z - from.z - uz * along });
+  }
+  const routines = createRoutines(game, {
+    target: () => target,
+    hidden: routineHidden,
+    borrow(count) {
+      const slots = [];
+      for (const p of peds) {
+        if (p.evt || p.evtLock || p.hang || p.routine || p.flee > 0 || p.state !== WALK) continue;
+        if (p.off ? active + slots.filter(s => s.off).length >= target : !routineHidden(p)) continue;
+        slots.push(p);
+        if (slots.length === count) break;
+      }
+      return slots;
+    },
+    take(p, point, random) {
+      if (p.off) active++;
+      dress(p, random);
+      Object.assign(p, { off: false, x: point.x, z: point.z, state: WALK, v: 0, phase: random() * 6,
+        tilt: 0, flee: 0, t: 0, slow: 1, stuck: 0, ovx: 0, ovz: 0 });
+    },
+    release(p, far) {
+      if (p.evt || p.evtLock) return;
+      if (far && routineHidden(p)) { release(p); active--; }
+      else rejoin(p);
+    },
+    pathClear(a, b) {
+      if (segBlocked(a.x, a.z, b.x, b.z, solids)) return false;
+      const len = Math.hypot(b.x - a.x, b.z - a.z), steps = Math.max(1, Math.ceil(len / 0.75));
+      const ux = (b.x - a.x) / (len || 1), uz = (b.z - a.z) / (len || 1);
+      for (let i = 0; i <= steps; i++) {
+        const x = a.x + (b.x - a.x) * i / steps, z = a.z + (b.z - a.z) * i / steps;
+        if (!onLand(x, z) || onRoad(x, z, PR)) return false;
+        // Check swept prop boxes along the authored segment in local queries.
+        if (i % 4 && i !== steps) continue;
+        nVB = 0;
+        nearProps(x, z, 4);
+        if (carPush(x, z) || (i < steps && clearT(x, z, ux, uz) < Math.min(3, len * (1 - i / steps)))) return false;
+      }
+      return true;
+    },
+    stepClear(p, x, z) {
+      const f = game.focus();
+      if (!game.vehicle && Math.hypot(f.x - x, f.z - z) < 0.8) return false;
+      nearCars(p.x, p.z, 4);
+      nearProps(p.x, p.z, 2.5);
+      return !carPush(x, z);
+    },
+  });
 
   // the beach crowd: its own pool of people in the same meshes (indices N .. N + BN - 1)
   const beach = createBeachgoers({ game, base: N, count: BN, torso, head, limb, hat, hatShow, shadow, part, B, M, v, q, eu, sc, ZERO, dress, dressBeach, knock, shout, standUp: () => {},
@@ -722,7 +788,7 @@ export function createPeds(scene, R, grid, game) {
     S: { WALK, DOWN, LIE, SIT, FLINCH, ACT } });
   const all = () => (beach.on ? [...peds, ...beach.list] : peds);
   const api = {
-    peds, count: N, beach, carStats: stats, collide: true, avoidProps: true, props: PROPS,
+    peds, count: N, beach, routines, carStats: stats, collide: true, avoidProps: true, props: PROPS,
     // give someone a particular look (automated checks, the line-up): { style, color, facial, fem, hat, face }
     restyle(p, o) {
       const fem = !!o.fem, face = o.face ?? (fem ? CROWD_F : CROWD_M)[p.i % (fem ? CROWD_F.length : CROWD_M.length)];
@@ -743,6 +809,7 @@ export function createPeds(scene, R, grid, game) {
         if (p.off) continue;
         const dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz);
         if (d > r) continue;
+        if (p.routine) routines.interrupt(p, x, z);
         if (blast && d < blast) { if (knock(p, dx / (d + 0.5) * 7, dz / (d + 0.5) * 7, 2.8)) shout(p); }
         else if (p.flee <= 0 && p.state !== DOWN && Math.random() < 0.25) shout(p);
         if (p.state === WAIT) p.state = WALK;
@@ -757,6 +824,7 @@ export function createPeds(scene, R, grid, game) {
         if (p.off) continue;
         const d = Math.hypot(p.x - x, p.z - z);
         if (d > r) continue;
+        if (p.routine) routines.interrupt(p, x, z);
         if (d < fr && p.state !== DOWN && p.state !== FLINCH && !(p.evt && p.evt.mode === 'sit')) {
           if (p.state === SIT) standUp(p);
           if (p.state === LIE) p.tilt = 0;
@@ -776,7 +844,7 @@ export function createPeds(scene, R, grid, game) {
     walkers(x, z, rmin, rmax) {
       const out = [];
       for (const p of peds) {
-        if (p.off || p.hang || p.evtLock || p.state !== WALK || p.flee > 0) continue;
+        if (p.off || p.hang || p.routine || p.evtLock || p.state !== WALK || p.flee > 0) continue;
         const d = Math.hypot(p.x - x, p.z - z);
         if (d >= rmin && d <= rmax) out.push([d, p]);
       }
@@ -785,7 +853,7 @@ export function createPeds(scene, R, grid, game) {
     // bring someone out at the sidewalk node nearest (x, z): a spare person, or the furthest one out of sight
     spawnNear(x, z) {
       let p = peds.find((k) => k.off);
-      if (!p) { let bd = -1; for (const o of peds) { const d = Math.hypot(o.x - x, o.z - z); if (!o.evtLock && o.state !== DOWN && d > bd && hid(o.x, o.z, 40)) { bd = d; p = o; } } }
+      if (!p) { let bd = -1; for (const o of peds) { const d = Math.hypot(o.x - x, o.z - z); if (!o.routine && !o.evtLock && o.state !== DOWN && d > bd && hid(o.x, o.z, 40)) { bd = d; p = o; } } }
       if (!p) return null;
       if (p.hang) release(p);
       let a = nodes[0], ad = 1e9;
@@ -811,7 +879,7 @@ export function createPeds(scene, R, grid, game) {
     eject(x, z, vx, vz, angry = true) {
       const f = game.focus();
       let p = null, bd = 0;
-      for (const o of peds) { const d = o.off ? 1e6 : Math.hypot(o.x - f.x, o.z - f.z); if (d > bd && o.state !== DOWN && !o.evtLock) { bd = d; p = o; } }
+      for (const o of peds) { const d = o.off ? 1e6 : Math.hypot(o.x - f.x, o.z - f.z); if (d > bd && o.state !== DOWN && !o.evtLock && !o.routine) { bd = d; p = o; } }
       if (!p) return null;
       p.off = false; p.hang = null; p.tilt = 0;
       let a = nodes[0], ad = 1e9;
@@ -840,10 +908,12 @@ export function createPeds(scene, R, grid, game) {
       if (!propsOn && api.collide) { PROPS.build(); if (game.loose) PROPS.bindLoose(game.loose); propsOn = true; }
       if (propsOn && game.loose && frame % 8 === 0) PROPS.scan();
       density(dt);
+      if (dt > 0 && game.started && !game.paused && !game.arrivalHold) routines.tick(dt);
       for (const p of peds) {
         if (p.off) continue;
         const far = (p.x - f.x) ** 2 + (p.z - f.z) ** 2 > 8100;
-        if (far) { if ((frame + p.i) % 4) continue; update(p, dt * 4, t); } else update(p, dt, t);
+        if (p.routine) hitCheck(p);
+        else if (far) { if ((frame + p.i) % 4) continue; update(p, dt * 4, t); } else update(p, dt, t);
         draw(p);
       }
       beach.update(dt, t, frame, draw);

@@ -17,7 +17,7 @@ import { onBridge, BRIDGE, BW, BW_BOXES, PARK, inParkGrid, parkFirmD } from '../
 import { depthAt, onDeck } from '../world/sea.js';
 import { inChannelX } from '../world/causewaySpan.js';
 import { PALISADE, onViaduct, inViaductChannel, palisadeWalkable } from '../world/palisade.js';
-import { onLinkRoad, onLinkDeck, onLinkLand, linkWaterGap } from '../world/links.js';
+import { tidewellRoad, onLinkRoad, onLinkDeck, onLinkLand, linkWaterGap } from '../world/links.js';
 // (the airboat's firm ground, as vehicles/boats.js airFirm has it)
 const airFirm = (x, z) => (inParkGrid(x, z) ? parkFirmD(x, z) < 0.25 : onLand(x, z) && !onDeck(x, z) && !linkWaterGap(x, z));
 
@@ -33,7 +33,7 @@ const BOUNDS = {
 };
 BOUNDS.air = BOUNDS.boat;
 const inRect = (r, x, z, m = 0) => x > r.x0 - m && x < r.x1 + m && z > r.z0 - m && z < r.z1 + m;
-const onRoads = (x, z) => { for (const r of ROAD_RECTS) if (inRect(r, x, z)) return true; return JOINS.some((r) => inRect(r, x, z)) || onCauseway(x, z, -1) || !!onLinkRoad(x, z, -0.5); };
+const onRoads = (x, z) => { for (const r of ROAD_RECTS) if (inRect(r, x, z)) return true; return JOINS.some((r) => inRect(r, x, z)) || onCauseway(x, z, -1) || !!onLinkRoad(x, z, -0.5) || !!tidewellRoad(x, z, -0.5); };
 // the boardwalk loop and its two spurs (a 2.5 m deck over the swamp)
 const onBoardwalk = (x, z) => {
   const h = 1.6;

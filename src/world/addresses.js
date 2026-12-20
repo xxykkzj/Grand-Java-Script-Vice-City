@@ -1,4 +1,6 @@
-// D-008 §3 phase 1 address data. Coordinates are metres, x east and z south.
+import { TIDEWELL_REGION } from './tidewell.js';
+
+// D-008 §3 address data. Coordinates are metres, x east and z south.
 // Bounds are inclusive search boxes in [xMin, xMax, zMin, zMax] order.
 // Map anchors label addresses. Surface masks and reachable entrances belong to the resolver and routing.
 
@@ -19,13 +21,13 @@ const districtRows = [
   ['K', 'key', 'Crown', 'Solano Key', '索拉诺岛', [-1080, -480, -150, 239], [-780, -40]],
   ['P', 'palisade', 'Crown', 'Palisade Heights', '崖岸高地', [297, 832, -162, 182], [640, -12], ['Palisade 高地']],
   ['S', 'park', 'Reeds', 'Sawgrass Key', '锯草岛', [-1080, -740, 147, 537], [-910, 430], ['Sawgrass Key National Park', 'Sawgrass Key 国家公园']],
-  ['L', 'lantern', 'Reeds', 'Lantern Causeway', '灯湾长堤', [-900, 530, 120, 465], [-343, 426], ['Lantern 跨海堤道']],
+  ['L', 'lantern', 'Reeds', 'Lantern Causeway', '灯湾长堤', [-900, 530, 120, 465], [-214, 437], ['Lantern 跨海堤道']],
 ];
 
-export const DISTRICTS = Object.freeze(districtRows.map(
+export const DISTRICTS = Object.freeze([...districtRows.map(
   ([id, district, region, name, aliasZh, bounds, anchor, aliases]) =>
     address(id, name, aliasZh, bounds, anchor, { parentId: region, region, district, phase: 1 }, aliases)
-));
+), TIDEWELL_REGION]);
 
 const regionRows = [
   ['Crown', 'City Crescent', '城湾月牙带', [-390, -95]],
@@ -99,6 +101,7 @@ const neighbourhoodRows = {
 };
 
 export const NEIGHBOURHOODS = Object.freeze(DISTRICTS.flatMap(({ id: parentId, region, district, phase }) =>
+  district === TIDEWELL_REGION.district ? TIDEWELL_REGION.neighbourhoods :
   neighbourhoodRows[district].map(([id, name, aliasZh, bounds, anchor, aliases]) =>
     address(id, name, aliasZh, bounds, anchor, { parentId, region, district, phase }, aliases))
 ));
