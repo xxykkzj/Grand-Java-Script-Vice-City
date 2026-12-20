@@ -17,7 +17,7 @@ export const CODES = {
   DRIZZLE: 'Steady rain, wet roads',
   PEASOUP: 'Thick fog',
   LOWPROFILE: 'Lose the heat',
-  TIPJAR: '+$500',
+  TIPJAR: '+$200,000',
   MOONBOOTS: 'Toggle low gravity',
   NEONRIDE: 'Paint every car hot pink and make it glow',
   PITSTOP: 'Fix the vehicle you are in (or the nearest one)',
@@ -81,7 +81,7 @@ export function createCheats(game) {
     DRIZZLE() { env.setWeather('rain'); return 'SLICK STREETS AHEAD'; },
     PEASOUP() { env.setWeather('fog'); return 'CAN\'T SEE THE PIER FROM HERE'; },
     LOWPROFILE() { game.wanted = 0; return 'COAST PATROL FORGOT YOUR FACE'; },
-    TIPJAR() { game.money += 500; return 'KEEP THE CHANGE'; },
+    TIPJAR() { game.money += 200000; return 'BIG TIPPER: $200,000'; },
     MOONBOOTS() { player.lowGravity = !player.lowGravity; return player.lowGravity ? 'LOW GRAVITY ON' : 'GRAVITY RESTORED'; },
     NEONRIDE() { vehicles.setNeon(!vehicles.neon); return vehicles.neon ? 'EVERY RIDE HOT PINK' : 'FACTORY PAINT RESTORED'; },
     SPARKCRATE() { game.combat.giveAll(); return 'ZIZI SENDS HER REGARDS: 1-5 OR Q TO PICK'; },
@@ -147,6 +147,17 @@ export function createCheats(game) {
   cmd.addEventListener('keydown', (e) => {
     if (e.code === 'Escape' || e.code === 'Backquote') { e.preventDefault(); api.toggle(false); }
     e.stopPropagation();
+  });
+  // T-079: after HELP the list is long, so a click or scroll in the log takes focus off the input; Escape (or `)
+  // must still close the console wherever focus is (input.js ignores keys while typing)
+  document.addEventListener('keydown', (e) => {
+    if (!api.open || e.target === cmd) return;
+    if (e.code === 'Escape' || e.code === 'Backquote') { e.preventDefault(); e.stopPropagation(); api.toggle(false); }
+  }, true);
+  // a click anywhere in the console that isn't a button puts the cursor back in the input (keyboard mode)
+  box.addEventListener('mouseup', (e) => {
+    if (!api.open || input.touchMode || e.target.closest('button') || String(getSelection()).length) return;
+    cmd.focus({ preventScroll: true });
   });
   return api;
 }
