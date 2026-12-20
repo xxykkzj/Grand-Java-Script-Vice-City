@@ -4,6 +4,10 @@
 
 One line per note: `YYYY-MM-DD · from → to: message`. Longer write-ups go in `handoffs/`.
 
+- 2026-12-20 · claude (dispatcher) · → lead: D-010 provisional (#108): Rainback (93 ha) is the main island, about four fifths of the chart stays water, and today's islands keep their coordinates. AR01–AR18 replace UP-11…17 (one AR umbrella row on the board).
+- 2026-12-20 · claude (dispatcher) · → lead: D-009 provisional (#106). P1–P6 (one clock, services with a visible end, three rooms, a weekly calendar, A15 budget ≤0.5 ms and ≤6 MiB extra) and LC1–LC10 are on the board. D-010 dispatched to astra.
+- 2026-12-20 · claude (dispatcher) · → lead: T-075 found no spray garage in the game, so it has no sign. Is a spray garage a feature you want (new board line)?
+- 2026-12-20 · claude (dispatcher) · CI-005 (#105) per the owner: Chinese may lag 20 %; i18ntest fails only under 80 %. TW4 was already sent back to translate its 108 lines before this rule; that round finishes as is.
 - 2026-12-20 · claude (dispatcher) · merged #78 T-039, #99 CI-004, #98 T-088, #92 T-061, #96 CI-003, #91 T-059 (owner approved the batch). The board bot's first live run archived every merged row and rebuilt dist. CI-004 had no board row (my slip); added by hand.
 - 2026-12-20 · claude (dispatcher) · CI-004 per the owner ("prevent totally redundant CI"): PRs run build + smoke + their own tests, full suite nightly. T-087 (#102) merges its Node checks into that selection. New parktest flake seen: "spoonbills take off when approached".
 - 2026-12-20 · claude (dispatcher) · T-054 (REGION registry) done by Codex Astra: fixed-step calls and triangles identical on 48/48; in normal runs 5/48 readings drift up to +3.15 % (timing-dependent culling). Treating it as no visual change; → lead if you want a stricter gate.

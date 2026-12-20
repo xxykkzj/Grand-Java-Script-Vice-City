@@ -2,7 +2,7 @@
 // The frame loop and the order the systems run in are app/loop.js; drawing, the GPU context and High's post,
 // shadows and environment light app/renderer.js; the key hints app/hints.js; the audio mix app/audioMixer.js;
 // the debug API (window.__neon) app/debug.js; the player's named modes game/playerState.js.
-import { detailPlan, planModels } from './world/detail.js';
+import { detailPlan } from './world/detail.js';
 import { prepareAreas, progressive } from './app/progressive.js';
 import { begin, timed } from './app/boot.js';
 import { perf } from './app/perf.js';
@@ -13,11 +13,9 @@ import { makeLayout, clampToWorld, onLand, propsOnRoad, DOORS } from './world/la
 import { checkBeach } from './world/beach.js';
 import { createEat } from './game/eat.js';
 import { buildKey } from './world/keyCity.js';
-import { buildPark } from './world/parkWorld.js';
-import { buildPalisade } from './world/palisadeWorld.js';
-import { buildLantern } from './world/lanternCauseway.js';
 import { buildAds } from './world/ads.js';
-import { createDistricts } from './world/districts.js';
+import { memory } from './app/memory.js';
+import { createDistricts, registerDistricts } from './world/districts.js';
 import { createLoose } from './world/loose.js';
 import { createHorizon } from './world/horizon.js';
 import { createAnimals } from './actors/animals.js';
@@ -144,9 +142,7 @@ async function boot() {
   const saves = game.saves = timed('createSaves', () => createSaves(game));
   const save = game.save = saves.save;
   const townPlan = detailPlan(), keyPlan = detailPlan();
-  const parkSteps = buildPark(scene, L, renderer, ocean);
-  const palisadeSteps = buildPalisade(scene, L, renderer);
-  let groundCanvas, city, keyCity, ads, parkWorld, palisadeWorld, lantern;
+  let groundCanvas, city, keyCity, ads, entries;
   try {
     await progress(0.2, 'PAVING LUMINA BOULEVARD…');
     groundCanvas = timed('buildGround', () => buildGround(scene, L, renderer));
@@ -160,21 +156,21 @@ async function boot() {
     keyCity = timed('buildKey', () => buildKey(scene, L, renderer, L.adSigns, keyPlan));
     ads = timed('buildAds', () => buildAds(scene, L.adSigns));
     await progress(0.56, 'PLANTING THE SAWGRASS…');
-    // Sawgrass Key National Park, south of the key over the trestle (world/park.js, world/parkWorld.js)
-    parkWorld = timed('registerPark', () => parkSteps.next().value);
-    // Palisade Heights, east of the old town over the Lumina East Viaduct (world/palisade.js, world/palisadeWorld.js)
-    palisadeWorld = timed('registerPalisade', () => planModels(() => palisadeSteps.next().value));
-    // the Lantern Causeway from Palisade's South Cove to Sawgrass Key's East Gate (world/links.js, world/lanternCauseway.js)
-    lantern = timed('buildLantern', () => buildLantern(scene, L));
+    entries = await registerDistricts({
+      scene, L, renderer, ocean,
+      town: { world: city, steps: townPlan.build(), canvas: groundCanvas },
+      key: { world: keyCity, steps: keyPlan.build() },
+    });
   } finally {
     HTMLCanvasElement.prototype.getContext = origGetContext;
   }
   const horizon = timed('createHorizon', () => createHorizon(scene, city.blinkers));
-  const districts = timed('createDistricts', () => createDistricts(horizon, L, city.group, keyCity.group, parkWorld, palisadeWorld, [lantern]));
-  const titleFocus = prepareAreas(districts, {
-    town: townPlan.build(), key: keyPlan.build(), park: parkSteps, palisade: palisadeSteps,
-  }, saves, L, START);
-  { const set = city.setLights; city.setLights = (n, l, g) => { set(n, l, g); keyCity.setLights(n, l, g); ads.setLights(n); parkWorld.setLights(n); palisadeWorld.setLights(n); lantern.setLights(n); }; }
+  const districts = timed('createDistricts', () => createDistricts(horizon, entries));
+  const { town, key, park: reserve, palisade, lantern: crossing } = districts.byName;
+  const parkWorld = reserve.d, palisadeWorld = palisade.d, lantern = crossing.d;
+  const titleFocus = prepareAreas(districts, districts.jobs, saves, L, START);
+  delete districts.jobs;
+  city.setLights = (n, l, g) => { districts.setLights(n, l, g); ads.setLights(n); };
   await progress(0.62, 'PARKING THE CARS…');
   const audio = timed('createAudio', () => createAudio());
   const music = timed('createMusic', () => createMusic(audio));
@@ -191,7 +187,8 @@ async function boot() {
   for (const b of L.buildings) if (b.row === 1) env.dripSpots.push([b.cx, 2.85, b.z1 + 1.5, b.w * 0.6, 0.2]);
   for (const [x, z, yaw] of L.busStops || []) env.dripSpots.push([x + Math.sin(yaw) * 0.6, 2.5, z + Math.cos(yaw) * 0.6, 3.0, 0.2]);
   const input = timed('createInput', () => createInput(canvas));
-  const hud = timed('createHud', () => createHud(L, groundCanvas, renderer, keyCity.groundCanvas, parkWorld.groundCanvas, palisadeWorld.groundCanvas));
+  const hud = timed('createHud', () => createHud(L, town.map.canvas, renderer, key.map.canvas, reserve.map.canvas, palisade.map.canvas));
+  districts.paintMap(hud.mapBase);
   if (perf.on) hud.togglePerf(true);    // ?perf in the URL: the frame-time panel from the start (app/perf.js)
   // the old town's street doors: the five places' entrances (city.js builds them on the building's centre line) and
   // the shopfront doors the venues there use (layout.js VENUE_DEFS along)
@@ -262,7 +259,7 @@ async function boot() {
   const sinking = game.sinking = timed('createSinking', () => createSinking(game));
   // boats and jet skis: the dealer's craft, your berths, the rentals, the bay's traffic, the wakes and spray
   const boats = game.boats = timed('createBoats', () => createBoats(game, scene));
-  lantern.attach(game);
+  districts.attach(game);
   // Sawgrass Key: the wildlife (actors/parkfauna.js), Ranger Sunny, the tower, the camera and album, the slalom (game/park.js)
   const fauna = game.fauna = timed('createParkFauna', () => createParkFauna(scene, game, parkWorld));
   game.palisadeFauna = timed('createPalisadeFauna', () => createPalisadeFauna(scene, game, palisadeWorld));
@@ -421,7 +418,21 @@ async function boot() {
   const loop = timed('createLoop', () => createLoop(game, { gpu, signals, cockpit, keyCity, horizon, heatHint, hints, mixer, state, ctl, me, fire }));
   // the debug API (window.__neon, game.debug): build.mjs decides (__DEBUG_API__: 2 always, 1 with ?debug in the URL,
   // 0 left out of the bundle); the shipped dist has it for now, the automated checks use it
-  if (__DEBUG_API__ === 2 || (__DEBUG_API__ === 1 && (__DEV__ || location.search.includes('debug')))) timed('installDebug', () => installDebug(game, { gpu, interact, underCover, mixer, heatHint, state, sky, keyCity }));
+  if (__DEBUG_API__ === 2 || (__DEBUG_API__ === 1 && (__DEV__ || location.search.includes('debug')))) timed('installDebug', () => {
+    installDebug(game, { gpu, interact, underCover, mixer, heatHint, state, sky, keyCity });
+    const snapshot = game.debug.mem;
+    game.debug.mem = () => {
+      const report = snapshot();
+      // Keep the original additive totals. For roots outside the four legacy slots,
+      // ask the same inventory for their exclusive resources in a separate view.
+      report.regions = {};
+      for (const { region, d } of entries) {
+        report.regions[region.district] = report.groups[region.memory] ??
+          memory({ ...game, city: d }, keyCity).groups.oldTown;
+      }
+      return report;
+    };
+  });
   // what casts and receives the sun's shadow on High, and the blob shadows that fade while it is on (app/renderer.js)
   timed('gpu.tagScene', () => gpu.tagScene(scene));
   // compile shaders + draw one frame behind the title card before declaring ready

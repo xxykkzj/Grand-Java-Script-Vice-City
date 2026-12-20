@@ -16,11 +16,19 @@ import { WL } from '../world/sea.js';
 import { spanY } from '../world/causewaySpan.js';
 import { palisadeY } from '../world/palisade.js';
 import { linkY } from '../world/links.js';
+import { BERTHS, RENTAL_SITES, rentalLabel, siteType } from '../vehicles/boatmodels.js';
 import { BUSY } from './playerState.js';
 
 const $ = (id) => document.getElementById(id);
 const SPEED = { walk: 7, drive: 17, boat: 13, air: 12, fly: 28 };
 const N = 22, GAP = 2.8;
+
+function restoredLabel(label) {
+  // Match old generated labels exactly so unrelated saved destinations keep their names.
+  for (const b of Object.values(BERTHS)) if (label === `YOUR ${b.id.toUpperCase()} · BERTH`) return b.label;
+  for (const s of RENTAL_SITES) if (siteType(s) === 'jetski' && label === `JET SKI RENTAL · ${s.name}`) return rentalLabel(s);
+  return label;
+}
 
 export function createGps(game, scene) {
   const { L, hud, audio, save } = game;
@@ -201,7 +209,10 @@ export function createGps(game, scene) {
     // what the minimap draws
     get mini() { return S.wp && S.r ? S : null; },
     // a waypoint from the save (after CONTINUE)
-    restore() { const w = save.wp; if (w && Number.isFinite(w.x) && Number.isFinite(w.z)) set(w.x, w.z, w.label || 'WAYPOINT', w.obj ? 'obj' : 'pin'); },
+    restore() {
+      const w = save.wp;
+      if (w && Number.isFinite(w.x) && Number.isFinite(w.z)) set(w.x, w.z, restoredLabel(w.label) || 'WAYPOINT', w.obj ? 'obj' : 'pin');
+    },
     state() {
       const r = S.r;
       return { wp: S.wp && { ...S.wp }, mode: S.mode, ok: r ? r.ok : null, why: r && r.why || null, len: r ? Math.round(r.len) : null, pts: r ? r.pts.length : 0, tail: r ? r.tail : null,
