@@ -2,6 +2,7 @@
 
 `date · id · what · where`. Details are in the linked handoff or review; the full history is in git.
 
+- 2026-12-20 · LC8 · Boats on the city clock: timed departures, blocked retries, evening return · PR #153
 - 2026-12-20 · T-084 · No bridge lift with a tank on the leaf, for every lift source · PR #152
 - 2026-12-20 · TW16 · Tidewell market lamps marked movable for the spur, all within reach of a pool · PR #151
 - 2026-12-20 · T-070 · Map search by name and alias, reachable cards, both ends of the Back Bay walk · PR #150
