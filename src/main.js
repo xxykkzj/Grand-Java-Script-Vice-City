@@ -51,6 +51,7 @@ import { createHeatHint } from './ui/heathint.js';
 import { createRooftops } from './game/rooftops.js';
 import { createStunts } from './game/stunts.js';
 import { createPalisade } from './game/palisade.js';
+import { createTidewell } from './game/tidewell.js';
 import { createSwim } from './player/swim.js';
 import { createUnderwater } from './world/underwater.js';
 import { createMarine } from './actors/marine.js';
@@ -265,6 +266,7 @@ async function boot() {
   game.palisadeFauna = timed('createPalisadeFauna', () => createPalisadeFauna(scene, game, palisadeWorld));
   const park = game.park = timed('createPark', () => createPark(game, scene, parkWorld, fauna));
   game.palisade = timed('createPalisade', () => createPalisade(game));
+  game.tidewell = timed('createTidewell', () => createTidewell(game, districts.byName.tidewell));
   // Act II's props, cast, scenes and perks (game/jobs2.js) dress systems made above
   timed('story.init', () => story.init());
   // the GPS (game/gps.js: the waypoint, the route, the chevrons, the chip) and the full-screen map (ui/bigmap.js, M)
@@ -302,6 +304,7 @@ async function boot() {
     if (!v && cat.canPat() && cat.pat()) { story.onPat(); return; }
     if (!v && cherry.canPick() && cherry.pick()) return;
     if (game.palisade && game.palisade.interact()) return;
+    if (game.tidewell.interact()) return;
     if (v) {
       // what it stands on: a heli's landing floor, a ground vehicle's surface (a roof, a deck, the causeway's arched span)
       const floor = v.floor || (v.kind !== 'heli' ? v.gy : 0) || 0;
@@ -360,6 +363,7 @@ async function boot() {
     if (wd && spire.seated && !game.busy && !cheats.open && (wd[2] === '1' || wd[2] === '2')) { spire.wait(wd[2] === '1' ? 'sunset' : 'night'); return; }
     if (wd && homes.seatedView() && !game.busy && !cheats.open && (wd[2] === '1' || wd[2] === '2')) { homes.wait(wd[2] === '1' ? 'sunset' : 'night'); return; }
     if (wd && boats.seatedView() && !game.busy && !cheats.open && (wd[2] === '1' || wd[2] === '2')) { boats.wait(wd[2] === '1' ? 'sunset' : 'night'); return; }
+    if (wd && (wd[2] === '1' || wd[2] === '2') && game.tidewell.waitFor(wd[2] === '1' ? 'sunset' : 'night')) return;
     if (wd && !act.dancing && game.started && !game.busy && !cheats.open) { combat.select(+wd[2]); return; }
     // dancing: 1-8 pick a move and hit the beat, arrows step through the moves
     if (act.dancing && !game.busy) {
@@ -372,7 +376,7 @@ async function boot() {
       case 'BracketLeft': case 'BracketRight': { const sp = env.stepSpeed(e.code === 'BracketLeft' ? -1 : 1); hud.toast(sp ? `TIME ×${sp}` : 'TIME FROZEN', sp ? `ONE GAME MINUTE = ${+(1 / sp).toFixed(2)} S` : 'THE CLOCK IS STOPPED'); break; }
       case 'Backquote': case 'KeyT': e.preventDefault(); cheats.toggle(true); break;
       case 'KeyE': interact(); break;
-      case 'KeyF': if (game.mode === 'tank') fire(); else if (game.started && !game.busy && !cheats.open) act.toggle(); break;
+      case 'KeyF': if (game.mode === 'tank') fire(); else if (game.started && !game.busy && !cheats.open && !game.tidewell.alternate()) act.toggle(); break;
       case 'KeyN': hud.toast('TIME SKIP', 'FAST-FORWARDING TO ' + env.cycle().replace('GOLDEN', 'GOLDEN HOUR')); break;
       // M (or Tab): the full-screen map; Shift+M mutes everything (the ♪ button, top right, switches the music)
       case 'KeyM': case 'Tab':

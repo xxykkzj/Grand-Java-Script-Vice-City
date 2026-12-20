@@ -14,6 +14,7 @@ import { CAST, BARKS, DINER_MENU, DINER_SIT, JUKEBOX, MOTEL_MENU, MOTEL_WAKE, PR
 import { OY } from './interiors.js';
 import { createSalon } from './salon.js';
 import { BUSY } from './playerState.js';
+import { REPAIR_PRICE } from './tidewell.js';
 
 const $ = (id) => document.getElementById(id);
 const pickOf = (a, n) => a[((n % a.length) + a.length) % a.length];
@@ -42,6 +43,36 @@ export function createVenues(game) {
       title: 'SUNSET STRIP DINER', label: 'ORDER',
       items: () => DINER_MENU, greet: () => say('diner', n++),
       pick: (o) => feed(o),
+    },
+    twYard: {
+      title: 'TIDEWELL REPAIRS', label: 'ASK',
+      items: () => [{ name: 'HULL REPAIR', note: 'Stop at the berth beside the east ladder.', price: REPAIR_PRICE }],
+      greet: () => 'KIT KEEL: “Bring your boat round. I’ll have a look.”',
+      pick: () => 'AT THE HELM, STOP BY THE EAST LADDER AND CHOOSE REPAIR.',
+    },
+    twMarket: {
+      title: 'TIDEWELL FISH EXCHANGE', label: 'ORDER',
+      items: () => [
+        { id: 'snapper', name: 'QUAYSIDE FISH PLATE', note: 'The morning catch. +25 health.', price: 12, heal: 25 },
+        { id: 'lemonade', name: 'CRUSHED-ICE LEMONADE', note: 'Dot saved the good ice. +10 health.', price: 5, heal: 10 },
+      ],
+      greet: () => 'DOT PIKE: “Going once, going twice… lunch is up!”',
+      pick: feed,
+    },
+    twCourt: {
+      title: 'FIRST LIGHT MOTOR COURT', label: 'REST',
+      items: () => [{ name: 'WAKE AT DAWN', note: 'A short stay and a wake-up call for the market.', tag: '06:06' }],
+      greet: () => 'NELL DIAL: “I’ll ring before the first bid.”',
+      pick() { api.closeMenu(); game.tidewell.wakeAtDawn(); },
+    },
+    twWindow: {
+      title: 'TIDEWELL BURGER WINDOW', label: 'ORDER',
+      items: () => [
+        { id: 'burger', name: 'SHIFT BURGER & FRIES', note: 'Hot off the grill. +30 health.', price: 14, heal: 30 },
+        { id: 'shake', name: 'VANILLA SHAKE', note: 'Thick enough to stand a straw in. +15 health.', price: 7, heal: 15 },
+      ],
+      greet: () => 'ORDER UP! WE SERVE THE EARLY SHIFT AND THE LATE SHIFT.',
+      pick: feed,
     },
     motel: {
       title: 'MOONLITE · ROOM 7', label: 'REST',
