@@ -3,11 +3,12 @@
 // cost five draw calls. Refined blocks with pixel faces (actors/blocky.js). They walk a sidewalk graph and cross on the walk phase.
 import { shadowMoving } from '../world/shadows.js';
 import * as THREE from 'three';
-import { angleDelta, clamp, PI, dailyCurve, outOfSight, segBlocked, unseen } from '../core/util.js';
+import { angleDelta, clamp, PI, dailyCurve, outOfSight, segBlocked, unseen, timeU } from '../core/util.js';
 import { kit, blockyMaterial, instExtras, crowdAtlas, mergeParts, hairPieces, pickHair, lookMask, hairColor, CROWD_F, CROWD_M } from './blocky.js';
 import { SIDE_X, KEY, FOOTPRINTS, FOOTBOXES, onLand, onRoad } from '../world/layout.js';
 import { KH, KV, KEY_JUNCTIONS } from '../world/key.js';
 import { HALCYON } from '../world/halcyon.js';
+import { TIDEWELL } from '../world/tidewell.js';
 import { halcyonBankReady } from '../world/addressZones.js';
 import { H_ROADS, walkOK } from '../world/roads.js';
 import { createBeachgoers, BEACH_N } from './beachgoers.js';
@@ -136,6 +137,16 @@ export function createPeds(scene, R, grid, game) {
   const UMB_C = ['#ff3f6a', '#27d8cf', '#ffd447', '#22203a', '#9b7bff', '#ff8a4c', '#f6f1e7', '#2f6fb0', '#8dff9a', '#ff5fa8'];
   for (let i = 0; i < N; i++) umb.setColorAt(i, new THREE.Color(UMB_C[i % UMB_C.length]));
   let rainK = 0;
+  // One batch only while a handset is raised. The short aerial clears the hand.
+  const phones = new THREE.InstancedMesh(mergeParts([
+    K.B(0.105, 0.25, 0.065, 0, 0.11, 0, '#282339', 'plain', P0),
+    K.B(0.075, 0.06, 0.01, 0, 0.18, -0.035, '#65ffcd', 'plain', P0),
+    K.B(0.018, 0.09, 0.018, 0.036, 0.28, 0, '#282339', 'plain', P0),
+  ]), new THREE.MeshLambertMaterial({ vertexColors: true }), N);
+  phones.name = 'crowd-phones';
+  phones.frustumCulled = false;
+  phones.count = 0;
+  scene.add(phones);
   // Driver arms use four consecutive instances per visible driver. Heads and torsos stay indexed by car.
   const arms = mk(mergeParts([K.B(0.1, 1, 0.1, 0, -0.5, 0, W, 'weave', P0)]), DRIVERS * 4);
   instExtras(arms);
@@ -213,10 +224,25 @@ export function createPeds(scene, R, grid, game) {
 
   const B = new THREE.Matrix4(), Lm = new THREE.Matrix4(), M = new THREE.Matrix4(), ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
   const q = new THREE.Quaternion(), eu = new THREE.Euler(0, 0, 0, 'YXZ'), v = new THREE.Vector3(), sc = new THREE.Vector3();
-  const part = (mesh, idx, x, y, z, rx, rz, sx, sy) => {
-    Lm.compose(v.set(x, y, z), q.setFromEuler(eu.set(rx, 0, rz)), sc.set(sx, sy, sx));
+  const part = (mesh, idx, x, y, z, rx, rz, sx, sy, yaw = 0) => {
+    Lm.compose(v.set(x, y, z), q.setFromEuler(eu.set(rx, yaw, rz)), sc.set(sx, sy, sx));
     mesh.setMatrixAt(idx, M.multiplyMatrices(B, Lm));
   };
+  const closeUp = p => (p.x - game.camera.position.x) ** 2 + (p.z - game.camera.position.z) ** 2 < 35 ** 2;
+  // Scratch pose shared by instanced walkers and jointed counter staff. The clock
+  // keeps running outside the close LOD so a line never restarts in sync.
+  const idle = {};
+  function idlePose(seed, chat, phone) {
+    const a = timeU.value * (1.22 + 0.18 * Math.sin(seed)) + seed;
+    const beat = Math.sin(a * 3.4);
+    const check = phone ? clamp((Math.sin(a * 0.41) - 0.57) * 4, 0, 1) : 0;
+    idle.lean = 0.067 * Math.sin(a);
+    idle.look = (1 - check) * (chat ? 0.14 : 0.55) * Math.sin(a * 0.73);
+    idle.nod = check * 0.48 + (chat ? 0.12 : 0.055) * beat;
+    idle.arm = chat ? -1.05 + 0.36 * beat : -1.4 * check - 0.1 * Math.cos(a);
+    idle.hand = check;
+    return idle;
+  }
   function draw(p) {
     const i = p.i, k = p.state === WALK ? clamp(p.v / 1.6, 0, 1.6) : 0, s = Math.sin(p.phase) * 0.6 * Math.min(k, 1.2);
     if (p.state === SIT) {
@@ -247,20 +273,31 @@ export function createPeds(scene, R, grid, game) {
       shadow.setMatrixAt(i, M.makeTranslation(p.x, gy + 0.03, p.z));
       return;
     }
-    const g = p.serviceWalk?.gesture || (p.evt && p.state !== DOWN ? p.evt.gesture : p.routine?.gesture);
+    const g = p.serviceWalk ? p.serviceWalk.gesture : p.evt && p.state !== DOWN ? p.evt.gesture : p.routine?.gesture;
+    const chat = p.routine?.group.plan.kind === 'chat';
+    const waiting = p.serviceWalk || p.routine || (p.hang?.still && p.hang);
+    const pose = waiting && p.state === WALK && !k && closeUp(p)
+      ? idlePose(i * 2.4 + p.hurry * 5, chat && g === 'wave',
+        !g && !chat && !waiting.bus && rainK < 0.15 && i % 3 !== 1) : null;
+    const lean = pose?.lean || 0, look = pose?.look || 0, nod = pose?.nod || 0;
     const fist = p.state === FIST || g === 'fist' ? -2.4 + Math.sin((p.t || p.phase) * 16) * 0.35 : g === 'wave' ? -2.7 + Math.sin(p.phase * 4) * 0.35 : g === 'point' ? -1.5 : g === 'stretch' ? -2.6 : g === 'bag' ? -0.5 : p.leash && p.state === WALK ? -0.75 : 0;
     const flail = p.state === DOWN ? 2.6 : p.state === LIE ? 2.9 : 0;
     // in the rain: an umbrella held up in the right hand (walking, waiting, standing about); none on the beach
     const brolly = i < N && p.umb && rainK > 0.15 && (p.state === WALK || p.state === WAIT) && !g && p.flee <= 0 && !(p.hang && p.hang.kind === 'shelter');
     if (i < N) { if (brolly) { Lm.compose(v.set(-0.24 * p.w, 1.33, 0.2), q.setFromEuler(eu.set(0.08, 0, -0.05)), sc.set(1, 1, 1)); umb.setMatrixAt(i, M.multiplyMatrices(B, Lm)); } else umb.setMatrixAt(i, ZERO); }
-    part(torso, i, 0, 0.84, 0, 0.06 * k, 0, p.w, 1);
-    part(head, i, 0, 1.5, 0, 0, 0, 1, 1);
+    part(torso, i, 0, 0.84, 0, 0.06 * k, lean, p.w, 1);
+    part(head, i, -0.66 * lean, 1.5, 0, nod, lean, 1, 1, look);
     part(limb, i * 4, 0.1 * p.w, 0.86, 0, s, 0, 1, 1.38);
     part(limb, i * 4 + 1, -0.1 * p.w, 0.86, 0, -s, 0, 1, 1.38);
-    part(limb, i * 4 + 2, 0.27 * p.w, 1.38, 0, fist || -s - flail, g === 'wave' ? 0.4 : 0.08, 0.85, 1);
-    part(limb, i * 4 + 3, -0.27 * p.w, 1.38, 0, brolly ? -1.05 : g === 'stretch' ? -2.6 : s - flail, -0.08, 0.85, 1);
+    const arm = pose && (!g || chat) ? pose.arm : fist || -s - flail;
+    const shoulder = 0.27 * p.w - 0.54 * lean;
+    part(limb, i * 4 + 2, shoulder, 1.38 + lean * 0.27, 0, arm, g === 'wave' ? 0.4 : 0.08, 0.85, 1);
+    part(limb, i * 4 + 3, -0.27 * p.w - 0.54 * lean, 1.38 - lean * 0.27, 0,
+      brolly ? -1.05 : g === 'stretch' ? -2.6 : s - flail + lean, -0.08, 0.85, 1);
+    if (pose?.hand > 0.25) part(phones, phones.count++, shoulder + 0.044,
+      1.38 + lean * 0.27 - 0.55 * Math.cos(arm), -0.55 * Math.sin(arm), -0.27, 0, 1, 1);
     const hatOn = !!p.hat && p.state !== LIE;
-    if (hatOn) part(hat, i, 0, 1.5, 0, 0, 0, 1, 1); else hat.setMatrixAt(i, ZERO);
+    if (hatOn) part(hat, i, -0.66 * lean, 1.5, 0, nod, lean, 1, 1, look); else hat.setMatrixAt(i, ZERO);
     hatShow(p, hatOn);
     if (p.state === LIE || gy < -0.3) shadow.setMatrixAt(i, ZERO); else shadow.setMatrixAt(i, M.makeTranslation(p.x, gy + 0.03, p.z));
   }
@@ -299,8 +336,7 @@ export function createPeds(scene, R, grid, game) {
       p.ox += dx / d * 5.2 * dt; p.oz += dz / d * 5.2 * dt; p.v = 5.2;
       p.yaw += angleDelta(p.yaw, Math.atan2(dx, dz)) * (1 - Math.exp(-10 * dt));
     } else {
-      // shuffle about a little and face the group's centre (under a shelter: stay put out of the rain)
-      if (H.still) { H.wx = H.wz = 0; }
+      // Shuffle about a little and face the group's centre.
       H.t -= dt;
       if (H.t <= 0) { H.t = 3 + Math.random() * 7; H.wx = (Math.random() - 0.5) * 1.6; H.wz = (Math.random() - 0.5) * 1.6; }
       const dx = H.wx - p.ox, dz = H.wz - p.oz, d = Math.hypot(dx, dz);
@@ -356,11 +392,11 @@ export function createPeds(scene, R, grid, game) {
   const PROPS = createPedProps(game, FOOTPRINTS, FOOTBOXES);
   let propsOn = false;
   const nearProps = (x, z, r, ex1, ez1, ex2, ez2) => { if (!propsOn || !api.collide || !api.avoidProps) return nVB; return (nVB = PROPS.fill(VB, nVB, x, z, r, ex1, ez1, ex2, ez2)); };
-  function nearCars(x, z, r) {
+  function nearCars(x, z, r, y = 0) {
     nVB = nCars = 0;
     if (!api.collide) return 0;
     grid.query(x, z, r, (o) => {
-      if (o.isPed || o.off || nVB >= VB.length || (o.y || 0) > 1.5 || (o.kind === 'heli' && !(o.y < 0.6))) return;
+      if (o.isPed || o.off || nVB >= VB.length || Math.abs((o.y || 0) - y) > 1.5 || (o.kind === 'heli' && !(o.y < y + 0.6))) return;
       const T = o.spec, hl = T ? T.len / 2 : (BOXK[o.kind] || BOXK.car)[0], hw = T ? T.w / 2 : (BOXK[o.kind] || BOXK.car)[1];
       const dx = x - o.x, dz = z - o.z;
       if (dx * dx + dz * dz > (r + hl) * (r + hl)) return;
@@ -384,6 +420,88 @@ export function createPeds(scene, R, grid, game) {
     }
     PUSH[0] = ox; PUSH[1] = oz;
     return ox !== 0 || oz !== 0;
+  }
+  const PLACED_GAP = 1.05;
+  function roomFor(p, x, z) {
+    const dx = x - p.x, dz = z - p.z, lengthSq = dx * dx + dz * dz;
+    for (const other of peds) {
+      if (other === p || other.off || !(other.routine || other.serviceWalk || other.hang?.still)) continue;
+      // Test the full move against live positions, which can change between
+      // neighbours' updates. Allow escape if a new actor starts too close.
+      const ax = p.x - other.x, az = p.z - other.z;
+      const t = lengthSq ? clamp(-(ax * dx + az * dz) / lengthSq, 0, 1) : 0;
+      const gapSq = (ax + t * dx) ** 2 + (az + t * dz) ** 2;
+      if (gapSq >= PLACED_GAP ** 2) continue;
+      if (t === 0 && (ax + dx) ** 2 + (az + dz) ** 2 > ax * ax + az * az) continue;
+      return false;
+    }
+    return true;
+  }
+
+  // Keep the reservation fixed. Only the body moves, including when a car
+  // stops over the mark. Check the return step against the same live obstacles.
+  function giveWay(p, home, dt, y = 0) {
+    const me = game.player.pos;
+    const foot = !game.vehicle && !game.player.hidden && Math.abs(me.y - y) < 1.6;
+    const dx = p.x - me.x, dz = p.z - me.z;
+    const touch = foot && dx * dx + dz * dz < 0.8 ** 2;
+    const away = home && (home.x !== p.x || home.z !== p.z);
+    const car = nearCars(p.x, p.z, 7, y) && carPush(p.x, p.z);
+    if (!touch && !away && !car) return;
+    const cx = PUSH[0], cz = PUSH[1];
+    nearProps(p.x, p.z, 4);
+    const tryStep = (x, z) => {
+      if (foot && (x - me.x) ** 2 + (z - me.z) ** 2 < 0.8 ** 2) return false;
+      if (p.isPed && !roomFor(p, x, z)) return false;
+      // Two counters stand on forecourts tagged as road for prop placement.
+      const road = onRoad(x, z, PR);
+      if (road && !(road === TIDEWELL.region && home && onRoad(home.x, home.z, PR) === road)) return false;
+      if (carPush(x, z) || !onLand(x, z) ||
+          segBlocked(p.x, p.z, x, z, solids) || segBlocked(x - PR, z, x + PR, z, solids) ||
+          segBlocked(x, z - PR, x, z + PR, solids)) return false;
+      // A deep push can clear the far side of thin shelter glass in one step.
+      const len = Math.hypot(x - p.x, z - p.z);
+      if (len > PR) for (let k = nCars; k < nVB; k++) {
+        if (rayT(VB[k], p.x, p.z, (x - p.x) / len, (z - p.z) / len, PR) < len) return false;
+      }
+      p.x = x; p.z = z;
+      return true;
+    };
+    if (!touch && !car) {
+      const x = home.x - p.x, z = home.z - p.z;
+      const k = Math.min(1, 1.65 * dt / Math.hypot(x, z));
+      tryStep(p.x + k * x, p.z + k * z);
+      return;
+    }
+    stats.pushes++;
+    if (car && tryStep(p.x + cx, p.z + cz)) return;
+    // Bias a head-on nudge to one side, then fan out if a neighbour, a
+    // shelter pane or the kerb blocks that side. Exact centre hits work too.
+    const angle = touch && p.routine?.queue ? (dz < 0 ? PI : 0) :
+      touch ? Math.atan2(dx, dz) : Math.atan2(cx, cz);
+    const sx = touch ? me.x : p.x, sz = touch ? me.z : p.z;
+    for (let r = touch ? 0.85 : 0.4; r < 3.6; r += 0.4) {
+      for (let j = 0; j < 16; j++) {
+        const a = angle + (j % 2 ? -1 : 1) * (0.17 + (j >> 1) * PI / 8);
+        if (tryStep(sx + r * Math.sin(a), sz + r * Math.cos(a))) return;
+      }
+    }
+  }
+
+  // Outdoor staff have separate joints. Keep their story coordinates intact
+  // and leave the director in charge throughout a conversation.
+  function post(n, dt) {
+    if (game.busy) { n.g.rotation.z = 0; return; }
+    if (!dt || game.paused || game.arrivalHold) return;
+    const p = n.g.position;
+    giveWay(p, n, dt, n.y);
+    if (!closeUp(p)) return;
+    const seed = n.x + n.z * 0.7;
+    const pose = idlePose(seed, Math.sin(timeU.value * 0.9 + seed) > 0.68, false);
+    n.g.rotation.z = pose.lean * 0.65;
+    n.head.rotation.set(pose.nod, pose.look, -pose.lean);
+    n.armL.rotation.set(pose.arm, 0, 0.12 + pose.lean);
+    n.armR.rotation.set(-0.16 + pose.lean, 0, -0.12);
   }
   // anyone not walking the sidewalk graph (hanging about, an event's actor, the beach crowd): just pushed out
   // (props: also out of fixed props, except the one the person is using: a goal / origin spot, see pedprops.js)
@@ -454,8 +572,8 @@ export function createPeds(scene, R, grid, game) {
   // fixed prop. Rays along the wanted direction, then bent to either side in steps until one is clear for `look`.
   // Props at the goal (gx, gz) or at the spot the person is using / leaving (p.use) are exempt.
   const STE = [0, 0], RM = PR + 0.15;
-  function rayT(b, px, pz, dx, dz) {
-    const rx = px - b[0], rz = pz - b[1], oa = rx * b[2] + rz * b[3], op = rx * b[3] - rz * b[2], da = dx * b[2] + dz * b[3], dp = dx * b[3] - dz * b[2], ha = b[4] + RM, hp = b[5] + RM;
+  function rayT(b, px, pz, dx, dz, margin = RM) {
+    const rx = px - b[0], rz = pz - b[1], oa = rx * b[2] + rz * b[3], op = rx * b[3] - rz * b[2], da = dx * b[2] + dz * b[3], dp = dx * b[3] - dz * b[2], ha = b[4] + margin, hp = b[5] + margin;
     let t0 = -1e9, t1 = 1e9;
     if (Math.abs(da) < 1e-6) { if (Math.abs(oa) > ha) return Infinity; } else { let a = (-ha - oa) / da, c = (ha - oa) / da; if (a > c) { const x = a; a = c; c = x; } t0 = Math.max(t0, a); t1 = Math.min(t1, c); }
     if (Math.abs(dp) < 1e-6) { if (Math.abs(op) > hp) return Infinity; } else { let a = (-hp - op) / dp, c = (hp - op) / dp; if (a > c) { const x = a; a = c; c = x; } t0 = Math.max(t0, a); t1 = Math.min(t1, c); }
@@ -491,7 +609,20 @@ export function createPeds(scene, R, grid, game) {
   }
   function update(p, dt, t) {
     if (p.evt) { evtStep(p, dt); if (shove(p)) { p.x += PUSH[0]; p.z += PUSH[1]; } hitCheck(p); return; }
-    if (p.hang) { hangOut(p, dt); if (shove(p)) { p.ox += PUSH[0]; p.oz += PUSH[1]; p.x += PUSH[0]; p.z += PUSH[1]; } hitCheck(p); return; }
+    if (p.hang) {
+      const h = p.hang;
+      if (h.still && p.state === WALK && p.flee <= 0) {
+        p.v = 0;
+        p.yaw += angleDelta(p.yaw, Math.atan2(h.cx - p.x, h.cz - p.z)) * (1 - Math.exp(-2 * dt));
+        if (dt > 0) giveWay(p, h, dt);
+        p.ox = p.x - h.x; p.oz = p.z - h.z;
+        return;
+      }
+      hangOut(p, dt);
+      if (shove(p)) { p.ox += PUSH[0]; p.oz += PUSH[1]; p.x += PUSH[0]; p.z += PUSH[1]; }
+      hitCheck(p);
+      return;
+    }
     const e = p.e;
     p.v = 0;
     if (p.state === FLINCH) { p.t -= dt; if (p.t <= 0) { p.state = WALK; p.flee = Math.max(p.flee, 4); } return; }
@@ -808,7 +939,7 @@ export function createPeds(scene, R, grid, game) {
     S: { WALK, DOWN, LIE, SIT, FLINCH, ACT } });
   const all = () => (beach.on ? [...peds, ...beach.list] : peds);
   const api = {
-    peds, count: N, beach, routines, carStats: stats, collide: true, avoidProps: true, props: PROPS,
+    peds, count: N, beach, routines, post, roomFor, carStats: stats, collide: true, avoidProps: true, props: PROPS,
     // A scripted entrance borrows a hidden slot within the crowd target.
     serviceActor(at, colors) {
       const free = p => !p.routine && !p.serviceWalk && !p.hang && !p.evt && !p.evtLock;
@@ -964,15 +1095,23 @@ export function createPeds(scene, R, grid, game) {
       if (!propsOn && api.collide) { PROPS.build(); if (game.loose) PROPS.bindLoose(game.loose); propsOn = true; }
       if (propsOn && game.loose && frame % 8 === 0) PROPS.scan();
       density(dt);
+      phones.count = 0;
       if (dt > 0 && game.started && !game.paused && !game.arrivalHold) routines.tick(dt);
       for (const p of peds) {
         if (p.off) continue;
         const far = (p.x - f.x) ** 2 + (p.z - f.z) ** 2 > 8100;
-        if (p.routine || p.serviceWalk) hitCheck(p);
-        else if (far) { if ((frame + p.i) % 4) continue; update(p, dt * 4, t); } else update(p, dt, t);
+        if (p.routine || p.serviceWalk) {
+          if (dt > 0 && !game.paused && !game.arrivalHold) {
+            const w = p.serviceWalk, m = p.routine;
+            const home = w ? (w.index === w.path.length && w.path[w.index - 1]) : m.arrived && m.path[m.index];
+            giveWay(p, home, dt);
+          }
+        } else if (far) { if ((frame + p.i) % 4) continue; update(p, dt * 4, t); } else update(p, dt, t);
         draw(p);
       }
       beach.update(dt, t, frame, draw);
+      phones.visible = phones.count > 0;
+      if (phones.visible) phones.instanceMatrix.needsUpdate = true;
       let slots = 0, recolor = false;
       for (const c of cars) {
         const i = N + BN + c.idx;

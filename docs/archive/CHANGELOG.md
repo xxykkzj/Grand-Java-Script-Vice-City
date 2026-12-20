@@ -2,6 +2,8 @@
 
 `date · id · what · where`. Details are in the linked handoff or review; the full history is in git.
 
+- 2026-12-20 · LC16 · Living-city people idle and side-step; no overlap with the player or each other · PR #182
+- 2026-12-20 · TW19 · Release headroom report: hold release, four follow-ups · PR #181
 - 2026-12-20 · TW17 · Tower gallery stays open: rails with collision, lift both ways by touch and keyboard · PR #180
 - 2026-12-20 · T-101 · Stop committing strings.en.json; build and --check regenerate it · PR #179
 - 2026-12-20 · T-089 · i18ntest reads each toast in the callback that raises it · PR #178
