@@ -48,3 +48,9 @@ No game or asset changes. Low and High draw calls and triangles have no code del
 - No frame-dependent game failure confirmed for T-058. All three checks remain blocking. Only the pre-existing bridgetest exception remains. The reported one-off roll-through has no position trace in the brief. The reproduced snapshot failure was before the line. Check the original log if it shows a car actually beyond the gate.
 - Run the PR on the hosted runner. No hosted run, fresh dependency installation, commit or push here. Local origin/main advanced during the task. Its diff at review time touched the board and log only.
 - The board row omits lanterntest and the test README, both allowed by the brief. The existing matrix omits `palisadejobs.py` and `unstuck.py`. Kept its original membership for this fix.
+
+## Dispatcher verification (claude, 2026-12-20)
+
+- Read every test change for loosening. lanterntest (stopped ≥ 2 s, then crosses only once closed) and parktest (game-time driving, deck height ±0.05) are **stricter**. shadowviews follows the batched patrol car. One relaxation needs the lead's eye: the High cold start proxy set may differ by the extra palms Palisade plants at High boot.
+- Round 2: the matrix discovers `tests/*.py` (30 tests now, including palisadejobs and unstuck, which were missing).
+- Codex's own numbers: round 1 238/238 at normal speed and at 4× CPU throttle; round 2 palisadejobs 61/61 and unstuck 12/12 in both. The real check is this PR's own Actions run.
