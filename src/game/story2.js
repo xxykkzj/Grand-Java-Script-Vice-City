@@ -27,8 +27,8 @@
 //                                                              `ashore: landmark` hops you off at the end)
 //   { type: 'wheel' }                                          ride the Starlight Wheel once round (ticket gate)
 //   { type: 'follow', path, gap: [min, max] }                   tail a car along a path: too close or lost = blown
-//   { type: 'photo', target, at?, dist? }                       frame the target in the viewfinder, hold still
-//   { type: 'wait_until', state: 'NIGHT' | 'STORM NIGHT' | 'FIREWORKS' }   N skips time, sleeping works too
+//   { type: 'photo', target, at?, dist?, camera? }              hold a frame, or use the handheld shutter within camera metres of at
+//   { type: 'wait_until', state, place? }                      NIGHT, STORM NIGHT, FIREWORKS, or DAWN at a counter
 //   { type: 'buy', place, item, price }                         buy a one-off item at a counter (shop menu)
 //   { type: 'dive', at, item }                                  reach a spot under water (the vest helps)
 //   { type: 'zap', at, targets: [names], time }                 hit the target props with a blaster
@@ -38,6 +38,18 @@
 // jobs2.js actually unlocks. Side jobs carry `after` (the job that unlocks them; null: as soon as Act II starts).
 
 import { spanY } from '../world/causewaySpan.js';
+import { TIDEWELL_JOBS } from './tidewellStory.js';
+
+// Give the story kit its runtime options here so its script stays as delivered.
+export const TIDEWELL_SIDE_JOBS = TIDEWELL_JOBS.map((job) => ({
+  ...job,
+  resume: true,
+  steps: job.steps.map((s) => {
+    if (s.type === 'photo') return { ...s, camera: 4 };
+    if (s.state === 'DAWN') return { ...s, place: 'twCourt' };
+    return s;
+  }),
+}));
 
 export const CAST2 = {
   BEEP: { name: 'BEEP-86', color: '#9fffe8', voice: 1.6 },
