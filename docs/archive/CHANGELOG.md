@@ -2,6 +2,7 @@
 
 `date · id · what · where`. Details are in the linked handoff or review; the full history is in git.
 
+- 2026-12-20 · LC10 · Living city acceptance: the lifewalk test, 100 % Chinese, feature map, cost gate · PR #163
 - 2026-12-20 · LC11 · Tidewell's opening hours drive live offers, map stars and GPS; rain moves the market · PR #162
 - 2026-12-20 · T-020c · Chinese for the 12-21 night merges: cruise, interiors, boat schedules, map · PR #161
 - 2026-12-20 · T-094 · Map title moves clear of the toolbar instead of vanishing on small screens · PR #160
