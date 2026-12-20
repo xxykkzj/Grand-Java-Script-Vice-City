@@ -23,7 +23,7 @@ def snapshot(page, x, z, k, lang='zh'):
                 const last = labels.at(-1);
                 const line = { text, x, y, size };
                 if (last && last.lines.length === 1 && x === last.lines[0].x && size < last.lines[0].size &&
-                    y - last.lines[0].y === (size + last.lines[0].size) / 2 + 2) {
+                    Math.abs(y - last.lines[0].y - ((size + last.lines[0].size) / 2 + 2)) < 0.01) {
                     last.lines.push(line);
                     last.rect[0] = Math.min(last.rect[0], rect[0]);
                     last.rect[2] = Math.max(last.rect[2], rect[2]);
@@ -53,11 +53,37 @@ def overlaps(labels):
     collisions = []
     places = [block for block in labels if block['lines'][0]['text'] != 'N ▲']
     for a, b in combinations(places, 2):
-        l1, t1, r1, b1 = a['rect']
-        l2, t2, r2, b2 = b['rect']
-        if l1 < r2 and l2 < r1 and t1 < b2 and t2 < b1:
+        if intersects(a['rect'], b['rect']):
             collisions.append([a['lines'][0]['text'], b['lines'][0]['text']])
     return collisions
+
+
+def intersects(a, b):
+    l1, t1, r1, b1 = a
+    l2, t2, r2, b2 = b
+    return l1 < r2 and l2 < r1 and t1 < b2 and t2 < b1
+
+
+def tidewell_title(page, check, layout, *, select_pin=False):
+    if select_pin:
+        page.evaluate("""() => {
+            const { bigmap, gps } = __neon;
+            Object.assign(bigmap.view, { x: -455, z: 416, k: 1.55 });
+            const pin = bigmap.pois.find(p => p.shape === 'camera' && p.x === -581 && p.z === 403);
+            bigmap.tapAt(...bigmap.world2screen(pin.x, pin.z));
+            gps.clear();
+        }""")
+    labels = snapshot(page, -455, 416, 1.55)
+    check(f'{layout} Tidewell title keeps both lines in one redraw',
+          bilingual(labels, 'TIDEWELL KEY', '潮井岛'), True)
+    controls = page.evaluate("""() => Array.from(document.querySelectorAll(
+        '#bmhead, #bmleg, #bmstat, #bmresults, #bmcard')).flatMap(el => {
+        const { left, top, right, bottom, width, height } = el.getBoundingClientRect();
+        return width && height ? [[el.id, [left, top, right, bottom]]] : [];
+    })""")
+    title = [b for b in labels if b['lines'][-1]['text'] == 'TIDEWELL KEY']
+    check(f'{layout} Tidewell title appears once and clears the controls',
+          [[id for id, rect in controls if intersects(b['rect'], rect)] for b in title], [[]])
 
 
 def exercise(page, check, layout):
@@ -256,6 +282,7 @@ def run():
             check('K9 warehouse and K10 berth coordinates', anchors['docks'], [[-1040, 82], [-790, 211]])
             exercise(page, check, 'desktop')
             keyboard_cards(page, check)
+            tidewell_title(page, check, 'desktop')
 
             page.set_viewport_size({'width': 390, 'height': 844})
             page.evaluate("document.querySelector('[data-mode=touch]').click()")
@@ -267,6 +294,13 @@ def run():
             check('phone zoom button responds to touch', page.evaluate('__neon.bigmap.view.k') > before, True)
             exercise(page, check, 'phone')
             touch_cards(page, cdp, check)
+
+            page.set_viewport_size({'width': 480, 'height': 270})
+            page.wait_for_function("document.getElementById('bmc').width === 480")
+            page.keyboard.press('Escape')
+            page.keyboard.press('KeyM')
+            page.wait_for_function('__neon.bigmap.open')
+            tidewell_title(page, check, 'landscape phone', select_pin=True)
         finally:
             browser.close()
             check('no page errors', errors, [])

@@ -424,7 +424,7 @@ export function createBigMap(game) {
     const translated = t(caps);
     return translated === caps ? name : translated;
   }
-  function label(g, name, x, y, color, size, { leader = false, compass = false, source = name } = {}) {
+  function label(g, name, x, y, color, size, { leader = false, compass = false, source = name, titleControls } = {}) {
     if (!compass && (x < 0 || x > W || y < 0 || y > H)) return;
     const localized = placeText(source);
     const text = localized === source ? name : localized;
@@ -445,10 +445,25 @@ export function createBigMap(game) {
     }
     const anchorY = y;
     if (leader) y -= bottom + 6;
-    const left = x - w / 2, right = x + w / 2;
-    if (!compass && (left < 0 || right > W || y - top < 0 || y + bottom > H ||
-        labelRects.some(([l, t, r, b]) => left < r && right > l && y - top < b && y + bottom > t))) return;
-    labelRects.push([left, y - top, right, y + bottom]);
+    const half = w / 2;
+    const overlaps = (px, py, [l, t, r, b]) => px - half < r && px + half > l && py - top < b && py + bottom > t;
+    const fits = (px, py) => px - half >= 0 && px + half <= W && py - top >= 0 && py + bottom <= H &&
+      !labelRects.some(rect => overlaps(px, py, rect));
+    if (titleControls && overlaps(x, y, titleControls[0])) {
+      const [toolbar, searchResults, pinCard] = titleControls;
+      // Lower the whole district title when its anchor is just below the toolbar.
+      y = toolbar[3] + top + 1;
+      if (overlaps(x, y, searchResults)) y = searchResults[3] + top + 1;
+      if (overlaps(x, y, pinCard)) {
+        const [left, , right, bottomEdge] = pinCard;
+        const placements = [[x, bottomEdge + top + 1], [right + half + 1, y], [left - half - 1, y]];
+        const clear = placements.find(([px, py]) => fits(px, py));
+        if (!clear) return;
+        [x, y] = clear;
+      }
+    }
+    if (!compass && !fits(x, y)) return;
+    labelRects.push([x - half, y - top, x + half, y + bottom]);
     if (leader) {
       g.strokeStyle = color; g.lineWidth = 1;
       g.beginPath(); g.moveTo(x, anchorY); g.lineTo(x, y + bottom); g.stroke();
@@ -467,18 +482,22 @@ export function createBigMap(game) {
     const k = view.k, detail = k > 1.6;
     labelRects.length = 0;
     // Keep captions clear of the controls, including the wrapped phone toolbar.
-    for (const el of [head, leg, stat, results]) {
+    const bounds = el => {
       const { left, top, right, bottom } = el.getBoundingClientRect();
-      labelRects.push([left, top, right, bottom]);
-    }
-    labelRects.push([12, H - 34, 62 + scaleWidth, H - 10]);
+      return [left, top, right, bottom];
+    };
+    const toolbar = bounds(head), searchResults = bounds(results);
+    const titleControls = [toolbar, searchResults, bounds(card)];
+    labelRects.push(toolbar, bounds(leg), bounds(stat), searchResults, [12, H - 34, 62 + scaleWidth, H - 10]);
     label(g, 'N ▲', W - 30, 20, '#27e8ff', 12, { compass: true });
 
     const drawPin = p => label(g, p.name, p.sx, p.sy + radius + (p.obj ? 16 : 12), p.color, p.obj ? 12 : 10);
     const drawAnchor = a => {
       const [x, z] = a.point;
-      label(g, a.name.toUpperCase(), sx(x), sz(z), a.district ? '#ff3fb4' : a.level < 2 ? '#27e8ff' : 'rgba(233,216,255,.8)',
-        a.district ? 18 : a.level < 2 ? 12 : 10, { leader: a.leader, source: a.name });
+      const y = sz(z);
+      label(g, a.name.toUpperCase(), sx(x), y, a.district ? '#ff3fb4' : a.level < 2 ? '#27e8ff' : 'rgba(233,216,255,.8)',
+        a.district ? 18 : a.level < 2 ? 12 : 10,
+        { leader: a.leader, source: a.name, titleControls: a.district && y >= toolbar[3] ? titleControls : null });
     };
     let selectedId, selectedPin;
     if (k >= 0.8) {

@@ -1,6 +1,7 @@
 // Atlas IDs identify the owner even where district search bounds overlap.
 // Site IDs are shared with cityWeek and the street routines.
 import { REGION } from './region.js';
+import { TIDEWELL } from './tidewell.js';
 
 const sites = {
   O: {
@@ -15,6 +16,12 @@ const sites = {
     mirabel: { building: 'Hotel Mirabel', out: 1.46 },
     tradewind: { building: 'Tradewind Docks', out: 0.08 },
     starboard: { building: 'Starboard Marina', out: 0.35 },
+  },
+  T: {
+    twYard: { counter: 'twYard', yaw: 0 },
+    exchange: { counter: 'twMarket', yaw: 0, gathering: 'auctionSteps', cover: TIDEWELL.plots.market[3] + 0.65 },
+    twCourt: { counter: 'twCourt', yaw: Math.PI },
+    twWindow: { counter: 'twBurger', yaw: 0 },
   },
 };
 
@@ -59,6 +66,15 @@ export function resolveLifeSites(L) {
     const layout = region.district === 'old' ? L : L[region.district];
     for (const [id, spec] of Object.entries(list)) {
       const owner = { id, regionId: region.id, bootName: region.bootName };
+      if (spec.counter) {
+        const anchor = TIDEWELL.anchors[spec.counter];
+        const [x, z] = anchor;
+        const door = point(x, z, spec.yaw);
+        resolved[id] = Object.freeze(spec.gathering
+          ? { ...owner, door, stop: null, anchor: TIDEWELL.anchors[spec.gathering], coveredCounter: point(x, spec.cover, spec.yaw) }
+          : { ...owner, door, stop: null, anchor });
+        continue;
+      }
       if (spec.neighbourhood) {
         // Locator only. The dawn routine owns the checked running line.
         const area = region.neighbourhoods.find(n => n.id === spec.neighbourhood);

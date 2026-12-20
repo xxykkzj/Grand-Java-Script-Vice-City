@@ -2,6 +2,11 @@
 
 `date · id · what · where`. Details are in the linked handoff or review; the full history is in git.
 
+- 2026-12-20 · T-094 · Map title moves clear of the toolbar instead of vanishing on small screens · PR #160
+- 2026-12-20 · T-092 · Back Bay walk arrows: the central-return arrow visible at noon, a west cue for the walk back · PR #159
+- 2026-12-20 · T-093 · Drive GPS goes round the marina office: the missing quay link · PR #158
+- 2026-12-20 · LC9 · Tidewell joins the city week: counters, ferry runs, rain sites, job eligibility · PR #157
+- 2026-12-20 · TW18 · Tidewell's shared labels get their own keys; badges translated one by one · PR #156
 - 2026-12-20 · TW15 · Tidewell landing coverage: buses both ways, falls, old saves, the full story route · PR #155
 - 2026-12-20 · T-074 · The Back Bay walk test: both ways, noon and 22:00, both languages · PR #154
 - 2026-12-20 · LC8 · Boats on the city clock: timed departures, blocked retries, evening return · PR #153
