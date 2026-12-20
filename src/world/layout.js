@@ -6,6 +6,7 @@ import { createProps } from './props.js';
 import { createSurfaces, registerRamps } from './surfaces.js';
 import { registerSpan } from './causewaySpan.js';
 import { planBeach } from './beach.js';
+import { PIER, DRIFTWOOD_SIDES } from './driftwood.js';
 import { APIER, planPier, onAPier } from './pier.js';
 export { APIER };
 import { KEY, MPIER, makeKey, KEY_ROAD_RECTS, KEY_JUNCTIONS, inKey, onMarinaPier, keyZone } from './key.js';
@@ -15,7 +16,7 @@ import { onLinkRoad, onLinkLand, clampLink, linkZoneName, registerLinks, LINKS }
 export { KEY, MPIER };
 
 export const HX = 300, HZ = 150;                          // island half extents
-export const PIER = { x0: 34, x1: 46, z0: 150, z1: 250 };
+export { PIER };
 export const SIDE_X = [-200, -100, 0, 100, 200];           // side streets (run along z)
 export const ROADS = {
   blvd: { z: 53, w: 18 },                                  // Lumina Boulevard
@@ -152,7 +153,11 @@ export function makeLayout() {
   // Street lamps: { x, z, yaw } where yaw points the arm at the road.
   for (let x = -285; x <= 285; x += 30) if (!nearSide(x, 10)) lamps.push({ x, z: 42.6, yaw: 0 });
   for (let x = -270; x <= 285; x += 30) lamps.push({ x, z: 63.4, yaw: Math.PI });
-  for (let x = -280; x <= 285; x += 40) if (!nearSide(x, 10)) lamps.push({ x, z: 3.4, yaw: Math.PI });
+  // Stagger the pools on opposite sides of the three crossings while keeping poles off the junctions.
+  const back1Lamp = (x, z, yaw, shift) => {
+    lamps.push(shift ? { x: x + shift, z, yaw, poolRadius: 24 } : { x, z, yaw });
+  };
+  for (let x = -280; x <= 285; x += 40) if (!nearSide(x, 10)) back1Lamp(x, 3.4, Math.PI, [-240, -40, 160].includes(x) ? 21 : 0);
   for (let x = -260; x <= 285; x += 50) if (!nearSide(x, 10)) lamps.push({ x, z: -60.6, yaw: Math.PI });
   for (let z = 165; z <= 240; z += 25) lamps.push({ x: PIER.x0 + 0.6, z, yaw: Math.PI / 2 });
   // the inner city used to go dark at night: lamps down both side-street sidewalks (between the palms)
@@ -162,7 +167,7 @@ export function makeLayout() {
     if (!onAve(z + 15) && z + 15 < 36) lamps.push({ x: s - 7.3, z: z + 15, yaw: Math.PI / 2 });
     if (!onAve(z + 1) && z + 1 < 36) lamps.push({ x: s + 7.3, z: z + 1, yaw: -Math.PI / 2 });
   }
-  for (let x = -245; x <= 285; x += 40) if (!nearSide(x, 10)) lamps.push({ x, z: -10.75, yaw: 0 });
+  for (let x = -245; x <= 285; x += 40) if (!nearSide(x, 10)) back1Lamp(x, -10.75, 0, [-165, 35, 235].includes(x) ? -16 : 0);
   for (let x = -235; x <= 285; x += 50) if (!nearSide(x, 10)) lamps.push({ x, z: -74.9, yaw: 0 });
 
   // Palms: { x, z, s (scale), yaw }
@@ -220,6 +225,9 @@ export function makeLayout() {
   const props = createProps();
   // the beach (world/beach.js): palm groves, rental clusters, towels, the kiosk, showers, the fire pit...
   const beach = planBeach(props);
+  for (const { x, rails } of DRIFTWOOD_SIDES) for (const [z0, z1] of rails) {
+    props.box(x, (z0 + z1) / 2, 0.16, z1 - z0, 1.24, 0, 0).tag = 'Driftwood rail';
+  }
   // Starlight Pier at the east end of the beach (world/pier.js): rails, rides, booths, its lamps
   planPier(props, { lamps });
   for (const p of beach.palms) palms.push(p);
@@ -424,6 +432,8 @@ export function propsOnRoad(L) {
 // causeway and the marina pier.
 export const WALL = 0.8;                                     // inner face of the seawall, from the island edge
 export const CAUSEWAY = { x0: KEY.x1, z0: 44, z1: 62 };      // deck from the key's wall to the old town's, deck sides
+const beyondCausewayRails = (z) => z < CAUSEWAY.z0 - 2 || z > CAUSEWAY.z1 + 2;
+export const pastWestSeawall = (x, z) => x < -HX - 0.5 && beyondCausewayRails(z);
 // Helicopters (anything at sea) may roam out to this distance from the two islands' centre line; beyond it they are steered back.
 export const SEA_R = 640;
 const SEA_A = [0, 0], SEA_B = [(KEY.x0 + KEY.x1) / 2, 0];
@@ -462,7 +472,11 @@ export function clampToWorld(o, m, w = 0) {
     // between the islands: the causeway, or the seawalls either side of it
     if (o.z > HZ + 0.5 && (w & 1)) return false;               // south of both islands: open sea
     if (!deck) {
-      if (o.x < -HX - 0.5 && o.x > KEY.x1 + 0.5) { o.z = clamp(o.z, C.z0 + m - 0.4, C.z1 - m + 0.4); hit = true; }
+      if (o.x < -HX - 0.5 && o.x > KEY.x1 + 0.5) {
+        // A body circle off the seawall can be over open water well away from the causeway.
+        if ((w & 1) && beyondCausewayRails(o.z)) return false;
+        o.z = clamp(o.z, C.z0 + m - 0.4, C.z1 - m + 0.4); hit = true;
+      }
       else if (o.x >= -HX - 0.5) { if (w & 4) edgeHit = 'wall'; else { o.x = -HX + e; hit = true; } }
       else if (w & 4) edgeHit = 'wall'; else { o.x = KEY.x1 - e; hit = true; }
     }
@@ -491,6 +505,8 @@ export function clampToWorld(o, m, w = 0) {
     const pastPier = o.z > Q.z1 + 0.4 || o.x < Q.x0 - 0.4 || o.x > Q.x1 + 0.4;
     if ((w & 1) && pastPier && (o.z > HZ + 12 || !onPier)) return false;   // already in open sea off the beach or past a pier rail
     if (!onPier) {
+      // Driftwood's solid rail segments handle side contact and leave the ladder gaps open.
+      if (Q === PIER && (w & 1)) return false;
       if (o.z > HZ + 12) { if (w & 2) edgeHit = 'pier'; else { o.x = clamp(o.x, Q.x0 + m - 0.4, Q.x1 - m + 0.4); hit = true; } }   // off the side of the pier
       else if (w & 1) { /* the beach runs on into the sea */ }
       else if (o.z > HZ + 0.5) { o.x = clamp(o.x, Q.x0 + m - 0.4, Q.x1 - m + 0.4); hit = true; }

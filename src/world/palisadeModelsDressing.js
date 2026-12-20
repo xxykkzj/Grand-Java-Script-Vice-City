@@ -31,7 +31,8 @@
  */
 
 import * as THREE from 'three';
-import { box, cyl, tint, merge, rng, clamp, PI } from '../core/util.js';
+import { box, cyl, merge } from './detail.js';
+import { tint, rng, clamp, PI } from '../core/util.js';
 import { shaped } from '../vehicles/models.js';
 
 // Palette matches palisadeModels.js (1980s glitzy limestone resort; never pure #ffffff)
