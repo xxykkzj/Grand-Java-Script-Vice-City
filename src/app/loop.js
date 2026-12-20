@@ -148,6 +148,7 @@ export function createLoop(game, { gpu, signals, cockpit, keyCity, horizon, heat
       else if (stunts.cam) stunts.camUpdate(dt);
       else if (cine.active) cine.update(dt);
       else if (spire.camOn) spire.camUpdate(dt);     // seated on the terrace: the wide view
+      else if (game.palisade && game.palisade.camOn) game.palisade.camUpdate(dt);   // Starlite Drive-In screen view
       else { cam.spec = v && v.spec || null; cam.update(dt, input, game.mode, game.started ? game.focus() : game.titleFocus, game.heading(), speed, fx, player.phase, game); boats.camLate(); }
       if (game.started && game.inside) homes.camLate(dt);
       // in first person on foot the courier's own body would sit inside the camera

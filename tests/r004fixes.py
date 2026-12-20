@@ -459,7 +459,7 @@ def fixes(page, check):
         wait_world(page)  # T-039: a reload starts a fresh progressive boot
 
     check('touch horn, barriers and signal windows at all four stops', js(HORNS), [True]*4)
-    check('map before discovery', js(MAP), [9,9,40,440,False])
+    check('map before discovery', js(MAP), [12,12,40,440,False])
     check('Sunny counts only local pages', js(SUNNY),
           [f'WILDLIFE ALBUM · {n} / 20' for n in (0,0,1,20)])
     check('deck control, slow bail, boat and driver reopen with wreck present',
@@ -502,7 +502,7 @@ def fixes(page, check):
         print(hz, 'Hz leap', result['detail'])
         check(f'{hz} Hz real-time leap', result['ok'])
         reset()
-        check('map after saved jump', js(MAP), [9,9,40,440,True])
+        check('map after saved jump', js(MAP), [12,12,40,440,True])
         lens = js(LENS, hz)
         check(f'{hz} Hz boat lens matches visible dive, disappearance and return',
               [lens['diving'], lens['boundary']], [True, [[1,1],[0,0],[1,1]]])
