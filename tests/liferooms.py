@@ -134,6 +134,25 @@ WALK = """([x, z]) => {
 }"""
 
 
+# As in LC10, subtract within one JS task so hidden rooms count and shared
+# buffers and textures are only charged when their last group is detached.
+CACHE_INVENTORY = """keys => {
+    const { scene, places, debug } = __neon;
+    const groups = keys.map(key => places.byKey(key).room.group);
+    const bytes = () => {
+        const { geometryBytes, textureBytes } = debug.mem().total;
+        return geometryBytes + textureBytes;
+    };
+    const full = bytes();
+    const unique = detached => {
+        scene.remove(...detached);
+        try { return full - bytes(); }
+        finally { scene.add(...detached); }
+    };
+    return [...groups.map(group => unique([group])), unique(groups)];
+}"""
+
+
 def liferooms(page, check):
     for row in page.evaluate(STOPS):
         check(*row)
@@ -191,6 +210,12 @@ def liferooms(page, check):
             return Math.hypot(g.player.pos.x - x, g.player.pos.z - z) < 0.8 &&
                 !g.L.props.collide(g.player.pos, 0.3, 0.2) && g.camera.layers.mask === 1;
         }""", key))
+
+    keys = [key for key, *_ in locations]
+    sizes = page.evaluate(CACHE_INVENTORY, keys)
+    for key, size, cap in zip([*keys, 'cache'], sizes, [1.25, 1.75, 2, 5]):
+        limit = int(cap * 2**20)
+        check(f'{key} cached inventory ({size:,} / {limit:,} bytes)', 0 < size <= limit)
 
     check('fourth room evicts and releases the first room', page.evaluate("""() => {
         const g = __neon;
