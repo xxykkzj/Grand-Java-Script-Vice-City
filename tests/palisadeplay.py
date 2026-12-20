@@ -136,6 +136,96 @@ def palisade(page, check):
     page.wait_for_function('!__neon.inside && !__neon.busy', timeout=90000)
     check('walking out stays on the terrace', js('__neon.player.pos.y'), 14)
 
+    # T-025b: Starlite Drive-In film, E to watch, driveInVisits persistence, stop on drive-away and exit
+    js("""() => {
+        const g = __neon, d = g.debug;
+        const car = d.car(d.asType('sedan', 574, 27, Math.PI));
+        car.y = car.gy = 14; car.vx = car.vz = 0;
+        d.drive(car);
+        g.palisade.update(1 / 30);
+    }""")
+    check('parked in Drive-In bay offers watch prompt', js('__neon.palisade.driveIn.canWatch'), True)
+    page.keyboard.press('KeyE')
+    page.wait_for_function('__neon.palisade.watching', timeout=30000)
+    check('E starts Drive-In film, increments driveInVisits and persists', js("""() => {
+        const g = __neon, before = g.palisade.driveIn.frames;
+        for (let i = 0; i < 6; i++) g.palisade.update(1 / 15);
+        const slot = JSON.parse(localStorage.getItem('neon-coast-save-2'));
+        return [g.palisade.watching, g.palisade.driveIn.reel, g.save.palisade.driveInVisits,
+                slot?.palisade.driveInVisits, g.palisade.driveIn.frames > before];
+    }"""), [True, 'neon_drifter', 1, 1, True])
+    page.keyboard.press('Digit2')
+    check('number keys switch original Drive-In reels', js('__neon.palisade.driveIn.reel'), 'laser_reef')
+    check('driving away stops Drive-In playback', js("""() => {
+        const g = __neon, v = g.vehicle;
+        let stopped = false;
+        for (let i = 0; i < 45; i++) {
+            g.vehicles.update(1 / 30, { throttle: 1, steer: 0, hand: false }, g.cam, g.player);
+            g.palisade.update(1 / 30);
+            if (!g.palisade.watching) stopped = true;
+        }
+        return [g.palisade.watching, stopped, Math.hypot(v.x - 574, v.z - 27) > 3];
+    }"""), [False, True, True])
+    js("""() => {
+        const g = __neon, v = g.vehicle;
+        Object.assign(v, { x: 596, y: 14, gy: 14, z: 53, yaw: Math.PI, vx: 0, vz: 0, vy: 0, air: false });
+        g.palisade.update(1 / 30);
+    }""")
+    page.keyboard.press('KeyE')
+    page.wait_for_function('__neon.palisade.watching', timeout=30000)
+    check('second Drive-In visit increments count and persists', js("""() => {
+        const slot = JSON.parse(localStorage.getItem('neon-coast-save-2'));
+        return [__neon.save.palisade.driveInVisits, slot?.palisade.driveInVisits];
+    }"""), [2, 2])
+    page.keyboard.press('KeyE')
+    check('E stops playback without trapping player in car', js('[__neon.palisade.watching, !!__neon.vehicle]'), [False, True])
+    page.keyboard.press('KeyE')
+    check('second E exits car cleanly', js('[__neon.palisade.watching, !__neon.vehicle]'), [False, True])
+    # Also verify exiting the car directly while watching stops playback
+    js("""() => {
+        const g = __neon, d = g.debug;
+        const car = d.car(d.asType('sedan', 562, 27, Math.PI));
+        car.y = car.gy = 14; car.vx = car.vz = 0;
+        d.drive(car);
+        g.palisade.update(1 / 30);
+    }""")
+    page.keyboard.press('KeyE')
+    page.wait_for_function('__neon.palisade.watching', timeout=30000)
+    check('leaving the vehicle while watching stops Drive-In playback', js("""() => {
+        const g = __neon;
+        g.debug.leave();
+        g.palisade.update(1 / 30);
+        return [g.palisade.watching, g.save.palisade.driveInVisits];
+    }"""), [False, 3])
+
+    # T-025b: Three Palisade stunt jumps launch cleanly and record unique IDs in save.stunts
+    stunt_res = js("""() => {
+        const g = __neon, d = g.debug, dt = 1 / 30;
+        const ids = [['canyonLeap', 24], ['coveSplash', 22], ['summitKicker', 23]];
+        const out = [];
+        for (const [id, sp] of ids) {
+            d.leave();
+            const car = d.car(d.asType('sedan', 505, 53, 0));
+            d.drive(car);
+            g.stunts.line(id, sp);
+            g.stunts.stats.last = null;
+            for (let i = 0; i < 240 && !g.stunts.stats.last; i++) {
+                g.vehicles.update(dt, { throttle: 1, steer: 0, hand: false }, g.cam, g.player);
+                g.sinking.update(dt);
+                g.stunts.update(dt);
+            }
+            out.push({ id, last: g.stunts.stats.last, y: +car.y.toFixed(1), saved: g.save.stunts.includes(id) });
+        }
+        const slot = JSON.parse(localStorage.getItem('neon-coast-save-2'));
+        return { out, unique: new Set(g.save.stunts).size === g.save.stunts.length,
+                 disk: ids.every(([id]) => slot?.stunts?.includes(id)), total: g.stunts.total };
+    }""")
+    check('all three Palisade stunt jumps land clean and record unique IDs',
+          all(r['last'] and r['last']['clean'] and r['saved'] for r in stunt_res['out'])
+          and stunt_res['out'][0]['y'] >= 13.5 and stunt_res['out'][2]['y'] >= 13.5
+          and stunt_res['unique'] and stunt_res['disk'] and stunt_res['total'] == 12,
+          True)
+
 
 if __name__ == '__main__':
     run(palisade)

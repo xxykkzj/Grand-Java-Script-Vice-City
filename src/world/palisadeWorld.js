@@ -23,7 +23,7 @@ import * as PM from './palisadeModels.js';
 import * as PD from './palisadeModelsDressing.js';
 import {
   PALISADE, PALISADE_GRID, VIADUCT, JETTY, JETTY_LADDERS, HELIPAD, LANDMARKS,
-  PALISADE_ROAD_RECTS, PALISADE_LAMPS, viaductY, headlandSD, headlandSDWithNoise, palisadeTierY, palisadeY, palisadeBed, createPalisadeFbmGrid,
+  PALISADE_ROAD_RECTS, PALISADE_LAMPS, PALISADE_RAMPS, viaductY, headlandSD, headlandSDWithNoise, palisadeTierY, palisadeY, palisadeBed, createPalisadeFbmGrid,
 } from './palisade.js';
 
 // ============================================================================
@@ -549,6 +549,11 @@ export function* buildPalisade(scene, L, renderer) {
     anchors.overlooks[ov.id] = placePiece(PM.overlookDeck(i), ov.x, ov.y, ov.z, ov.yaw, { tag: 'overlook' });
     poolLamps.push([ov.x, ov.z, 12, 0.7, '255,195,130']);
   }
+  // Palisade stunt ramps (T-025b): merged into the district solid/neon meshes (+0 draw calls)
+  PALISADE_RAMPS.forEach((rp, i) => {
+    placePiece(PM.stuntRamp(i + 1, rp.len, rp.w, rp.h), rp.x, rp.base, rp.z, rp.yaw, { noCollide: true });
+    poolLamps.push([rp.x, rp.z, 11, 0.55, '255,110,190']);
+  });
   // Curated hero P1 terracePalm planters framing landmarks (remaining hillside palms stay 1-call instanced)
   const heroPalms = [
     [564, 65, PI], [606, 65, PI],
@@ -795,6 +800,7 @@ export function* buildPalisade(scene, L, renderer) {
       if (palms.some((p) => Math.hypot(p.x - x, p.z - z) < 9)) continue;
       if (roadLamps.some(([lx, lz]) => Math.hypot(lx - x, lz - z) < 3)) continue;
       if (dressing.some((dp) => Math.hypot(dp.x - x, dp.z - z) < dp.r + 2.8)) continue;
+      if (PALISADE_RAMPS.some((rp) => rp.clear && x > rp.clear.x0 - 2.5 && x < rp.clear.x1 + 2.5 && z > rp.clear.z0 - 2.5 && z < rp.clear.z1 + 2.5)) continue;
       const gx = palisadeTierY(x + 1, z) - palisadeTierY(x - 1, z);
       const gz = palisadeTierY(x, z + 1) - palisadeTierY(x, z - 1);
       if (Math.hypot(gx, gz) > 0.65) continue;
