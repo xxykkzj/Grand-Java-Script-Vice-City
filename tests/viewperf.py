@@ -17,6 +17,11 @@ from common import ARGS, CHROME, ROOT, sync_playwright
 # Clock, weather, player and camera. Keep the player near the camera for crowd spawning and LOD.
 STREET = [-10, 0, 67], [-10, 2.5, 67, -14, 1, 51]
 VIEWS = {
+    'lagoon': [12, 'clear', [-650, 0, 324], [-650, 9, 324, -650, 2, 360], 'lagoon'],
+    'driftwood': [12, 'clear', [40, 0, 405], [40, 8, 405, 40, 2, 440]],
+    'cove': [19, 'clear', [540, 0, 170], [540, 3, 170, 558, 1, 190]],
+    'marsh': [22, 'rain', [-830, 0, 368], [-830, 3, 368, -846, 1, 412]],
+    'hill': [12, 'clear', [471, 0, 53], [471, 3, 53, 520, 4, 53]],
     'street': [8, 'clear', *STREET],
     'bridge': [12, 'clear', [-390, 9.5, 58], [-390, 14, 58, -440, 6, 57]],
     'rain': [21, 'rain', *STREET],
@@ -46,7 +51,7 @@ INIT = """async level => {
 }"""
 
 SAMPLE = """async ([view, warmup, frames]) => {
-    const [hour, weather, pos, shot] = view;
+    const [hour, weather, pos, shot, lift] = view;
     const g = __neon, d = g.debug, frame = () => new Promise(requestAnimationFrame);
     g.env.speed = 0;
     d.time(hour);
@@ -56,6 +61,12 @@ SAMPLE = """async ([view, warmup, frames]) => {
     g.env.wet = rain ? 1 : 0;
     g.player.pos.set(...pos);
     d.shot(shot);
+    if (lift) {
+        const br = g.lantern.debug;
+        br.ask(lift, 20);
+        const span = br.tick(4).find(b => b.id === lift);
+        if (span?.state !== 'opening') throw Error('span did not lift: ' + JSON.stringify(span));
+    }
     for (let i = 0; i < warmup; i++) await frame();
     let prev = await frame(), builds = d.gfx().envBuilds;
     const rows = [];

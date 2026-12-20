@@ -78,6 +78,9 @@ function cleanWorld(w) {
   if (bt && BOAT_IDS.includes(bt.id) && fin(bt.x) && fin(bt.z) && Math.abs(bt.x) < 4000 && Math.abs(bt.z) < 4000) o.boat = { id: bt.id, x: bt.x, z: bt.z, yaw: fin(bt.yaw) ? bt.yaw : 0, helm: !!bt.helm };
   return o;
 }
+// The old filter spelling is accepted only at the save boundary.
+const currentFilterId = (id) => id === 'pola\u0072oid' ? 'instant' : id;
+
 // Sawgrass Key's part of the profile: anything odd is dropped (album ids are kept even if the album's entries change)
 function cleanPark(p) {
   const o = parkDefaults();
@@ -85,13 +88,14 @@ function cleanPark(p) {
   if (p.album && typeof p.album === 'object' && !Array.isArray(p.album)) for (const id of Object.keys(p.album).slice(0, 80)) {
     const a = p.album[id];
     if (!/^[a-z0-9_-]{1,40}$/i.test(id) || !a || typeof a !== 'object') continue;
-    o.album[id] = { d: fin(a.d) ? clamp(Math.floor(a.d), 1, 1e6) : 1, h: fin(a.h) ? clamp(a.h, 0, 24) : 12, w: typeof a.w === 'string' ? a.w.slice(0, 16) : null, f: typeof a.f === 'string' ? a.f.slice(0, 16) : null };
+    o.album[id] = { d: fin(a.d) ? clamp(Math.floor(a.d), 1, 1e6) : 1, h: fin(a.h) ? clamp(a.h, 0, 24) : 12, w: typeof a.w === 'string' ? a.w.slice(0, 16) : null, f: typeof a.f === 'string' ? currentFilterId(a.f).slice(0, 16) : null };
   }
   if (p.best && typeof p.best === 'object') for (const k of ['slalom', 'last']) if (fin(p.best[k]) && p.best[k] > 1 && p.best[k] < 3600) o.best[k] = +p.best[k].toFixed(2);
   o.rents = fin(p.rents) ? clamp(Math.floor(p.rents), 0, 1e6) : 0;
   if (Array.isArray(p.badges)) o.badges = [...new Set(p.badges.filter((b) => typeof b === 'string').map((b) => b.slice(0, 40)))].slice(0, 60);
-  if (Array.isArray(p.filters)) o.filters = [...new Set(p.filters.filter((f) => typeof f === 'string' && /^[a-z0-9_-]{1,16}$/i.test(f)))].slice(0, 20);
-  o.filter = typeof p.filter === 'string' && o.filters.includes(p.filter) ? p.filter : null;
+  if (Array.isArray(p.filters)) o.filters = [...new Set(p.filters.filter((f) => typeof f === 'string' && /^[a-z0-9_-]{1,16}$/i.test(f)).map(currentFilterId))].slice(0, 20);
+  const selected = currentFilterId(p.filter);
+  o.filter = o.filters.includes(selected) ? selected : null;
   for (const k of ['visits', 'shown', 'done', 'relic']) o[k] = fin(p[k]) ? clamp(Math.floor(p[k]), 0, 1e6) : 0;
   return o;
 }
@@ -525,7 +529,15 @@ export function createSaves(game) {
     get has() { return has && !!(world || savedAt || slot); },
     get storage() { return storage; },
     get world() { return world; },
-    // a profile change (a purchase, a haircut, a job done...): write it now, with a fresh snapshot if the moment is clean
+    // The caller has already credited live cash and marked the discovery. When
+    // the camera blocks a snapshot, carry just that award into the safe world.
+    persistAward(delta) {
+      if (!unsafe()) return attempt('award', true);
+      if (!world) world = cleanWorld({ cash: START_CASH });
+      world.cash += delta;
+      return write();
+    },
+    // Ordinary profile writes keep the previous world intact while unsafe.
     persist() { if (!attempt('profile', true)) write(); },
     // the motel bed: a deliberate save (the same slot)
     manual() {

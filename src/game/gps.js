@@ -141,7 +141,11 @@ export function createGps(game, scene) {
     }
     let text;
     if (S.left < 45) text = 'ARRIVING';
-    else if (turn && turn.d < 300) text = (turn.d < 14 ? (turn.slight ? 'BEAR ' : 'TURN ') + (turn.right ? 'RIGHT' : 'LEFT') + ' NOW' : `${turn.slight ? 'BEAR' : 'TURN'} ${turn.right ? 'RIGHT' : 'LEFT'} IN ${fmt(turn.d)}`);
+    else if (turn && turn.d < 300) {
+      const direction = turn.right ? 'RIGHT' : 'LEFT';
+      if (turn.d < 14) text = (turn.slight ? 'BEAR ' : 'TURN ') + direction + ' NOW';
+      else text = turn.slight ? `BEAR ${direction} IN ${fmt(turn.d)}` : `TURN ${direction} IN ${fmt(turn.d)}`;
+    }
     else if (S.r.tail && end - bs < 40) text = S.mode === 'drive' ? 'LEAVE THE ROAD · ON FOOT FROM HERE' : 'STRAIGHT ON, OFF THE PATH';
     else text = (S.mode === 'fly' ? 'FLY ' : 'CONTINUE ') + fmt(turn ? turn.d : end - bs);
     S.turn = turn;

@@ -39,25 +39,38 @@ with sync_playwright() as p:
     })()""")
     ok('amber stakes mark all eight mudbanks and both firm hummocks', stakes['count']==16 and stakes['mud']==[1]*8 and stakes['firm']==[4]*2, stakes)
     ok('stakes are rooted on banks with rendered caps and dim night halos', stakes['count']==16 and stakes['bad']==[], stakes['bad'])
-    # --- drive across the trestle: up the key's abutment, along the deck, down onto the park road (software GL is
-    # slow: the car is placed at each stage and driven with W held for a few seconds of game time)
+    # The game caps dt at 50 ms. Sample fixed distances while W is down so a slow
+    # renderer can reach the ramp and a fast one cannot overshoot the deck.
     car=J(f"{D}.asType('sedan', -880, 132, 0)"); J(f"{D}.drive(__neon.vehicles.cars[{car}])"); J(f"{D}.camYaw(0)")
-    pos=lambda: J("(()=>{const v=__neon.vehicle;return v&&{x:+v.x.toFixed(1),z:+v.z.toFixed(1),y:+(v.y||0).toFixed(2),sink:!!v.sink,sp:+Math.hypot(v.vx,v.vz).toFixed(1)}})()")
+    snapshot="""() => {const v=__neon.vehicle;return v&&{x:+v.x.toFixed(1),z:+v.z.toFixed(1),y:+(v.y||0).toFixed(2),sink:!!v.sink,sp:+Math.hypot(v.vx,v.vz).toFixed(1)}}"""
+    pos=lambda: J(snapshot)
     stage=[]; deck=[]
-    for z0 in [132, 205, 274]:
+    # The flat deck begins at z=150 and the road resumes at z=292 (world/park.js).
+    for z0, target in [(132, 152), (205, 220), (274, 294)]:
         J(f"{D}.put(__neon.vehicle, -880, {z0}, 0)")
         pg.keyboard.down('KeyW')
-        # (sample the trestle run as it goes: how far a fixed 9 s of real time carries the car depends on the
-        # runner's speed, and a fast one drives right off the deck's end onto the park road)
-        for _ in range(18):
-            time.sleep(0.5)
-            if z0 == 205: deck.append(pos())
-        pg.keyboard.up('KeyW'); time.sleep(0.5)
-        stage.append(pos())
-    ok('car up the abutment onto the deck', stage[0]['z']>139 and stage[0]['y']>0.05, stage[0])
+        try:
+            samples=J("""async target => {
+                const read = """ + snapshot + """, samples = [];
+                const deadline = performance.now() + 90000;
+                let elapsed = 0;
+                do {
+                    await new Promise(requestAnimationFrame);
+                    const p = read();
+                    samples.push(p);
+                    if (!p || p.sink || p.z >= target) break;
+                    elapsed += __neon.dt;
+                } while (elapsed < 4 && performance.now() < deadline);
+                return samples;
+            }""", target)
+        finally:
+            pg.keyboard.up('KeyW')
+        if z0 == 205: deck=samples
+        stage.append(samples[-1])
+    ok('car up the abutment onto the deck', stage[0]['z']>=150 and abs(stage[0]['y']-0.6)<0.05 and not stage[0]['sink'], stage[0])
     on = [p for p in deck if p and p['z'] > 207 and abs(p['y']-0.6) < 0.05 and not p['sink']]
-    ok('car along the trestle deck', len(on) >= 2, on[-1] if on else deck[-3:])
-    ok('car down onto the park road', stage[2]['z']>280 and not stage[2]['sink'], [stage[2], J(f"{D}.parkSeaFn({stage[2]['x']},{stage[2]['z']})")])
+    ok('car along the trestle deck', len(on) >= 2 and on[-1]['z']-on[0]['z'] >= 5 and not stage[1]['sink'], on[-1] if on else deck[-3:])
+    ok('car down onto the park road', stage[2]['z']>=292 and abs(stage[2]['y'])<0.05 and not stage[2]['sink'], [stage[2], J(f"{D}.parkSeaFn({stage[2]['x']},{stage[2]['z']})")])
     # steering at the rail: the car stays between the guard rails
     J(f"{D}.put(__neon.vehicle, -876.5, 220, 1.2)"); J("(()=>{const v=__neon.vehicle; v.vx=10; v.vz=3;})()"); time.sleep(2)
     q=pos(); ok('the guard rails hold the car', abs(q['x']+880)<3.0 and not q['sink'], q)
@@ -111,12 +124,17 @@ with sync_playwright() as p:
     J(f"{B}.sim(0.6, 1, 1)"); fan2=J("(()=>{const v=__neon.vehicle;return v&&v.parts&&[+v.fanSpin.toFixed(1), +v.parts.fan.rotation.z.toFixed(2), +v.rudder.toFixed(2)]})()")
     ok('fan spins, rudders turn', fan2 and fan2[0]>20 and abs(fan2[2])>0.2, [fan, fan2])
     # --- the slalom: through every ring in order (the boat is placed either side of each ring, a frame apart)
-    gates=[J(f"{D}.park.slalomGate({i})") for i in range(9)]
-    import math
-    for gx,gz,gy in gates:
-        fx,fz=math.sin(gy),math.cos(gy)
-        J(f"{B}.put({gx-fx*3}, {gz-fz*3}, {gy})"); time.sleep(0.7)
-        J(f"{B}.put({gx+fx*3}, {gz+fz*3}, {gy})"); time.sleep(0.7)
+    # The crossing detector needs a game update on each side, even below 1 fps.
+    J("""async () => {
+        const g = __neon;
+        for (let i = 0; i < 9; i++) {
+            const [x, z, yaw] = g.debug.park.slalomGate(i);
+            for (const offset of [-3, 3]) {
+                g.boats.debug.put(x + offset * Math.sin(yaw), z + offset * Math.cos(yaw), yaw);
+                await new Promise(requestAnimationFrame);
+            }
+        }
+    }""")
     st=J(f"{D}.park.state()")
     ok('slalom completes with a time', st['park']['best'].get('slalom',0)>0, {'best': st['park']['best'], 'toast': J("document.getElementById('toast').textContent")})
     J(f"{B}.e()"); time.sleep(0.5)

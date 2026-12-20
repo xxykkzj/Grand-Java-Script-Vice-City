@@ -104,25 +104,46 @@ def saves(page, check):
         __neon.env.weather, __neon.save.story, __neon.save.homes]"""), [43210, 72, 4, 'rain', 1, ['villa']])
 
     # Load a real v6 slot, then verify the next write upgrades it in place.
-    page.add_init_script("""(() => {
+    page.add_init_script(r"""(() => {
         if (sessionStorage.getItem('six-seeded')) return;
         sessionStorage.setItem('six-seeded', '1');
         const key = 'neon-coast-save-2', slot = JSON.parse(localStorage.getItem(key));
         slot.v = 6;
         delete slot.palisade;
         slot.park.best.slalom = 47.25;
+        const legacyFilter = 'pola\u0072oid';
+        Object.assign(slot.park, {
+            filter: legacyFilter, filters: ['sepia', legacyFilter, 'instant', 'neon'],
+            badges: ['Palisade Naturalist'], rents: 4,
+            album: {
+                heron_flight: {d: 3, h: 6.25, w: 'flats', f: legacyFilter},
+                gator_bask: {d: 2, h: 10.5, w: 'banks', f: 'sepia'}
+            }
+        });
         localStorage.setItem(key, JSON.stringify(slot));
     })()""")
     page.reload(timeout=180000)
     title()
     check('schema 6 loads with empty trials and visits', js('__neon.save.palisade'),
           {'best': {}, 'driveInVisits': 0})
+    park = js('__neon.save.park')
+    check('legacy filter loads selected and unlocked once', [park['filter'], park['filters']],
+          ['instant', ['sepia', 'instant', 'neon']])
+    check('album filter metadata migrates and other progress stays intact',
+          [park['album'], park['badges'], park['rents']], [
+              {'heron_flight': {'d': 3, 'h': 6.25, 'w': 'flats', 'f': 'instant'},
+               'gator_bask': {'d': 2, 'h': 10.5, 'w': 'banks', 'f': 'sepia'}},
+              ['Palisade Naturalist'], 4])
     resume()
     check('schema upgrade retains old records, home and car', js("""() => {
         __neon.saves.write();
         const s = JSON.parse(localStorage.getItem('neon-coast-save-2'));
         return [s.v, s.palisade.best, s.park.best.slalom, s.homes, s.world.vehicle.type];
     }"""), [current_version, {}, 47.25, ['villa'], 'sedan'])
+    check('legacy filter is rewritten with the new ID', js("""() => {
+        const {park} = JSON.parse(localStorage.getItem('neon-coast-save-2'));
+        return [park.filter, park.filters, park.album.heron_flight.f];
+    }"""), ['instant', ['sepia', 'instant', 'neon'], 'instant'])
     check('export keeps cinema visits and unique stunt IDs', js("""() => {
         const g = __neon;
         g.save.palisade.driveInVisits = 3;
@@ -160,6 +181,58 @@ def saves(page, check):
     resume()
     check('cancel keeps progress, no second top-up', js('[__neon.money, __neon.save.story, __neon.save.arcade]'),
           [12345, 2, 1234])
+
+    # Stop simulation before the shutter/landing. Even pagehide must keep the safe
+    # pose and unrelated cash, while persisting the first award in the same slot.
+    award = """([kind,first]) => {
+        const g=__neon, d=g.debug, p=d.park, save=g.save;
+        g.paused=true;
+        if(first) {
+            d.foot(-10,0,67);
+            g.money=4000;
+            if(!d.saveNow()) throw Error(g.saves.unsafe());
+            g.money+=71;
+        }
+        const before=g.money;
+        if(kind==='jump') {
+            const r=g.L.ramps[0], v=d.car(d.asType('sedan',r.x,r.z,r.yaw));
+            d.drive(v);
+            g.vehicles.onTakeoff(v,{stunt:r},30);
+            v.x=(r.land.x0+r.land.x1)/2; v.z=(r.land.z0+r.land.z1)/2;
+            g.vehicles.onLand(v,0,null,0);
+        } else {
+            const saw=kind==='saw';
+            const ids=saw ? 'spoonbill_liftoff gator_slide heron_stalk pelican_perch ibis_probe crab_salute mullet_flash turtle_glide raccoon_raid manatee_cruise heron_flight crab_crowd pelican_dive manatee_roll dolphin_leap gator_heron_ride spoonbill_sunset raccoon_hat panther_dusk'
+                : 'dive nest stoop sun tuck swirl flock pod sunset cinema bridge';
+            if(first) for(const id of ids.split(' ')) save.park.album[saw?id:'pal_'+id]={d:1,h:12};
+            d.time(10.5);
+            const a=g.fauna.gatorAt(0);
+            if(saw) {
+                Object.assign(a,{st:'bask',t:0,x:a.home.x,z:a.home.z});
+                d.foot(a.x-4,0,a.z-19); g.fauna.update(1/30);
+            } else d.foot(786,29,45);
+            p.key('KeyB'); p.zoom(30);
+            if(saw) p.aim(a.x,-.3,a.z); else p.aim(400,45,20);
+            p.snap();
+        }
+        const slot=JSON.parse(localStorage.getItem('neon-coast-save-2'));
+        return [g.money-before,slot.world.cash,!!g.saves.unsafe(),slot.world.vehicle,
+                kind==='jump' ? slot.stunts.includes(g.L.ramps[0].id) :
+                slot.park.badges.includes(kind==='saw'?'Honorary Ranger':'Palisade Naturalist')];
+    }"""
+    for kind, amount in [('pal', 1800), ('saw', 2750), ('jump', None)]:
+        result = js(award, [kind, True])
+        if amount is None:
+            amount = result[0]
+            check('first landing earned a bonus', amount > 250)
+        check(kind + ' immediate award while unsafe', result, [amount, 4000+amount, True, None, True])
+        page.reload(timeout=180000)
+        title()
+        resume()
+        check(kind + ' survives reload', js('__neon.money'), 4000+amount)
+        retry = js(award, [kind, False])
+        check(kind + ' retry excludes first bonus', retry[0], amount-250 if kind=='jump' else 0)
+        js("() => { __neon.park.drop(); __neon.paused=false; }")
 
 
 if __name__ == '__main__':

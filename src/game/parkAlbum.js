@@ -152,7 +152,7 @@ export const ALBUM = [
     when: 'sunrise',
     hint: 'Catch a heron cruising low over the sawgrass at sunrise.',
     note: 'With a two-metre wingspan and slow, heavy beats, a flying heron looks like a vintage biplane.',
-    reward: { filter: 'polaroid' },
+    reward: { filter: 'instant' },
     rarity: 2,
   },
   {

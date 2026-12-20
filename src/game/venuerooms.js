@@ -472,7 +472,7 @@ function buildMall(room) {
   fronts.push(shopfront(g, B, -8.95, 3.4, PI / 2, 3.0, 'SEASHELL SWEETS', '#ff8a3d', window_(['#fff6d0', '#ffd8a0'], (c, W, H, r) => { for (let i = 0; i < 6; i++) { c.fillStyle = '#d8f4f2'; c.fillRect(W * (0.08 + i * 0.15), H * 0.3, W * 0.12, H * 0.32); for (let k = 0; k < 10; k++) { c.fillStyle = NEON[Math.floor(r() * 6)]; c.beginPath(); c.arc(W * (0.1 + i * 0.15) + r() * W * 0.08, H * (0.38 + r() * 0.22), W * 0.012, 0, 6.3); c.fill(); } } })));
   // upstairs shops, painted on the back wall above the mezzanine
   B.add(17.4, 2.0, 0, 4.75, -6.96, 0, (c, W, Hh) => {
-    const N = [['VIDEO VORTEX', '#7a5cff'], ['SUNNY DAZE OPTICAL', '#ff8a3d'], ['PET PALACE', '#27a8c8'], ['RADICAL RACQUETS', '#ff2bd1']];
+    const N = [['REWIND REEF', '#7a5cff'], ['SUNNY DAZE OPTICAL', '#ff8a3d'], ['TAILS BY THE TIDE', '#27a8c8'], ['RADICAL RACQUETS', '#ff2bd1']];
     N.forEach(([nm, col], i) => { const x0 = i * W / 4 + 6, w = W / 4 - 12; c.fillStyle = '#e0f4f8'; c.fillRect(x0, Hh * 0.3, w, Hh * 0.7); c.fillStyle = '#fff6ec'; c.fillRect(x0, 0, w, Hh * 0.26); P.text(c, nm, x0 + w / 2, Hh * 0.13, Hh * 0.14, col, { italic: true, max: w * 0.9 }); c.fillStyle = col; for (let k = 0; k < 6; k++) c.fillRect(x0 + w * (0.08 + k * 0.15), Hh * (0.55 + (k % 2) * 0.12), w * 0.1, Hh * 0.18); c.fillStyle = 'rgba(255,255,255,.3)'; c.fillRect(x0 + w * 0.2, Hh * 0.3, w * 0.05, Hh * 0.7); });
   }, 60);
   // the fountain: a round basin, two tiers, the water (its jets pulse), coins on the bottom
@@ -505,7 +505,7 @@ function buildMall(room) {
     P.fill(c, W, Hh, '#fff6ec'); P.text(c, 'DIRECTORY', W / 2, Hh * 0.08, Hh * 0.06, '#27a8c8');
     c.fillStyle = '#ffd6e6'; c.fillRect(W * 0.1, Hh * 0.15, W * 0.8, Hh * 0.5); c.fillStyle = '#9fe8e0'; c.beginPath(); c.arc(W * 0.5, Hh * 0.42, W * 0.12, 0, 6.3); c.fill();
     c.fillStyle = '#ff2bd1'; c.beginPath(); c.arc(W * 0.5, Hh * 0.6, W * 0.04, 0, 6.3); c.fill(); P.text(c, 'YOU ARE HERE', W * 0.5, Hh * 0.68, Hh * 0.035, '#ff2bd1');
-    ['TAPE DECK TROPICS · G1', 'SOLE PATROL · G2', 'BYTE SHACK · G3', 'GLOW GETTER · G4', 'SEASHELL SWEETS · G5', 'VIDEO VORTEX · U1', 'PET PALACE · U3'].forEach((s, i) => P.text(c, s, W * 0.1, Hh * (0.74 + i * 0.035), Hh * 0.026, '#22203a', { align: 'left', weight: 700 }));
+    ['TAPE DECK TROPICS · G1', 'SOLE PATROL · G2', 'BYTE SHACK · G3', 'GLOW GETTER · G4', 'SEASHELL SWEETS · G5', 'REWIND REEF · U1', 'TAILS BY THE TIDE · U3'].forEach((s, i) => P.text(c, s, W * 0.1, Hh * (0.74 + i * 0.035), Hh * 0.026, '#22203a', { align: 'left', weight: 700 }));
   });
   blocks.push({ x0: 2.05, x1: 3.15, z0: 4.6, z1: 5.0 });
   B.add(3.2, 1.0, -3.4, 5.0, 2.4, 0, (c, W, Hh) => { P.grad(c, W, Hh, '#ff2bd1', '#ff8a3d'); P.text(c, 'SUMMER SPLASH', W / 2, Hh * 0.38, Hh * 0.32, '#fff6ec', { italic: true }); P.text(c, 'SALE ALL WEEK', W / 2, Hh * 0.75, Hh * 0.2, '#ffe14a'); });
@@ -1073,7 +1073,7 @@ function buildBoatShop(room) {
   g.push(box(0.62, 0.42, 0.06, 3.9, 1.32, -2.5, '#3a3550'), box(0.56, 0.36, 0.02, 3.9, 1.32, -2.465, '#7fe0ff'), box(0.08, 0.2, 0.08, 3.9, 1.06, -2.5, '#3a3550'), cyl(0.06, 0.08, 0.05, 10, 2.7, 1.03, -2.1, '#d8a84a'));
   { const T = BOAT_TYPES.sport, src = T.geo(), m = new THREE.Matrix4().makeScale(0.06, 0.06, 0.06); m.premultiply(new THREE.Matrix4().makeRotationY(0.6)); m.setPosition(4.7, 1.08, -2.25); src.applyMatrix4(m); g.push(src); }
   // the wall behind her: three listing posters with painted boats
-  for (const [x, n, pr, col] of [[3.0, 'ZIPFIN JET SKI', '$3,500', '#ff3f9a'], [4.5, 'CORALYNE 34', '$45,000', '#27d8cf'], [6.0, 'HALCYON GRANDE 52', '$120,000', '#ffd166']]) {
+  for (const [x, n, pr, col] of [[3.0, 'ZIPFIN WATER SCOOTER', '$3,500', '#ff3f9a'], [4.5, 'CORALYNE 34', '$45,000', '#27d8cf'], [6.0, 'HALCYON GRANDE 52', '$120,000', '#ffd166']]) {
     g.push(box(1.3, 1.6, 0.04, x, 2.4, -4.94, NAVY));
     B.add(1.2, 1.5, x, 2.4, -4.91, 0, (c, W, Hh) => {
       P.grad(c, W, Hh, '#7fd0ff', '#fff6ec'); c.fillStyle = '#2a6a8a'; c.fillRect(0, Hh * 0.55, W, Hh * 0.45);

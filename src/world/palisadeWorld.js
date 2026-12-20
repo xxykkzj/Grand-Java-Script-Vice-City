@@ -409,14 +409,19 @@ export function* buildPalisade(scene, L, renderer) {
   };
   const placeDress = (groupId, kind, piece, x, z, yaw = 0, opts = {}) => {
     const y = opts.y !== undefined ? opts.y : palisadeY(x, z);
+    // Capture asymmetric local bounds before placePiece rotates and translates the meshes.
+    const box = new THREE.Box3();
+    for (const geo of [piece.solid, piece.neon]) {
+      if (!geo?.attributes.position?.count) continue;
+      geo.computeBoundingBox();
+      box.union(geo.boundingBox);
+    }
+    const bounds = { x0: box.min.x, x1: box.max.x, z0: box.min.z, z1: box.max.z };
     const out = placePiece(piece, x, y, z, yaw, { tag: opts.tag || 'palisadeDress', ...opts });
     dressing.push({
       group: groupId,
       kind,
-      x: +x.toFixed(2),
-      y: +y.toFixed(2),
-      z: +z.toFixed(2),
-      yaw: +yaw.toFixed(3),
+      x, y, z, yaw, bounds,
       r: opts.r || 1.6,
       allowSlope: !!opts.allowSlope,
       allowRim: !!opts.allowRim,
@@ -891,6 +896,14 @@ export function* buildPalisade(scene, L, renderer) {
     poolLamps,
     roadLamps,
     dressing,
+    exclusions: [
+      ...LANDMARKS.stairs.map(s => ({ name: s.id, x0: s.x0-2, x1: s.x1+2, z0: s.z-4, z1: s.z+4 })),
+      ...LANDMARKS.overlooks.map(o => {
+        const east = o.id === 'summit';
+        return { name: o.id, x0: o.x-(east ? 13 : 7), x1: o.x+(east ? 10 : 7),
+          z0: o.z-(east ? 9 : 8), z1: o.z+(east ? 9 : o.id === 'north' ? 13 : 7) };
+      }),
+    ],
     roads: PALISADE_ROAD_RECTS,
     silFade: fadeU,
     // give the silhouette mesh (horizon.silhouette(silBoxes)) a dithered copy of the shared material, sharing its

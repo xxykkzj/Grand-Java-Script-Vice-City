@@ -174,6 +174,7 @@ export function installDebug(game, ctx) {
     fwSeek: (t) => fireworks.seek(t),
     fwSchedule: (from = 1, days = 9) => fireworks.schedule(from, days),
     day: (d) => { if (d !== undefined) env.day = d; return env.day; },
+    keeperLog: () => game.lantern.keeperLog.entries(),
     counts: () => ({ cars: traffic.count(), carTarget: traffic.target, peds: peds.active, pedTarget: peds.target, animals: animals.count(), ...animals.stats, dog: { ...animals.dog } }),
     interact: () => interact(),
     // ---- the sea (automated checks): everything is placed directly, software GL is slow
@@ -212,6 +213,11 @@ export function installDebug(game, ctx) {
     parkWorld: () => ({ ...game.parkWorld.stats, shown: districts.showC, plantsDrawn: { ...game.parkWorld.stats.drawn } }),
     parkCheck: () => game.parkWorld.check(),
     fauna: () => game.fauna.state(),
+    palisadePlacement: () => {
+      const { dressing, exclusions, roads } = game.palisadeWorld;
+      return { props: dressing.map(p => ({ ...p, bounds: { ...p.bounds } })),
+        exclusions: [...exclusions, ...roads].map(r => ({ ...r })) };
+    },
     palisadeFauna: () => game.palisadeFauna.state(),
     faunaPanther: () => game.fauna.panther(),
     faunaPantherState: () => game.fauna.pantherState(),

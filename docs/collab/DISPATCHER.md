@@ -1,8 +1,21 @@
 # Dispatcher: a local Claude Code that hands tasks to Codex and Antigravity
 
-The **lead** (Claude in the cloud) plans, writes briefs, reviews and merges. It can't reach the owner's computer, so a **dispatcher** does the hands-on relay there: a Claude Code session on the owner's Windows machine, using the **agent-cast** skill to drive the Codex and Antigravity installs already signed in on that machine.
+The **lead** (Claude in the cloud) plans, writes briefs and decides designs and reviews. It can't reach the owner's computer, so a **dispatcher** does the hands-on relay there: a Claude Code session on the owner's Windows machine, using the **agent-cast** skill to drive the Codex and Antigravity installs already signed in on that machine.
 
-The dispatcher **does not** set priorities, merge PRs, push code to `main`, or change `AGENTS.md`/`COLLAB.md`. It may push only board claims and LOG lines to `main`.
+**Since 2026-12-20 the dispatcher is also the integrator** (the owner: "merging goes to the dispatcher, so I don't have to remind the lead"). It merges PRs, resolves conflicts, rebuilds and commits `dist/index.html` on `main`, archives handoffs, and keeps BOARD, LOG and CHANGELOG, following COLLAB §9.
+- **It merges a PR when:**
+  - CI is green, or the only red is a known `continue-on-error` job;
+  - its own spot-check on the branch merged with main passed;
+  - only the claimed files changed.
+- **It turns review findings into tasks** when the mapping is obvious: a finding with a named fix and file becomes a board line for the suggested owner.
+- **Designs go to Astra first** (the owner, 12-20: "we adjust later"). A design (D-xxx), or a review that needs decisions, goes to Codex gpt-6.3-astra. It drafts the doc *and* fills "Lead's decisions" with its recommendation, marked **provisional**. You merge it and turn the provisional decisions into board lines, so work doesn't wait. Add a LOG line `→ lead: D-xxx provisional`. The lead (or the owner) adjusts later, and any change becomes a follow-up task. The owner's own choices inside a design still go to the owner.
+- **It asks the lead** (a LOG line `→ lead`; the lead reads LOG whenever it's active) for:
+  - a change that undoes a decided design, or shifts the phase order of D-003/D-008;
+  - anything touching `AGENTS.md`/`COLLAB.md` rules;
+  - a fourth fixing round;
+  - two reviews that disagree.
+- **It asks the owner directly** for the owner's own choices (taste, the target device, names, what's in or out).
+- It still never force-pushes or rewrites `main`.
 
 ## One-time setup (Windows, PowerShell)
 ```powershell
@@ -68,7 +81,7 @@ The lead keeps an ordered **Dispatch queue** at the bottom of `docs/collab/BOARD
 - Credits are spend, not a window: log `codex spend: ...` daily if the app shows it. The 85 %/90 % rules apply only to the subscription windows.
 
 ## Per task
-1. **Claim:** in the main clone, `git pull --rebase`, set the board line's owner to the member (`codex` / `antigravity`) and status `in-progress`, commit `board: claim T-xxx (via dispatcher)`, push. If the push is rejected, `git pull --rebase` and push again.
+1. **Claim:** in the main clone, `git pull --rebase`, set the board line's owner to the member (`codex` / `antigravity`) and status `in-progress`, commit `board: claim T-xxx (via dispatcher)`, push. If the push is rejected, `git pull --rebase` and push again. **Every dispatch is claimed before it starts, including small follow-ups, review fixes and the owner's ideas:** if the work has no board line, add one (an id like `T-025a-fix` or `R-004-4`, the files, the member) in the same claim commit.
 2. **Worktree:** `git fetch origin; git worktree add ..\gjsvc-T-xxx -b agent/<member>/T-xxx-<short> origin/main`, then `npm install` inside it.
 3. **Task file:** write `..\gjsvc-T-xxx.task.md` (outside the worktree) containing:
    - the goal, the brief's path (or its board line), the files the task may touch, and the "done when" list;
@@ -76,7 +89,8 @@ The lead keeps an ordered **Dispatch queue** at the bottom of `docs/collab/BOARD
      - original IP only; nobody gets hurt; `EVENTS_ON` stays false;
      - saves stay compatible;
      - the performance budget (at most +10 % per view in calls and triangles);
-     - don't commit and don't touch `dist/`;
+     - don't commit and don't touch `dist/` or `docs/collab/BOARD.md`;
+     - "if the task has no board line, the brief looks wrong, or the dispatcher seems to have missed something, say so under **For the dispatcher** in your report" (members catch real mistakes; give them a channel that isn't an edit to a shared file);
    - "write the handoff at `docs/collab/handoffs/T-xxx-<short>.md` from the template".
 4. **Run** `py -3 $CAST run work ..\gjsvc-T-xxx ..\gjsvc-T-xxx.task.md --to <member> --me claude`. Its last reply is a report: result / changes / checks / not done.
    - **Time limit:** agent-cast stops a run after `AGENT_CAST_TIMEOUT` minutes (default **60**). Set it per run to the task's size: `$env:AGENT_CAST_TIMEOUT = 180` for a model pack or a big wiring task, 60 for small ones.
@@ -96,10 +110,10 @@ The lead keeps an ordered **Dispatch queue** at the bottom of `docs/collab/BOARD
    - **Timing gates** (probe budgets, p50/p95): run them with no other browser job going, write the CPU load next to the number, and call a timing failure only on an idle PC. The calls/triangles gates are not affected.
    - A member's "N/N passed" is a claim: PR bodies label each number as the member's or yours, and the task's own test is always one you reran. If a task changes what a generator produces (e.g. `strings.en.json`), regenerate it in the same PR.
 
-   Fix small gaps yourself, or send it back with `run work ... --resume <session id> --allow-dirty` (at most 2 fixing rounds; a round that only measures doesn't count; past 2, ask the lead in LOG).
+   Fix small gaps yourself, or send it back with `run work ... --resume <session id> --allow-dirty` (at most 3 fixing rounds; a round that only measures doesn't count; past 3, ask the lead in LOG).
 6. **Cross-review (optional, for code tasks):** run `py -3 $CAST run review ..\gjsvc-T-xxx "review this change against the brief" --to <the other member> --diff origin/main --me claude` and paste its findings under the handoff's Review heading as "advisory review".
 7. **Ship:** commit in the worktree (`T-xxx <title>` with the member named, and the member's co-author trailer as the last lines of the message, so GitHub credits it: Codex `Co-authored-by: Codex <noreply@openai.com>`; antigravity `Co-authored-by: gemini-code-assist[bot] <176961590+gemini-code-assist[bot]@users.noreply.github.com>`, never `antigravity@google.com`, which belongs to a stranger's account; see `AGENTS.md` "Commit credit"), `git push -u origin HEAD`, then `gh pr create --base main --title "T-xxx <title>" --body-file docs/collab/handoffs/T-xxx-<short>.md`. Set the board status to `review` and add a LOG line with the PR link.
-8. **Clean up** after the lead merges: `git worktree remove ..\gjsvc-T-xxx`.
+8. **Clean up** after the merge: `git worktree remove ..\gjsvc-T-xxx`.
 
 ## Usage: don't burn through a subscription
 - **Codex:** after every Codex run, read the newest `token_count` event in `~\.codex\sessions\**\*.jsonl`, under `payload.rate_limits`:
@@ -123,12 +137,16 @@ The lead keeps an ordered **Dispatch queue** at the bottom of `docs/collab/BOARD
   - subagents can spawn their own subagents (up to 5 levels). Every subagent prompt says **"do not spawn further agents"**, so verification stays cheap and traceable.
 
 ## When something goes wrong
+- **Caught mistakes become rules here.** When anyone catches a dispatcher mistake (a member's report, the lead, the owner, or the dispatcher itself), add a one-line rule to this section in the dispatcher's next PR, with the date and who caught it, and fix the instance. A lesson kept only in one dispatcher's private memory is lost when the dispatcher changes; this file is what the next one reads.
 - **Codex "program not found":** the Codex app updated and moved `codex.exe`. Find it with `(Get-AppxPackage -Name "OpenAI.Codex").InstallLocation + "\app\resources\codex.exe"` and re-register with `py -3 $CAST member codex codex <path>`. Check the path before each Codex run.
 - **Resuming in a worktree with the member's uncommitted work** needs `--allow-dirty`, or agent-cast refuses.
 - **Getting a PR number:** `gh pr create` prints the URL twice in some outputs; take `| grep -o "pull/[0-9]*" | head -1` and check it is digits before writing it into BOARD.md.
-- **Your own context:** use `git diff --stat`, never a bare `git diff`, in the dispatcher's shell.
+- **Your own context:** use `git diff --stat`, never a bare `git diff`, in the dispatcher's shell, and never `git show <commit>` without a path (`-- <path>` or `--stat`): lead commits carry the minified `dist/index.html`.
+- **BOARD.md and LOG.md edits are byte-safe** (12-20, caught by the dispatcher: two LOG commits turned every line ending into CR CR CR LF and a third silently added nothing): read and write the file as bytes, keep its line ending, assert the anchor matches exactly once, and check `git diff --cached --stat` shows only the lines you meant before pushing.
+- **Codex speed tiers** (12-20, caught by the dispatcher: a run meant to be "ultrafast" ran slower than normal): `service_tier = "priority"` in `~/.codex/config.toml` is fast mode, and every run already uses it. `ultrafast` is accepted but silently recorded as `default`; `flex` is rejected. Check the tier in the session log (`"service_tier":"…"` in `~/.codex/sessions/…jsonl`), not by the run succeeding.
+- **A member edits BOARD.md on its branch** (12-20, Codex added its own row because the dispatcher hadn't claimed the task): drop the branch's board change, claim on `main`, and treat it as the dispatcher's miss: see step 1.
 - **Sound off:** every browser started for a test, a measurement or an inspection pass runs with `--mute-audio` (it's in `tests/common.py` `ARGS`; add it to any browser you launch yourself), so nothing plays out of the owner's speakers.
 - **Known flaky (ignore when it is the only failure, note it in the PR):** `tests/bridgetest.py` timing out at line 62 (`!__neon.saves.unsafe()`), and parktest's "airboat engine sound profile".
 - **A member fails twice:** set the task to `blocked` with the reason in LOG, and move on to the next entry.
 - **Anything that needs the owner** (a sign-in, a design choice, a cost decision): write it in LOG with `@owner` and stop that task.
-- **Never** force-push, never rewrite `main`, never merge.
+- **Never** force-push, never rewrite `main`. Merge only as the integrator rules above allow.

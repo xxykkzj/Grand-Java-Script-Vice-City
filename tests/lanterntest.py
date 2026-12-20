@@ -183,7 +183,7 @@ DRIVER = """() => {
             const outside = br.state()[idx].state;
             for (const [side, stop] of b.stops.entries()) {
                 park(stop); input.touchMode = !!side;
-                press(side ? 'Space' : 'KeyB');
+                press('KeyB');  // touch mode has its own HORN button now (R-004 #8): Space is drift/brake only
                 let open = false, other = false, closing = false, colors = lights.length === 8 * 36 + 8, phases = new Set();
                 let lowering = false, held = false;
                 for (let frame = 1; frame <= 600; frame++) {
@@ -341,15 +341,29 @@ with sync_playwright() as p:
         const c = g.vehicles.cars.find(k => k.traffic && k.ai && !k.off) || g.vehicles.cars.find(k => k.traffic);
         const p = br.point(bz.s - 120); g.debug.foot(p.x, 0, p.z - 30);
         g.traffic.railNear(c, p.x - p.uz * 2.2, p.z + p.ux * 2.2, Math.atan2(p.ux, p.uz)); c.evtCar = true;   // (so the fleet does not park it mid-check)
-        br.ask('driftwood', 15);
-        let sAt = 0;
-        for (let i = 0; i < 30 * 14; i++) { g.traffic.update(1 / 30, 100 + i / 30); g.lantern.update(1 / 30); const h = br.hit(c.x, c.z); if (h) sAt = h.s; }
-        const held = { s: +sAt.toFixed(1), state: br.state()[0].state, speed: +(c.ai ? c.ai.speed : -1).toFixed(2), gate: bz.gates[0] };
+        // railNear randomises cruise by vehicle type. Even a slow truck must reach
+        // the line, stay stopped for two seconds and never roll through the gate.
+        br.ask('driftwood', 26);
+        const stop = bz.stops[0], gate = bz.gates[0], cruise = c.ai.cruise;
+        let sAt = 0, stopped = 0;
+        for (let i = 0; i < 30 * 25; i++) {
+            g.traffic.update(1 / 30, 100 + i / 30); g.lantern.update(1 / 30);
+            const h = br.hit(c.x, c.z);
+            if (!h || !c.ai || c.off) { stopped = 0; break; }
+            sAt = h.s;
+            if (sAt >= gate - 2) break;
+            const up = ['open', 'opening'].includes(br.state()[0].state);
+            const waiting = up && Math.abs(sAt - stop) < 1 && c.ai.speed >= 0 && c.ai.speed < 0.3;
+            if (!waiting && stopped) { stopped = 0; break; }
+            if (waiting) stopped++;
+            if (i + 1 >= 30 * 14 && stopped >= 60) break;
+        }
+        const held = { s: +sAt.toFixed(1), state: br.state()[0].state, speed: +(c.ai ? c.ai.speed : -1).toFixed(2), gate, stop, cruise, stopped };
         br.tick(40);
         for (let i = 0; i < 30 * 20; i++) { g.traffic.update(1 / 30, 200 + i / 30); g.lantern.update(1 / 30); const h = br.hit(c.x, c.z); if (h) sAt = h.s; }
         c.evtCar = false; return { held, after: { s: +sAt.toFixed(1), state: br.state()[0].state } }; }""")
-    ok('traffic waits at the stop line while the bascule is up', tr['held']['state'] in ('open', 'opening') and tr['held']['s'] < tr['held']['gate'] - 2 and 0 <= tr['held']['speed'] < 0.3, tr)
-    ok('and drives on across once it is down', tr['after']['s'] > tr['held']['gate'] + 30, tr)
+    ok('traffic waits at the stop line while the bascule is up', tr['held']['stopped'] >= 60 and tr['held']['state'] in ('open', 'opening') and tr['held']['s'] < tr['held']['gate'] - 2 and 0 <= tr['held']['speed'] < 0.3, tr)
+    ok('and drives on across once it is down', tr['after']['state'] == 'closed' and tr['after']['s'] > tr['held']['gate'] + 30, tr)
     # ---- T-045: jump the opening drawbridge, break the barriers, slow drop & bail, steep leaf wall, walker held
     jump = J("""() => {
         const g = __neon, d = g.debug, br = g.lantern.debug, dt = 1 / 30;

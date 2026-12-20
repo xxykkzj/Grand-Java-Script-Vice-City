@@ -37,12 +37,16 @@
 // or (in a vehicle, on the wheel) as radio lines. `perk` is the reward line on the pass card; `perkId` is what
 // jobs2.js actually unlocks. Side jobs carry `after` (the job that unlocks them; null: as soon as Act II starts).
 
+import { spanY } from '../world/causewaySpan.js';
+
 export const CAST2 = {
   BEEP: { name: 'BEEP-86', color: '#9fffe8', voice: 1.6 },
   CORALINE: { name: 'CORALINE', color: '#e8c8ff', voice: 1.05 },
   VEX: { name: 'VEX NAVARRO', color: '#ff6a6a', voice: 0.95 },
   MARMALADE: { name: 'MARMALADE', color: '#ffb05a', voice: 1.9 },
 };
+
+const HALCYON_MIDSPAN = [-390, 47];
 
 // Every named place a step points at, resolved to the world (x, z and, off the street, y).
 //   s: the surface the ring sits on: 'foot' (sidewalks, decks, sand), 'roof' (a flat roof or the terrace),
@@ -53,7 +57,7 @@ export const LANDMARKS = {
   // the old town
   "MARMALADE'S WINDOWSILL": { at: [31.5, -43.1], s: 'foot' },
   'HALCYON CAUSEWAY ARCH': { at: [-312, 47], s: 'foot' },
-  'CAUSEWAY MIDSPAN': { at: [-390, 47], s: 'foot' },
+  'CAUSEWAY MIDSPAN': { at: HALCYON_MIDSPAN, y: spanY(...HALCYON_MIDSPAN), s: 'foot' },
   'SOLANO TOLL GATE': { at: [-478, 47], s: 'foot' },                      // (the key end of the causeway)
   'DRIFTWOOD PIER KIOSK': { at: [40, 233], s: 'foot' },
   'CORAL BEACH LIFEGUARD HUT': { at: [-113, 101], s: 'foot' },
@@ -111,7 +115,10 @@ export const LANDMARKS = {
 // the road Marty drives from Starlight Pier to the marina (the westbound lanes of the boulevard, the causeway and
 // Halcyon Avenue, then south down Marina Street)
 export const FOLLOW_PATHS = {
-  "MARTY'S CONVERTIBLE": { pts: [[262, 50.7], [-296, 50.7], [-484, 50.7], [-702, 50.7], [-702, 116]], speed: 12.5, color: '#7a3fd0', type: 'coupe' },
+  "MARTY'S CONVERTIBLE": {
+    pts: [[262, 50.7], [-296, 50.7], [-484, 50.7], [-702, 50.7], [-702, 116]],
+    speed: 12.5, color: '#7a3fd0', type: 'coupe', height: spanY,
+  },
 };
 
 // ============================================================================
@@ -459,7 +466,7 @@ export const SIDE_JOBS = [
           ['RUDY', 'Hah! Solid naval brass! Hear that ring, Marisol?!', 'cu', 'wave'],
           ['MARISOL', "Unbelievable. Fine—dock slip's yours, and I'm using that bell tomorrow.", 'two', 'nod'],
           ['SKYE', 'Using it for what?', 'ots', 'think'],
-          ['MARISOL', "Starting gong for the Solano Bay Jet Ski Scramble. You're entered!", 'cu', 'point'],
+          ['MARISOL', "Starting gong for the Solano Bay Water Scooter Scramble. You're entered!", 'cu', 'point'],
         ],
       },
     ],
@@ -467,11 +474,11 @@ export const SIDE_JOBS = [
   },
   {
     id: 'bay_dash', title: 'SOLANO REGATTA', giver: 'boats', reward: 1100, after: 'brass_bell',
-    blurb: 'Race a jet ski around the bay buoys to win the harbor pennant.',
-    perk: 'Boat Skin: Flamingo Stripe Jet Ski', perkId: 'flamingoski',
+    blurb: 'Race a water scooter around the bay buoys to win the harbor pennant.',
+    perk: 'Boat Skin: Flamingo Stripe Water Scooter', perkId: 'flamingoski',
     intro: [
       ['MARISOL', "Vaughn's yacht-club crowd thinks nobody from Old Town can hold a wake.", 'cu', 'shrug'],
-      ['SKYE', 'Let me guess—they wear sweaters tied around their necks on jet skis?', 'ots', 'talk'],
+      ['SKYE', 'Let me guess—they wear sweaters tied around their necks on water scooters?', 'ots', 'talk'],
       ['MARISOL', "Worse. Monogrammed visors. Beat their clock and the pink paint's yours.", 'two', 'point'],
       ['SKYE', "Tell Rudy to ring that bell. Let's soak some visors.", 'ots', 'nod'],
     ],
@@ -485,7 +492,7 @@ export const SIDE_JOBS = [
       },
       {
         type: 'boat_route', boat: 'jetski', points: ['MARINA START BUOY', 'HALCYON PILLAR 2', 'DRIFTWOOD POINT', 'STARLIGHT PIER BUOY', 'MARINA FINISH'],
-        text: 'Hit every bay buoy on the jet ski before the regatta clock runs out', time: 80, bonus: 12, checkpoint: true, ashore: 'MARINA BOARDWALK',
+        text: 'Hit every bay buoy on the water scooter before the regatta clock runs out', time: 80, bonus: 12, checkpoint: true, ashore: 'MARINA BOARDWALK',
       },
       {
         type: 'visit', place: 'boats', text: 'Dock at Seaglass Marine to claim the harbor pennant',
@@ -822,7 +829,7 @@ export const PERKS = {
   penthouse20: 'The Skyline Penthouse is 20% off at both agencies',
   rink: 'The Sunbowl stage stays up as a light-up skate rink; the Chrome Roller outfit is yours',
   goldfin: 'The Gold Fin vest: you can stay under water two and a half times as long',
-  flamingoski: 'A Zipfin jet ski in Flamingo Stripe pink waits at your berth',
+  flamingoski: 'A Zipfin water scooter in Flamingo Stripe pink waits at your berth',
   freecuts: 'Haircuts, colours and shaves at Fade & Fringe are free',
   rhinestone: 'The Rhinestone Cowboy vest is yours at Zigzag Threads',
   nightowl: 'Hazel adds SLEEP TILL NIGHT (22:00) to the Moonlite menu',
@@ -862,7 +869,7 @@ export const COUNTER_LINES_ACT2 = {
     'Wait till you see my autumn concept: floating roller rink. Totally legal.',
   ],
   GUS: [
-    "Comet's tuned up and the freezer's empty of secrets. Mostly popsicles now.",
+    "Comet's tuned up and the freezer's empty of secrets. Mostly ice pops now.",
     'Saw that little robot rolling past—waved at me! Polite, unlike Marty.',
   ],
   KILO: [
@@ -898,7 +905,7 @@ export const COUNTER_LINES_ACT2 = {
     "Fun fact: pelicans know when a storm's coming two hours before the radio.",
   ],
   MARISOL: [
-    'Yacht club boys still ask how you cleared Pillar 2 on a jet ski.',
+    'Yacht club boys still ask how you cleared Pillar 2 on a water scooter.',
     "Water's glassy today—take a runabout out before the afternoon chop hits.",
   ],
   BIRDIE: [

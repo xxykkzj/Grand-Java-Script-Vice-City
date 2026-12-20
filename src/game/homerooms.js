@@ -97,7 +97,7 @@ function buildRealty(room) {
     for (const [x, y, col] of [[0.86, 0.66, '#ff3f6a'], [0.64, 0.42, '#ff3f6a'], [0.32, 0.7, '#ffe14a'], [0.12, 0.32, '#ffe14a']]) { c.fillStyle = col; c.beginPath(); c.arc(W * x, Hh * y, Hh * 0.035, 0, 6.3); c.fill(); c.fillStyle = BLK; c.fillRect(W * x - 1, Hh * y, 2, Hh * 0.05); }
     P.text(c, 'CORAL KEYS REALTY · WE KNOW EVERY KEY', W / 2, Hh * 0.92, Hh * 0.06, '#1b3a5a'); P.frame(c, W, Hh, '#c89a68', 8);
   });
-  // the left wall: a pinboard of listings with Polaroid photos; the right: SOLD! and the agent of the month
+  // the left wall: a pinboard of listings with instant photos; the right: SOLD! and the agent of the month
   B.add(3.6, 1.5, -HX + 0.06, 2.0, -0.6, PI / 2, (c, W, Hh) => {
     P.fill(c, W, Hh, '#c8945e'); P.frame(c, W, Hh, '#8a5a30', 6);
     const cols = ['#ff9ac8', '#7fe0ff', '#ffe14a', '#8dffcf', '#ffb38a', '#c8b0ff'];
