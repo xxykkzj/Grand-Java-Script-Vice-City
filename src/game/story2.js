@@ -37,12 +37,16 @@
 // or (in a vehicle, on the wheel) as radio lines. `perk` is the reward line on the pass card; `perkId` is what
 // jobs2.js actually unlocks. Side jobs carry `after` (the job that unlocks them; null: as soon as Act II starts).
 
+import { spanY } from '../world/causewaySpan.js';
+
 export const CAST2 = {
   BEEP: { name: 'BEEP-86', color: '#9fffe8', voice: 1.6 },
   CORALINE: { name: 'CORALINE', color: '#e8c8ff', voice: 1.05 },
   VEX: { name: 'VEX NAVARRO', color: '#ff6a6a', voice: 0.95 },
   MARMALADE: { name: 'MARMALADE', color: '#ffb05a', voice: 1.9 },
 };
+
+const HALCYON_MIDSPAN = [-390, 47];
 
 // Every named place a step points at, resolved to the world (x, z and, off the street, y).
 //   s: the surface the ring sits on: 'foot' (sidewalks, decks, sand), 'roof' (a flat roof or the terrace),
@@ -53,7 +57,7 @@ export const LANDMARKS = {
   // the old town
   "MARMALADE'S WINDOWSILL": { at: [31.5, -43.1], s: 'foot' },
   'HALCYON CAUSEWAY ARCH': { at: [-312, 47], s: 'foot' },
-  'CAUSEWAY MIDSPAN': { at: [-390, 47], s: 'foot' },
+  'CAUSEWAY MIDSPAN': { at: HALCYON_MIDSPAN, y: spanY(...HALCYON_MIDSPAN), s: 'foot' },
   'SOLANO TOLL GATE': { at: [-478, 47], s: 'foot' },                      // (the key end of the causeway)
   'DRIFTWOOD PIER KIOSK': { at: [40, 233], s: 'foot' },
   'CORAL BEACH LIFEGUARD HUT': { at: [-113, 101], s: 'foot' },
@@ -111,7 +115,10 @@ export const LANDMARKS = {
 // the road Marty drives from Starlight Pier to the marina (the westbound lanes of the boulevard, the causeway and
 // Halcyon Avenue, then south down Marina Street)
 export const FOLLOW_PATHS = {
-  "MARTY'S CONVERTIBLE": { pts: [[262, 50.7], [-296, 50.7], [-484, 50.7], [-702, 50.7], [-702, 116]], speed: 12.5, color: '#7a3fd0', type: 'coupe' },
+  "MARTY'S CONVERTIBLE": {
+    pts: [[262, 50.7], [-296, 50.7], [-484, 50.7], [-702, 50.7], [-702, 116]],
+    speed: 12.5, color: '#7a3fd0', type: 'coupe', height: spanY,
+  },
 };
 
 // ============================================================================
