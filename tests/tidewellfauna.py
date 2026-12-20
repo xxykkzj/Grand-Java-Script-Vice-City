@@ -21,6 +21,87 @@ VISTA_PAGES = (
 PAGE_IDS = sorted([entry[0] for entry in ANIMAL_PAGES + VISTA_PAGES])
 
 
+def lagoon_driver(page, check):
+    trace = page.evaluate("""() => {
+        const g = __neon, d = g.debug, l = g.lantern, br = l.debug, dt = 1 / 30;
+        const lagoon = () => br.state().find(b => b.id === 'lagoon');
+        const { s, x, z, stops, gates } = lagoon();
+        const p = br.point(1306), yaw = Math.atan2(p.ux, p.uz);
+        const driver = d.car(d.asType('sedan', p.x, p.z, yaw));
+        const queued = g.vehicles.cars.find(c => c.traffic && c.kind === 'car' && !c.off && !c.driven && !c.sink);
+        const nearby = g.vehicles.cars.filter(c => c !== driver && c !== queued && !c.off &&
+            Math.abs((br.hit(c.x, c.z)?.s ?? Infinity) - s) < 60);
+        const boats = g.boats.boats.filter(b => !b.off && Math.hypot(b.x - x, b.z - z) < 95);
+        const snap = () => {
+            const { state, request } = lagoon();
+            return { camera: g.park.camOn, horns: l.stats.horns || 0, request, state };
+        };
+        const horn = () => {
+            // Keep the real keyboard handler and the frame that reads its input in one browser task.
+            window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyB', key: 'b' }));
+            window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyB', key: 'b' }));
+            const keydown = snap();
+            l.update(dt);
+            g.input.endFrame();
+            return { keydown, updated: snap() };
+        };
+
+        d.drive(driver);
+        for (const actor of [...nearby, ...boats]) actor.off = true;
+        const canHonk = l.canHonk(), before = snap();
+        try {
+            const driverHorn = horn();
+            let held = null, released = false;
+            if (queued) {
+                const q = br.point(stops[0] - 8);
+                d.repair(queued);
+                g.traffic.railNear(queued, q.x - q.uz * 2.2, q.z + q.ux * 2.2, Math.atan2(q.ux, q.uz));
+                queued.evtCar = true;
+                for (let i = 0; i < 30 * 30 && !released; i++) {
+                    g.grid.clear(); g.grid.add(queued);
+                    g.traffic.update(dt, i * dt);
+                    l.update(dt);
+                    const at = br.hit(queued.x, queued.z)?.s, state = lagoon().state;
+                    if (state === 'open' && Math.abs(at - stops[0]) < 1 && queued.ai?.speed < 0.3) {
+                        held ??= { at, speed: queued.ai.speed };
+                    }
+                    released = state === 'closed' && at > gates[1];
+                }
+            }
+
+            const beforeBoat = snap();
+            const axis = br.point(s);
+            g.boats.boats.push({ x: x - axis.uz * 20, z: z + axis.ux * 20, vx: 0, vz: 0 });
+            let boatHorn;
+            try { boatHorn = horn().updated; } finally { g.boats.boats.pop(); }
+            br.tick(30);
+            return { canHonk, before, driverHorn, held, released, beforeBoat, boatHorn };
+        } finally {
+            if (queued) queued.evtCar = false;
+            for (const actor of [...nearby, ...boats]) actor.off = false;
+            d.leave();
+        }
+    }""")
+    before, driver = trace['before'], trace['driverHorn']
+    keydown, updated = driver['keydown'], driver['updated']
+    print('Lagoon before B', before, flush=True)
+    print('Lagoon after B, before update', keydown, flush=True)
+    print('Lagoon after first update', updated, flush=True)
+    check('driver can honk from the Lagoon approach', trace['canHonk'])
+    check('wildlife camera stays down when the driver presses B', [keydown['camera'], updated['camera']], [False, False])
+    check('the driver horn records one bridge call on update', [keydown['horns'], updated['horns']],
+          [before['horns'], before['horns'] + 1])
+    check('Lagoon records a driver request on update', [keydown['request'], updated['request'] > 0], [0, True])
+    check('Lagoon enters warning on update', [keydown['state'], updated['state']], ['closed', 'warning'])
+    check('Lagoon traffic waits at the stop line while the bridge is open', trace['held'] is not None)
+    check('Lagoon traffic crosses after the bridge closes', trace['released'])
+    before_boat, boat = trace['beforeBoat'], trace['boatHorn']
+    print('Lagoon waiting boat', before_boat, boat, flush=True)
+    check('a waiting boat starts Lagoon warning without a driver request',
+          [before_boat['state'], boat['state'], boat['request'], boat['horns']],
+          ['closed', 'warning', 0, before_boat['horns']])
+
+
 def tidewell(page, check):
     js = page.evaluate
     press = page.keyboard.press
@@ -194,17 +275,9 @@ def tidewell(page, check):
     check('chapter pays Early Riser once and leaves other prizes independent',
           js('__neon.save.park.badges'), ['Early Riser'])
 
-    if js("""() => {
-        const g = __neon, p = g.lantern.debug.point(1306);
-        g.debug.drive(g.debug.car(g.debug.asType('sedan', p.x, p.z, Math.atan2(p.ux, p.uz))));
-        return g.lantern.canHonk();
-    }"""):
-        press('KeyB')
-        check('the driver horn still calls the Lagoon bridge',
-              js("!__neon.park.camOn && __neon.lantern.debug.state().some(b => b.id === 'lagoon' && b.state !== 'closed')"))
-    else:
-        check('driver can honk from the Lagoon approach', False)
+    lagoon_driver(page, check)
     foot(*VISTA_PAGES[-1][2])
+    # Set up the raised-bridge photo separately from the driver and boat checks.
     opened = js("""() => {
         const g = __neon, l = g.lantern.debug;
         const lagoon = () => l.state().find(b => b.id === 'lagoon');

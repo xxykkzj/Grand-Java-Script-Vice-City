@@ -2,6 +2,12 @@
 
 `date · id · what · where`. Details are in the linked handoff or review; the full history is in git.
 
+- 2026-12-20 · T-052 · The long way round with a cake: courier job Old Town to Moonlite, sliding tier · PR #145
+- 2026-12-20 · TW12 · Tidewell acceptance: Chinese, README and tests/README, audit against TW1, milestone run 339/340 · PR #144
+- 2026-12-20 · T-069 · Big map: one anchor per id, K9 and K10 fixed, zoom priority, two-line names · PR #143
+- 2026-12-20 · T-071 · Place names on the HUD with hysteresis, in the player's language · PR #142
+- 2026-12-20 · T-031 · Every boat glows at night; a second loan hull keeps its nav lights · PR #141
+- 2026-12-20 · LC5 · One life tick before traffic; no duplicates on pause, skip or reload; debug.life() · PR #140
 - 2026-12-20 · TW13 · Tidewell back inside TW1's performance budget; TW5's routes checked against the live island · PR #139
 - 2026-12-20 · A11 · Lantern Causeway dressing: pull-outs, buoys, lit signs, detail under the leaves · PR #138
 - 2026-12-20 · TW10 · Tidewell's camera, album and maps: 12 pages, five pins, two-line names in Chinese · PR #137
