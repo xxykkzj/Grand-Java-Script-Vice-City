@@ -382,10 +382,12 @@ Anchor coordinates are for design and map lookup. A view is a proposed camera te
 
 ### The owner's decisions (2026-12-20), which override the provisional ones where they differ
 
-1. **Grow the islands, not a mainland.** The owner: "with a mainland, widening later gets too big; I'd rather expand the islands themselves, like GTA 6's map. What's enterable and the bot logic aren't rich enough yet, so the city feels dead."
-   - The planning boundary is **A-plus**: today's water (about 2.2 km), with new *islands* and infill inside it: Tidewell, the strait knit, Glasswater, the offshore island.
-   - No river mainland and no airfield. Phases 3–4 lose their mainland parts.
-   - The next design is **depth**, not distance: D-009, "a living city".
+1. **Grow the islands, not a mainland, inside B's 4 km × 2.8 km.** The owner: "with a mainland, widening later gets too big; I'd rather expand the islands themselves, like GTA 6's map." And (14:30): "the water can grow with the boundary, 4 km like B; otherwise the sea is islands dropped in one after another like dumplings."
+   - The boundary stays **B, 4 km × 2.8 km**, but as an **archipelago**: the river, mainland and airfield become islands, with real open water between them. That means channels, a sheltered inner bay, a rougher outer sea, and sightlines across the water.
+   - Islands are spaced deliberately, not packed. Each new one has its own character and a reason to sail or drive there.
+   - **D-010** (astra) redraws B's phases 3–4 as islands.
+   - **Depth comes before distance:** D-009, "a living city", runs first.
+
 2. **Target phones:** OnePlus 13 is the main target; **an iPhone 13-class phone is the floor** (A15, 4 GB). Peak memory stays ≤ 512 MiB (provisional 3), which fits that floor. Load to the title is ≤ 8 s on it, and the arrival hold is ≤ 1 s.
 3. **Names stay English on the street.** It's a Miami-style English-speaking city: shopfronts, street signs and place names stay English. Chinese appears only in the UI, the map's labels and the directions, around the English names (T-068 already does this). The owner's real problem is **legibility**: "I can't find the fireworks or weapons shop." That's **T-075**.
 4. **Tide Knot opens first as a free promenade.** Yes.

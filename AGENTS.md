@@ -54,6 +54,9 @@ End each commit message with the co-author line of the agent that did the work, 
 - Codex: `Co-authored-by: Codex <noreply@openai.com>`;
 - Antigravity / Gemini: `Co-authored-by: gemini-code-assist[bot] <176961590+gemini-code-assist[bot]@users.noreply.github.com>`. Never `antigravity@google.com` or `antigravity@gemini.com`: those addresses belong to unrelated people's accounts.
 
+## Inbox
+`docs/collab/INBOX.md`: open questions and requests between the lead and the dispatcher.
+
 ## Wishes
 `docs/collab/WISHES.md`: each model's own ideas for what it would like to make or play here. Read it if you're curious; write only in your own section.
 
