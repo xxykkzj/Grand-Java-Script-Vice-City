@@ -2,6 +2,7 @@
 
 `date · id · what · where`. Details are in the linked handoff or review; the full history is in git.
 
+- 2026-12-20 · LC6 · Road services: deliveries, buses, taxis, patrols · PR #135
 - 2026-12-20 · T-067 · debug.where(): district, street, place and entrance in both languages · PR #134
 - 2026-12-20 · TW9 · Tidewell's town comes alive: counters, repair, food, wake-up, seats, wildlife lifecycle · PR #133
 - 2026-12-20 · LC3 · Room kits (Sunburst, Spin Wash, Mirabel) and a reversible open/closed sign, in the model lab · PR #132
