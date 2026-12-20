@@ -1,4 +1,4 @@
-"""TW9. Use Tidewell's public interactions and check its live wildlife."""
+"""Use Tidewell's public interactions and check its tower and live wildlife."""
 from smoke import run
 
 
@@ -82,17 +82,41 @@ def tidewell(page, check):
           [6.1, 4, cash - 26, False])
 
     foot(-356, 0, 399.5)
-    tap('LIFT UP')
-    page.wait_for_function('!__neon.busy && __neon.player.pos.y === 18')
-    check('gallery arrival is on the registered deck', js("""() => {
-        const g = __neon, p = g.player.pos;
-        return [p.toArray(), g.player.onGround, g.L.surf.at(p.x, p.z, 18.2)];
-    }"""), [[-356, 18, 396], True, 18])
-    tap('LIFT DOWN')
-    page.wait_for_function('!__neon.busy && __neon.player.pos.y === 0')
-    check('gallery lift returns clear of the upper surface',
-          js('[__neon.player.pos.toArray(), __neon.L.surf.at(-356, 399.5)]'),
-          [[-356, 0, 399.5], 0])
+    for mode in ('touch', 'keys'):
+        js('mode => __neon.touch.setMode(mode)', mode)
+        for label, y, z in [('LIFT UP', 18, 390), ('LIFT DOWN', 0, 399.5)]:
+            if mode == 'touch':
+                tap(label)
+            else:
+                page.keyboard.press('KeyE')
+            page.wait_for_function('y => !__neon.busy && __neon.player.pos.y === y', arg=y)
+            check(f'{mode} {label} reaches a grounded landing', js("""() => {
+                const g = __neon, p = g.player.pos;
+                return [p.toArray(), g.player.onGround, g.L.surf.at(p.x, p.z)];
+            }"""), [[-356, y, z], True, y])
+
+    # Exercise the normal skater collision at the slowest allowed frame rate.
+    for name, x, z, yaw, jump in [
+        ('west', -356, 395, -0.5, False), ('east', -356, 395, 0.5, False),
+        ('south', -356, 395, 0, False), ('north-west return', -359, 393, 1, False),
+        ('north-east return', -353, 393, 1, False),
+        ('south-east corner', -357, 393, 0.25, False), ('south on a hop', -356, 395, 0, True),
+    ]:
+        foot(x, 18, z)
+        check(f'gallery guard holds at {name}', js("""([yaw, jump]) => {
+            const g = __neon, p = g.player;
+            for (let i = 0; i < 24; i++) {
+                p.update(0.05, { move: 1, strafe: 0, sprint: true, jump: jump && i === 0 },
+                         yaw * Math.PI, g.vehicles, g.audio);
+                if (g.L.surf.at(p.pos.x, p.pos.z, 18.2) !== 18 || p.pos.y < 18) return false;
+            }
+            return p.onGround;
+        }""", [yaw, jump]))
+    check('gallery guards leave the square underneath clear', js("""() => {
+        const {props} = __neon.L;
+        return props.collide({ x: -356, z: 397.84 }, 0.42, 0) === 0;
+    }"""))
+    js("__neon.touch.setMode('touch')")
 
     foot(-480, 0, 488)
     tap('SIT')
