@@ -22,7 +22,7 @@ export function createHints(game) {
     else if (!v && act.mode) hud.setHint(game.tidewell.seatedHint() || act.hint());
     else if (!v && spire.on) hud.setHint(spire.hint());
     else if (!v) {
-      const n = vehicles.nearest(player.pos), f = game.tidewell.fHint() || act.fHint(), wh = combat.hints(), pu = pier.nearUse(), ch = cat.hint() || (game.cherry && game.cherry.hint()) || (game.palisade && game.palisade.eHint()) || game.tidewell.eHint(), ph = pu ? [['E', pu.hint]] : ch ? [ch] : [];
+      const n = vehicles.nearest(player.pos), f = game.tidewell.fHint() || act.fHint(), wh = combat.hints(), pu = pier.nearUse(), ch = cat.hint() || (game.cherry && game.cherry.hint()) || (game.neonYard && game.neonYard.hint()) || (game.palisade && game.palisade.eHint()) || game.tidewell.eHint(), ph = pu ? [['E', pu.hint]] : ch ? [ch] : [];
       const pk = game.park ? game.park.parkKeys() : [];
       const door = places.lifeHint();
       if (door) ph.push(door);

@@ -153,6 +153,7 @@ export function createTouch(game) {
     const n = vehicles.nearest(player.pos), pu = game.pier && game.pier.nearUse(), jump = player.vault?.label || 'JUMP';
     if (pu) return [...wb.slice(0, 1), ['Space', jump], ['KeyE', pu.label], ...fb, ...wb.slice(1)];
     if (game.cherry && game.cherry.canPick()) return [...wb.slice(0, 1), ['Space', jump], ['KeyE', 'PICK'], ...fb, ...wb.slice(1)];
+    { const nyE = game.neonYard && game.neonYard.touchLabel(); if (nyE) return [...wb.slice(0, 1), ['Space', jump], ['KeyE', nyE], ...fb, ...wb.slice(1)]; }
     if (game.palisade && game.palisade.canWatch) return [...wb.slice(0, 1), ['Space', jump], ['KeyE', 'WATCH'], ...fb, ...wb.slice(1)];
     // armed: FIRE is the big button; in Sawgrass Key, the camera and the album
     return [...wb.slice(0, 1), ['Space', jump], ...(n ? [['KeyE', n.ai ? 'TAKE' : n.kind === 'bike' ? 'RIDE' : 'ENTER']] : []), ...fb, ...wb.slice(1), ...(game.park ? game.park.extraButtons() : [])];
