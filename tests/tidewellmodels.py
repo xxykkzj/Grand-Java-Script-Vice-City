@@ -1,4 +1,4 @@
-"""Check Tidewell's models and render the dormant district in Chrome."""
+"""Check Tidewell's models, offline district and live night driving views in Chrome."""
 
 import json
 import os
@@ -7,7 +7,7 @@ import subprocess
 import tempfile
 from unittest.mock import patch
 
-from common import ARGS, CHROME, ROOT, sync_playwright
+from common import ARGS, CHROME, ROOT, sync_playwright, wait_world
 
 
 MODEL_CHECK = r"""
@@ -248,7 +248,7 @@ window.checkTidewellWorld = () => {
       const renderer = new THREE.WebGLRenderer({ antialias: tier === 'high' });
       renderer.setSize(480, 270, false);
       renderers.push({ renderer, before: { ...renderer.info.memory } });
-      world.setLights(1, 1, 0);
+      world.setLights(1, 1, new THREE.Color('#141a3a'));
       const beforeDraw = draw(renderer, shots[0][1]);
       renderScene.add(world.group);
       const detail = shots.map(([name, shot]) => [name, draw(renderer, shot)]);
@@ -341,6 +341,40 @@ window.checkTidewellWorld = () => {
 """
 
 
+SHIFT_ROW = r"""async () => {
+  const g = __neon, d = g.debug;
+  const x = -500, z = 404;
+  d.drive(d.car(d.asType('suv', x, z, -Math.PI / 2)));
+  g.gps.set(-780, 310);
+  g.env.speed = 0;
+  d.time(23);
+  g.env.setWeather('clear');
+  Object.assign(g.env.w, {cloud: 0.12, rain: 0, fog: 0});
+  g.env.wet = 0;
+
+  const gl = g.renderer.getContext(), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight;
+  const pixels = new Uint8Array(w * h * 4), views = [];
+  for (const [name, dx, dz] of [['east', 1, 1/12], ['west', -1, -1/12], ['south', 0, 1]]) {
+    d.shot([x - 7 * dx, 2.8, z - 7 * dz, x, 1.45, z]);
+    // Read the live composite before the browser clears the drawing buffer.
+    await new Promise(resolve => { g.afterDraw = resolve; });
+    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+    // WebGL rows start at the bottom. Keep the SUV and its lights out of the sample.
+    let lit = 0, total = 0;
+    for (let j = Math.floor(h * 0.12); j < h * 0.34; j += 3) {
+      for (let i = Math.floor(w * 0.08); i < w * 0.92; i += 3) {
+        if (i > w * 0.33 && i < w * 0.67) continue;
+        const k = 4 * (j * w + i);
+        if (Math.max(pixels[k], pixels[k + 1], pixels[k + 2]) > 8) lit++;
+        total++;
+      }
+    }
+    views.push([name, lit / total]);
+  }
+  return views;
+}"""
+
+
 def check_world(browser, directory, check):
     bundle = Path(directory, 'world.js')
     subprocess.run(['node', '--input-type=module', '-e', """
@@ -349,16 +383,27 @@ import { buildSync } from 'esbuild';
 buildSync({ stdin: { contents: readFileSync(0, 'utf8'), resolveDir: process.cwd() },
   bundle: true, format: 'iife', outfile: process.argv[1] });
 """, str(bundle)], input=WORLD_CHECK, text=True, encoding='utf-8', cwd=ROOT, check=True)
-    page = browser.new_page(viewport={'width': 480, 'height': 270})
+    page = browser.new_page(viewport={'width': 480, 'height': 270}, locale='zh-CN')
+    page.add_init_script("localStorage.setItem('neon-coast-gfx', 'high')")
     errors = []
     page.on('pageerror', lambda error: errors.append(str(error)))
     page.on('console', lambda msg: errors.append(msg.text) if msg.type == 'error' else None)
     page.goto(Path(ROOT, 'dist', 'index.html').as_uri() + '?debug')
-    page.wait_for_function('window.__neon?.debug && !document.getElementById("go").disabled', timeout=180000)
+    page.wait_for_function('window.__neon?.debug && document.getElementById("go").offsetParent !== null', timeout=180000)
     page.add_script_tag(path=str(bundle))
     for result in page.evaluate('window.checkTidewellWorld()'):
         check(*result)
-    check('offline game page has no browser or shader errors', not errors, ' / '.join(errors))
+    # The real district registry supplies the lighting arguments and selects the batching path.
+    page.evaluate("""() => {
+        __neon.adaptive.enabled = false;
+        document.getElementById('go').click();
+        __neon.debug.skip();
+    }""")
+    wait_world(page)
+    for heading, fraction in page.evaluate(SHIFT_ROW):
+        check(f'Shift Row night drive facing {heading} has visible ground', fraction > 0.75,
+              f'{fraction:.1%} non-black')
+    check('game page has no browser or shader errors', not errors, ' / '.join(errors))
     page.close()
 
 
