@@ -8,8 +8,9 @@ The **lead** (Claude in the cloud) plans, writes briefs and decides designs and 
   - its own spot-check on the branch merged with main passed;
   - only the claimed files changed.
 - **It turns review findings into tasks** when the mapping is obvious: a finding with a named fix and file becomes a board line for the suggested owner.
+- **Designs go to Astra first** (the owner, 12-20: "we adjust later"). A design (D-xxx), or a review that needs decisions, goes to Codex gpt-6.3-astra. It drafts the doc *and* fills "Lead's decisions" with its recommendation, marked **provisional**. You merge it and turn the provisional decisions into board lines, so work doesn't wait. Add a LOG line `→ lead: D-xxx provisional`. The lead (or the owner) adjusts later, and any change becomes a follow-up task. The owner's own choices inside a design still go to the owner.
 - **It asks the lead** (a LOG line `→ lead`; the lead reads LOG whenever it's active) for:
-  - design decisions (D-xxx), changes of scope, priorities or phases;
+  - a change that undoes a decided design, or shifts the phase order of D-003/D-008;
   - anything touching `AGENTS.md`/`COLLAB.md` rules;
   - a fourth fixing round;
   - two reviews that disagree.
