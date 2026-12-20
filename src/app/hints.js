@@ -24,6 +24,8 @@ export function createHints(game) {
     else if (!v) {
       const n = vehicles.nearest(player.pos), f = game.tidewell.fHint() || act.fHint(), wh = combat.hints(), pu = pier.nearUse(), ch = cat.hint() || (game.cherry && game.cherry.hint()) || (game.palisade && game.palisade.eHint()) || game.tidewell.eHint(), ph = pu ? [['E', pu.hint]] : ch ? [ch] : [];
       const pk = game.park ? game.park.parkKeys() : [];
+      const door = places.lifeHint();
+      if (door) ph.push(door);
       hud.setHint(n && !pu && !ch ? [['E', n.ai ? `take the ${n.label} (heat!)` : n.kind === 'bike' ? `ride the ${n.label}` : `enter the ${n.label}`], ...(f ? [f] : []), ...wh, ...pk, ...(player.vault?.label ? [['Space', jumpHint]] : []), ['M', 'map'], ['V', 'camera view'], ['~ / T', 'cheat console']]
         : [...ph, ...(f ? [f] : []), ...wh, ...pk, ['WASD', 'skate'], ['Shift', 'sprint'], ['Space', jumpHint], ['Drag', 'look'], ['M', 'map'], ['V', 'camera view'], ['~ / T', 'cheat console']]);
     } else if (v.kind === 'car') hud.setHint([game.palisade?.eHint() || game.tidewell.eHint() || ['E', 'exit ' + (v.label || 'car')], ['WASD', 'drive'], ['Space', 'handbrake'], ...combat.hints(), ['M', 'map'], ['V', 'camera view']]);

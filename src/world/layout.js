@@ -14,6 +14,7 @@ import { PARK, PARK_C, BRIDGE, LAGOON, PARK_ROAD_RECTS, onBridge, onParkLand, pa
 import { PALISADE, PALISADE_C, VIADUCT, PALISADE_ROAD_RECTS, onViaduct, onPalisadeLand, onJetty, clampPalisade, palisadeZoneName, registerPalisade } from './palisade.js';
 import { onTidewell, tidewellZone } from './tidewell.js';
 import { tidewellRoad, onLinkRoad, onLinkLand, clampLink, linkZoneName, registerLinks, LINKS } from './links.js';
+import { resolveLifeSites } from './lifeSites.js';
 export { KEY, MPIER };
 
 export const HX = 300, HZ = 150;                          // island half extents
@@ -335,6 +336,17 @@ export function makeLayout() {
     const fx = nx ? (nx > 0 ? b.x1 : b.x0) : b.cx + along, fz = nz ? (nz > 0 ? b.z1 : b.z0) : b.cz + along;
     venues[k] = { key: k, ...d, along, b, x: fx + nx * d.out, z: fz + nz * d.out, nx, nz, venue: true };
   }
+  // Mirabel already has double doors in its deco fin. Use that bay in place.
+  const hotel = key.buildings.find(b => b.name === 'Hotel Mirabel');
+  const lobbyDoor = resolveLifeSites({ key }).mirabel.door;
+  // Reserve room for the beacon beyond the deco canopy's footprint.
+  const nx = Math.round(Math.sin(lobbyDoor.yaw)), nz = Math.round(Math.cos(lobbyDoor.yaw)), out = 4.3;
+  venues.mirabel = {
+    key: 'mirabel', b: hotel, name: hotel.name, title: hotel.name.toUpperCase(), isle: 'key',
+    venue: true, lifeDoor: lobbyDoor, color: hotel.neon, nx, nz, out, exit: 1.25, camOff: 0.35,
+    x: lobbyDoor.x + nx * out, z: lobbyDoor.z + nz * out,
+  };
+  DOORS.push({ what: hotel.name + ' lobby', x: lobbyDoor.x, z: lobbyDoor.z });
   return { alleys, streetTrees, buildings, backRow, lamps, palms, parking, umbrellas, huts, beach, solids, bar, station, clinic, places, venues, bikes, booths, props, cafe, loose: [], planters: [], key, ramps, surf };
 }
 
