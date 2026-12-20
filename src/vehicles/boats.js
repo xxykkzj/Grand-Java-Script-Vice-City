@@ -192,8 +192,8 @@ export function createBoats(game, scene) {
   }
   const toLocal = (b, wx, wz) => { const dx = wx - b.x, dz = wz - b.z, c = Math.cos(b.yaw), s = Math.sin(b.yaw); return [dx * c - dz * s, dx * s + dz * c]; };
   // the hull as a row of circles (bow tip smaller)
-  function circles(b) {
-    const T = b.spec, n = Math.max(1, Math.round(T.L / T.B)), r = T.B * 0.48, fx = Math.sin(b.yaw), fz = Math.cos(b.yaw), out = [];
+  function circles(b, T = b.spec) {
+    const n = Math.max(1, Math.round(T.L / T.B)), r = T.B * 0.48, fx = Math.sin(b.yaw), fz = Math.cos(b.yaw), out = [];
     for (let i = 0; i < n; i++) { const o = n === 1 ? 0 : -T.L / 2 + r + (T.L - 2 * r) * i / (n - 1); out.push([b.x + fx * o, b.z + fz * o, i === n - 1 && n > 1 ? r * 0.8 : r]); }
     return out;
   }
@@ -350,6 +350,29 @@ export function createBoats(game, scene) {
   // the sea's soft edge (the same as the helicopter's), and what is solid: seawalls, piers, the causeway, pontoons,
   // buoys, moored boats
   const P2 = { x: 0, z: 0 };
+  // Physics needs the displacement. Recovery only needs to know whether any contact occurred,
+  // even if a second obstacle would push the circle back to its starting point.
+  function pushMarine(p, r) {
+    let hit = pushFromSolids(p, r, -2);
+    for (const q of BOXES) if (pushOut(p, r, q)) hit = true;
+    for (const q of CIRCLES) {
+      const dx = p.x - q[0], dz = p.z - q[1], d = Math.hypot(dx, dz), m = q[2] + r;
+      if (d >= m) continue;
+      hit = true;
+      if (d > 1e-4) { p.x += dx / d * (m - d); p.z += dz / d * (m - d); }
+    }
+    return hit;
+  }
+  function hullClear(spec, p) {
+    const { x, z, yaw } = p;
+    if (!Number.isFinite(x) || !Number.isFinite(z) || !Number.isFinite(yaw) ||
+        seaPull(x, z).over >= -40 || depthAt(x, z) <= spec.draft + 0.2 || onDeck(x, z)) return false;
+    if (spec.kind === 'airboat' && airFirm(x, z)) return false;
+    for (const [cx, cz, r] of circles(p, spec)) {
+      if (pushMarine({ x: cx, z: cz }, r) || game.saves.blocked(cx, WL, cz, r)) return false;
+    }
+    return true;
+  }
   function bounds(b, dt) {
     const sp = seaPull(b.x, b.z);
     if (sp.over > -40) {
@@ -361,9 +384,7 @@ export function createBoats(game, scene) {
     let impact = 0, hx = 0, hz = 0;
     for (const c of circles(b)) {
       P2.x = c[0]; P2.z = c[1];
-      pushFromSolids(P2, c[2], -2);
-      for (const q of BOXES) pushOut(P2, c[2], q);
-      for (const q of CIRCLES) { const dx = P2.x - q[0], dz = P2.z - q[1], d = Math.hypot(dx, dz), m = q[2] + c[2]; if (d < m && d > 1e-4) { P2.x += dx / d * (m - d); P2.z += dz / d * (m - d); } }
+      pushMarine(P2, c[2]);
       const dx = P2.x - c[0], dz = P2.z - c[1], d = Math.hypot(dx, dz);
       if (d > 1e-5) {
         const nx = dx / d, nz = dz / d, vn = b.vx * nx + b.vz * nz;
@@ -1148,12 +1169,52 @@ export function createBoats(game, scene) {
     if (!b || b.role !== 'own' || b.down) return null;
     return { b, moving: Math.hypot(b.vx, b.vz) > 3 || b.air, helm: v === b };
   };
+  // Old slots can predate a shoreline. Keep the heading and find the closest clear
+  // approach on expanding rings, refining each candidate on the first clear ring.
+  function nearestWater(spec, p) {
+    const { x, z, yaw } = p;
+    if (hullClear(spec, p)) return { x, z, yaw };
+    let best = null, distance = Infinity;
+    for (let radius = 0.25; radius < 600; radius *= 1.25) {
+      for (let i = 0; i < 32; i++) {
+        const a = i * PI / 16, dx = Math.cos(a), dz = Math.sin(a);
+        const at = d => ({ x: x + dx * d, z: z + dz * d, yaw });
+        let lo = 0, hi = Math.min(radius, distance);
+        if (!hullClear(spec, at(hi))) continue;
+        while (hi - lo > 0.001) {
+          const mid = (lo + hi) / 2;
+          if (hullClear(spec, at(mid))) hi = mid; else lo = mid;
+        }
+        if (hi < distance) { best = at(hi); distance = hi; }
+      }
+      if (best) return best;
+    }
+    return null;
+  }
+  function savedSpot(w) {
+    const spec = BOAT_TYPES[w.id];
+    return nearestWater(spec, w) || nearestWater(spec, BERTHS[w.id]);
+  }
+  function boatSpot(b) {
+    return !b.air && !b.down && Math.abs(b.y - WL) < 1 && hullClear(b.spec, b)
+      ? { x: b.x, z: b.z, yaw: b.yaw } : null;
+  }
+  function boatFallback(b, last) {
+    if (last?.boat === b && hullClear(b.spec, last)) return last;
+    return nearestWater(b.spec, b.home);
+  }
+  function snapshot(last) {
+    const o = aboardOwned();
+    if (!o) return null;
+    const p = boatSpot(o.b) || boatFallback(o.b, last);
+    return p && { id: o.b.type, x: p.x, z: p.z, yaw: p.yaw, helm: o.helm };
+  }
   function resumeAboard(w) {
     ensureOwned();
     const b = own[w.id]; if (!b || b.off) return false;
-    // somewhere sensible: where she was if that is open water, else her berth
-    const okSea = depthAt(w.x, w.z) > b.spec.draft + 0.2 && seaPull(w.x, w.z).over < -40;
-    if (okSea) Object.assign(b, { x: w.x, z: w.z, yaw: w.yaw, vx: 0, vz: 0, yawRate: 0 }); else home(b);
+    const spot = savedSpot(w);
+    if (!spot) return false;
+    Object.assign(b, spot, { vx: 0, vz: 0, yawRate: 0 });
     if (w.helm || !b.spec.deck) takeHelm(b); else boardDeck(b);
     game.cam.yaw = b.yaw; game.cam.pitch = 0.2; game.cam.snap(b);
     return true;
@@ -1190,7 +1251,7 @@ export function createBoats(game, scene) {
     // on your own boat out in the bay (world/fireworks.js: the guaranteed show)
     inBay() { const o = aboardOwned(); return !!o && shoreDist(o.b.x, o.b.z) > 30; },
     saveKey() { const o = aboardOwned(); return o ? o.b.type + (o.helm ? 'h' : 'd') : S.aboard ? 'x' : ''; },
-    snapshot() { const o = aboardOwned(); return o ? { id: o.b.type, x: +o.b.x.toFixed(2), z: +o.b.z.toFixed(2), yaw: +o.b.yaw.toFixed(3), helm: o.helm } : null; },
+    hullClear, savedSpot, boatSpot, boatFallback, snapshot,
     reset() { for (const id in own) { scene.remove(own[id].mesh); boats.splice(boats.indexOf(own[id]), 1); delete own[id]; } S.aboard = null; },
     // ---- automated checks: everything is driven from script (software GL runs at ~2 fps)
     debug: {
