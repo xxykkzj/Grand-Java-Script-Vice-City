@@ -69,7 +69,7 @@ function paintKeyGround(K) {
   speckle(cp.x0, cp.z0, cp.x1, cp.z1, 1600, ['#5a5468', '#3a3448'], 0.4);
   for (let x = cp.x0 + 2; x < cp.x1 - 2; x += 3.2) for (const [z0, z1] of [[cp.z0 + 2, cp.z0 + 13], [cp.z1 - 13, cp.z1 - 2], [-108, -92]]) rect(x, z0, x + 0.18, z1, '#f4eef7');
   g.fillStyle = '#ffd35c'; for (let x = cp.x0 + 6; x < cp.x1 - 6; x += 9) { g.save(); g.translate(X(x), Z(-100)); g.beginPath(); g.moveTo(0, -1.4 * s); g.lineTo(2 * s, 0); g.lineTo(0, 1.4 * s); g.fill(); g.restore(); }
-  // Fernwood Park: lawns, paths, the pond
+  // Fernwood Park: lawns, paths and the paved plaza
   const pk = K.park;
   rect(pk.x0, pk.z0, pk.x1, pk.z1, '#6cc294');
   speckle(pk.x0, pk.z0, pk.x1, pk.z1, 2400, ['#4fa77a', '#8fdcae', '#5fb886'], 0.6);
@@ -83,8 +83,19 @@ function paintKeyGround(K) {
     g.strokeStyle = '#ead7ab'; g.lineWidth = 1.3 * s; g.beginPath(); g.arc(cx, cz, ct.ring * s, 0, 6.3); g.stroke();
     const front = Math.cos(ct.yaw);
     g.lineWidth = 1.5 * s; g.beginPath(); g.moveTo(cx, Z(2)); g.lineTo(cx, Z(ct.z + front * ct.ring)); g.stroke(); }
-  g.fillStyle = '#3b8fb5'; g.beginPath(); g.ellipse(X(pk.pond.x), Z(pk.pond.z), pk.pond.rx * s, pk.pond.rz * s, 0, 0, 6.3); g.fill();
-  g.fillStyle = '#5fb0d0'; g.beginPath(); g.ellipse(X(pk.pond.x - 1), Z(pk.pond.z - 1), pk.pond.rx * 0.7 * s, pk.pond.rz * 0.6 * s, 0, 0, 6.3); g.fill();
+  // Pavers make the old pond footprint a dry crossing on the main path.
+  const { x, z, rx, rz } = pk.pond;
+  g.save();
+  g.beginPath(); g.ellipse(X(x), Z(z), rx * s, rz * s, 0, 0, 2 * PI);
+  g.clip();
+  rect(x - rx, z - rz, x + rx, z + rz, '#cbb9a8');
+  for (let j = -4; j <= 4; j++) for (let i = -6; i <= 6; i++) {
+    const px = x + (i + (j % 2) * 0.5) * 2.8, pz = z + j * 2.8;
+    rect(px, pz, px + 2.72, pz + 2.72, (i + j) % 2 ? '#dfcbb8' : '#e5d4c4');
+  }
+  rect(x - rx, 0.4, x + rx, 3.6, '#ead7ab');
+  g.restore();
+  g.strokeStyle = '#b69d8b'; g.lineWidth = 0.24 * s; g.stroke();
   // Mango Grove: lawns either side of the street, driveways and paths to the doors
   for (const [x0, x1] of [[-1074, -1008], [-992, -888]]) rect(x0, -34, x1, 38, '#7ccf8a');
   speckle(-1074, -34, -888, 38, 2000, ['#5fb886', '#9be0a8'], 0.5);
@@ -148,6 +159,10 @@ function keyLampMap(K) {
     for (const l of K.wallLamps) pool(l.x - KEY.x0, l.z - KEY.z0, 9, 0.72);
     const st = K.stadium;
     pool(st.cx - KEY.x0, st.cz - KEY.z0, 60, 0.75, '230,240,255');
+    const cp = K.carpark;
+    for (const { x, z, inward } of cp.lamps) pool(x - KEY.x0, z + inward * 18 - KEY.z0, 37, 0.82);
+    for (const z of [st.z0, st.z1]) pool(cp.x1 - 10 - KEY.x0, z - KEY.z0, 41, 0.48, '230,240,255');
+    pool(cp.x1 - 6 - KEY.x0, -64 - KEY.z0, 12, 0.75);
     // lit shopfronts and windows spill warm light over the pavement in front of each street face
     for (const b of K.buildings) {
       if (b.style === 'warehouse') continue;
@@ -445,9 +460,25 @@ export function buildKey(scene, L, renderer, adSigns, plan, parts = { box, cyl, 
     glows.push([sbx + 2, 24, sbz, '#ffb000', 18, 0.15]);
     sign('Sunbowl Stadium', st.cx, 15, st.z1 + 0.5, 0, 22);
     glows.push([st.cx, 15, st.z1 + 2, '#ff2bd1', 22, 0]);
-    // the car park: a pay booth, lamps (see the lamp list), and the kicker ramp's show cars are real cars
-    S.push(bx(3, 2.6, 2.4, K.carpark.x1 - 4, 1.3, -64, '#ffd447'), bx(3.4, 0.25, 2.8, K.carpark.x1 - 4, 2.7, -64, '#ff4fa3'));
-    P.box(K.carpark.x1 - 4, -64, 3, 2.4, 2.8);
+    // The light standards stay on the perimeter, clear of bays and the kicker's run-up.
+    const cp = K.carpark;
+    cp.lamps = [];
+    for (const x of [cp.x0 + 12, cp.x0 + 45, cp.x0 + 78, cp.x0 + 111]) {
+      for (const [z, inward] of [[cp.z0 + 1, 1], [cp.z1 - 1, -1]]) {
+        const lensZ = z + inward * 0.65;
+        S.push(cy(0.10, 0.18, 6.4, 6, x, 3.2, z, STEEL), bx(0.5, 0.22, 1.2, x, 6.4, lensZ, INK));
+        N.push(bx(0.38, 0.06, 0.66, x, 6.27, lensZ, '#fff2c8'));
+        glows.push([x, 6.24, lensZ, '#ffcf8a', 5, 0]);
+        P.circle(x, z, 0.18, 6.4);
+        footBox('Sunbowl lot lamp', x - 0.18, x + 0.18, z - 0.18, z + 0.18);
+        cp.lamps.push({ x, z, inward });
+      }
+    }
+    const booth = cp.x1 - 4;
+    S.push(bx(3, 2.6, 2.4, booth, 1.3, -64, '#ffd447'), bx(3.4, 0.25, 2.8, booth, 2.7, -64, '#ff4fa3'));
+    N.push(bx(0.08, 0.12, 1.4, booth - 1.56, 2.46, -64, '#ffe7b0'));
+    glows.push([booth - 1.65, 2.44, -64, '#ffe7b0', 3.5, 0]);
+    P.box(booth, -64, 3, 2.4, 2.8);
     billboard(nextAd(), -930, 0, -143, 0, 14);
   }
 
@@ -456,7 +487,17 @@ export function buildKey(scene, L, renderer, adSigns, plan, parts = { box, cyl, 
   for (const t of K.trees) S.push(kit(t.big ? 'treeL' : 'treeS', { scale: 8 * t.s, yaw: t.yaw, x: t.x, z: t.z, recolor: (rr, gg, bb) => (gg > 200 && rr < 170 ? (t.x > -900 ? '#3fae6a' : '#5fc27a') : null) }));
   {
     const pk = K.park;
-    S.push(cy(4, 4, 0.5, 10, -742, 0.25, 22, CREAM), cy(4.6, 0.6, 2, 10, -742, 5.5, 22, '#ff8fb0'));
+    const x = -742, z = 22, radius = 4, top = 0.5, sides = 10, step = 2 * PI / sides;
+    S.push(cy(radius, radius, top, sides, x, top / 2, z, CREAM), cy(4.6, 0.6, 2, 10, x, 5.5, z, '#ff8fb0'));
+    // Three's cylinder starts at +Z. Use the same face normals so the floor ends at the rim.
+    const apothem = radius * Math.cos(step / 2);
+    const normals = Array.from({ length: sides }, (_, i) => {
+      const a = (i + 0.5) * step;
+      return [Math.sin(a), Math.cos(a)];
+    });
+    L.surf.curve(x - radius, x + radius, z - radius, z + radius, (px, pz) =>
+      normals.every(([nx, nz]) => nx * (px - x) + nz * (pz - z) <= apothem + 0.0001) ? top : -Infinity,
+    'bandstand');
     for (let k = 0; k < 6; k++) { const a = k * PI / 3; S.push(cy(0.15, 0.15, 4.2, 6, -742 + Math.cos(a) * 3.6, 2.6, 22 + Math.sin(a) * 3.6, CREAM)); P.circle(-742 + Math.cos(a) * 3.6, 22 + Math.sin(a) * 3.6, 0.2, 4.5); }
     N.push(cy(4.65, 4.65, 0.12, 12, -742, 4.5, 22, '#ffe14a'));
     glows.push([-742, 4.2, 22, '#ffe7b0', 9, 0]);
@@ -552,7 +593,7 @@ export function buildKey(scene, L, renderer, adSigns, plan, parts = { box, cyl, 
       const open = (a) => gap && a > gap[0] - 0.6 && a < gap[1] + 0.6;
       for (let a = a0 + 1; a < a1; a += 2.5) if (!open(a) && !cuts.some(r => a > r.a0 - 0.1 && a < r.a1 + 0.1)) S.push(alongX ? bx(0.09, 1, 0.09, a, TOP + 0.5, fixed, CREAM) : bx(0.09, 1, 0.09, fixed, TOP + 0.5, a, CREAM));
       cuts.forEach(waterfront.wall);
-      addKeyEdging(g => S.push(withWin(g)), glows, K.wallLamps, r, pieces, alongX, fixed, a0, a1, gap);
+      addKeyEdging(g => S.push(withWin(g)), glows, K.wallLamps, r, pieces, alongX, fixed, a0, a1, gap, P);
     };
     for (const run of KEY_WALLS) wall(...run);
     addWaterfrontFurniture(waterfront, 'key', glows);
@@ -679,7 +720,7 @@ export function buildKey(scene, L, renderer, adSigns, plan, parts = { box, cyl, 
   const palms = palmMesh(K.palms);
   group.add(palms);
   const glow = createGlow(group, glows.length);
-  for (const gw of glows) glow.add(gw[0], gw[1], gw[2], gw[3], gw[4], gw[5]);
+  for (const gw of glows) glow.add(...gw);
   K.lampMap.setNeon(neonPools(glows).concat(L.causewayPools));
   glow.commit();
 
