@@ -3,6 +3,10 @@ import * as THREE from 'three';
 import * as sawgrass from '../../src/world/sawgrassModels.js';
 import { repairYard, yardHull, fishExchange, netShed, waterTank, quay, gateway, streetLamp, inletLamp } from '../../src/world/tidewellModels.js';
 import { shiftHouse, motorCourt, burgerWindow } from '../../src/world/tidewellFronts.js';
+import {
+  doubleNotchArrowRight, doubleNotchArrowLeft, doubleNotchMarkRight, doubleNotchMarkLeft,
+  destinationPanelRight, destinationPanelLeft, wayfindingTextMesh,
+} from '../../src/world/wayfindingModels.js';
 import { merge, fogU, nightU, pointScaleU } from '../../src/core/util.js';
 import { createGlow } from '../../src/world/glow.js';
 
@@ -29,13 +33,21 @@ function register(name, build) {
     group.add(mesh);
     triangles += tri(g);
   };
+  const addMesh = (mesh) => {
+    if (!mesh || !mesh.geometry || !tri(mesh.geometry)) return;
+    group.add(mesh);
+    triangles += tri(mesh.geometry);
+  };
   try {
-    const part = build(add) || {};
+    const part = build(add, addMesh) || {};
     const bounds = new THREE.Box3().setFromObject(group);
     const size = bounds.getSize(new THREE.Vector3());
     const sizeLabel = size.toArray().map((n) => n.toFixed(1)).join('×');
     report.push([name, Math.round(triangles), sizeLabel]);
-    items.set(name, { name, group, size: Math.max(size.x, size.z, size.y * 0.6), glows: part.glows || [] });
+    items.set(name, {
+      name, group, size: Math.max(size.x, size.z, size.y * 0.6), minX: bounds.min.x, spanX: size.x,
+      glows: part.glows || [], panel: part.panel || null,
+    });
   } catch (error) {
     report.push([name, 'ERROR ' + error.message]);
   }
@@ -64,6 +76,27 @@ for (const [name, build] of Object.entries(tidewell)) {
     return part;
   });
 }
+
+const wayfinding = {
+  doubleNotchArrowRight,
+  doubleNotchArrowLeft,
+  doubleNotchMarkRight,
+  doubleNotchMarkLeft,
+  destinationPanelRight,
+  destinationPanelLeft,
+};
+for (const [name, build] of Object.entries(wayfinding)) {
+  register(name, (add, addMesh) => {
+    const part = build();
+    add(part.solid);
+    add(part.neon, null, true);
+    if (part.panel) {
+      const face = wayfindingTextMesh([part.panel]);
+      if (face) addMesh(face.mesh);
+    }
+    return part;
+  });
+}
 window.__report = report;
 window.__items = [...items.keys()];
 
@@ -85,28 +118,38 @@ window.__show = (names, { night = false, quality = 'high', batch = false, rear =
   pointScaleU.value = r.domElement.height * 0.9;
 
   let width = 0;
-  const parts = [], emissive = [], glows = [];
+  const parts = [], emissive = [], glows = [], panels = [];
   const bounds = new THREE.Box3();
   for (const name of names) {
     const item = items.get(name);
     if (!item) continue;
     const w = Math.max(item.size, 1);
-    item.group.position.set(width + w / 2, 0, 0);
+    const posX = item.panel || /^doubleNotch/.test(name) ? width - item.minX : width + w / 2;
+    item.group.position.set(posX, 0, 0);
     bounds.union(new THREE.Box3().setFromObject(item.group));
     if (batch) {
       for (const mesh of item.group.children) {
+        if (mesh.userData.wayfindingFace) continue;
         const target = mesh.material === glowMat ? emissive : parts;
         target.push(mesh.geometry.clone().translate(item.group.position.x + mesh.position.x, mesh.position.y, mesh.position.z));
       }
+      if (item.panel) panels.push({ panel: item.panel, x: item.group.position.x });
     } else preview.add(item.group);
     for (const [x, y, z, ...rest] of item.glows) glows.push([x + item.group.position.x, y, z, ...rest]);
-    width += w + 1.2;
+    width += (item.panel || /^doubleNotch/.test(name) ? Math.max(item.spanX, 1) : w) + 1.2;
   }
   for (const [list, material] of [[parts, mat], [emissive, glowMat]]) {
     if (!list.length) continue;
     const geometry = merge(list);
     transient.push(geometry);
     preview.add(new THREE.Mesh(geometry, material));
+  }
+  if (panels.length) {
+    const textBatch = wayfindingTextMesh(panels);
+    if (textBatch) {
+      transient.push(textBatch);
+      preview.add(textBatch.mesh);
+    }
   }
   if (glows.length) {
     const glow = createGlow(preview, glows.length);
@@ -136,14 +179,19 @@ document.body.appendChild(menu);
 const model = menu.elements.model;
 model.add(new Option('Tidewell kit', 'all-tidewell'));
 model.add(new Option('Sawgrass kit', 'all-sawgrass'));
-for (const [kit, names] of [['Tidewell', Object.keys(tidewell)], ['Sawgrass', Object.keys(sawgrass)]]) {
+model.add(new Option('Wayfinding kit', 'all-wayfinding'));
+for (const [kit, names] of [['Tidewell', Object.keys(tidewell)], ['Sawgrass', Object.keys(sawgrass)], ['Wayfinding', Object.keys(wayfinding)]]) {
   const group = document.createElement('optgroup');
   group.label = kit;
   for (const name of names) group.appendChild(new Option(name, name));
   model.appendChild(group);
 }
 const refresh = () => {
-  const names = { 'all-tidewell': Object.keys(tidewell), 'all-sawgrass': Object.keys(sawgrass) }[model.value] || [model.value];
+  const names = {
+    'all-tidewell': Object.keys(tidewell),
+    'all-sawgrass': Object.keys(sawgrass),
+    'all-wayfinding': Object.keys(wayfinding),
+  }[model.value] || [model.value];
   window.__show(names, { night: menu.elements.night.checked, rear: menu.elements.rear.checked });
   const { calls, triangles } = window.__draw;
   menu.querySelector('output').textContent = `${calls} calls · ${triangles} triangles`;
