@@ -12,12 +12,16 @@ const PANEL_Y = 3.23; // Clears a signal's pedestrian head, with room below the 
 const MARK_Y = PANEL_Y + WAYFINDING_STACK_STEP;
 
 const panel = (label, yaw, mountY = PANEL_Y, width = 1.18) => ({ label, yaw, mountY, width });
-const mark = (yaw, mountY = MARK_Y) => ({ yaw, mountY });
+const mark = (yaw, mountY = MARK_Y, scale = 1) => ({ yaw, mountY, scale });
 
 function routeSites(walks) {
   const sites = [
     { id: 'return-west', x: -92.4, z: -140.9, host: 'lantern', blades: [mark(-PI / 6, 2.76)] },
-    { id: 'return-centre', x: -7.6, z: -140.9, host: 'lantern', blades: [mark(-PI / 3, 2.76)] },
+    { id: 'return-centre', x: -7.6, z: -140.9, host: 'lantern', blades: [
+      // Show the full arrow broadside to the rear walk. Keep the return panel above it.
+      mark(-5 * PI / 12, 2.98, 1.85),
+      panel(BAY, PI, 3.3),
+    ] },
   ];
   for (const [id, { z, w }, nearX, nearZ, nearHost] of [
     ['back-2', ROADS.back2, -8, -78.8, 'post'],
@@ -73,19 +77,20 @@ export function addWayfinding(L, solid, neon, glows) {
     const { x, z, host } = site;
     const support = host === 'lantern' && L.props.cols.find(c => c.tag === 'northEdge:lantern'
       && Math.abs((c.x0 + c.x1) / 2 - x) < 0.01 && Math.abs((c.z0 + c.z1) / 2 - z) < 0.01);
-    const parts = blades.map(({ yaw, label, mountY, width }) => {
-      const opts = { label, mountY, width, compact: true, poleRadius: host === 'post' ? POST_RADIUS : undefined };
+    const parts = blades.map(({ yaw, label, mountY, width, scale = 1 }) => {
+      const opts = { label, mountY: mountY / scale, width, compact: scale === 1,
+        poleRadius: host === 'post' ? POST_RADIUS : undefined };
       const piece = label ? destinationPanel(opts) : doubleNotchArrow(opts);
       const bounds = new THREE.Box3();
       for (const geo of [piece.solid, piece.neon]) {
-        geo.rotateY(yaw).translate(x, 0, z);
+        geo.scale(scale, scale, 1).rotateY(yaw).translate(x, 0, z);
         geo.computeBoundingBox();
         bounds.union(geo.boundingBox);
       }
       const [tx, ty, tz] = piece.anchors.tip;
       const c = Math.cos(yaw), s = Math.sin(yaw);
-      const tip = [x + c * tx + s * tz, ty, z - s * tx + c * tz];
-      return { piece, yaw, label, tip, bounds: {
+      const tip = [x + c * tx * scale + s * tz, ty * scale, z - s * tx * scale + c * tz];
+      return { piece, yaw, scale, label, tip, bounds: {
         x0: bounds.min.x, x1: bounds.max.x, y0: bounds.min.y, y1: bounds.max.y,
         z0: bounds.min.z, z1: bounds.max.z,
       } };
@@ -106,14 +111,14 @@ export function addWayfinding(L, solid, neon, glows) {
       L.props.circle(x, z, POST_RADIUS, top).tag = 'wayfinding post';
       footprint('wayfinding post', x, z, POST_RADIUS);
     }
-    for (const { piece, yaw } of parts) {
+    for (const { piece, yaw, scale } of parts) {
       solid.push(piece.solid);
       neon.push(piece.neon);
       if (piece.panel) faces.push({ panel: piece.panel, x, z, yaw });
       const c = Math.cos(yaw), s = Math.sin(yaw);
       // These small glows use the shared sprite batch. The existing lamps supply the ground spill.
       for (const [gx, gy, gz, color, size, alpha] of piece.glows) {
-        glows.push([x + c * gx + s * gz, gy, z - s * gx + c * gz, color, size, alpha]);
+        glows.push([x + c * gx * scale + s * gz, gy * scale, z - s * gx * scale + c * gz, color, size, alpha]);
       }
     }
   }
