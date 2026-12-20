@@ -18,10 +18,19 @@ import { palisadeY } from '../world/palisade.js';
 import { linkY } from '../world/links.js';
 import { BERTHS, RENTAL_SITES, rentalLabel, siteType } from '../vehicles/boatmodels.js';
 import { BUSY } from './playerState.js';
+import { localText } from '../i18n/i18n.js';
 
 const $ = (id) => document.getElementById(id);
 const SPEED = { walk: 7, drive: 17, boat: 13, air: 12, fly: 28 };
 const N = 22, GAP = 2.8;
+const KM_THRESHOLD = 950;
+const metres = (m) => Math.max(10, Math.round(m / 10) * 10);
+const kilometres = (m) => (m / 1000).toFixed(1);
+
+function distanceLabel(m) {
+  const label = m >= KM_THRESHOLD ? `${kilometres(m)} KM` : `${metres(m)} M`;
+  return label;
+}
 
 function restoredLabel(label) {
   // Match old generated labels exactly so unrelated saved destinations keep their names.
@@ -107,8 +116,6 @@ export function createGps(game, scene) {
     audio.blip(true);
     return api.state();
   }
-  const fmt = (m) => (m >= 950 ? (m / 1000).toFixed(1) + ' KM' : Math.max(10, Math.round(m / 10) * 10) + ' M');
-
   function update(dt) {
     if (!S.wp || !game.started) { chev.visible = false; return; }
     S.t += dt;
@@ -151,18 +158,26 @@ export function createGps(game, scene) {
     if (S.left < 45) text = 'ARRIVING';
     else if (turn && turn.d < 300) {
       const direction = turn.right ? 'RIGHT' : 'LEFT';
-      if (turn.d < 14) text = (turn.slight ? 'BEAR ' : 'TURN ') + direction + ' NOW';
-      else text = turn.slight ? `BEAR ${direction} IN ${fmt(turn.d)}` : `TURN ${direction} IN ${fmt(turn.d)}`;
+      if (turn.d < 14) text = turn.slight ? `BEAR ${direction} NOW` : `TURN ${direction} NOW`;
+      else text = turn.slight ? `BEAR ${direction} IN ${metres(turn.d)} M` : `TURN ${direction} IN ${metres(turn.d)} M`;
     }
+    // A direct flight stores its destination in the tail, just like an off-road leg.
+    else if (S.mode === 'fly') text = S.left >= KM_THRESHOLD ? `FLY ${kilometres(S.left)} KM` : `FLY ${metres(S.left)} M`;
     else if (S.r.tail && end - bs < 40) text = S.mode === 'drive' ? 'LEAVE THE ROAD · ON FOOT FROM HERE' : 'STRAIGHT ON, OFF THE PATH';
-    else text = (S.mode === 'fly' ? 'FLY ' : 'CONTINUE ') + fmt(turn ? turn.d : end - bs);
+    else {
+      const distance = turn ? turn.d : end - bs;
+      text = distance >= KM_THRESHOLD ? `CONTINUE ${kilometres(distance)} KM` : `CONTINUE ${metres(distance)} M`;
+    }
     S.turn = turn;
     if ((S.uiT -= dt) <= 0 || text !== S.text) {
       S.uiT = 0.3;
-      const secs = S.left / SPEED[S.mode], eta = secs < 50 ? '<1 MIN' : Math.round(secs / 60) + ' MIN';
-      const sub = `${fmt(S.left)} · ${eta}${S.r.ok ? '' : ' · NO ROUTE, AS THE CROW FLIES'}`;
+      const secs = S.left / SPEED[S.mode];
+      const label = secs < 50 ? '<1 MIN' : `${Math.round(secs / 60)} MIN`;
+      const sub = `${distanceLabel(S.left)} · ${label}${S.r.ok ? '' : ' · NO ROUTE, AS THE CROW FLIES'}`;
       if (el.box && (text !== S.text || sub !== S.sub)) {
-        el.i.textContent = text; el.d.textContent = sub;
+        el.i.replaceChildren(localText(text));
+        // Translate the units separately so their patterns cannot consume the whole detail line.
+        el.d.replaceChildren(...sub.split(/( · )/).map(localText));
         el.a.textContent = text === 'ARRIVING' ? '◎' : turn && turn.d < 300 ? (turn.right ? '↱' : '↰') : '↑';
         el.box.classList.toggle('obj', S.wp.kind === 'obj');
       }
