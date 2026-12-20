@@ -14,6 +14,11 @@ The **lead** (Claude in the cloud) plans, writes briefs and decides designs and 
   - Open a PR only once your own spot-check passed. Never push a merge of main into a PR branch just to re-run CI; merge main only to resolve a conflict.
   - Read the nightly run each morning. Each real failure becomes a board line; a flake goes to the known-flaky list below.
 - **Chinese may lag by up to 20 %** (owner, 12-20; CI-005): briefs no longer ask for translations of new lines. When i18ntest prints `NOTE n lines wait for Chinese` and n passes about 150, queue a T-020c batch for Antigravity.
+- **The owner's PC is shared with everything** (owner, 12-20: it froze with three headless Chromes and several agents at once, 1.2 of 15.8 GB free):
+  - at most **2 browser-test runs at once** across all members; agents still write code in parallel;
+  - briefs never ask for parallel runs or runs "alongside smoke"; repeated runs go one after another, and long repeat runs go to GitHub Actions (workflow_dispatch) instead;
+  - check free memory before each cast (`Get-CimInstance Win32_OperatingSystem`); under about 3 GB free, queue it;
+  - stop only the casts you started, and when the owner wraps up, stop them and resume the next day.
 - **It turns review findings into tasks** when the mapping is obvious: a finding with a named fix and file becomes a board line for the suggested owner.
 - **Designs go to Astra first** (the owner, 12-20: "we adjust later"). A design (D-xxx), or a review that needs decisions, goes to Codex gpt-6.3-astra. It drafts the doc *and* fills "Lead's decisions" with its recommendation, marked **provisional**. You merge it and turn the provisional decisions into board lines, so work doesn't wait. Add an INBOX item for the lead: `D-xxx provisional`. The lead (or the owner) adjusts later, and any change becomes a follow-up task. The owner's own choices inside a design still go to the owner.
 - **It asks the lead** in `docs/collab/INBOX.md` ("To the lead"), and reads "To the dispatcher" there at the start of each session and after every merge. LOG stays the record. Ask for:
