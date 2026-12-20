@@ -20,6 +20,8 @@ import { addKeyscape, KEY_SHOPS } from './keyscape.js';
 import { streetAtlasMesh } from './streetscape.js';
 import { createStreetTrees, instanceRange } from './streettrees.js';
 import { addCherryTree } from './cherrytree.js';
+import { HALCYON } from './halcyon.js';
+import { addHalcyonBank, bindHalcyonBatches } from './halcyonWorld.js';
 import { buildNeonYard } from './neonYard.js';
 import { createGlow } from './glow.js';
 import { rampParts } from './rampGeo.js';
@@ -598,6 +600,7 @@ export function buildKey(scene, L, renderer, adSigns, plan, parts = { box, cyl, 
     };
     for (const run of KEY_WALLS) wall(...run);
     addWaterfrontFurniture(waterfront, 'key', glows);
+    addHalcyonBank(L, HALCYON.banks[0], S, N, glows);
     S.push(bx(0.2, 4.4, 0.2, -1013.5, 2.2, 38.6, '#3b3350'), bx(0.2, 4.4, 0.2, -1007.5, 2.2, 38.6, '#3b3350'));
     footprint('sign leg: Mango Grove', -1013.5, 38.6, 0.1); footprint('sign leg: Mango Grove', -1007.5, 38.6, 0.1);
     sign('Mango Grove', -1010.5, 4.6, 38.6, 0, 6.6);
@@ -729,10 +732,12 @@ export function buildKey(scene, L, renderer, adSigns, plan, parts = { box, cyl, 
   partDone('lights');
   // The span batches are complete by now. They outlive either island's LOD.
   const bob = bindChannelMarkers(scene, L.waterfront.causeway);
+  const fitShadows = bindHalcyonBatches(scene, L.halcyon.coastStart);
   return {
     group, groundCanvas: smallCopy(gc), bodyMat,
     update(cam) {
       bob(timeU.value);
+      if (quality.high) fitShadows();
       if (group.visible) lampLod(cam);
       if (L.streetTreeMeshes) L.streetTreeMeshes.lod(cam);
       cherry.update(cam);

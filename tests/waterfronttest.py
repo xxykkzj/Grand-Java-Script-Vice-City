@@ -49,7 +49,7 @@ check('74 pieces across three owners', all.length === 74, all.length);
 check('8 seawalls, 20 rails, 4 channel markers', ['seawallStraight','waterfrontRailing','channelBuoy'].map(m => all.filter(p => p.model === m).length).join() === '8,20,4');
 for (const district of ['old','key']) {
   const rocks = arrays[district][0].filter(g => ['IcosahedronGeometry','OctahedronGeometry'].includes(g.type));
-  check(district + ': rock count including groynes or lower row', rocks.length === (district==='old'?715:1176),rocks.length);
+  check(district + ': rock count including groynes or lower row', rocks.length === (district==='old'?693:1142),rocks.length);
   check(district + ': every rock reaches its local seabed', rocks.every(g=>{
     const p = g.attributes.position;
     for(let i=0;i<p.count;i++) if(p.getY(i)<=bedAt(p.getX(i),p.getZ(i))) return true;
@@ -70,6 +70,22 @@ check('swimmer and hull clear riprap, coping within 1.2 m swim reach',[
   const d=(p.x-x)*nx+(p.z-z)*nz;
   return d>=1.3+r && (r!==0.5 || d-0.725<=1.2);
 })));
+const east=HALCYON.banks[1], bay=east.bay;
+const modules=all.filter(p=>p.model==='seawallStraight' && p.x===bay.fixed).sort((a,b)=>a.z-b.z);
+check('east kit spans 16..32 between both quay ends with the toe inland',
+  modules.length===2 && modules[0].bounds[4]===16 && modules[0].bounds[5]===modules[1].bounds[4] &&
+  modules[1].bounds[5]===32 && modules.every(p=>p.bounds[0]>=east.faceX && p.bounds[0]<east.faceX+1.2) &&
+  [16,32].every(z=>east.walls.some(e=>e.fixed===east.faceX && (e.a0===z || e.a1===z))));
+check('both promenade sets face the planned direction', HALCYON.banks.every(b=>b.furniture.every(f=>
+  all.some(p=>p.model===f.model && p.x===f.x && p.z===f.z && p.yaw===f.yaw && p.collider))));
+check('buried wall seats removed', !L.props.lines.some(l=>l.kind==='wall' && l.x0===HALCYON.oldPropX &&
+  l.z0<east.cut.a1 && l.z1>east.cut.a0));
+check('no stub wall, coping or rail crosses a walking gap', HALCYON.openings.every(o=>
+  arrays.causeway[0].every(g=>{
+    g.computeBoundingBox();
+    const {min,max}=g.boundingBox;
+    return min.y>2 || max.y<0.05 || min.z>o.z+0.5 || max.z<o.z-0.5 || min.x>=o.x1 || max.x<=o.x0;
+  })));
 check('old east kit bay is inland and both new quays are dry', depthAt(-299.8,19) === 0 &&
   HALCYON.rects.every(r=>[[r.x0,r.z0],[r.x1,r.z1],[(r.x0+r.x1)/2,(r.z0+r.z1)/2]].every(([x,z])=>
     onLand(x,z) && depthAt(x,z) === 0 && waveAt(x,z,17) === 0)));
@@ -87,7 +103,7 @@ check('flat openings clear and closed rails keep both sides apart', HALCYON.open
 }));
 check('new seawalls attenuate the swell on both banks', HALCYON.banks.every(b=>
   shoreDist(b.faceX + 0.5*b.dir,25) === 0.5 && waveAt(b.faceX + b.dir*6,25,17) === 0));
-for(const [mode,total] of [['boat',2871],['air',2877]]) {
+for(const [mode,total] of [['boat',2795],['air',2801]]) {
   const grid=navGrid(L,mode);
   let wet=0, throat=0;
   for(let j=0;j<grid.h;j++)for(let i=0;i<grid.w;i++) {
@@ -124,7 +140,10 @@ check('lit key walls within 25 m, no lamp in a bay or opening', lamps.length>=44
   const [along,fixed,lo,hi,gap]=run, cuts=waterfrontCuts('key',...run);
   if(gap)cuts.push({a0:gap[0],a1:gap[1]});
   const row=lamps.filter(l=>Math.abs((along?l.z:l.x)-fixed)<0.3).map(l=>along?l.x:l.z).filter(a=>a>=lo&&a<=hi);
-  for(let a=lo;a<=hi;a++)if(!row.some(v=>Math.abs(a-v)<=25))return false;
+  for(let a=lo;a<=hi;a++){
+    if(cuts.some(c=>a>=c.a0&&a<=c.a1))continue;
+    if(!row.some(v=>Math.abs(a-v)<=25))return false;
+  }
   return row.every(a=>!cuts.some(c=>a>=c.a0&&a<=c.a1));
 }),lamps);
 check('harbour beacon has a green halo at its lens',keyGlows.some(([x,y,z,c,r])=>
@@ -179,7 +198,7 @@ for (const [district, [S,N]] of Object.entries(arrays)) {
     const lights=createGlow(span,spanGlows.length);
     spanGlows.forEach(g=>lights.add(...g));
     const tick=bindChannelMarkers(span,stats), markers=stats.pieces.filter(p=>p.model==='channelBuoy');
-    check('paired green and red navigation halos north and south',[23,83].every(z=>
+    check('paired green and red navigation halos north and south',[-5,83].every(z=>
       [CHANNEL_X0-3,CHANNEL_X1+3].every((x,i)=>markers.some(p=>p.z===z&&p.x===x&&
         spanGlows[p.halo][3]===(i?'#ff384c':'#3dff8b')&&spanGlows[p.halo][4]>=3))));
     const base=solids.attributes.position.getY(0);
@@ -279,13 +298,22 @@ BROWSER_GEOMETRY = r"""expected => {
         }));
     }
     const old=meshes['old:solid']?.[0], key=meshes['key:solid']?.[0], bridge=meshes['causeway:solid']?.[0];
-    const a=old?.geometry.attributes;
-    let fill=false;
-    for(let i=0;a && i<a.position.count && !fill;i++) {
-        fill=a.position.getX(i)===-416 && a.position.getY(i)===-4 && a.position.getZ(i)===8;
+    for(const [district,body] of [['old',old],['key',key]]) {
+        const a=body?.geometry.attributes, p=a?.position;
+        const lots=g.L.solids.filter(s=>s.halcyon && (s.x0 < -390 ? 'key' : 'old')===district);
+        const roofs=new Set();
+        let quay=false;
+        for(let i=0;p && i<p.count;i++) {
+            const x=p.getX(i), y=p.getY(i), z=p.getZ(i);
+            if(x<=-480 || x>=-300 || z<8 || z>76)continue;
+            if(Math.abs(y-1.03)<0.001 && Math.abs(x-(district==='key'?-416:-364))<1.5)quay=true;
+            if(y<3.9)continue;
+            for(const l of lots)if(x>=l.x0 && x<=l.x1 && z>=l.z0 && z<=l.z1 && Math.abs(y-l.h-.05)<.001)roofs.add(l.halcyon);
+        }
+        check(district+': three lot roofs and quay in T-040 packed parent', roofs.size===3 && quay &&
+            a.color.normalized && a.normal.normalized && a.color.isInterleavedBufferAttribute && a.normal.isInterleavedBufferAttribute,
+            [Array.from(roofs),quay]);
     }
-    check('new land is in the T-040 packed static body',fill && a.color.normalized && a.normal.normalized &&
-        a.color.isInterleavedBufferAttribute && a.normal.isInterleavedBufferAttribute);
     check('three distinct owners; causeway stays outside district LOD',old && key && bridge &&
         old.parent!==key.parent && key.parent!==bridge.parent && old.parent!==bridge.parent && bridge.parent.name==='Halcyon Causeway');
     const furniture=Object.values(g.L.waterfront||{}).flatMap(s=>s.pieces).filter(p=>p.collider);
