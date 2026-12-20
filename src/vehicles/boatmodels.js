@@ -12,6 +12,7 @@ import { box, cyl, tint, merge, PI } from '../core/util.js';
 import { airboat as AIRBOAT_M, airboatGlow } from '../world/sawgrassModels.js';
 import { kayak as KAYAK_M } from '../world/sawgrassModels2.js';
 import { PARK_DOCK } from '../world/park.js';
+import { TIDEWELL } from '../world/tidewell.js';
 
 const W = '#f6f1e7', INK = '#22203a', TEAK = '#c8945e', GLASS = '#3f6f8f', CHROME = '#d9d6e6';
 
@@ -297,12 +298,11 @@ export const AI_TYPES = {
 export const BOAT_IDS = Object.keys(BOAT_TYPES);
 // the routes (deep water, clear of the piers, the causeway and the stunt landings)
 export const ROUTES = {
-  ferry: [[-760, -218], [-420, -236], [-120, -214], [150, -226], [-120, -262], [-420, -278], [-760, -252]],
+  // The ferry's wide west turn swings shoreward between waypoints.
+  ferry: [[-760, -258], [-420, -236], [-120, -214], [150, -226], [-120, -262], [-420, -278], [-760, -288]],
   sailA: [[-250, 300], [-60, 345], [120, 312], [-60, 282]],
-  // (south of the key, clear of the Sawgrass trestle and the park: it used to cross where the park now is)
-  // (east of the Lantern Causeway's bend by the Lagoon Bascule: its west turn used to swing across the deck at
-  // (-673, 350); now it stays 30 m clear. Tidewell Key will move it again, D-003)
-  sailB: [[-630, 282], [-520, 318], [-405, 318], [-520, 290]],
+  // The south loop leaves room for the hull to swing wide of Tidewell's seawall.
+  sailB: TIDEWELL.water.sailB,
   fisher: [[-1150, -60], [-1180, 60], [-1140, 140], [-1122, 0]],
 };
 
