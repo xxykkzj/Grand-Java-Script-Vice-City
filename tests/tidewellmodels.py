@@ -1,4 +1,4 @@
-"""Check Tidewell's local geometry and render the actual model lab with Chrome."""
+"""Check Tidewell's models and render the dormant district in Chrome."""
 
 import json
 import os
@@ -119,6 +119,227 @@ check('district model allowance leaves room for fill and streets', solid <= 2600
 console.log(JSON.stringify(report));
 """
 
+WORLD_CHECK = r"""
+import * as THREE from 'three';
+import { buildTidewell } from './src/world/tidewellWorld.js';
+import { TIDEWELL as T, tidewellSD } from './src/world/tidewell.js';
+import { LANTERN, pointAt } from './src/world/links.js';
+import { createHorizon } from './src/world/horizon.js';
+
+window.checkTidewellWorld = () => {
+  const { scene, L, debug } = window.__neon;
+  const results = [];
+  const check = (name, pass, detail = '') => results.push([name, !!pass, detail]);
+  const originalSolids = L.solids.slice();
+  const sameSolids = () => L.solids.length === originalSolids.length && L.solids.every((b, i) => b === originalSolids[i]);
+  const before = debug.mem();
+  const steps = buildTidewell({ scene, L });
+  const started = performance.now();
+  const world = steps.next().value;
+  const first = performance.now() - started;
+  const boxes = L.solids.slice(originalSolids.length);
+  const clearAt = ([x, z]) => boxes.every(b => x < b.x0 || x > b.x1 || z < b.z0 || z > b.z1);
+  check('district handle and collision ready at first yield', world.group.parent === scene && world.group.children.length === 0
+    && world.rect === T.rect && typeof world.paintMap === 'function' && typeof world.setLights === 'function'
+    && ['yard', 'hull', 'exchange', 'shed', 'tank', 'house', 'court', 'burger', 'gate', 'street lamp', 'inlet lamp']
+      .every(tag => boxes.some(b => b.tag === tag))
+    && [-556, -477, -356, -401].every((x, i) => !clearAt([x, [371.1, 368, 387, 470][i]])),
+    `${boxes.length} colliders; registration ${first.toFixed(2)} ms`);
+  check('published approaches and slip stay open', ['twYard', 'twMarket', 'twCourt', 'twBurger', 'inletHead',
+    'twBerth', 'auctionSteps', 'breezeway', 'tankDoor', 'warp'].every(key => clearAt(T.anchors[key]))
+    && clearAt([-563.9, 387.5]) && clearAt([-555.3, 387.5])
+    && boxes.every(b => b.x1 < -530 || b.x0 > -514 || b.z0 > 366));
+  check('court surfaces and reserved gallery exist before detail', world.surfaces.at(-356, 396) === 18
+    && world.surfaces.at(-401, 462) === 3.3 && world.surfaces.at(-351, 462) === 3.3
+    && world.surfaces.list.filter(s => s.tag === 'stairs').length === 2);
+  check('shore names resolve only on fill', world.zone(...T.anchors.twMarket) === 'Auction Quay'
+    && world.zone(...T.anchors.breezeway) === 'First Light' && world.zone(-520, 352) === null);
+
+  let yields = 0, longest = 0, buildMs = first;
+  for (;;) {
+    const t = performance.now();
+    const step = steps.next();
+    const ms = performance.now() - t;
+    longest = Math.max(longest, ms);
+    buildMs += ms;
+    if (step.done) break;
+    yields++;
+  }
+  check('detail is sliced and collision is unchanged', yields > 20 && L.solids.length === originalSolids.length + boxes.length
+    && boxes.every((b, i) => L.solids[originalSolids.length + i] === b),
+    `${yields} yields, longest detail step ${longest.toFixed(2)} ms, total ${buildMs.toFixed(2)} ms`);
+
+  const amber = world.pools.filter(p => p.color === '#ffc174');
+  const green = world.pools.filter(p => p.color === '#70f6a9');
+  const [a, b] = T.stations.joins;
+  const mainPools = amber.slice(0, Math.ceil((b - a - 14) / 33));
+  const gaps = mainPools.slice(1).map((p, i) => {
+    const q = mainPools[i];
+    return Math.hypot(q.x - p.x, q.z - p.z);
+  });
+  let maxGap = 0;
+  const sample = (x, z) => { maxGap = Math.max(maxGap, Math.min(...amber.map(p => Math.hypot(x - p.x, z - p.z)))); };
+  for (let s = a; s <= b; s += 0.5) {
+    const { x, z, ux, uz } = pointAt(LANTERN, s);
+    for (let w = -5; w <= 5; w++) sample(x - uz * w, z + ux * w);
+  }
+  for (const { pts } of [T.streets.market, T.streets.loop]) for (let i = 1; i < pts.length; i++) {
+    const [x0, z0] = pts[i - 1], [x1, z1] = pts[i], len = Math.hypot(x1 - x0, z1 - z0);
+    for (let s = 0; s <= len; s += 0.5) for (let w = -4; w <= 4; w++) {
+      sample(x0 + (x1 - x0) * s / len - (z1 - z0) * w / len, z0 + (z1 - z0) * s / len + (x1 - x0) * w / len);
+    }
+  }
+  check('main amber pitch and street coverage', gaps.length >= 7 && gaps.every(d => d >= 30 && d <= 35) && maxGap <= 20,
+    `pitch ${Math.min(...gaps).toFixed(2)}–${Math.max(...gaps).toFixed(2)} m, worst sample ${maxGap.toFixed(2)} m`);
+  check('green pools lead from both inlet corners to all three shutters and wash stays dark',
+    [-490, -477, -464].every(x => green.some(p => Math.hypot(p.x - x, p.z - 354) < 2))
+    && green.some(p => p.x < -536) && green.some(p => p.x > -504 && p.x < -501)
+    && world.pools.every(p => Math.hypot(p.x - T.anchors.southWash[0], p.z - T.anchors.southWash[1]) >= p.radius)
+    && world.silBoxes.every(box => box[6] === 0));
+  const map = document.createElement('canvas');
+  map.width = 280; map.height = 154;
+  const ctx = map.getContext('2d');
+  ctx.translate(-T.rect.x0, -T.rect.z0);
+  world.paintMap(ctx);
+  const pixel = (x, z) => Array.from(ctx.getImageData(x - T.rect.x0, z - T.rect.z0, 1, 1).data);
+  check('map keeps inlet open and paints Main on top of land',
+    pixel(-520, 352)[3] === 0 && pixel(-430, 391)[3] === 255 && pixel(-320, 430).slice(0, 3).join() === '53,50,68');
+
+  const renderScene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(65, 16 / 9, 0.15, 1500);
+  renderScene.add(new THREE.HemisphereLight('#cee7ff', '#56413a', 2));
+  const skylineRoot = new THREE.Scene();
+  const horizon = createHorizon(skylineRoot, []);
+  const skyline = horizon.silhouette(world.silBoxes);
+  renderScene.add(skyline);
+  const draw = (renderer, shot) => {
+    cam.position.set(...shot.slice(0, 3)); cam.lookAt(...shot.slice(3));
+    renderer.render(renderScene, cam);
+    const { calls, triangles, points } = renderer.info.render;
+    return [calls, triangles, points];
+  };
+  const renderers = [];
+  const target = T.target, allowed = T.region.budget;
+  const shots = Object.entries(T.cameras);
+  const north = [-845, 28, -112, -445, 6, 338];
+  let inventory;
+  try {
+    for (const tier of ['low', 'high']) {
+      const renderer = new THREE.WebGLRenderer({ antialias: tier === 'high' });
+      renderer.setSize(480, 270, false);
+      renderers.push({ renderer, before: { ...renderer.info.memory } });
+      world.setLights(1, 1, 0);
+      const beforeDraw = draw(renderer, shots[0][1]);
+      renderScene.add(world.group);
+      const detail = shots.map(([name, shot]) => [name, draw(renderer, shot)]);
+      const maxDetail = Math.max(...detail.map(([, [, tris]]) => tris));
+      check(`${tier} detail draw budget`, beforeDraw[0] === 0 && detail.every(([, [calls, tris]]) =>
+        calls > 0 && calls <= 3 && tris > 0 && tris <= target.triangles),
+        `empty ${beforeDraw.slice(0, 2).join('/')}; ${detail.map(([name, d]) => name + ' ' + d.slice(0, 2).join('/')).join(', ')}`);
+      world.group.visible = false;
+      skyline.visible = true;
+      const far = draw(renderer, north);
+      world.group.visible = true;
+      world.silFade.value = 0.5;
+      const overlap = draw(renderer, shots[3][1]);
+      world.silFade.value = 0;
+      skyline.visible = false;
+      renderScene.remove(world.group);
+      check(`${tier} far and overlap allowance`, far[0] === 1 && overlap[0] <= target.calls
+        && overlap[1] <= target.triangles && overlap[1] >= maxDetail,
+        `600 m far ${far.slice(0, 2).join('/')}, overlap ${overlap.slice(0, 2).join('/')}`);
+    }
+    const fill = world.silBoxes.filter(box => box[7] === -0.6);
+    const sawteeth = world.silBoxes.filter(box => box[0] === T.plots.market[0] && box[7] >= 6.6);
+    check('far box profiles preserve slip, two roof ridges and tank',
+      fill.every(([x0, x1, z0]) => z0 >= 366 || x1 <= -536 || x0 >= -504)
+      && new Set(sawteeth.map(box => box[2])).size === 2 && sawteeth.length === 8
+      && Math.max(...world.silBoxes.map(box => box[4] + box[7])) === 30);
+    const ray = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(0, -1, 0));
+    world.group.updateMatrixWorld(true);
+    const height = (x, z) => {
+      ray.ray.origin.set(x, 0.19, z);
+      return ray.intersectObjects(world.group.children.filter(o => o.isMesh && !o.isInstancedMesh))[0]?.point.y;
+    };
+    check('Main joins have exact pavement width, height and taper', [a + 0.02, b - 0.02].every(s => {
+      const { x, z, ux, uz } = pointAt(LANTERN, s);
+      const at = w => height(x - uz * w, z + ux * w);
+      return Math.abs(at(1) - 0.02) < 0.001 && Math.abs(at(5.5) - 0.16) < 0.001
+        && Math.abs(at(-5.5) - 0.16) < 0.001 && at(6.2) < 0.155 && at(-6.2) < 0.155;
+    }) && [a - 0.06, b + 0.06].every(s => {
+      const { x, z } = pointAt(LANTERN, s);
+      return Math.abs(height(x, z)) < 0.001;
+    }));
+    check('shore mesh keeps physical inlet gap and preserves dry slip head', height(-520, 352) === undefined
+      && tidewellSD(-520, 352) > 0 && Math.abs(height(-520, 367) - 0.003) < 0.001);
+    check('both slip ladders face the channel', [[-536, -1], [-504, 1]].every(([x, dir]) => {
+      const ladderRay = new THREE.Raycaster(new THREE.Vector3(x - dir, -0.33, 354.36), new THREE.Vector3(dir, 0, 0), 0, 1);
+      return ladderRay.intersectObjects(world.group.children.filter(o => o.isMesh))
+        .some(hit => hit.distance > 0.75 && hit.distance < 0.9);
+    }));
+    // Use the actual game's memory inventory with the offline district temporarily
+    // attached. This calls the same diagnostic used by the district registry.
+    scene.add(world.group);
+    const loaded = debug.mem();
+    inventory = Object.fromEntries(['geometryBytes', 'textureBytes', 'triangles'].map(key => [key, loaded.total[key] - before.total[key]]));
+    for (const entry of renderers) entry.loaded = { ...entry.renderer.info.memory };
+    const instanced = world.group.children.filter(o => o.isInstancedMesh);
+    const mask = world.group.children.find(o => o.isMesh && !o.isInstancedMesh).geometry.attributes.aTideEmissive;
+    const emissive = mask.array.reduce((sum, v) => sum + v, 0) / 3;
+    check('unique geometry, pools, nav and build ceilings', inventory.geometryBytes > 0
+      && inventory.geometryBytes <= target.geometryBytes && inventory.textureBytes > 0 && inventory.textureBytes <= target.lightMapBytes
+      && inventory.triangles - emissive <= 32000 && emissive <= 4000 && buildMs <= allowed.buildMs
+      && JSON.stringify(loaded.nav) === JSON.stringify(before.nav) && instanced.length === 1 && instanced[0].count > 1,
+      `${JSON.stringify(inventory)}, ${emissive} emissive tris, ${instanced[0]?.count} quay instances, ${buildMs.toFixed(2)} ms`);
+  } finally {
+    world.dispose();
+    world.dispose();
+    skyline.removeFromParent();
+    skyline.geometry.dispose();
+    skylineRoot.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); });
+  }
+  const after = debug.mem();
+  const retained = key => after.total[key] - before.total[key];
+  const gpu = renderers.every(({renderer, before, loaded}) => loaded.geometries > before.geometries
+    && loaded.textures > before.textures && renderer.info.memory.geometries === before.geometries
+    && renderer.info.memory.textures === before.textures);
+  const gpuNumbers = renderers.map(({renderer, before, loaded}) => [before, loaded, renderer.info.memory]
+    .map(({geometries, textures}) => `${geometries}/${textures}`).join(' → '));
+  for (const {renderer} of renderers) { renderer.dispose(); renderer.forceContextLoss(); }
+  check('dispose restores debug.mem and frees uploaded geometry and texture', sameSolids() && !world.group.parent
+    && world.group.children.length === 0 && !world.surfaces
+    && ['geometryBytes', 'textureBytes', 'triangles'].every(key => retained(key) === 0)
+    && gpu, `GPU geos/textures Low ${gpuNumbers[0]}, High ${gpuNumbers[1]}`);
+  const incomplete = buildTidewell({ scene, L });
+  const partial = incomplete.next().value;
+  incomplete.next();
+  incomplete.return();
+  check('cancelling an in-flight build releases its registration', sameSolids() && !partial.group.parent
+    && partial.group.children.length === 0 && debug.mem().total.geometryBytes === before.total.geometryBytes && !partial.surfaces);
+  return results;
+};
+"""
+
+
+def check_world(browser, directory, check):
+    bundle = Path(directory, 'world.js')
+    subprocess.run(['node', '--input-type=module', '-e', """
+import { readFileSync } from 'node:fs';
+import { buildSync } from 'esbuild';
+buildSync({ stdin: { contents: readFileSync(0, 'utf8'), resolveDir: process.cwd() },
+  bundle: true, format: 'iife', outfile: process.argv[1] });
+""", str(bundle)], input=WORLD_CHECK, text=True, encoding='utf-8', cwd=ROOT, check=True)
+    page = browser.new_page(viewport={'width': 480, 'height': 270})
+    errors = []
+    page.on('pageerror', lambda error: errors.append(str(error)))
+    page.on('console', lambda msg: errors.append(msg.text) if msg.type == 'error' else None)
+    page.goto(Path(ROOT, 'dist', 'index.html').as_uri() + '?debug')
+    page.wait_for_function('window.__neon?.debug && !document.getElementById("go").disabled', timeout=180000)
+    page.add_script_tag(path=str(bundle))
+    for result in page.evaluate('window.checkTidewellWorld()'):
+        check(*result)
+    check('offline game page has no browser or shader errors', not errors, ' / '.join(errors))
+    page.close()
+
 
 def main():
     model = json.loads(subprocess.check_output(
@@ -171,6 +392,8 @@ def main():
             check('lab controls redraw the selected model',
                   page.locator('output').inner_text() == f'3 calls · {lab["waterTank"]} triangles')
             check('no browser page errors', not errors, ' / '.join(errors))
+            page.close()
+            check_world(browser, directory, check)
             browser.close()
 
     print(f'{sum(results)}/{len(results)} passed')
