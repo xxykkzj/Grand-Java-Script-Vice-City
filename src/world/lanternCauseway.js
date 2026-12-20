@@ -18,6 +18,7 @@ import { createGlow } from './glow.js';
 import { footprint, onLand } from './layout.js';
 import { wetDeckMaterial } from './wetDeck.js';
 import { LANTERN, LANTERN_KEY, LANTERN_LADDERS, LINKS, BASCULE_MAX_LIFT, BASCULE_STUNT_MIN, BASCULE_RAMP_MAX, pointAt, profileY, linkHit, linkDist, linkWet, bridgeStop } from './links.js';
+import { TIDEWELL } from './tidewell.js';
 import { createKeeperLog } from '../ui/keeperLog.js';
 import * as LM from './lanternModels.js';
 
@@ -118,7 +119,9 @@ export function buildLantern(scene, L) {
   const yawOf = (p) => Math.atan2(p.ux, p.uz);
 
   // ---- the deck: plain runs between the special spans, split at the bends
-  const cuts = [...C.arches.map((a) => [a.s0, a.s1]), ...C.bascules.map((b) => [b.s0, b.s1])].sort((a, b) => a[0] - b[0]);
+  const [east, west] = TIDEWELL.stations.joins;
+  const spans = [...C.arches.map((a) => [a.s0, a.s1]), ...C.bascules.map((b) => [b.s0, b.s1])];
+  const cuts = [...spans, [east, west]].sort((a, b) => a[0] - b[0]);
   const runs = [];
   let s0 = 0;
   for (const [a, b] of cuts) { runs.push([s0, a]); s0 = b; }
@@ -127,7 +130,7 @@ export function buildLantern(scene, L) {
     const lo = Math.max(a, g.s0), hi = Math.min(b, g.s0 + g.len);
     if (hi - lo < 0.5) continue;
     const m = (lo + hi) / 2, p = pointAt(C, m);
-    place(LM.deckSegment(1, hi - lo + 0.02), p.x, 0, p.z, yawOf(p), chunkOf(m));
+    place(LM.deckSegment(1, hi - lo + (hi === east || lo === west ? 0 : 0.02)), p.x, 0, p.z, yawOf(p), chunkOf(m));
   }
   for (let i = 1; i < C.pts.length - 1; i++) {
     const s = C.vs[i];
@@ -214,7 +217,9 @@ export function buildLantern(scene, L) {
   {
     let side = 1;
     for (let s = 12; s < C.len - 8; s += 40) {
-      if (cuts.some(([a, b]) => s > a - 8 && s < b + 8) || C.vs.some((v) => Math.abs(v - s) < 12)) continue;
+      if (spans.some(([a, b]) => s > a - 8 && s < b + 8) || C.vs.some((v) => Math.abs(v - s) < 12)) continue;
+      // Count removed posts so every surviving lamp stays on its original side.
+      if (s > east && s < west) { side = -side; continue; }
       const p = pointAt(C, s), lx = p.x - p.uz * side * (C.hw + 0.2), lz = p.z + p.ux * side * (C.hw + 0.2);
       // the lamp's arm (+X) points across the deck, at the road
       place(LM.lampPost(1), lx, 0, lz, Math.atan2(side * p.ux, side * p.uz), chunkOf(s));
@@ -304,7 +309,10 @@ export function buildLantern(scene, L) {
     silBoxes.push([p.x - h, p.x + h, p.z - h, p.z + h, 1.4, '#cfc4b6', 0, y - 1.2]);
   }
   for (const b of C.bascules) for (const sz of [-1, 1]) { const p = pointAt(C, b.s + sz * (b.gap / 2 + 2)); silBoxes.push([p.x - 9, p.x + 9, p.z - 1.5, p.z + 1.5, 14, '#efe6da', 0, 0]); }
-  for (let s = 12; s < C.len - 8; s += 40) { const p = pointAt(C, s); silBoxes.push([p.x - 0.5, p.x + 0.5, p.z - 0.5, p.z + 0.5, 0.8, '#fff2c0', 1, 6]); }
+  for (let s = 12; s < C.len - 8; s += 40) {
+    if (s > east && s < west) continue;
+    const p = pointAt(C, s); silBoxes.push([p.x - 0.5, p.x + 0.5, p.z - 0.5, p.z + 0.5, 0.8, '#fff2c0', 1, 6]);
+  }
   { const K = LANTERN_KEY; silBoxes.push([K.x - K.rx * 0.8, K.x + K.rx * 0.8, K.z - K.rz * 0.8, K.z + K.rz * 0.8, 0.6, '#c9b48a', 0, -0.4], [K.diner.x - 4, K.diner.x + 4, K.diner.z - 6, K.diner.z + 6, 4.6, '#f3e1c7', 1, 0]); }
 
   // ---- the drawbridges

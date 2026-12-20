@@ -80,7 +80,7 @@ SWIM = """() => {
     const g = __neon, d = g.debug, br = g.lantern.debug, sw = g.swim, p = g.player.pos;
     const dt = 1/30, step = (move = 0) => sw.update(dt, {move, strafe:0}, g.cam);
     const drop = (x,z) => { sw.sleep(g.cam); sw.drop(x,z); };
-    const ladders = br.ladders(), misses = [], uncovered = [], badDrops = [];
+    const ladders = [...br.ladders(), ...d.tidewellLadders()], misses = [], uncovered = [], badDrops = [];
     d.leave();
     drop(40, 425);
     for (let i = 0; i < 180; i++) step();
@@ -105,7 +105,7 @@ SWIM = """() => {
                 uncovered.push([s,lat]);
         }
     }
-    for (const s of [60, br.spans()[0].s, 540, ...br.state().map(b=>b.s), 1007, 1440]) {
+    for (const s of [60, br.spans()[0].s, 540, ...br.state().map(b=>b.s), 980, 1440]) {
         const q = br.point(s);
         drop(q.x,q.z);
         const at = br.hit(p.x,p.z);

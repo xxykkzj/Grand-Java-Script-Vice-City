@@ -4,7 +4,8 @@ import * as THREE from 'three';
 import { SIDE_X } from './layout.js';
 import { KH, KV, KEY_JUNCTIONS } from './key.js';
 import { PALISADE_TRAFFIC_NODES, PALISADE_TRAFFIC_LINKS } from './palisade.js';
-import { LINK_TRAFFIC } from './links.js';
+import { TIDEWELL } from './tidewell.js';
+import { LANTERN, LINK_TRAFFIC } from './links.js';
 import { box, cyl, merge } from '../core/util.js';
 
 export const CYCLE = 30;
@@ -62,9 +63,27 @@ export function makeRoads() {
   for (const [a, b] of PALISADE_TRAFFIC_LINKS) link(PN.get(a), PN.get(b), 2.3, 7);
   // the road polylines (world/links.js): the Lantern Causeway leaves Palisade's first junction down South Cove Road
   for (const T of LINK_TRAFFIC) {
-    const ns = T.nodes.map((n) => node(n.x, n.z, 0, 0, false));
+    const { signal, loop, market } = TIDEWELL.streets;
+    const ns = T.nodes.map((n, i) => T.L === LANTERN && i === signal.vertex
+      ? node(n.x, n.z, signal.halfExtent, signal.halfExtent, true)
+      : node(n.x, n.z, 0, 0, false));
     link(PN.get(T.from), ns[0], T.off, T.hw);
-    for (let i = 1; i < ns.length; i++) link(ns[i - 1], ns[i], T.off, T.hw);
+    // Keep the surveyed vertices stable. Only the lane graph needs the yield junction.
+    const turn = T.L === LANTERN && node(...loop.yield, 6, 6, false);
+    for (let i = 1; i < ns.length; i++) {
+      if (turn && i === signal.vertex) {
+        link(ns[i - 1], turn, T.off, T.hw);
+        link(turn, ns[i], T.off, T.hw);
+      } else link(ns[i - 1], ns[i], T.off, T.hw);
+    }
+    if (turn) for (const street of [market, loop]) {
+      let last = ns[signal.vertex];
+      for (const p of street.pts.slice(1)) {
+        const next = p === loop.yield ? turn : node(...p, 4, 4, false);
+        link(last, next, 1.8, street.width / 2);
+        last = next;
+      }
+    }
   }
   return { nodes, edges, lights: nodes.filter((n) => n.light), at: (x, z) => nodes.find((n) => n.x === x && n.z === z) };
 }

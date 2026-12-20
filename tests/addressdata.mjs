@@ -32,18 +32,20 @@ const roster = [
 
 test('phase 1 counts and district breakdown match §3', () => {
   assert.equal(REGIONS.length, 2);
-  assert.equal(DISTRICTS.length, 5);
-  assert.equal(NEIGHBOURHOODS.length, 43);
+  assert.equal(DISTRICTS.filter(a => a.phase === 1).length, 5);
+  assert.equal(NEIGHBOURHOODS.filter(a => a.phase === 1).length, 43);
   for (const [id, , , , names] of roster) {
     assert.equal(NEIGHBOURHOODS.filter(entry => entry.parentId === id).length, names.length, id);
   }
-  for (const entry of entries) assert.equal(entry.phase, 1, entry.id);
+  assert.deepEqual(entries.filter(a => a.phase === 2).map(a => a.id), ['T', 'T1', 'T2', 'T3', 'T4', 'T5']);
+  for (const entry of entries) assert.ok(entry.phase === 1 || entry.phase === 2, entry.id);
 });
 
 test('every address ID is unique and directly retrievable', () => {
   assert.equal(new Set(entries.map(entry => entry.id)).size, entries.length);
   for (const entry of entries) assert.equal(getAddress(entry.id), entry);
-  assert.equal(getAddress('T1'), undefined);
+  assert.equal(getAddress('T1').parentId, 'T');
+  assert.equal(getAddress('T6'), undefined);
 });
 
 test('atlas IDs and district keys retain their original assignments', () => {
@@ -114,7 +116,7 @@ test('English names and Chinese aliases resolve to the same stable IDs', () => {
   assert.deepEqual(findAddressIds('索拉诺岛'), ['K']);
   assert.equal(getAddress('K').name, 'Solano Key');
   assert.deepEqual(findAddressIds('  HALCYON   跨海堤道  '), ['O9']);
-  assert.deepEqual(findAddressIds('潮井岛'), []);
+  assert.deepEqual(findAddressIds('潮井岛'), ['T']);
 });
 
 test('shared names and aliases retain all matches', () => {
