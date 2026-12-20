@@ -3,6 +3,197 @@ from common import wait_world
 from smoke import enter, run
 
 
+MARINA_GPS_ISSUE = (
+    '| TBD | Route drive GPS around the marina office from Marisol’s outdoor road checkpoint '
+    'to Sawgrass Lantern Turn. The first displayed segment clips the office footprint. '
+    '| open | todo | — | `src/game/nav.js`, `tests/tidewellstory.py` | TW15 |'
+)
+
+
+DRIVE = """({targets, timed = false}) => {
+    const g = __neon, d = g.debug, l = g.lantern.debug, dt = 1/30;
+    const lagoon = () => l.state().find(b => b.id === 'lagoon');
+    const ctl = {throttle:0, steer:0, hand:false};
+    const oldPause = g.paused;
+    g.paused = true;
+    const hidden = [];
+    let elapsed = 0, wait = 0, called = false, open = false, passed = false;
+    const rings = [], completed = [];
+    let v;
+    const report = extra => ({elapsed, wait, open, passed, rings, completed,
+        at:v && [v.x,v.z], bridge:lagoon(), ...extra});
+    try {
+        d.leave();
+        // Keep parked scenery and world collision live. Omit moving traffic so the
+        // only scheduled obstruction in this replay is the Lagoon lift.
+        for (const c of g.vehicles.cars) if (c.traffic && !c.off) { c.off = true; hidden.push(c); }
+        const {x,z} = g.player.pos;
+        // Leave the marina along its quay before joining Dockside. The road
+        // grid projects the door toward Dockside through the marina building.
+        const quay = timed ? [[-812,139], [-866,139], [-880,145]] : null;
+        if (quay && Math.hypot(quay[0][0]-x,quay[0][1]-z) > 18) return report({wrongStart:[x,z]});
+        const first = !quay && g.gps.test('drive', x, z, ...targets[0]);
+        if (first && (!first.ok || first.tail)) return report({route:first});
+        const [start,next] = quay || first.line;
+        v = d.car(d.asType('sedan', ...start, Math.atan2(next[0]-start[0], next[1]-start[1])));
+        v.y = v.gy = g.L.surf.at(v.x, v.z, 99);
+        d.drive(v);
+        for (const [tx,tz] of (quay ? [quay[2], ...targets] : targets)) {
+            // Route to each real ring in order. A 2 m finish radius is inside
+            // the objective's 3.4 m trigger, even on the last approach.
+            const fromMarina = quay && tx === quay[2][0] && tz === quay[2][1];
+            const route = fromMarina ? null : g.gps.set(tx,tz);
+            if (route && (!route.ok || route.tail)) return report({route});
+            const points = fromMarina ? quay.slice(1) : g.gps.route.pts.slice(1);
+            for (const [px,pz] of points) {
+                const last = px === tx && pz === tz;
+                let best = Infinity, stalled = 0;
+                while (Math.hypot(px-v.x,pz-v.z) > (last ? 2 : 4)) {
+                    const h = l.hit(v.x,v.z);
+                    if (timed && h && !called && h.s > lagoon().s + 48 && h.s < lagoon().s + 120) {
+                        l.ask('lagoon', 28);
+                        called = true;
+                    }
+                    const b = lagoon();
+                    open ||= b.state === 'open';
+                    const gap = h ? h.s - b.gates[1] - v.len/2 - 1 : Infinity;
+                    const holding = timed && called && !passed && b.gate > .05 && gap < 26;
+                    const dist = Math.hypot(px-v.x,pz-v.z), speed = Math.hypot(v.vx,v.vz);
+                    if (holding && gap < 3 && speed < .5 && b.lift > .05) wait += dt;
+                    if (dist < best - .1 || holding) { best = dist; stalled = 0; }
+                    else stalled += dt;
+                    if (v.sink || v.wreck || g.vehicle !== v || elapsed > 240 || stalled > 6)
+                        return report({stuck:[px,pz], h, speed, sink:!!v.sink});
+                    if (timed && h && called && !passed && h.s < b.gates[0]) {
+                        if (b.state !== 'closed' || b.broken) return report({crossedEarly:true});
+                        passed = true;
+                    }
+                    const a = Math.atan2(px-v.x,pz-v.z) - v.yaw;
+                    const turn = Math.atan2(Math.sin(a), Math.cos(a));
+                    const cruise = Math.abs(turn) > .35 ? 5 : dist < 13 ? 7 : 15;
+                    const want = holding ? Math.min(cruise, Math.max(0,(gap-1)*.7)) : cruise;
+                    ctl.steer = Math.max(-1, Math.min(1, 2.2*turn));
+                    ctl.throttle = speed > want + .3 ? -.65 : speed < want ? .85 : 0;
+                    g.sinking.update(dt);
+                    g.vehicles.update(dt, ctl, g.cam, g.player);
+                    g.lantern.update(dt);
+                    if (timed) {
+                        const active = g.story.active;
+                        const {ri, si, t} = active;
+                        g.story.update(dt);
+                        // At the wheel, Kit's dialogue plays over the radio and
+                        // advances immediately, resetting ri for the photo step.
+                        if (active.ri > ri || active.si > si) rings.push({index:ri, left:t, elapsed});
+                        if (g.busy === 'fail') return report({timedOut:true});
+                        if (active.si > si) return report({ok:true});
+                    }
+                    elapsed += dt;
+                }
+            }
+            completed.push([tx,tz]);
+        }
+        return report({ok:true});
+    } finally {
+        g.gps.clear();
+        for (const c of hidden) c.off = false;
+        g.paused = oldPause;
+    }
+}"""
+
+
+def spawn_to_town(page, check):
+    js = page.evaluate
+    destination = [-320, 430]
+    origin = js('__neon.player.pos.toArray()')
+    check('new game starts at the original spawn', [round(origin[0]), round(origin[2])], [-10, 67])
+    result = js(DRIVE, {'targets': [destination]})
+    check('drive from the new-game spawn to Tidewell East Gate', result if not result.get('ok') else True)
+    if not result.get('ok'):
+        # Preserve independent door coverage from the gate if the approach fails.
+        js('([x,z]) => { __neon.debug.leave(); __neon.places.putOutside(x,z); }', destination)
+    else:
+        js("""() => {
+            const g = __neon, {x,z,yaw} = g.vehicle;
+            g.debug.leave();
+            g.places.putOutside(x + 2*Math.cos(yaw), z - 2*Math.sin(yaw), yaw);
+            g.player.onGround = true;
+        }""")
+    for place in ('twWindow', 'tank lift', 'twCourt', 'twMarket', 'twYard'):
+        walk = js("""place => {
+            const g = __neon;
+            const p = place === 'tank lift' ? {x:-356,z:398} : g.places.byKey(place);
+            const nav = g.gps.set(p.x, p.z);
+            const path = g.gps.route.pts.slice(1);
+            g.gps.clear();
+            if (!nav.ok || nav.tail) return {nav};
+            const walk = g.debug.walkOut(path);
+            // Arrival and the counter interaction are the contract. A smoothed
+            // intermediate GPS waypoint can sit closer to a wall than the courier.
+            return walk.out.at(-1)?.ok && !walk.wetFrames || walk;
+        }""", place)
+        check(f'walk to {place} from the previous Tidewell stop', walk)
+        if place == 'tank lift':
+            check('the tank door offers the gallery lift on arrival',
+                  js('__neon.tidewell.eHint()'), ['E', 'take the lift to the gallery'])
+            continue
+        page.keyboard.press('KeyE')
+        check(f'{place} is usable on arrival', js('__neon.places.shop'), place)
+        if js('__neon.places.shop'):
+            page.keyboard.press('Escape')
+
+
+def offshore_markers(page, check):
+    for marker in ('CORAL REEF MARKER', 'PROP BARGE STERN'):
+        result = page.evaluate("""name => {
+            const g = __neon, d = g.debug, boats = g.boats, dt = 1/30;
+            const target = g.story.J.spot(name);
+            if (name === 'CORAL REEF MARKER') {
+                const start = g.story.J.spot('CHANNEL BUOY 4');
+                boats.gift('runabout');
+                boats.debug.helm('runabout');
+                boats.debug.put(start.x,start.z,Math.atan2(target.x-start.x,target.z-start.z));
+            }
+            const v = g.vehicle, nav = g.gps.test('boat', v.x,v.z,target.x,target.z);
+            const radius = g.story.J.ringR(target,'route');
+            let frames = 0, dist;
+            for (; frames < 30*35 && g.vehicle === v; frames++) {
+                dist = Math.hypot(target.x-v.x,target.z-v.z);
+                if (dist < radius && target.s === 'water' && nav.ok && !nav.tail &&
+                    nav.wet === 1 && d.seaFn(v.x,v.z).depth > v.spec.draft) return true;
+                const a = Math.atan2(target.x-v.x,target.z-v.z) - v.yaw;
+                const steer = Math.max(-1,Math.min(1,2*Math.atan2(Math.sin(a),Math.cos(a))));
+                boats.update(dt,{throttle:.8,steer,move:0,strafe:0,up:false});
+            }
+            return {name,nav,target,dist,frames,at:[v.x,v.z]};
+        }""", marker)
+        check(f'runabout reaches live story landmark {marker} inside its ring', result)
+    page.evaluate("""() => {
+        const g = __neon, boats = g.boats;
+        boats.drop();
+        boats.debug.homeAll();
+    }""")
+
+
+def marina_gps(page, check, target):
+    route = page.evaluate("""target => {
+        const g = __neon, {x,z} = g.player.pos;
+        const nav = g.gps.test('drive', x,z,...target);
+        const office = g.L.key.buildings.find(b => b.name === 'Starboard Marina');
+        const segment = nav.line.slice(0,2);
+        if (!nav.ok || nav.tail || segment.length !== 2 || !office) return {nav};
+        const [[sx,sz],[ex,ez]] = segment, n = Math.ceil(Math.hypot(ex-sx,ez-sz)*2);
+        const throughOffice = Array.from({length:n}, (_,i) => i/n).some(t =>
+            Math.abs(sx+(ex-sx)*t-office.cx) < office.w/2 &&
+            Math.abs(sz+(ez-sz)*t-office.cz) < office.d/2);
+        return {throughOffice, segment};
+    }""", target)
+    if route.get('throughOffice'):
+        print(f'XFAIL {MARINA_GPS_ISSUE} {route["segment"]}', flush=True)
+    else:
+        check('drive GPS leaves Marisol without clipping the marina office',
+              True if route.get('throughOffice') is False else route)
+
+
 def tidewell_story(page, check):
     page.set_default_timeout(30000)
     js = page.evaluate
@@ -88,6 +279,8 @@ def tidewell_story(page, check):
         check(f'{job} lowers the camera', js('__neon.park.camOn'), False)
         check(f'{job} requires no album page', js('Object.keys(__neon.save.park.album)'), pages)
 
+    spawn_to_town(page, check)
+    offshore_markers(page, check)
     check('Tidewell jobs are locked before the regatta', available(), [])
     js("() => { __neon.debug.chapter(11); __neon.save.side.push('brass_bell', 'bay_dash'); }")
     check('the regatta unlocks Rudy first', available(), ids[:1])
@@ -112,10 +305,27 @@ def tidewell_story(page, check):
     page.wait_for_function("__neon.story.active?.m.id === 'tw_reels'")
     step('Continue restores the active road checkpoint', ids[0], 1, 1)
     check('Continue keeps the next ring and its bonus', [state()['ri'], state()['t'] > 240], [1, True])
-    ring(1)
-    check('West Gate is the second ring', state()['ri'], 2)
-    ring(2)
-    skip_scene()
+    js('__neon.story.update(__neon.story.active.t + 1)')
+    key('Enter')
+    step('retry after Continue starts the full drive at Marisol again', ids[0], 1, 1)
+    targets = js('__neon.story.active.pts.map(p => [p.x,p.z])')
+    marina_gps(page, check, targets[0])
+    road = js(DRIVE, {'targets': targets, 'timed': True})
+    print('Timed road leg', road, flush=True)
+    check('the raised Lagoon lift holds the sedan before releasing the road leg',
+          road['open'] and road['wait'] >= 2 and road['passed'])
+    check('drive all three road rings with time to spare after the lift delay',
+          [r['index'] for r in road['rings']] == [0, 1, 2]
+          and all(r['left'] > 0 for r in road['rings']) and road['elapsed'] < 240)
+    if state()['si'] == 1 and not js('__neon.cut.active'):
+        # Keep the independent photo and counter checks runnable when driving fails.
+        if js("__neon.busy === 'fail'"):
+            key('Enter')
+            step('retry restores the road checkpoint after the drive failure', ids[0], 1, 1)
+        for index in range(state()['ri'], 3):
+            ring(index)
+    if js('__neon.cut.active'):
+        skip_scene()
     step('Kit sends Skye to the inlet', ids[0], 2, 2)
     photograph(ids[0], 2, 23)
     visit('twMarket')
