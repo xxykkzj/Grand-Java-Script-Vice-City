@@ -2,6 +2,7 @@
 
 `date · id · what · where`. Details are in the linked handoff or review; the full history is in git.
 
+- 2026-12-20 · TW16 · Tidewell market lamps marked movable for the spur, all within reach of a pool · PR #151
 - 2026-12-20 · T-070 · Map search by name and alias, reachable cards, both ends of the Back Bay walk · PR #150
 - 2026-12-20 · T-032 · The fireworks cruise: two lit boats, $20 from Driftwood Pier, holding for the fireworks · PR #149
 - 2026-12-20 · LC7 · Three interiors wired: bus, clerk and delivery, open hours, visible hand-offs · PR #148
