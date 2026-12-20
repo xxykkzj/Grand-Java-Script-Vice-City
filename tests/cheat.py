@@ -16,16 +16,26 @@ def cheat(page, check):
     submit('help')
     help_text = page.locator('#log').inner_text()
     check('HELP lists codes and stays open', cmd.is_visible() and 'TIPJAR' in help_text and 'LOWPROFILE' in help_text)
+    # T-079 (owner report): after HELP, a click in the long list takes focus off the input; Escape must still close
+    page.locator('#log').click()
+    page.evaluate('document.activeElement && document.activeElement.blur()')
+    check('focus left the input after HELP', js('document.activeElement !== document.querySelector("#cmd")'))
+    page.keyboard.press('Escape')
+    check('Escape closes the console after HELP, focus elsewhere', js('!__neon.cheats.open && !__neon.input.typing && document.querySelector("#console").hidden'))
+    page.keyboard.press('KeyT')
+    check('console reopens after that', js('__neon.cheats.open'))
+    page.locator('#log').click()
+    check('a click in the log puts the cursor back in the input', js('document.activeElement === document.querySelector("#cmd")'))
     submit('UNKNOWN123')
     check('unknown code reports error', 'UNKNOWN CODE' in page.locator('#log .err').last.inner_text())
     check('rejected code leaves console open and cash alone', [cmd.is_visible(), js('__neon.money')], [True, cash])
     submit('  tipJar  ')
-    check('trimmed mixed case adds $500 once', js('__neon.money'), cash + 500)
+    check('trimmed mixed case adds $200,000 once', js('__neon.money'), cash + 200000)
     check('success releases controls', js('!__neon.cheats.open && !__neon.input.typing && document.querySelector("#console").hidden'))
     page.keyboard.press('Backquote')
     cmd.fill('TIPJAR')
     cmd.press('Escape')
-    check('Escape cancels the command', [cmd.is_visible(), js('__neon.money')], [False, cash + 500])
+    check('Escape cancels the command', [cmd.is_visible(), js('__neon.money')], [False, cash + 200000])
 
     page.keyboard.press('KeyT')
     # The touch list is hidden in keyboard mode. Exercise the actual button handler.
@@ -66,7 +76,7 @@ def cheat(page, check):
         d.own('villa');
         d.cheat('REWIND');
         return [d.chapter(), g.save.homes, g.money];
-    }"""), [0, [], cash + 500])
+    }"""), [0, [], cash + 200000])
     js('__neon.debug.cheat("HIGHTIDE")')
     page.wait_for_function('__neon.debug.swim().wet')
     check('swimming offshore', js('__neon.debug.swim().depth > 1'))
