@@ -2,6 +2,7 @@
 
 `date · id · what · where`. Details are in the linked handoff or review; the full history is in git.
 
+- 2026-12-20 · HC6 · Halcyon acceptance: halcyontest, permanent strait cameras, waterfront docs · PR #176
 - 2026-12-20 · HC5 · Halcyon strait: reclaimed banks, nav and maps, assembled waterfront (codex, gpt-6.2-sol and gpt-6.3-astra) · PR #175
 - 2026-12-20 · T-020c · Chinese for Otis's Neon Yard · PR #174
 - 2026-12-20 · T-041 · Far districts disposed after 120 s with pinning; rebuilt and re-packed on return · PR #173
