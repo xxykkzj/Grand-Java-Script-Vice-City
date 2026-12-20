@@ -2,6 +2,72 @@
 from smoke import run
 
 
+def return_timetable(page, check):
+    for day, (label, speed, skip) in enumerate((
+        ('normal clock after a delayed lift', 1, False),
+        ('15x clock', 15, False),
+        ('night time skip', 15, True),
+    ), start=8):
+        trip = page.evaluate("""([day, speed, skip]) => {
+            const g = __neon, d = g.debug, env = g.env, br = g.lantern.debug, dt = 1 / 30;
+            const boat = g.boats.boats.find(b => b.type === 'marigold');
+            const span = br.state()[0], axis = br.point(span.s);
+            const north = () => (boat.z - axis.z) * axis.ux - (boat.x - axis.x) * axis.uz;
+            const ctl = { throttle: 0, steer: 0 };
+            g.camera.position.set(span.x, 8, span.z);
+            d.leave(); g.swim.sleep(g.cam); d.day(day); d.time(17);
+            for (const car of g.vehicles.cars) {
+                const h = !car.off && br.hit(car.x, car.z);
+                if (h && Math.abs(h.s - span.s) < 80) car.off = true;
+            }
+            for (const other of g.boats.boats) if (other !== boat && other.role === 'ai') other.off = true;
+            d.foot(span.x, 0, span.z);
+            g.boats.update(dt, ctl);
+            br.tick(30);
+            let deckOccupied = speed === 1;
+            const moveOffDeck = () => { d.foot(span.x, 0, span.z - 60); deckOccupied = false; };
+            if (!deckOccupied) moveOffDeck();
+            d.time(18); env.speed = speed;
+            let maxStep = 0, atReturn = null, skipStarted = false, northmost = 0;
+            const passages = [];
+            for (let i = 0; i < 10000; i++) {
+                const { x, z, off } = boat, before = north(), state = br.state()[0].state;
+                if (deckOccupied && env.tod >= 21 + 47 / 60) moveOffDeck();
+                if (skip && !skipStarted && !off && before > 1) {
+                    d.key('KeyN');
+                    skipStarted = env.target === 22.5;
+                }
+                if (env.tod >= 22 && atReturn === null) atReturn = before;
+                g.boats.update(dt, ctl);
+                if (!off) {
+                    maxStep = Math.max(maxStep, Math.hypot(boat.x - x, boat.z - z));
+                    const after = north();
+                    northmost = Math.max(northmost, after);
+                    if (before <= 0 && after > 0) passages.push(['crossing', state]);
+                    if (before >= 0 && after < 0) passages.push(['return', state]);
+                }
+                g.lantern.update(dt);
+                // Finish observing the crossing before the next day's timetable takes over.
+                if (env.tod >= 22.5) {
+                    if (boat.off) break;
+                    env.speed = 1;
+                }
+                env.update(dt);
+            }
+            const log = d.keeperLog().filter(e => e.day === day && ['crossing', 'return'].includes(e.type));
+            return { maxStep, atReturn, skipStarted, northmost, departed: boat.off && env.tod >= 22.5,
+                passages, log: log.reverse().map(e => [e.type, e.count]) };
+        }""", [day, speed, skip])
+        check(f'{label}: return starts during the inbound approach',
+              trip['atReturn'] is not None and 0 < trip['atReturn'] < 60 and trip['skipStarted'] == skip)
+        check(f"{label}: displacement stays within 10 m/s (max {trip['maxStep']:.3f} m)",
+              trip['maxStep'] <= 10 / 30 + 1e-6)
+        check(f'{label}: both passages use the open span and are logged once',
+              [trip['passages'], trip['log'], trip['departed']],
+              [[['crossing', 'open'], ['return', 'open']], [['crossing', 1], ['return', 1]], True])
+        check(f'{label}: the stern clears the span before turning', trip['northmost'] >= 32.9)
+
+
 def crossing(page, check):
     js = page.evaluate
     trip = js("""() => {
@@ -117,6 +183,7 @@ def crossing(page, check):
     js("__neon.input.vkey('KeyE', true); __neon.input.vkey('KeyE', false)")
     check('virtual E and the Close button work on the book', page.locator('#keeper-log').is_visible())
     page.locator('#keeper-log button').click()
+    return_timetable(page, check)
     before = js('__neon.debug.keeperLog()')
     page.reload()
     page.wait_for_function('window.__neon?.debug', timeout=180000)

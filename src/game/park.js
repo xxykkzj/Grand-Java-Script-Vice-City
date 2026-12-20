@@ -490,7 +490,7 @@ export function createPark(game, scene, parkWorld, fauna) {
     }
     parkWorld.rings.instanceColor.needsUpdate = true;
   }
-  const lastP = { x: 0, z: 0, ok: false };
+  const lastP = { x: 0, z: 0, boat: null };
   function crossed(i, x, z) {
     const g = G[i], fx = Math.sin(g.yaw), fz = Math.cos(g.yaw);
     const a = (lastP.x - g[0]) * fx + (lastP.z - g[1]) * fz, b = (x - g[0]) * fx + (z - g[1]) * fz;
@@ -500,9 +500,15 @@ export function createPark(game, scene, parkWorld, fauna) {
   }
   function slalom(dt) {
     const v = game.vehicle;
-    if (!v || !v.boat) { if (S.slalom) endSlalom(false, 'LEFT THE BOAT'); lastP.ok = false; return; }
+    if (lastP.boat && lastP.boat !== v) {
+      lastP.boat = null;
+      endSlalom(false, 'LEFT THE BOAT');
+    }
+    if (!v?.boat) return;
+    // The hull keeps moving during these views, so an active run needs each simulated tick.
+    if (game.busy && !(S.slalom && (game.busy === BUSY.SCOPE || game.busy === BUSY.ALBUM))) return;
     const x = v.x, z = v.z;
-    if (lastP.ok) {
+    if (lastP.boat) {
       const sl = S.slalom;
       if (!sl) { if (crossed(0, x, z)) { S.slalom = { t: 0, next: 1, missed: 0 }; stats.slaloms++; hud.toast('SAWGRASS SLALOM · GO!', `THROUGH THE RINGS IN ORDER · BEST ${PK.best.slalom ? fmt(PK.best.slalom) : '—'}`); audio.blip(true); paintRings(); } }
       else {
@@ -519,7 +525,7 @@ export function createPark(game, scene, parkWorld, fauna) {
         }
       }
     }
-    lastP.x = x; lastP.z = z; lastP.ok = true;
+    lastP.x = x; lastP.z = z; lastP.boat = v;
     if (S.slalom) { tmEl.hidden = false; tmEl.textContent = `SLALOM ${fmt(S.slalom.t)} · RING ${Math.min(S.slalom.next, NG - 1)} / ${NG - 1}${PK.best.slalom ? ' · BEST ' + fmt(PK.best.slalom) : ''}`; }
   }
   const fmt = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, '0')}`;
@@ -574,7 +580,7 @@ export function createPark(game, scene, parkWorld, fauna) {
     catwalk();
     const up = onCatwalk() || (S.scope && S.scope.kind === 'scope');
     if (up !== viewBoost) boost(up);
-    if (game.started && !game.busy) slalom(dt); else if (game.busy !== BUSY.SCOPE && S.slalom && !game.vehicle) endSlalom(false);
+    if (game.started) slalom(dt);
     if (game.started && S.inPark) { idleZone(dt); relic(); }
   }
   // the relic chest on the bottom of Crystal Springs: dive down to it and it opens (once)
