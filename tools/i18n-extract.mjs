@@ -1,7 +1,9 @@
 #!/usr/bin/env node
-// Rebuild the translator's index from source or verify it with --check. First use wins.
+// Rebuild the translator's index from source. With --check, verify an existing
+// index or create it on a fresh checkout. First use wins.
 // Static candidates include authored data as well as the sites that display it. Review
 // dynamic patterns before translating: arbitrary runtime expressions become {0}, {1}, ...
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -124,21 +126,29 @@ function walk(dir) {
 walk('src');
 const out = path.join(root, 'src/i18n/strings.en.json');
 const isPattern = value => value.endsWith('[pattern]');
-if (process.argv.includes('--check')) {
+if (process.argv.includes('--check') && fs.existsSync(out)) {
   // Source locations guide translators, but moving a string doesn't change coverage.
-  const committed = JSON.parse(fs.readFileSync(out, 'utf8'));
+  const index = JSON.parse(fs.readFileSync(out, 'utf8'));
   function report(issue, key) {
     console.error(issue, key);
     process.exitCode = 2; // Let i18ntest distinguish a stale index from an extractor error.
   }
   for (const [key, value] of keys) {
-    if (!Object.hasOwn(committed, key)) report('Missing key:', key);
-    else if (isPattern(committed[key]) !== isPattern(value)) report('Pattern mismatch:', key);
+    if (!Object.hasOwn(index, key)) report('Missing key:', key);
+    else if (isPattern(index[key]) !== isPattern(value)) report('Pattern mismatch:', key);
   }
-  for (const key of Object.keys(committed)) {
+  for (const key of Object.keys(index)) {
     if (!keys.has(key)) report('Extra key:', key);
   }
 } else {
-  fs.writeFileSync(out, JSON.stringify(Object.fromEntries([...keys.keys()].sort().map(k => [k, keys.get(k)])), null, 2) + '\n');
+  const index = Object.fromEntries([...keys.keys()].sort().map(k => [k, keys.get(k)]));
+  // Coverage and builds may run at the same time. Publish only complete JSON.
+  const temp = `${out}.${randomUUID()}.tmp`;
+  try {
+    fs.writeFileSync(temp, JSON.stringify(index, null, 2) + '\n');
+    fs.renameSync(temp, out);
+  } finally {
+    fs.rmSync(temp, { force: true });
+  }
 }
 console.log(keys.size + ' keys, ' + [...keys.values()].filter(isPattern).length + ' patterns');

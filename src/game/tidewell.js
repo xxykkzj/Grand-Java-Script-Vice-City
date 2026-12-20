@@ -30,7 +30,8 @@ const WINDOW = TIDEWELL_COUNTERS.twWindow;
 const COUNTERS = Object.values(TIDEWELL_COUNTERS);
 const BERTH = at(A.twBerth, TIDEWELL.waterY);
 const TANK_DOOR = at(A.tankDoor);
-const GALLERY = at(A.gallery, A.galleryY);
+// The street stop clears the post and the projection of the raised floor.
+const STREET_LIFT = { ...TANK_DOOR, z: TANK_DOOR.z + 1.5 };
 const SEAT = { ...at(A.southWash), floorY: groundY, yaw: -Math.PI / 2, kind: 'ground' };
 const HOURS = { sunset: 19.5, night: 22 };
 const WAIT_RATE = (hours) => clamp(hours * 0.55, 0.3, 2.4);
@@ -63,11 +64,9 @@ export function createTidewell(game, district) {
   }
 
   function lift(up) {
-    const dest = up ? GALLERY : TANK_DOOR;
-    // The ground exit clears the post and the projection of the raised floor.
-    const z = up ? dest.z : dest.z + 1.5;
+    const dest = up ? world.galleryLift : STREET_LIFT;
     fadeTo(() => {
-      game.places.putOutside(dest.x, z, 0, dest.y);
+      game.places.putOutside(dest.x, dest.z, 0, dest.y);
       player.onGround = true;
       player.fallFrom = dest.y;
       hud.toast(up ? 'TIDEWELL WATER TOWER' : 'TANK SQUARE', up ? 'E BY THE LIFT TO RETURN' : 'BACK AT STREET LEVEL');
@@ -86,8 +85,8 @@ export function createTidewell(game, district) {
   }
   function liftNear() {
     if (!onFoot() || !world.surfaces) return null;
-    if (near(player.pos, GALLERY, 2.4)) return 'down';
-    return near(player.pos, TANK_DOOR, 2.4) ? 'up' : null;
+    if (near(player.pos, world.galleryLift, 2.4)) return 'down';
+    return near(player.pos, STREET_LIFT, 2.4) ? 'up' : null;
   }
   function eAction() {
     if (!available()) return null;
