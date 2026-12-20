@@ -2,6 +2,7 @@
 
 `date · id · what · where`. Details are in the linked handoff or review; the full history is in git.
 
+- 2026-12-20 · TW15 · Tidewell landing coverage: buses both ways, falls, old saves, the full story route · PR #155
 - 2026-12-20 · T-074 · The Back Bay walk test: both ways, noon and 22:00, both languages · PR #154
 - 2026-12-20 · LC8 · Boats on the city clock: timed departures, blocked retries, evening return · PR #153
 - 2026-12-20 · T-084 · No bridge lift with a tank on the leaf, for every lift source · PR #152
