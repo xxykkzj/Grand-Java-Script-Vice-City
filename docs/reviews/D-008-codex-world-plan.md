@@ -365,6 +365,13 @@ Candidate ids only. A dash leaves a branch unassigned. File paths in braces expa
 - **Lead:** settle the Pylon counter conflict before T-037 freezes frontage. Prefer shifting the junction west only if the arch, race and existing story points survive. Decide whether to carry the six-stop rail beyond its pilot.
 - **Owner:** keep mixed-script place names on screen or adopt the full Chinese names with old aliases? Should the ring open first as a free promenade, or wait for passenger service? This plan assumes an earlier walking opening.
 
+## Owner's decisions (2026-12-20, recorded by the dispatcher)
+
+- **World size: B, 4 km × 2.8 km**, as the planning boundary, opened one shore at a time, with a hard stop after phase 2 if a phone tour fails.
+- **Phones: a mid-range phone is the benchmark** (a 2–3-year-old mid-range Android or iPhone). Set its peak memory and longest arrival hold before phase 3.
+- **Place names stay in English in the Chinese version** (for example SOLANO KEY), and only other text is translated. The plan's Chinese names can serve as descriptions or aliases, not as on-screen names.
+- **The ring jetty (Tide Knot) opens first as a free walking promenade**; the ferry service comes later.
+
 ## Lead's decisions
 
 Pending.
