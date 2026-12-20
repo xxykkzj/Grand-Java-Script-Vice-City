@@ -230,7 +230,8 @@ export function createRoutines(game, street) {
 
   function move(member, dt) {
     const { ped: p, group } = member;
-    if (member.done) return true;
+    // Boarding owns both the walk and the pose until the service releases it.
+    if (member.done || p.serviceWalk) return member.done;
     const goal = member.path[member.index];
     p.v = 0;
     member.gesture = null;
@@ -240,7 +241,10 @@ export function createRoutines(game, street) {
       }
     };
     if (member.arrived) {
-      if (goal.face) face(goal.face.x, goal.face.z);
+      const bus = member.queue && game.traffic?.services.arrivingBus(group.plan.site);
+      member.bus = !!bus;
+      const look = bus || goal.face;
+      if (look) face(look.x, look.z);
       member.gesture = goal.gesture;
       member.hold -= dt;
       if (member.hold <= 0) {
@@ -252,6 +256,8 @@ export function createRoutines(game, street) {
       const speed = group.plan.kind === 'dawn' ? 4.1 : 1.75;
       const m = Math.min(d, speed * dt), k = m / (d || 1);
       const x = p.x + (goal.x - p.x) * k, z = p.z + (goal.z - p.z) * k;
+      // A neighbour may be yielding across the route. Keep both reservations.
+      if (m > 0 && !game.peds.roomFor(p, x, z)) return false;
       if (!street.stepClear(p, x, z)) {
         member.blocked += dt;
         if (member.blocked >= BLOCKED) end(group);
