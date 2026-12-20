@@ -46,6 +46,7 @@ Full keyboard, touch, camera-follow, and cheat-code details: [Controls, settings
 
 - **Old Town** — Lumina Boulevard's pastel art-deco strip, Back Avenues 1 & 2, Coral Beach, Driftwood Pier, Starlight Pier with its rideable Ferris wheel, and Marmalade the alley cat.
 - **Solano Key** — Across the arched Halcyon Causeway: Glasswater's skyscrapers and the 113 m Solstice Spire terrace, the Sunbowl stadium, Moonlite Motor Inn, Fernwood Park and the Cherry Dream Tree, Mango Grove, Seafoam Galleria, Starboard Marina, and Tradewind Docks.
+- **Halcyon Strait** — Skate the new waterfront quays on either bank or take a boat between their lit shopfronts and under the causeway arch.
 - **Sawgrass Key National Park** — South of Solano Key over a wooden trestle: marsh flats for airboats and kayaks, Cypress Boardwalk and Firewatch Tower, Mangrove Tunnels, Crystal Springs, Pelican Sandbar, night lanterns and a bioluminescent lagoon, Ranger Sunny, and twelve wildlife species to photograph.
 - **Palisade Heights** — East of Old Town over the Lumina East Viaduct: a three-tier limestone headland with switchback roads, the Starlite Drive-In, Cascada cliffside villas, the Wave 86 FM Observatory and summit helipad, Grand Stair, overlooks, and South Cove Jetty.
 - **The Lantern Causeway** — A south-bay road loop joining Palisade Heights to Sawgrass Key via Lantern Key (toll-plaza diner and sunset lookout), the Lantern Arch, and two working bascule drawbridges that lift for boats.
