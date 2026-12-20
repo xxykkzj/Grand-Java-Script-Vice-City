@@ -2,6 +2,12 @@
 
 `date · id · what · where`. Details are in the linked handoff or review; the full history is in git.
 
+- 2026-12-20 · LC3 · Room kits (Sunburst, Spin Wash, Mirabel) and a reversible open/closed sign, in the model lab · PR #132
+- 2026-12-20 · T-073 · Back Bay returns, crossing pairs and beach signs · PR #131
+- 2026-12-20 · A7 · Boat light strips for every boat type and a two-deck harbour cruise boat · PR #130
+- 2026-12-20 · T-068 · The Chinese UI uses Chinese place names; one language contract · PR #129
+- 2026-12-20 · TW8 · Tidewell goes live: activated through REGION, both landings, Lagoon and swim exits · PR #127
+- 2026-12-20 · LC2 · City routines: dawn lap, shift changes, queues, chats, night pairs · PR #128
 - 2026-12-20 · T-086 · The Driftwood jump pays the same at any frame rate · PR #126
 - 2026-12-20 · LC4 · Life lines: seven notices and three activities by id, wet and closed variants · PR #125
 - 2026-12-20 · TW5 · Boat routes clear of Tidewell; the ferry out of 0 m water · PR #124
