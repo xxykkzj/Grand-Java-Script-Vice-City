@@ -41,6 +41,10 @@ npm run build        # → dist/index.html; must pass with no errors
 - **i18n** — After English UI changes, run `node tools/i18n-extract.mjs` to refresh `src/i18n/strings.en.json`. `tests/i18ntest.py` runs the extractor with `--check` before measuring coverage.
 - **Every check in `tests/` should pass**; there are no known expected failures.
 
+## Scale standard
+
+One world unit is 1 m. Check new models against the standing 1.80 m courier (skate wheels to cap button) before repeating them. I-005 sets door leaves at 2.10–2.20 m with a 2.40 m surround, floor pitch at 3.2–3.4 m, kerb rise at 0.16 m, one-storey eaves at ≥ 3.0 m and canopy undersides at ≥ 2.6 m. Separate rail, stair riser and clear ceiling heights remain unspecified.
+
 ## House style
 
 - **Models:** procedural low-poly in code using `box`/`cyl`/`shaped`/`merge`, with vertex colours and no textures (see `docs/MODEL_BRIEF.md`). Instance repeated things; merge static things.

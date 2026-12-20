@@ -8,6 +8,8 @@
 import * as THREE from 'three';
 import { clamp } from '../core/util.js';
 import { HX, HZ, PIER, CAUSEWAY, KEY, MPIER } from './layout.js';
+import { DRIFTWOOD_LADDERS } from './driftwood.js';
+export { LADDER_GAP } from './driftwood.js';
 import { CHANNEL_X0, CHANNEL_X1, inChannelX } from './causewaySpan.js';
 import { APIER } from './pier.js';
 import { BW_BOXES, BW_EXTENT, parkBed, parkRectDist, inParkGrid, onBridge, BRIDGE, PARK, SPRING_ROCKS, PARK_DOCK, inSpring } from './park.js';
@@ -88,10 +90,9 @@ export const surfaceAt = () => WL;
 
 // ---- the pier ladders: on the outside of the pier, reaching from the water to the deck
 export const LADDERS = [
-  { x: PIER.x0, z: 175, s: -1, pier: 'a' }, { x: PIER.x1, z: 200, s: 1, pier: 'a' }, { x: PIER.x0, z: 227, s: -1, pier: 'a' },
+  ...DRIFTWOOD_LADDERS,
   { x: MPIER.x1, z: 196, s: 1, pier: 'k' }, { x: MPIER.x0, z: 214, s: -1, pier: 'k' },
 ];
-export const LADDER_GAP = 1.0;           // the rail opens this far each side of a ladder
 export function nearLadder(x, z, reach = 2.2) {
   for (const l of LADDERS) if (Math.abs(z - l.z) < reach && Math.abs(x - (l.x + l.s * 0.95)) < reach) return l;
   for (const l of JETTY_LADDERS) if (Math.abs(z - l.z) < reach && Math.abs(x - (l.x + l.s * 0.95)) < reach) return l;
