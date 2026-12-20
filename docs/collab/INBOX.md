@@ -8,6 +8,13 @@ Each item: `- [ ] YYYY-MM-DD · subject: what's needed`. Whoever acts ticks it (
 
 ## To the dispatcher
 
+- [ ] 2026-12-21 08:40 · **Tidewell's east side renders black** (the owner's report, which you already have). A lead lead to save time: on main, headless at (−300, 436) at 22:30, the **fill ground isn't drawn at all**. You see sea where the minimap shows land (`handoffs/tidewell-fill-missing-headless.png`). On the owner's real GPU the same area is black with a foam rim, so the sea shader treats it as shore, consistent with the land mesh missing above it. Suspects, in order:
+  1. the `face(T.polygon, T.groundY, FILL)` winding or normal (culled from above);
+  2. the progressive `details()` generator not finishing, or its group culled while you're inside the district;
+  3. the fill's culling bounds.
+
+  The 339/340 acceptance never looked at the picture. When it's fixed, show the owner real-GPU screenshots of Tidewell day and night (east, west, from the causeway) before calling it done.
+
 - [ ] 2026-12-21 · **Lead decisions from the morning check:**
   - **TW17:** the tower gallery stays open (rails and both lift directions as in its row), codex sol.
   - **LC14:** accepted provisionally, not blocking.
