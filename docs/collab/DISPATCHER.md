@@ -2,11 +2,17 @@
 
 The **lead** (Claude in the cloud) plans, writes briefs and decides designs and reviews. It can't reach the owner's computer, so a **dispatcher** does the hands-on relay there: a Claude Code session on the owner's Windows machine, using the **agent-cast** skill to drive the Codex and Antigravity installs already signed in on that machine.
 
-**Since 2026-12-20 the dispatcher is also the integrator** (the owner: "merging goes to the dispatcher, so I don't have to remind the lead"). It merges PRs, resolves conflicts, rebuilds and commits `dist/index.html` on `main`, archives handoffs, and keeps BOARD, LOG and CHANGELOG, following COLLAB §9.
+**Since 2026-12-20 the dispatcher is also the integrator** (the owner: "merging goes to the dispatcher, so I don't have to remind the lead"). It merges PRs, resolves conflicts and archives handoffs, following COLLAB §9.
+- **The board bot (CI-003)** archives finished rows, prunes the dispatch queue and writes CHANGELOG after merges. It rebuilds `dist/index.html` when a merge changes `src/` or `package*.json`. Check the bot's commit, run `node tools/board.mjs tidy` after manual board edits, and keep writing LOG lines yourself.
 - **It merges a PR when:**
   - CI is green, or the only red is a known `continue-on-error` job;
   - its own spot-check on the branch merged with main passed;
   - only the claimed files changed.
+- **CI runs only where it adds something** (owner, 12-20: "prevent totally redundant CI"; CI-004):
+  - A PR runs a targeted set: the build, `smoke`, the test files it changes, and `i18ntest` when i18n changes. Draft PRs and docs-only PRs run nothing.
+  - The full suite runs nightly on main, on demand (workflow_dispatch), and on PRs that change the workflow or carry the `full-ci` label. Add `full-ci` only for wide changes (boot, the world build, saves, shared test helpers).
+  - Open a PR only once your own spot-check passed. Never push a merge of main into a PR branch just to re-run CI; merge main only to resolve a conflict.
+  - Read the nightly run each morning. Each real failure becomes a board line; a flake goes to the known-flaky list below.
 - **It turns review findings into tasks** when the mapping is obvious: a finding with a named fix and file becomes a board line for the suggested owner.
 - **Designs go to Astra first** (the owner, 12-20: "we adjust later"). A design (D-xxx), or a review that needs decisions, goes to Codex gpt-6.3-astra. It drafts the doc *and* fills "Lead's decisions" with its recommendation, marked **provisional**. You merge it and turn the provisional decisions into board lines, so work doesn't wait. Add an INBOX item for the lead: `D-xxx provisional`. The lead (or the owner) adjusts later, and any change becomes a follow-up task. The owner's own choices inside a design still go to the owner.
 - **It asks the lead** in `docs/collab/INBOX.md` ("To the lead"), and reads "To the dispatcher" there at the start of each session and after every merge. LOG stays the record. Ask for:

@@ -15,6 +15,8 @@ import { box, cyl, tint, merge, PI, rng, timeU, nightU, fogU, FOG_PARS, reducedM
 
 export const APIER = { x0: 250, x1: 294, z0: 106, z1: 214, cx: 272, name: 'STARLIGHT PIER' };
 export const ARCH = { x: 272, z: 106, gap0: 268.4, gap1: 275.6 };
+const ENTRANCE_RAILS = [[APIER.x0, ARCH.gap0], [ARCH.gap1, APIER.x1]];
+const ENTRANCE_RAIL_Z = APIER.z0 + 0.12;
 // the gondolas hang outboard of the north rim (off: their offset along z), so the view from them is open
 export const WHEEL = { x: 272, y: 22, z: 196, R: 19, N: 16, hang: 2.75, half: 1.45, off: -2.6, name: 'STARLIGHT WHEEL' };
 export const BOARD = { x: 272, z: 191.4 };              // where you step into a gondola (its door faces -z)
@@ -53,8 +55,7 @@ export function planPier(props, L) {
   own(P.box(A.x0 + 0.12, szc, T, slen, H), 'rail'); own(P.box(A.x1 - 0.12, szc, T, slen, H), 'rail');
   own(P.box(A.x0 + 0.12, wz, T, wlen, H, 0, 0), 'rail'); own(P.box(A.x1 - 0.12, wz, T, wlen, H, 0, 0), 'rail');
   own(P.box(A.cx, A.z1 - 0.12, A.x1 - A.x0 + 0.3, T, H, 0, 0), 'end rail');
-  own(P.box((A.x0 + ARCH.gap0) / 2 - 0.15, A.z0 + 0.12, ARCH.gap0 - A.x0 + 0.3, T, H), 'rail');
-  own(P.box((ARCH.gap1 + A.x1) / 2 + 0.15, A.z0 + 0.12, A.x1 - ARCH.gap1 + 0.3, T, H), 'rail');
+  for (const [x0, x1] of ENTRANCE_RAILS) own(P.box((x0 + x1) / 2, ENTRANCE_RAIL_Z, x1 - x0, T, H), 'rail');
   for (const x of [268.95, 270.85, 273.15, 275.05]) own(P.circle(x, A.z0 + 0.8, 0.14, 1.0), "bollard");
   // the wheel: four legs, and its lowest gondolas (nobody walks into a passing cabin)
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) own(P.circle(WHEEL.x + sx * 10, WHEEL.z + (sz < 0 ? -6.6 : 4.6), 0.55, 30), 'wheel leg');
@@ -107,7 +108,7 @@ export function pierDetails(L, S, N, glows, put) {
   };
   rail(A.x0 + 0.12, A.z0, A.x0 + 0.12, A.z1, '#18f0ff'); rail(A.x1 - 0.12, A.z0, A.x1 - 0.12, A.z1, '#ff2bd1');
   rail(A.x0, A.z1 - 0.12, A.x1, A.z1 - 0.12, '#ffe14a');
-  rail(A.x0, A.z0 + 0.12, ARCH.gap0 - 1.2, A.z0 + 0.12, '#18f0ff'); rail(ARCH.gap1 + 1.2, A.z0 + 0.12, A.x1, A.z0 + 0.12, '#ff2bd1');
+  for (const [x0, x1] of ENTRANCE_RAILS) rail(x0, ENTRANCE_RAIL_Z, x1, ENTRANCE_RAIL_Z, x0 < A.cx ? '#18f0ff' : '#ff2bd1');
   for (const x of [268.95, 270.85, 273.15, 275.05]) S.push(cyl(0.14, 0.16, 1.0, 8, x, 0.5, A.z0 + 0.8, "#ffd447"), cyl(0.15, 0.15, 0.12, 8, x, 0.78, A.z0 + 0.8, '#ff2bd1'));
   for (let z = 124; z < 210; z += 22) for (const x of [A.x0 + 0.05, A.x1 - 0.05]) S.push(tint(new THREE.TorusGeometry(0.34, 0.1, 5, 10).rotateY(PI / 2).translate(x, 0.82, z), '#ff6a3d'));
   // the arch: two candy-striped pylons, a crossbeam (the sign itself is in createPierFx), a sunburst on top

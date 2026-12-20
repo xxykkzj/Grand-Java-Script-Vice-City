@@ -25,27 +25,37 @@ export function createDistricts(horizon, L, cityGroup, keyGroup, park = null, pa
   const silA = horizon.silhouette(A), silB = horizon.silhouette(B), silC = park ? horizon.silhouette(park.silBoxes) : null, silD = palisade ? palisade.fadeSil(horizon.silhouette(palisade.silBoxes)) : null;
   let showA = true, showB = true, showC = true, showD = false;
   const extra = more.map((d) => ({ d, sil: horizon.silhouette(d.silBoxes), on: true }));
+  // One set of bounds for boot priority, arrival and culling. The trestle belongs
+  // to Sawgrass even where it meets the far shore.
+  const areas = [
+    { name: 'town', group: cityGroup, show: 380, dist: (x, z) => rectDist(x, z, -HX, HX, -HZ, HZ + 110) },
+    { name: 'key', group: keyGroup, show: 380, dist: (x, z) => rectDist(x, z, KEY.x0, KEY.x1, KEY.z0, KEY.z1 + 90) },
+    { name: 'park', group: park?.group, show: 300, dist: (x, z) => Math.min(rectDist(x, z, PARK.x0, PARK.x1, PARK.z0, PARK.z1),
+      rectDist(x, z, BRIDGE.x - 6, BRIDGE.x + 6, BRIDGE.z0, BRIDGE.z1)) },
+    { name: 'palisade', group: palisade?.group, show: 355, dist: (x, z) => rectDist(x, z, PALISADE.x0, PALISADE.x1, PALISADE.z0, PALISADE.z1) },
+  ];
   const api = {
+    areas,
     silA, silB,
     silC, silD, extra, get showA() { return showA; }, get showB() { return showB; }, get showC() { return showC; }, get showD() { return showD; },
     update(cam) {
       const p = cam.position;
-      const dA = rectDist(p.x, p.z, -HX, HX, -HZ, HZ + 110), dB = rectDist(p.x, p.z, KEY.x0, KEY.x1, KEY.z0, KEY.z1 + 90);
+      const dA = areas[0].dist(p.x, p.z), dB = areas[1].dist(p.x, p.z);
       // a little hysteresis so nothing flickers at the threshold
       const show = 380 * VIEW.far, hide = 420 * VIEW.far;
-      showA = showA ? dA < hide : dA < show;
-      showB = showB ? dB < hide : dB < show;
+      showA = !!cityGroup.parent && dA < (showA ? hide : show);
+      showB = !!keyGroup.parent && dB < (showB ? hide : show);
       cityGroup.visible = showA; silA.visible = !showA;
       keyGroup.visible = showB; silB.visible = !showB;
       if (park) {
-        const dC = Math.min(rectDist(p.x, p.z, PARK.x0, PARK.x1, PARK.z0, PARK.z1), rectDist(p.x, p.z, BRIDGE.x - 6, BRIDGE.x + 6, BRIDGE.z0, BRIDGE.z1));
+        const dC = areas[2].dist(p.x, p.z);
         // The trestle already has a silhouette. At 380 m the whole marsh draws from the east shore.
-        showC = dC < (showC ? 330 : 300) * VIEW.far;
+        showC = !!park.group.parent && dC < (showC ? 330 : 300) * VIEW.far;
         park.group.visible = showC; silC.visible = !showC;
       }
       if (palisade) {
         // (palisadeWorld.lod: drawn out to 360 m, the silhouette dissolving in over 290..350 m instead of a swap)
-        showD = palisade.lod(rectDist(p.x, p.z, PALISADE.x0, PALISADE.x1, PALISADE.z0, PALISADE.z1) / VIEW.far, silD);
+        showD = palisade.lod(palisade.group.parent ? areas[3].dist(p.x, p.z) / VIEW.far : Infinity, silD);
       }
       for (const e of extra) {
         const d = e.d.dist(p.x, p.z);

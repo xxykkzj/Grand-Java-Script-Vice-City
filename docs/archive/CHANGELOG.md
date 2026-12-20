@@ -2,6 +2,14 @@
 
 `date · id · what · where`. Details are in the linked handoff or review; the full history is in git.
 
+- 2026-12-20 · T-059 · The courier at 1.80 m, scale standard in AGENTS.md · PR #91
+- 2026-12-20 · T-061 · Old town fixes: seawall break-through, Driftwood rail, Starlight stops, lights · PR #92
+- 2026-12-20 · T-088 · Cheat toasts in one language, TIPJAR translated · PR #98
+- 2026-12-20 · T-039 · Progressive boot (draft: round 2 done, lead decides round 3) · PR #78
+- 2026-12-20 · T-065 · Phase-1 address data for T-054 · PR #94
+- 2026-12-20 · T-064 · Drive-In photo check, Palisade dialogue in i18n, lighter CI · PR #93
+- 2026-12-20 · T-063, T-080 · Unstuck never keeps a hull in the rocks; radio survives a rewind · PR #90
+- 2026-12-20 · CI-003 · Board bot: archive finished rows, prune the queue, CHANGELOG and dist on every merge · PR #96
 - 2026-12-20 · R-006 · Codex Astra review of #76–#90: 2 High, 8 Medium, 3 Low, provisional decisions → T-081…T-088 · PR #97
 - 2026-12-20 · T-079 · cheat console: Escape closes it after HELP wherever focus is; TIPJAR gives $200,000 (owner report) · PR #89
 - 2026-12-20 · D-008 · world plan: B, 4 × 2.8 km, one river and two night shores, 67 neighbourhoods, 12 landmarks, 41 precedents, 4 phases; owner decided size, mid-range phone, English place names, promenade first; provisional lead decisions and phase-1 lines T-065…T-074 · PR #87, #88
