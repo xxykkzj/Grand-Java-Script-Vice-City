@@ -2,6 +2,7 @@
 
 `date · id · what · where`. Details are in the linked handoff or review; the full history is in git.
 
+- 2026-12-20 · TW11 · Tidewell's story: TW4's three jobs, cast and lines wired; retry and reload resume · PR #136
 - 2026-12-20 · LC6 · Road services: deliveries, buses, taxis, patrols · PR #135
 - 2026-12-20 · T-067 · debug.where(): district, street, place and entrance in both languages · PR #134
 - 2026-12-20 · TW9 · Tidewell's town comes alive: counters, repair, food, wake-up, seats, wildlife lifecycle · PR #133
