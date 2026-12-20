@@ -152,6 +152,41 @@ def saves(page, check):
         return [profile.palisade.driveInVisits, profile.stunts];
     }"""), [3, ['driftwood']])
 
+    # With no motel there is no world to carry the starting cash. Inspect the
+    # profile synchronously before a clean autosave can create a world.
+    js("""() => {
+        __neon.importing = true;
+        localStorage.removeItem('neon-coast-save-2');
+        localStorage.setItem('neon-coast-save-1', JSON.stringify({story: 2, jobs: 7}));
+    }""")
+    page.reload(timeout=180000)
+    title()
+    check('legacy profile migrates without a motel', js("""() => {
+        const s = JSON.parse(localStorage.getItem('neon-coast-save-2'));
+        return [__neon.saves.stats.migrated, s.v, s.world, s.jobs, s.bankroll];
+    }"""), [True, current_version, None, 7, 0])
+    check('Continue at start records the grant and jobs before the first snapshot', js("""() => {
+        const g = __neon;
+        document.querySelector('#go').click();
+        const s = JSON.parse(localStorage.getItem('neon-coast-save-2'));
+        return [g.player.pos.x, g.player.pos.z, g.stats.jobs, g.money, g.save.bankroll,
+                s.jobs, s.bankroll, s.world];
+    }"""), [-10, 67, 7, 150000, 1, 7, 1, None])
+    page.wait_for_function('!__neon.saves.unsafe()')
+    check('first foot save keeps jobs and spent balance', js("""() => {
+        const g = __neon;
+        g.money = 12617;
+        const ok = g.saves.manual().ok;
+        const s = JSON.parse(localStorage.getItem('neon-coast-save-2'));
+        return [ok, s.jobs, s.world.cash, s.bankroll];
+    }"""), [True, 7, 12617, 1])
+    page.reload(timeout=180000)
+    title()
+    resume()
+    check('second Continue keeps jobs without another grant', js("""[
+        __neon.saves.stats.restored, __neon.stats.jobs, __neon.money, __neon.save.bankroll
+    ]"""), ['foot', 7, 12617, 1])
+
     # Only this navigation should ever load the old motel save.
     js("""() => {
         __neon.importing = true;
@@ -246,7 +281,8 @@ def saves(page, check):
         check(kind + ' survives reload', js('__neon.money'), 4000+amount)
         retry = js(award, [kind, False])
         check(kind + ' retry excludes first bonus', retry[0], amount-250 if kind=='jump' else 0)
-        js("() => { __neon.park.drop(); __neon.paused=false; }")
+        # Keep simulation paused until the next fixture moves us off the photo perch.
+        js("__neon.park.drop()")
 
     # An older shoreline let a stationary Zipfin save in the rock apron.
     js("""() => {
@@ -322,6 +358,43 @@ def saves(page, check):
         if (g.vehicle || b.yaw !== yaw || x < -475.68 || x > -475.66 || z !== -60) return false;
         boats.debug.sim(1/30);
         return b.x === x && b.z === z && g.debug.saveNow() && !g.saves.world.boat.helm;
+    }"""))
+
+    # Driftwood's first rental is away when we save, but back at its stand
+    # when the fleet is recreated. Both hulls have the same beam and heading.
+    check('save beside the empty rental stand', js("""() => {
+        const g = __neon, boats = g.boats;
+        boats.drop();
+        const r = boats.rentals.find(b => b.home.x === 31.6 && b.home.z === 164);
+        r.z += 20;
+        boats.resumeAboard({id: 'jetski', x: 31.95, z: 164, yaw: 0, helm: true});
+        const ok = g.debug.saveNow(), w = g.saves.world;
+        return [ok, w.boat.id, w.boat.x, w.boat.z, w.boat.yaw, w.boat.helm];
+    }"""), [True, 'jetski', 31.95, 164, 0, True])
+    page.reload(timeout=180000)
+    title()
+    clear, aligned, stable = js("""() => {
+        const g = __neon, boats = g.boats;
+        document.querySelector('#go').click();
+        g.paused = true;
+        const b = g.vehicle, {x, z} = b;
+        const r = boats.rentals.find(b => b.home.x === 31.6 && b.home.z === 164);
+        const w = JSON.parse(localStorage.getItem('neon-coast-save-2')).world;
+        const clear = r.x === 31.6 && r.z === 164 && b.type === r.type && b.yaw === r.yaw
+            && Math.abs(x - r.x) >= b.spec.B * 0.96 && Math.abs(x - 31.95) < 1 && z === 164;
+        const aligned = [w.boat, w.pos, g.player.pos].every(p => p.x === x && p.z === z);
+        boats.debug.sim(1/30);
+        return [clear, aligned, b.x === x && b.z === z && r.x === 31.6 && r.z === 164];
+    }""")
+    check('Continue clears the returned rental nearby', clear)
+    check('repaired boat, saved position and player agree before tick one', aligned)
+    check('neither hull moves on the first idle tick', stable)
+    check('moving rental stays in normal physics', js("""() => {
+        const boats = __neon.boats, b = __neon.vehicle;
+        const r = boats.rentals.find(v => v.home.x === 31.6 && v.home.z === 164);
+        r.vx = 2;
+        const p = boats.savedSpot({id: b.type, x: 31.95, z: 164, yaw: 0});
+        return p.x === 31.95 && p.z === 164;
     }"""))
     js("""() => {
         const g = __neon;

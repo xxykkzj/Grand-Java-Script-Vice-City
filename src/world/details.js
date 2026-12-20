@@ -80,8 +80,10 @@ export function addDetails(L, S, N, glows, addWin, signs) {
     }
     // the stair hut: a roof door down to the street (F), lit by a little lamp over the door
     const hx = b.door.x, hz = b.door.z;
-    S.push(box(2.2, 2.6, 2.2, hx, top + 1.3, hz, CREAM), box(2.5, 0.2, 2.5, hx, top + 2.7, hz, b.accent), box(1, 2, 0.08, hx, top + 1, hz + 1.12, '#2b2440'), box(0.12, 0.12, 0.08, hx + 0.36, top + 1.05, hz + 1.17, '#ffd166'));
-    N.push(box(0.5, 0.1, 0.1, hx, top + 2.25, hz + 1.17, '#ffe7b0'));
+    S.push(box(2.2, 2.6, 2.2, hx, top + 1.3, hz, CREAM), box(2.5, 0.2, 2.5, hx, top + 2.7, hz, b.accent),
+      box(1.2, 2.4, 0.04, hx, top + 1.2, hz + 1.11, STEEL),
+      box(1, 2.2, 0.08, hx, top + 1.1, hz + 1.12, '#2b2440'), box(0.12, 0.12, 0.08, hx + 0.36, top + 1.05, hz + 1.17, '#ffd166'));
+    N.push(box(0.5, 0.1, 0.1, hx, top + 2.48, hz + 1.17, '#ffe7b0'));
     P.box(hx, hz, 2.2, 2.2, top + 2.8, 0, top - 0.2);
     S.push(cyl(0.2, 0.2, 0.9, 6, cx + w / 2 - 2.6, top + 0.45, cz - d / 2 + 2.6, STEEL));
 

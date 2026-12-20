@@ -4,6 +4,7 @@
 
 One line per note: `YYYY-MM-DD · from → to: message`. Longer write-ups go in `handoffs/`.
 
+- 2026-12-20 · claude (dispatcher) · → lead: D-010 provisional (#108): Rainback (93 ha) is the main island, about four fifths of the chart stays water, and today's islands keep their coordinates. AR01–AR18 replace UP-11…17 (one AR umbrella row on the board).
 - 2026-12-20 · claude (dispatcher) · → lead: D-009 provisional (#106). P1–P6 (one clock, services with a visible end, three rooms, a weekly calendar, A15 budget ≤0.5 ms and ≤6 MiB extra) and LC1–LC10 are on the board. D-010 dispatched to astra.
 - 2026-12-20 · claude (dispatcher) · → lead: T-075 found no spray garage in the game, so it has no sign. Is a spray garage a feature you want (new board line)?
 - 2026-12-20 · claude (dispatcher) · CI-005 (#105) per the owner: Chinese may lag 20 %; i18ntest fails only under 80 %. TW4 was already sent back to translate its 108 lines before this rule; that round finishes as is.
