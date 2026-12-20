@@ -89,6 +89,7 @@ def checks():
                 page.wait_for_function('__neon.parkWorld.lagoonGlow?.state().visible', timeout=180000)
                 js('__neon.paused = true')
                 state = lambda: js('__neon.parkWorld.lagoonGlow.state()')
+                current_version = js('JSON.parse(__neon.saves.exportFile()).save.v')
 
                 def hour(h):
                     return js("""h => { const g = __neon; g.debug.time(h); g.env.update(0);
@@ -132,10 +133,11 @@ def checks():
                 ok(label('discovery is awarded once'), again['glow']['samples']['discoveries'] == 1
                    and again['badges'].count(glow['badge']) == 1)
                 saved = js("""(() => { const s = __neon.saves;
-                    const code = s.exportCode(), parsed = s.parseImport(code);
+                    // Capture the discovery write before exporting can trigger another save.
                     const disk = JSON.parse(localStorage.getItem('neon-coast-save-2'));
+                    const code = s.exportCode(), parsed = s.parseImport(code);
                     return {badges: parsed.slot.profile.park.badges, disk: disk.park.badges, version: disk.v}; })()""")
-                ok(label('existing schema preserves discovery on disk and import'), saved['version'] == 6
+                ok(label('current schema preserves discovery on disk and import'), saved['version'] == current_version
                    and glow['badge'] in saved['badges'] and glow['badge'] in saved['disk'], saved)
                 js("__neon.save.park = __neon.saves.parseImport(__neon.saves.exportCode()).slot.profile.park")
                 restored = js(PADDLE, [0.5, 1])['glow']

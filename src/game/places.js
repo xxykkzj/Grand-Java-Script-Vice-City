@@ -6,6 +6,7 @@ import { clamp, lerp, damp, angleDelta, pushOut, timeU, PI, reducedMotion } from
 import { makeMarker, ease } from './cutscene.js';
 import { buildRoom, OY, rimU } from './interiors.js';
 import { OUTFITS, SNACKS, BARKS, CAST, VEND, ARMS, ARMS_INTRO } from './story.js';
+import { DRIVE_IN_MENU, PALISADE_LANDMARKS, WAVE86_RADIO_LINES } from './palisadeStory.js';
 import { BRANDS } from '../world/loose.js';
 import { fixHair } from './salon.js';
 import { BUSY } from './playerState.js';
@@ -13,14 +14,27 @@ import { BUSY } from './playerState.js';
 const $ = (id) => document.getElementById(id);
 const USE_HINT = { bar: 'ask Dee for a delivery', wear: 'try on outfits', mart: 'buy a snack', arms: 'browse the blasters' };
 const RIM = { club: '#5a3a8a', bar: '#4a2050', arms: '#2a3a5a' };
-const SHOP_NAME = { mart: 'PELICAN PANTRY 24', arms: 'VOLT & SPARK SUPPLY' };
+const SHOP_NAME = { drivein: 'STARLITE DRIVE-IN KIOSK', mart: 'PELICAN PANTRY 24', arms: 'VOLT & SPARK SUPPLY' };
 const statLine = (o) => `${o.kind === 'throw' ? 'BLAST ' + o.radius + ' M' : 'RANGE ' + o.range + ' M'} · DMG ${o.dmg}${o.burst ? ' ×' + o.burst : o.shots ? ' ×' + o.shots : ''} · ${o.ammo} PER BUY`;
 
 export function createPlaces(game, scene, camera) {
   const { L, player, hud, audio, env, cam, cut, save } = game;
   // the story places and the venues (game/venues.js) share the rings, the walk-in and the way out
   const list = [...Object.values(L.places), ...Object.values(L.venues || {})].filter((p) => !p.hidden), rooms = {};
-  const byKey = (k) => L.places[k] || (L.venues && L.venues[k]);
+  // Outdoor counters use walk-in rings too, without creating rooms or street doors.
+  const counters = {};
+  function counter(key, landmark, who, nx, nz) {
+    const { at: [x, z], y } = PALISADE_LANDMARKS[landmark], color = CAST[who].color;
+    const mark = makeMarker(game.palisadeWorld.group, color);
+    mark.position.set(x, y, z);
+    mark.visible = false;
+    counters[key] = { key, who, x, y, z, nx, nz, color, mark, armed: true };
+  }
+  counter('drivein', 'STARLITE DRIVE-IN KIOSK', 'MILO', 0, -1);
+  counter('observatory', 'WAVE 86 OBSERVATORY', 'ROXY', 1, 0);
+  counter('carmen', 'CASCADA VILLA SOL', 'CARMEN', 0, -1);
+  const outdoor = Object.values(counters);
+  const byKey = (k) => counters[k] || L.places[k] || (L.venues && L.venues[k]);
   // a door faces along (nx, nz): +z for everything on Lumina Boulevard
   const N = (p) => [p.nx ?? 0, p.nz ?? 1];
   const faceYaw = (p) => { const [nx, nz] = N(p); return Math.atan2(nx, nz); };
@@ -108,6 +122,22 @@ export function createPlaces(game, scene, camera) {
     const [who, line] = pool[barkN++ % pool.length];
     return `${who}: “${line}”`;
   };
+
+  let liner = 0;
+  function visitCounter(q) {
+    q.armed = false;
+    const ev = game.story.onEnter(q.key);
+    if (ev) return game.story.J.talkHere(ev.lines, ev.done);
+    if (q.key === 'drivein') return openShop(q.key);
+    if (q.key === 'observatory' && game.story.perk('wave86_sunset')) {
+      game.sunsetCruiser = !game.sunsetCruiser;
+      if (game.sunsetCruiser) {
+        hud.toast('SUNSET CRUISER', WAVE86_RADIO_LINES[liner++ % WAVE86_RADIO_LINES.length]);
+        return;
+      }
+    }
+    hud.toast(CAST[q.who].name, bark(q.key));
+  }
 
   function setInside(p, x, z) {
     const r = p.room = room(p);
@@ -234,7 +264,10 @@ export function createPlaces(game, scene, camera) {
   const el = { box: $('shop'), t: $('shopt'), l: $('shopl'), f: $('shopf') };
   // a venue menu (game/venues.js): { title, items(), pick(item, i), label, foot, greet() }
   const prov = () => (game.venues ? game.venues.menu(shop) : null);
-  const items0 = () => { const v = prov(); return v ? v.items() : shop === 'wear' ? OUTFITS.filter((o) => !o.shop) : shop === 'boutique' ? OUTFITS.filter((o) => o.shop === 'boutique') : shop === 'vend' ? VEND[vend.brand] || VEND.coolwave : shop === 'arms' ? ARMS : SNACKS; };
+  const freeSnacks = DRIVE_IN_MENU.map(o => ({ ...o, price: 0 }));
+  const items0 = () => {
+    if (shop === 'drivein') return game.story.perk('drivein_snacks') ? freeSnacks : DRIVE_IN_MENU;
+    const v = prov(); return v ? v.items() : shop === 'wear' ? OUTFITS.filter((o) => !o.shop) : shop === 'boutique' ? OUTFITS.filter((o) => o.shop === 'boutique') : shop === 'vend' ? VEND[vend.brand] || VEND.coolwave : shop === 'arms' ? ARMS : SNACKS; };
   // a one-off line a story step wants you to buy here (Act II's buy step, game/jobs2.js: { story: true, ... })
   const items = () => { const x = game.story && game.story.shopExtra ? game.story.shopExtra(shop) : null; return x ? [...items0(), x] : items0(); };
   const tryOn = (o) => { if (!o.story) player.model.setOutfit(o); };
@@ -248,7 +281,7 @@ export function createPlaces(game, scene, camera) {
       b.textContent = o.name; s.textContent = o.note;
       pr.textContent = o.story ? '$' + o.price : v ? (o.tag ?? (o.price ? '$' + o.price : '')) : wear ? (save.outfit === o.id ? 'WEARING' : owns(o) ? 'OWNED' : '$' + o.price) : arms && inv.owned[o.id] ? `+${o.ammo} AMMO · $${o.refill}` : '$' + o.price;
       if (wear && o.gift && !owns(o)) s.textContent += ' (' + o.gift + ', or buy it)';
-      if (arms) s.textContent += ` ${statLine(o)}${inv.owned[o.id] ? ` · CARRYING ${inv.ammo[o.id]}` : ''}`;
+      if (arms && !o.story) s.textContent += ` ${statLine(o)}${inv.owned[o.id] ? ` · CARRYING ${inv.ammo[o.id]}` : ''}`;
       if (i === sel) li.className = 'sel';
       // tap / click: the first tap picks, a tap on the picked line buys or wears it
       li.addEventListener('click', () => { if (!shop) return; if (sel === i) buy(); else { sel = i; msg = ''; audio.step(1); if (wear) tryOn(items()[i]); const pv = prov(); if (pv && pv.preview) pv.preview(items()[i]); render(); } });
@@ -338,6 +371,11 @@ export function createPlaces(game, scene, camera) {
       player.pos.set(r.ox + lx, OY + ly, r.oz + lz); return { ly };
     },
     roamCam, frameFitting,
+    // A delivery can finish on the same frame that the player walks into the shop ring.
+    disarmCounters() {
+      const p = game.focus();
+      for (const q of outdoor) if (Math.hypot(p.x - q.x, p.z - q.z) <= 3) q.armed = false;
+    },
     list, enter, talk, putOutside, bark, byKey, openShop, closeShop, render, outside, faceYaw,
     // a place's room (built on first use), and stepping straight into it at room (x, z) (the Spire's lift)
     roomOf: (p) => room(p),
@@ -347,7 +385,7 @@ export function createPlaces(game, scene, camera) {
     openVend(m) { vend = m; game.act.reset(); player.vel.set(0, 0, 0); player.speed = 0; player.yaw = m.yaw + PI; openShop('vend'); },
     get shop() { return shop; },
     // debug / retry helpers
-    warp(key) { const p = byKey(key); if (game.inside) putOutside(...outside(game.inside), faceYaw(game.inside)); p.armed = true; player.pos.set(p.x, 0, p.z); },
+    warp(key) { const p = byKey(key); if (game.inside) putOutside(...outside(game.inside), faceYaw(game.inside)); p.armed = true; player.pos.set(p.x, p.y || 0, p.z); },
     warpInside(key) { const p = byKey(key), r = room(p), m = r.me || r.spawn || [0, r.hz - 2.6]; setInside(p, m[0], m[1]); },
     // walk out of the current room at once (automated checks)
     exit() { const p = game.inside; if (p) putOutside(...outside(p), faceYaw(p)); },
@@ -396,6 +434,16 @@ export function createPlaces(game, scene, camera) {
     update(dt, ctl) {
       const p = game.inside;
       api.fpOn = false;
+      for (const q of outdoor) {
+        const d = Math.hypot(player.pos.x - q.x, player.pos.z - q.z);
+        const active = !p && d < 50 && (q.key !== 'carmen' || game.story.J.done('cliffside_rush'));
+        // Keep the destination clear through a delivery and its closing conversation.
+        q.mark.visible = active && !game.busy && !game.story.active;
+        if (d > 3) q.armed = true;
+        if (!active || d >= 1.7 || game.vehicle || Math.abs(player.pos.y - q.y) > 1.5) continue;
+        if (q.armed && q.mark.visible) visitCounter(q);
+        q.armed = false;
+      }
       if (!p) { fpWas = false; orbit.reset();
         // door rings on the street
         const show = game.busy !== BUSY.CUT && game.busy !== BUSY.DOOR;

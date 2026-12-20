@@ -18,6 +18,7 @@ import * as SM2 from '../world/sawgrassModels2.js';
 import { box, merge } from '../core/util.js';
 import { FAUNA, BW, CLEARING, PICNIC, CHANNELS, SPRING, inSpring, SANDBAR, sandbarE, TIDEPOOLS, CRAB_HOLES, PARK_C, parkBed, parkKind, parkWhere, K } from '../world/park.js';
 import { depthAt } from '../world/sea.js';
+import { LANTERN, linkHit } from '../world/links.js';
 
 const WL = -0.6;
 // part tags (the vertex shader's switch)
@@ -171,8 +172,10 @@ export function createParkFauna(scene, game, parkWorld) {
   for (let k = 0; k < 2; k++) add('turtle', { spring: true, ang: k * PI, x: SPRING.x, z: SPRING.z, y: WL - 2.5, yaw: 0, st: 'swim', t: rnd(8, 20), r: 5 + k * 3 });
   for (const [x, z] of FAUNA.turtlesBay) add('turtle', { home: { x, z }, ang: rnd(0, 6.28), x, z, y: WL - 1.6, yaw: 0, st: 'swim', t: rnd(4, 20), r: 9 });
   // a dolphin pod on its beat round the south of the park; it rides the bow wave of a fast boat
-  const DR = FAUNA.dolphinRoute, DRL = pathLen(DR);
-  const pod = { u: DRL * 0.55, dir: 1, ride: null, rideT: 0, slowT: 0, wantT: 0, leapT: rnd(5, 10), members: [] };
+  // Turn east along the outside of the causeway instead of crossing the East Gate.
+  // Start at the spawn end so the first target doesn't cut straight across the park.
+  const DR = [...FAUNA.dolphinRoute.slice(0, -3), [-706, 391], [-670, 378]], DRL = pathLen(DR);
+  const pod = { u: 2, dir: 1, ride: null, rideT: 0, slowT: 0, wantT: 0, leapT: rnd(5, 10), members: [] };
   const SLOTS = [[2.4, 1.0], [-2.5, 0.2], [3.8, -2.6], [-3.9, -3.4]];
   for (let k = 0; k < 4; k++) pod.members.push(add('dolphin', { k, ob: k * 3.2, ol: (k % 2 ? -1 : 1) * (1.5 + k * 0.7), x: DR[0][0], z: DR[0][1], y: WL - 1, yaw: 0, st: 'swim', t: 0, ph: rnd(0, 6), lp: 0 }));
 
@@ -623,7 +626,7 @@ export function createParkFauna(scene, game, parkWorld) {
   function podStep(dt) {
     const v = game.vehicle, b = v && v.boat && !v.down ? v : null, bsp = b ? Math.max(0, b.speed || 0) : 0;
     const M0 = pod.members, cx = M0.reduce((q, m) => q + m.x, 0) / M0.length, cz = M0.reduce((q, m) => q + m.z, 0) / M0.length;
-    const deep = b && depthAt(b.x, b.z) > 2.2 && Math.hypot(b.x - PARK_C.x, b.z - PARK_C.z) < 650;
+    const deep = b && depthAt(b.x, b.z) > 2.2 && Math.hypot(b.x - PARK_C.x, b.z - PARK_C.z) < 650 && !linkHit(LANTERN, b.x, b.z, 16);
     if (!pod.ride) {
       if (b && deep && bsp > 10) {
         const dd = Math.hypot(b.x - cx, b.z - cz);
@@ -631,7 +634,13 @@ export function createParkFauna(scene, game, parkWorld) {
         if (dd < 150) startRide(b);
         else if (pod.wantT > 5) {
           // they arrive: from behind and off to the side, somewhere you are not looking
-          for (let k = 0; k < 8; k++) { const an = b.yaw + PI + rnd(-1.2, 1.2), x = b.x + Math.sin(an) * 70, z = b.z + Math.cos(an) * 70; if (depthAt(x, z) > 2.5 && unseenFrom(x, z)) { M0.forEach((m, j) => { m.x = x + j; m.z = z + j * 0.7; m.y = WL - 1.2; }); startRide(b); break; } }
+          for (let k = 0; k < 8; k++) {
+            const an = b.yaw + PI + rnd(-1.2, 1.2), x = b.x + Math.sin(an) * 70, z = b.z + Math.cos(an) * 70;
+            if (depthAt(x, z) > 2.5 && !linkHit(LANTERN, x, z, 10) && unseenFrom(x, z)) {
+              M0.forEach((m, j) => { m.x = x + j; m.z = z + j * 0.7; m.y = WL - 1.2; });
+              startRide(b); break;
+            }
+          }
         }
       } else pod.wantT = 0;
     }
@@ -639,7 +648,7 @@ export function createParkFauna(scene, game, parkWorld) {
       const rb = pod.ride, sp = Math.max(0, rb.speed || 0);
       pod.rideT += dt;
       if (sp < 7) pod.slowT += dt; else pod.slowT = 0;
-      if (game.vehicle !== rb || pod.slowT > 3 || depthAt(rb.x, rb.z) < 1.6 || Math.hypot(rb.x - PARK_C.x, rb.z - PARK_C.z) > 750 || pod.rideT > 150) endRide();
+      if (game.vehicle !== rb || pod.slowT > 3 || depthAt(rb.x, rb.z) < 1.6 || Math.hypot(rb.x - PARK_C.x, rb.z - PARK_C.z) > 750 || pod.rideT > 150 || linkHit(LANTERN, rb.x, rb.z, 12)) endRide();
     }
     if (!pod.ride) { pod.u += pod.dir * 4.5 * dt; if (pod.u > DRL - 2 || pod.u < 2) { pod.dir = -pod.dir; pod.u = clamp(pod.u, 2, DRL - 2); } }
     pod.leapT -= dt;
@@ -657,6 +666,12 @@ export function createParkFauna(scene, game, parkWorld) {
       if (pod.ride && d < 6) close++;
       const mv = Math.min(d, spd * dt);
       if (d > 0.01) { m.x += dx / d * mv; m.z += dz / d * mv; }
+      // A wake or the return to the patrol route can approach from either side.
+      const h = linkHit(LANTERN, m.x, m.z, 5);
+      if (h) {
+        const g = LANTERN.segs[h.seg], dl = (h.lat < 0 ? -1 : 1) * (LANTERN.hw + 5) - h.lat;
+        m.x -= g.uz * dl; m.z += g.ux * dl;
+      }
       const want = pod.ride && d < 3 ? pod.ride.yaw : Math.atan2(dx, dz);
       if (d > 0.05 || pod.ride) m.yaw += angleDelta(m.yaw, want) * Math.min(1, dt * 4);
       m.ph += dt * (pod.ride ? 1.9 : 1.3);

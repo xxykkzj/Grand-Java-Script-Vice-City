@@ -12,7 +12,7 @@
 import { clamp, damp, angleDelta, PI, reducedMotion, timeU } from '../core/util.js';
 import { waveAt } from '../world/waves.js';
 import { HZ, HX, PIER, KEY, MPIER, CAUSEWAY, APIER, onLand, onRoad } from '../world/layout.js';
-import { onLinkLand } from '../world/links.js';
+import { onLinkLand, lanternShelter, lanternLadderAt, clearSwimmer } from '../world/links.js';
 import { WL, FLOAT_Y, WADE_MAX, SAFE_D, LIMIT_D, bedAt, depthAt, islandDist, onDeck, pushFromSolids, nearLadder, nearestLand } from '../world/sea.js';
 import { inParkGrid, parkBed, BW_BOXES, BRIDGE } from '../world/park.js';
 import { SPAN_X0, SPAN_X1 } from '../world/causewaySpan.js';
@@ -73,7 +73,7 @@ function traversalWorld(game) {
   return {
     edges, near, refresh, onLand, onDeck, depthAt, onRoad, floatY: FLOAT_Y, swimReachOffset: WL - FLOAT_Y,
     groundAt: (x, z) => P.groundAt(x, z),
-    inBounds: (x, z) => islandDist(x, z) < LIMIT_D - 1,
+    inBounds: (x, z) => islandDist(x, z) < LIMIT_D - 1 || lanternShelter(x, z),
     sealed: (x, z) => (x > APIER.x0 - 1 && x < APIER.x1 + 1 && z > APIER.z0 - 1 && z < APIER.z1 + 1) ||
       (x > SPAN_X0 - 1 && x < SPAN_X1 + 1 && z > CAUSEWAY.z0 - 3 && z < CAUSEWAY.z1 + 3) ||
       (Math.abs(x - BRIDGE.x) < BRIDGE.w / 2 + 1 && z > BRIDGE.z0 && z < BRIDGE.z1),
@@ -176,37 +176,45 @@ export function createSwim(game) {
     S.wet = false; S.mode = 'dry'; S.submerged = false; S.current = 0; S.ladder = null; S.climb = null; S.free = false;
   }
 
-  // ---------------------------------------------------------------- climbing a pier ladder
+  // ---------------------------------------------------------------- climbing a pier or causeway ladder
+  const ladderAt = () => nearLadder(pos.x, pos.z) || lanternLadderAt(pos.x, pos.z);
+  const canClimb = l => (S.mode === 'swim' || (l.nx !== undefined && S.mode === 'wade')) && S.sy > FLOAT_Y - 0.9;
   function startClimb(l) {
-    S.climb = { l, t: 0, x0: pos.x, z0: pos.z, y0: S.sy };
+    S.climb = { l, t: 0, x0: pos.x, z0: pos.z, y0: S.sy, base: S.mode === 'wade' ? S.sy : FLOAT_Y };
     S.mode = 'climb'; P.vel.set(0, 0, 0);
     audio.splash(0.4);
   }
   function stepClimb(dt, cam) {
     const c = S.climb, l = c.l;
     c.t += dt;
-    const yaw = -l.s * PI / 2, hx = l.x + l.s * 0.62;
-    const T0 = 0.55, T1 = T0 + 1.5, T2 = T1 + 0.85;
+    const nx = l.nx ?? l.s, nz = l.nz ?? 0, yaw = Math.atan2(-nx, -nz);
+    const hx = l.x + nx * 0.62, hz = l.z + nz * 0.62;
+    const inset = l.inset ?? (l.rail ? 1.55 : 1.35), tx = l.x - nx * inset, tz = l.z - nz * inset;
+    const y = l.y ?? 0, rail = l.rail ?? 0;
+    const T0 = 0.55, T1 = T0 + 1.5 + (y + rail) * 0.65, T2 = T1 + 0.85;
     P.yaw += angleDelta(P.yaw, yaw) * (1 - Math.exp(-12 * dt));
     P.speed = 0;
     if (c.t < T0) {
       const k = c.t / T0, e = k * k * (3 - 2 * k);
-      pos.x = c.x0 + (hx - c.x0) * e; pos.z = c.z0 + (l.z - c.z0) * e; S.sy = c.y0 + (FLOAT_Y - c.y0) * e;
+      pos.x = c.x0 + (hx - c.x0) * e; pos.z = c.z0 + (hz - c.z0) * e; S.sy = c.y0 + (c.base - c.y0) * e;
       S.pose = blend(S.pose, POSES.tread(S.phase), 8, dt);
     } else if (c.t < T1) {
       const k = (c.t - T0) / (T1 - T0);
-      pos.x = hx; pos.z = l.z; S.sy = FLOAT_Y + (0 - FLOAT_Y) * k;
+      pos.x = hx; pos.z = hz; S.sy = c.base + (y + rail - c.base) * k;
       S.phase += dt * 1.3;
       S.pose = blend(S.pose, POSES.climb(S.phase * 3.2), 12, dt);
-      if (Math.floor(k * 7) !== c.step) { c.step = Math.floor(k * 7); audio.step(0.8); }
+      const step = Math.floor(k * (7 + (y + rail) * 3));
+      if (step !== c.step) { c.step = step; audio.step(0.8); }
     } else if (c.t < T2) {
       const k = (c.t - T1) / (T2 - T1), e = k * k * (3 - 2 * k);
-      pos.x = hx + (l.x - l.s * 1.35 - hx) * e; pos.z = l.z; S.sy = Math.sin(k * PI) * 0.35;
+      pos.x = hx + (tx - hx) * e; pos.z = hz + (tz - hz) * e;
+      S.sy = y + rail * Math.min(1, (1 - k) * 3) + Math.sin(k * PI) * 0.35;
       P.speed = 2.4;
     } else {
-      pos.set(l.x - l.s * 1.35, 0, l.z); P.vel.set(-l.s * 0.5, 0, 0); P.vy = 0; S.sy = 0;
+      pos.set(tx, y, tz); P.vel.set(-nx * 0.5, 0, -nz * 0.5); P.vy = S.vy = 0; S.sy = y;
       S.climb = null; leave(); setCam(cam, false);
-      hud.toast('BACK ON THE PIER', 'DRY LAND');
+      if (l.nx !== undefined) hud.toast('DRY LAND');
+      else hud.toast('BACK ON THE PIER', 'DRY LAND');
       P.onGround = true; P.animate(dt, 0, null);
       return;
     }
@@ -228,8 +236,8 @@ export function createSwim(game) {
     state() { return { wet: S.wet, mode: S.mode, depth: +S.depth.toFixed(2), breath: +S.breath.toFixed(2), stamina: +S.stamina.toFixed(2), submerged: S.submerged, current: S.current, x: +pos.x.toFixed(1), y: +pos.y.toFixed(2), z: +pos.z.toFixed(1), ladder: !!S.ladder, splashes: S.splashes }; },
     interact() {
       if (!S.wet || S.climb) return false;
-      const l = nearLadder(pos.x, pos.z);
-      if (l && S.mode === 'swim' && S.sy > FLOAT_Y - 0.9) { startClimb(l); return true; }
+      const l = ladderAt();
+      if (l && canClimb(l)) { startClimb(l); return true; }
       if (l) { hud.toast('SWIM UP TO THE LADDER', 'COME UP FOR AIR FIRST'); return true; }
       return false;
     },
@@ -259,12 +267,16 @@ export function createSwim(game) {
     // put the courier into the water at (x, z) on the surface (vehicles that sink, the helicopter, tests)
     drop(x, z, vx = 0, vz = 0, y = WL + 0.2) {
       pos.set(x, y - HIP * 0, z); P.vel.set(vx, 0, vz); P.vy = -1; P.onGround = false; P.leap = false;
+      clearSwimmer(pos, true);
+      // A bail at a landfall can still be over dry ground or the islet.
+      if (pos.y < 0 && onLinkLand(pos.x, pos.z)) pos.y = 0;
     },
     // advance one frame. Returns true when it moved the courier (so player.update is skipped).
     update(dt, ctl, cam) {
       L.vault.refresh?.();
       P.vault.release(ctl.up || ctl.jump);
       if (S.climb) { S.wet = true; stepClimb(dt, cam); return true; }
+      if (S.wet) clearSwimmer(pos);
       const x = pos.x, z = pos.z, depth = depthAt(x, z);
       const onPierDeck = onDeck(x, z) && pos.y > -0.3;
       // (a deck or stairs over the marsh: the boardwalk, the outpost's porch ... world/surfaces.js: she stands on it, dry)
@@ -308,9 +320,10 @@ export function createSwim(game) {
       if (wantSprint && S.mode === 'swim') S.stamina = Math.max(0, S.stamina - dt * 0.22 * (game.eat && game.eat.refreshed ? 0.6 : 1)); else S.stamina = Math.min(1, S.stamina + dt * (len > 0 ? 0.12 : 0.28));
 
       // ---- the strong current beyond the safe radius: a drift towards the island, never a wall
-      const d = islandDist(x, z), shelter = !!(game.boats && game.boats.sheltered(x, z));      // by the boat you dived off: no current
+      const d = islandDist(x, z), shelter = game.boats?.sheltered(x, z);
+      const byDeck = lanternShelter(x, z);
       let pushX = 0, pushZ = 0;
-      if (d > SAFE_D && !shelter) {
+      if (d > SAFE_D && !shelter && !byDeck) {
         const over = d - SAFE_D, [cx, cz] = nearestLand(x, z);
         let nx = cx - x, nz = cz - z; const nl = Math.hypot(nx, nz) || 1; nx /= nl; nz /= nl;
         const s = Math.min(1.2 + over * 0.12, 6.5);
@@ -322,10 +335,15 @@ export function createSwim(game) {
       P.vel.x = damp(P.vel.x, tvx, rate, dt); P.vel.z = damp(P.vel.z, tvz, rate, dt);
       pos.x += P.vel.x * dt; pos.z += P.vel.z * dt;
       pushFromSolids(pos, 0.5, S.sy);
-      if (islandDist(pos.x, pos.z) > LIMIT_D && !shelter) {      // the hard limit: held where the current is strongest
-        const [cx, cz] = nearestLand(pos.x, pos.z), ddx = pos.x - cx, ddz = pos.z - cz, dl = Math.hypot(ddx, ddz) || 1;
-        pos.x = cx + ddx / dl * LIMIT_D; pos.z = cz + ddz / dl * LIMIT_D;
+      if (islandDist(pos.x, pos.z) > LIMIT_D && !shelter && !lanternShelter(pos.x, pos.z)) {
+        // Stepping out of the corridor offshore mustn't teleport the swimmer to the island limit.
+        if (byDeck) { pos.x = x; pos.z = z; }
+        else {
+          const [cx, cz] = nearestLand(pos.x, pos.z), ddx = pos.x - cx, ddz = pos.z - cz, dl = Math.hypot(ddx, ddz) || 1;
+          pos.x = cx + ddx / dl * LIMIT_D; pos.z = cz + ddz / dl * LIMIT_D;
+        }
       }
+      clearSwimmer(pos);
       S.speedXZ = Math.hypot(P.vel.x, P.vel.z);
       P.speed = S.speedXZ;
       let turn = 0;
@@ -406,7 +424,8 @@ export function createSwim(game) {
       }
       cam.maxY = S.submerged ? WL - 0.3 : 1e9;
       // a ladder in reach?
-      S.ladder = S.mode === 'swim' && S.sy > FLOAT_Y - 0.9 ? nearLadder(pos.x, pos.z) : null;
+      const ladder = ladderAt();
+      S.ladder = ladder && canClimb(ladder) ? ladder : null;
       if (S.ko > 0) S.ko -= dt;
       return true;
     },

@@ -8,7 +8,7 @@
 import { phases } from '../app/boot.js';
 import * as THREE from 'three';
 import { BERTHS, RENTAL_SITES } from '../vehicles/boatmodels.js';
-import { box, cyl, tint, merge, rng, PI, nightU, reflU } from '../core/util.js';
+import { box, cyl, tint, merge, rng, PI, nightU, reflU, timeU } from '../core/util.js';
 import { KEY, KH, KV, KV_W, KEY_JUNCTIONS, MPIER, KEY_ADS, CHERRY_TREE } from './key.js';
 import { VENUE_DEFS, DOORS } from './layout.js';
 import { kitGeometry } from './kits.js';
@@ -27,7 +27,8 @@ import { quality, texScale, hdr } from '../core/quality.js';
 import { LADDERS, LADDER_GAP } from './sea.js';
 import { footprint, footBox } from './layout.js';
 import { BRIDGE } from './park.js';
-import { waterfrontBuilder, waterfrontCuts, outsideBays, addWaterfrontFurniture, tagWaterfront } from './waterfront.js';
+import { waterfrontBuilder, waterfrontCuts, outsideBays, addWaterfrontFurniture, tagWaterfront,
+  KEY_WALLS, addKeyEdging, bindChannelMarkers } from './waterfront.js';
 
 const W = KEY.x1 - KEY.x0, H = KEY.z1 - KEY.z0;
 const INK = '#1d1630', CREAM = '#fbf7f0', STEEL = '#b9bcc8', ASPH = '#3b3548', WALL_C = '#e9d8c4', COPING = '#27c9bf';
@@ -143,6 +144,7 @@ function keyLampMap(K) {
   const paint = () => {
     g.globalCompositeOperation = 'source-over'; g.fillStyle = '#000'; g.fillRect(0, 0, W, H); g.globalCompositeOperation = 'lighter';
     for (const l of K.lamps) pool(l.x - KEY.x0 + Math.sin(l.yaw) * 1.2, l.z - KEY.z0 + Math.cos(l.yaw) * 1.2, 10, 0.85);
+    for (const l of K.wallLamps) pool(l.x - KEY.x0, l.z - KEY.z0, 9, 0.72);
     const st = K.stadium;
     pool(st.cx - KEY.x0, st.cz - KEY.z0, 60, 0.75, '230,240,255');
     // lit shopfronts and windows spill warm light over the pavement in front of each street face
@@ -518,7 +520,8 @@ export function buildKey(scene, L, renderer, adSigns, plan, parts = { box, cyl, 
 
   // ---------------------------------------------------------------- the seawall round the key (gaps for the causeway and the marina pier)
   {
-    const T = 1.2, TOP = 0.85, C = L.key && { z0: 44, z1: 62 };
+    const T = 1.2, TOP = 0.85;
+    K.wallLamps = [];
     const waterfront = waterfrontBuilder(L, 'key', S, N, g => withWin(g, 0));
     // gap: [a0, a1] left open (the Sawgrass trestle leaves the south wall at the end of Dockside Road); the rocks'
     // random draws are still taken there, so everything placed after the wall keeps its spot
@@ -533,20 +536,10 @@ export function buildKey(scene, L, renderer, adSigns, plan, parts = { box, cyl, 
       const open = (a) => gap && a > gap[0] - 0.6 && a < gap[1] + 0.6;
       for (let a = a0 + 1; a < a1; a += 2.5) if (!open(a) && !cuts.some(r => a > r.a0 - 0.1 && a < r.a1 + 0.1)) S.push(alongX ? bx(0.09, 1, 0.09, a, TOP + 0.5, fixed, CREAM) : bx(0.09, 1, 0.09, fixed, TOP + 0.5, a, CREAM));
       cuts.forEach(waterfront.wall);
-      for (let a = a0; a < a1; a += 3) {
-        const g = new THREE.IcosahedronGeometry(0.9 + r() * 0.8, 0), o = 1.6 + r() * 2;
-        g.scale(1 + r() * 0.5, 0.55, 1 + r() * 0.5); g.translate(alongX ? a + r() : fixed + Math.sign(fixed - KEY.x0 - W / 2 || 1) * o, -0.4, alongX ? fixed + Math.sign(fixed) * o : a + r());
-        const c = ['#9a8f86', '#b0a497', '#857a72'][Math.floor(r() * 3)];
-        if (open(a) || open(a + 1)) { g.dispose(); continue; }
-        S.push(withWin(tint(g, c)));
-      }
+      addKeyEdging(g => S.push(withWin(g)), glows, K.wallLamps, r, pieces, alongX, fixed, a0, a1, gap);
     };
-    const E = KEY.x1 + 0.2, Wx = KEY.x0 - 0.2, N0 = KEY.z0 - 0.2, S0 = KEY.z1 + 0.2;
-    wall(false, E, KEY.z0, C.z0 - 0.3); wall(false, E, C.z1 + 0.3, KEY.z1);
-    wall(false, Wx, KEY.z0, KEY.z1);
-    wall(true, N0, KEY.x0, KEY.x1);
-    wall(true, S0, KEY.x0, MPIER.x0 - 0.2, [BRIDGE.x - BRIDGE.w / 2 - 0.3, BRIDGE.x + BRIDGE.w / 2 + 0.3]); wall(true, S0, MPIER.x1 + 0.2, KEY.x1);
-    addWaterfrontFurniture(waterfront, 'key');
+    for (const run of KEY_WALLS) wall(...run);
+    addWaterfrontFurniture(waterfront, 'key', glows);
     S.push(bx(0.2, 4.4, 0.2, -1013.5, 2.2, 38.6, '#3b3350'), bx(0.2, 4.4, 0.2, -1007.5, 2.2, 38.6, '#3b3350'));
     footprint('sign leg: Mango Grove', -1013.5, 38.6, 0.1); footprint('sign leg: Mango Grove', -1007.5, 38.6, 0.1);
     sign('Mango Grove', -1010.5, 4.6, 38.6, 0, 6.6);
@@ -675,9 +668,16 @@ export function buildKey(scene, L, renderer, adSigns, plan, parts = { box, cyl, 
   glow.commit();
 
   partDone('lights');
+  // The span batches are complete by now. They outlive either island's LOD.
+  const bob = bindChannelMarkers(scene, L.waterfront.causeway);
   return {
     group, groundCanvas: smallCopy(gc), bodyMat,
-    update(cam) { if (group.visible) lampLod(cam); if (L.streetTreeMeshes) L.streetTreeMeshes.lod(cam); cherry.update(cam); },
+    update(cam) {
+      bob(timeU.value);
+      if (group.visible) lampLod(cam);
+      if (L.streetTreeMeshes) L.streetTreeMeshes.lod(cam);
+      cherry.update(cam);
+    },
     setLights(neonK, lit, glassC) { neonMat.color.setScalar((0.5 + neonK * 0.9) * (1 + hdr.neon * neonK)); litU.value = lit; glassU.value.copy(glassC); if (keyShops) keyShops.userData.neonK.value = neonK * 0.9; },
   };
 }

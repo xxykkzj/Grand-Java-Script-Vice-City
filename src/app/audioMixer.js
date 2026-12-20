@@ -36,7 +36,7 @@ export function createAudioMixer(game, { underCover, state }) {
     const pk = game.park ? game.park.music : 0;
     sound.themeK = !game.inside && !spire.on && pier.music > 0.01 ? pier.music : !game.inside && !spire.on && pk > 0.01 ? pk : 1;
     { const ho = game.inside ? homes.themeFor(game.inside.key) : undefined;
-      sound.theme = !game.inside ? (spire.on ? THEME_OF.terrace : pier.music > 0.01 ? 'pier' : pk > 0.01 ? 'park' : 'street') : game.busy === BUSY.ARCADE ? 'arcadeGame' : ho !== undefined ? ho : THEME_OF[game.inside.key] || null; }
+      sound.theme = !game.inside ? (spire.on ? THEME_OF.terrace : pier.music > 0.01 ? 'pier' : pk > 0.01 ? 'park' : game.sunsetCruiser ? 'rooftop' : 'street') : game.busy === BUSY.ARCADE ? 'arcadeGame' : ho !== undefined ? ho : THEME_OF[game.inside.key] || null; }
     sound.marsh = game.park && !game.inside ? game.park.marsh : 0;
     sound.water = homes.water; sound.waves = Math.max(homes.waves, game.inside ? 0 : boats.sound.lap);
     sound.night = nightU.value; sound.wanted = game.wanted;
