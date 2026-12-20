@@ -2,6 +2,7 @@
 
 `date · id · what · where`. Details are in the linked handoff or review; the full history is in git.
 
+- 2026-12-20 · LC5 · One life tick before traffic; no duplicates on pause, skip or reload; debug.life() · PR #140
 - 2026-12-20 · TW13 · Tidewell back inside TW1's performance budget; TW5's routes checked against the live island · PR #139
 - 2026-12-20 · A11 · Lantern Causeway dressing: pull-outs, buoys, lit signs, detail under the leaves · PR #138
 - 2026-12-20 · TW10 · Tidewell's camera, album and maps: 12 pages, five pins, two-line names in Chinese · PR #137
