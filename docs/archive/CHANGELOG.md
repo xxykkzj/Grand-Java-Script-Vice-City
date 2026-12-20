@@ -2,6 +2,7 @@
 
 `date · id · what · where`. Details are in the linked handoff or review; the full history is in git.
 
+- 2026-12-20 · LC9 · Tidewell joins the city week: counters, ferry runs, rain sites, job eligibility · PR #157
 - 2026-12-20 · TW18 · Tidewell's shared labels get their own keys; badges translated one by one · PR #156
 - 2026-12-20 · TW15 · Tidewell landing coverage: buses both ways, falls, old saves, the full story route · PR #155
 - 2026-12-20 · T-074 · The Back Bay walk test: both ways, noon and 22:00, both languages · PR #154
