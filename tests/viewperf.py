@@ -9,6 +9,7 @@ Use --html for a saved build. For a short smoke run use --frames 20 --warmup 10.
 down and up, then approaches the middle of the fade from both directions.
 Add --check-tw1 to check cumulative geometry against the pre-activation survey.
 Use --check-d009 for the LC10 tour and the affected street views' +4 call limit.
+Use --halcyon-before with a pre-T-037 HTML for the D-007 comparison.
 """
 import argparse
 import json
@@ -55,6 +56,10 @@ for direction in ('in', 'out'):
                                        None, 'closed', direction]
 # Keep the original tour and its saved reports compatible unless explicitly requested.
 STANDARD = list(VIEWS)
+HALCYON_WATER = ('halcyon-north', 'halcyon-south')
+for name, z in zip(HALCYON_WATER, (-20, 115)):
+    VIEWS[name] = [22, 'clear', [-390, 0, z], [-390, 2, z, -390, 5, 53]]
+HALCYON_NEAR = {'bridge', 'key-east', 'crown', 'west-wall', *HALCYON_WATER}
 
 # LC10 measured these after the standard tour and the five closed Lagoon noon shots.
 D009_FRONTAGES = {
@@ -271,7 +276,7 @@ def measure(browser, args):
         page.wait_for_function("window.__neon?.debug && document.getElementById('go').offsetParent !== null",
                                timeout=180000)
         device = page.evaluate(INIT, level)
-        if any(name in TW_TOUR for name in args.views):
+        if args.halcyon_before or any(name in TW_TOUR or name in HALCYON_WATER for name in args.views):
             wait_world(page)
         checks = device.pop('checks')
         if checks != [[]] * 6 or errors:
@@ -284,6 +289,9 @@ def measure(browser, args):
             device['seed'] = args.seed
         report['device'][level] = device
         print(level, device, 'placement OK', flush=True)
+        if args.halcyon_before:
+            print(level, 'world memory', page.evaluate('__neon.debug.mem().total'),
+                  'title', page.evaluate("__neon.debug.bootTimes().find(e => e.name === 'titleReady')"), flush=True)
         for name in args.views:
             key = f'{level}/{name}'
             rows = page.evaluate(SAMPLE, [VIEWS[name], args.warmup, args.frames])
@@ -303,7 +311,7 @@ def measure(browser, args):
     return report
 
 
-def compare(before, after):
+def compare(before, after, halcyon=False):
     for field in ('browser', 'device', 'frames', 'warmup', 'views'):
         if before[field] != after[field]:
             raise ValueError(f'incompatible baseline: {field}')
@@ -311,18 +319,19 @@ def compare(before, after):
         raise ValueError('incompatible view order')
     failed = False
     for key, stats in after['results'].items():
-        # COLLAB section 5 gives both tiers the same geometry budget; timings are advisory.
-        limit = 1.1
-        gates = ('calls', 'tris')
-        for metric in ('p50', 'p95', 'js', 'calls', 'tris'):
-            ratio = stats[metric] / before['results'][key][metric]
-            if metric not in gates:
-                print('INFO', key, metric, f'{ratio - 1:+.2%}')
-                continue
-            # Allow floating-point dust at the inclusive +10% boundary.
-            over = not (0 <= ratio <= limit or math.isclose(ratio, limit, rel_tol=1e-9))
-            print('FAIL' if over else 'PASS', key, metric, f'{ratio - 1:+.2%}')
+        for metric in ('calls', 'tris'):
+            base = before['results'][key][metric]
+            delta = stats[metric] - base
+            limit = base * .10
+            if halcyon and key.split('/')[1] in HALCYON_NEAR:
+                limit = min(limit, 4 if metric == 'calls' else 15000)
+            over = delta > limit + 1e-9
+            print('FAIL' if over else 'PASS', key, metric, f'{base:g} → {stats[metric]:g}',
+                  f'({delta:+g}, max +{limit:g})')
             failed |= over
+        for metric in ('p50', 'p95', 'js'):
+            base = before['results'][key][metric]
+            print('INFO', key, metric, f'{base:.2f} → {stats[metric]:.2f} ms')
     return failed
 
 
@@ -337,6 +346,7 @@ if __name__ == '__main__':
     tour.add_argument('--views', nargs='+', choices=[*VIEWS, *TW_TOUR], default=STANDARD)
     tour.add_argument('--tidewell', action='store_true', help='include the full TW1 matrix and fade passes')
     tour.add_argument('--check-d009', action='store_true', help='use LC10 views and cumulative street call limits')
+    tour.add_argument('--halcyon-before', type=Path, help='sample pre-T-037 HTML and current build against D-007')
     parser.add_argument('--check-tw1', action='store_true', help='use TW1 settings and cumulative geometry limits')
     parser.add_argument('--seed', type=int, help='seed procedural variation in each fresh page')
     parser.add_argument('--hardware', action='store_true', help='launch without the SwiftShader flags')
@@ -344,6 +354,13 @@ if __name__ == '__main__':
     parser.add_argument('--out', type=Path)
     parser.add_argument('--baseline', type=Path)
     args = parser.parse_args()
+    if args.halcyon_before:
+        if args.baseline:
+            parser.error('--halcyon-before measures its own baseline')
+        args.views = STANDARD + list(HALCYON_WATER)
+        args.seed = 19 if args.seed is None else args.seed
+        args.warmup = 4 if args.warmup is None else args.warmup
+        args.frames = 6 if args.frames is None else args.frames
     if args.check_tw1:
         if not args.tidewell or args.hardware or (args.width, args.height) != (960, 540) or (
                 args.seed not in (None, 19) or args.frames not in (None, 6) or args.warmup not in (None, 4)):
@@ -371,11 +388,17 @@ if __name__ == '__main__':
     with sync_playwright() as p:
         flags = [flag for flag in ARGS if 'swiftshader' not in flag] if args.hardware else ARGS
         browser = p.chromium.launch(args=flags, executable_path=CHROME if Path(CHROME).exists() else None)
+        if args.halcyon_before:
+            print('Pre-T-037 baseline', flush=True)
+            reference = argparse.Namespace(**vars(args))
+            reference.html = args.halcyon_before
+            baseline = measure(browser, reference)
+            print('Current build', flush=True)
         result = measure(browser, args)
         browser.close()
     if args.out:
         args.out.write_text(json.dumps(result, indent=2) + '\n')
-    failed = compare(baseline, result) if baseline is not None else False
+    failed = compare(baseline, result, bool(args.halcyon_before)) if baseline is not None else False
     if args.check_tw1:
         failed |= check_tw1(result)
     if args.check_d009:

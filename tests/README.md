@@ -26,7 +26,7 @@ executable if it differs from the default `/usr/bin/google-chrome`.
 | Saves, UI and input | `savetest` for slots, imports and migrations, `i18ntest` for language, `cheat` for the console, `camfollow` for camera follow |
 | World, map and directions | `regiontest` for registration, `wheretest` for addresses, `navtest` for GPS, `shopsigns` for shop routing, `signstest` for placed signs, `wayfindingmodels` for sign models |
 | Old Town and Coral Beach | `backrowtest` for Back Avenue 2, `oldtownfix` for collision and lighting, `beach` for beach life, `propstest` for street fixtures |
-| Solano and Halcyon | `solanofix` for island regressions, `bridgetest` for road and water crossings, `midspan` for Act II bridge heights |
+| Solano and Halcyon | `solanofix` for island regressions, `bridgetest` for the span, `midspan` for Act II bridge heights, `halcyontest` for the reclaimed waterfront |
 | Sawgrass | `parktest` for the park and album, `lagoontest` for the park lagoon, `r004fixes` for crossing regressions |
 | Palisade Heights | `palisadetest` for terrain and routes, `palisadeplay` for activities and shops, `palisadefauna` for wildlife and photos, `palisadejobs` for side jobs, `unstuck` for recovery |
 | Lantern Causeway | `lanterntest` for road, lifts and swim exits, `lanternmodels` for the model kit, `marigold` for the evening crossing and keeper's log |
@@ -47,6 +47,23 @@ board entries and the Low and High cost comparison.
 The TW12 milestone runs a longer sequence once, in order. Run
 `tidewelltest`, `tidewellplay`, `tidewellfauna`, `tidewellstory`, `tidewellboats`,
 `tidewellmodels`, `i18ntest`, then `smoke`. The last entry covers the usual smoke run.
+
+## Halcyon waterfront
+
+Run `python tests/halcyontest.py` after building. It checks the new quays,
+the road and foot crossings, pedestrian loops, both water modes, the
+regatta turn, full ambient boat laps, and shoreline saves. It also checks
+submerged wall joins, the district silhouette transitions and the geometry
+budget. Add `--shots <directory>` for Low and High images of both water
+approaches by daylight and in night rain, plus the submerged west wall.
+
+For D-007 acceptance, save the `dist/index.html` blob from the pre-reclamation
+build (`3641024` for HC6) to a separate HTML file. Run
+`python tests/viewperf.py --halcyon-before <file>` to measure that build and
+the current one in the same Chrome session. Both tiers use the standard
+tour plus `halcyon-north` and `halcyon-south`, which are also available through
+`--views`. The six near views enforce +4 calls and +15,000 triangles, with
+the +10% ceiling applied to every sampled view.
 
 ## Cake delivery
 
