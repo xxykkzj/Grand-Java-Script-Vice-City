@@ -10,7 +10,7 @@ from liferooms import APPROACH, WALK
 
 
 # Keep the same clock, districts, crowd pool and boat routes for a whole day.
-DAY = """() => {
+DAY = """stop => {
     const g = __neon, {env, life, debug, boats, camera, player} = g;
     const results = [], check = (label, ok) => results.push([label, !!ok]);
     const dt = 1/20, idle = {throttle: 0, steer: 0, up: false};
@@ -55,6 +55,8 @@ DAY = """() => {
     aim(-470,411);
     const seen = new Set(), initial = debug.life().completed;
     const shelter = g.L.busStops.find(([x,z]) => z === -77.9 && Math.abs(x+75)<=8);
+    const shop = g.L.venues.sunburst.lifeDoor;
+    let clerk, left = false;
     function observe() {
         const {groups,work,borrowed,clock} = debug.life();
         peak.actors = Math.max(peak.actors, borrowed);
@@ -97,8 +99,19 @@ DAY = """() => {
                 Math.hypot(b.x-b.home.x,b.z-b.home.z)<.01) returns[b.type]++;
         });
         observe();
-        if (minute >= 1260 && minute < 1290 && g.peds.peds.some(p=>!p.off &&
-            (p.serviceWalk?.kind==='clerk' || p.routine?.group.plan.kind==='keeper'))) seen.add('home');
+        if (minute >= 1258 && minute < 1290) {
+            const ped = g.peds.peds.find(p=>!p.off && p.serviceWalk?.kind==='clerkHome');
+            if (ped && !clerk) {
+                clerk = ped;
+                left = minute >= 1260 && Math.hypot(ped.x-shop.x,ped.z-shop.z) < 1;
+            }
+            if (left && ped === clerk && ped.v > 0 && Math.hypot(ped.x-shop.x,ped.z-shop.z) > 2)
+                seen.add('home');
+        }
+        if (minute === 1270) {
+            results.push(...stop(['bus', env.tod, clerk]));
+            g.grid.clear();
+        }
         const c = life.clock.tidewell;
         if (minute === 305) check('exchange opens before yard and window', c.exchange && !c.twYard && !c.twWindow);
         if (minute === 335) check('storm clears bidders and leaves the public desk',
@@ -113,18 +126,19 @@ DAY = """() => {
     const {completed} = debug.life();
     for (const kind of ['dawn','chat','shift','night']) check(kind+' completes', completed[kind]>initial[kind]);
     for (const cue of ['steps','covered','line','point','wave']) check('witness '+cue, seen.has(cue));
+    check('clerk leaves the shop on foot after closing', seen.has('home'));
     check('crowd and work limits', peak.actors>0 && peak.actors<=12 && peak.sites<=2 &&
         peak.roles>0 && peak.roles<=3 && peak.plans>0 && peak.plans<=5);
     env.day = 18;
     env.tod = 4.99;
     g.places.putOutside(40,108);
     tick();
-    return {results,peak,starts,returns,home:seen.has('home')};
+    return {results,peak,starts,returns};
 }"""
 
 # LC6/7 reserve the fleet and seed just the last lane segment. Here also inspect
 # the parcel and the changing taxi lamp in the scene, independently of counters.
-STOP = """([id,hour]) => {
+STOP = """([id,hour,clerk]) => {
     const g = __neon, {vehicles, traffic, peds, env, grid} = g, service = traffic.services;
     const state = () => service.snapshot().find(q=>q.id===id);
     const shelter = g.L.busStops.find(([x,z])=>z===-77.9 && Math.abs(x+75)<=8);
@@ -136,12 +150,13 @@ STOP = """([id,hour]) => {
     }[id];
     const car = id==='patrol' ? traffic.police[0] : vehicles.cars.find(c=>c.traffic && c.kind==='car');
     const old = vehicles.cars.map(c=>[c,c.off,c.driven,c.traffic,c.ai]);
-    const crowd = peds.peds.map(p=>[p,p.off,p.x,p.z]);
+    const crowd = peds.peds.filter(p=>p!==clerk).map(p=>[p,p.off,p.x,p.z]);
     const focus = g.focus, dt = 1/30;
+    const taxi = id==='taxi', bus = id==='bus', evening = bus && hour>21;
     // A hidden slot can still have a seated or startled pose. Only a current
     // street walker is eligible to play the waiting passenger.
     const waiting = peds.walkers(0,0,0,Infinity)[0];
-    let t = 0, rider;
+    let t = 0, rider = clerk;
     const results = [], check = (label,ok) => results.push([id+' '+label,!!ok]);
     function step() {
         grid.clear();
@@ -175,8 +190,7 @@ STOP = """([id,hour]) => {
         Object.assign(car.ai,{edge,s,inConn:false,next:null,speed:0,bay:null,
             pts:[[edge.x0,edge.z0],[edge.x1,edge.z1]],len:edge.len,cum:[0,edge.len]});
         Object.assign(car,{x:edge.x0+s*edge.dx,z:edge.z0+s*edge.dz,yaw:Math.atan2(edge.dx,edge.dz),vx:0,vz:0});
-        const taxi = id==='taxi', bus = id==='bus', evening = bus && hour>21;
-        if (taxi || (bus && hour>=7)) {
+        if (taxi || (bus && hour>=7 && !evening)) {
             rider = waiting;
             if (rider) Object.assign(rider,{off:false},taxi ? {x:bay.x+.1,z:bay.z+car.spec.w/2+2.6} :
                 {x:bay.x-car.len*.34+2,z:bay.z-car.spec.w/2-1.8});
@@ -186,18 +200,25 @@ STOP = """([id,hour]) => {
             Math.hypot(o.position.x-car.x,o.position.z-car.z)<.2);
         const kind = bus ? (hour<7?'clerk':'customer') : id;
         const drop = id==='delivery' || (bus && !evening);
-        let still=false,boarding=false,lit=false,dark=false,walking=false,parcel=false;
+        const torso = g.scene.getObjectByName('crowd-torsos');
+        const clothes = ped => [torso.instanceColor, torso.geometry.getAttribute('aColB')]
+            .map(color=>color.array.slice(ped.i*3,ped.i*3+3).join()).join('/');
+        let still=false,boarding=false,lit=false,dark=false,walking=false,parcel=false,reachedStop=false;
+        let morningClothes;
         for (let i=0;i<60*30;i++) {
             step();
             const row = state();
             still ||= row.held && car.ai?.speed<.05 && Math.hypot(car.x-bay.x,car.z-bay.z)<.1;
-            boarding ||= !!rider && !rider.off && rider.serviceWalk?.kind==='boarding';
+            boarding ||= !!rider && !rider.off && rider.v>0 && rider.serviceWalk?.kind==='boarding';
             if (taxi) {
                 lit ||= !row.occupied && lamp(0xffe49b);
                 dark ||= lit && row.occupied && lamp(0x665548);
             }
             const ped = peds.peds.find(p=>!p.off && p.serviceWalk?.kind===kind);
             walking ||= !!ped && ped.v>0;
+            if (ped && kind==='clerk') morningClothes = clothes(ped);
+            if (evening && rider && rider.serviceWalk?.kind==='clerkHome' &&
+                Math.hypot(rider.x-bay.x,rider.z-bay.z)<car.len/2+3) reachedStop = true;
             if (ped && id==='delivery') parcel ||= ped.serviceWalk.gesture==='bag' &&
                 g.scene.children.some(o=>o.isMesh && o.visible && o.material.vertexColors &&
                     Math.hypot(o.position.x-ped.x,o.position.z-ped.z)<.5 && o.position.y>.8);
@@ -207,6 +228,13 @@ STOP = """([id,hour]) => {
         if (drop) check(kind+' walks to Sunburst',walking && service.arrival(kind)?.site===site &&
             service.arrival(kind).day===env.day);
         if (id==='delivery') check('parcel beside moving courier',parcel);
+        if (evening) {
+            check('same clerk reaches the stop',reachedStop);
+            window.lifewalkEveningClothes = rider && clothes(rider);
+        } else if (kind==='clerk') {
+            check('morning and evening clerks wear matching colours',morningClothes &&
+                morningClothes===window.lifewalkEveningClothes);
+        }
         if (taxi || bus && hour>=7) check('same rider walks aboard',boarding && rider.off && state().pickups===q.pickups+1);
         if (taxi) check('roof light dims after pickup',dark);
     } finally {
@@ -238,13 +266,7 @@ CACHE = """() => {
 }"""
 
 
-RETURN_WALK = ('LC follow-up · Sunburst closes at 21:00 without a visible clerk walking back to the 21:10 bus. '
-               'Stage the return walk and boarding using the morning clerk’s colours.')
-SUNBURST_MEMORY = ('LC follow-up · Reduce Sunburst’s unique cached room inventory from 1,480,880 bytes '
-                   'to the D-009 P3 limit of 1,310,720 bytes including staff and props.')
-
-
-def walk(page, touch, zh, check, known):
+def walk(page, touch, zh, check):
     def action(code):
         if not touch:
             page.keyboard.press(code)
@@ -335,14 +357,9 @@ def walk(page, touch, zh, check, known):
 
     check('locale and controls', page.evaluate('[document.documentElement.lang,__neon.input.touchMode]')
           == ['zh-CN' if zh else 'en', touch])
-    report = page.evaluate(DAY)
+    report = page.evaluate(f'() => ({DAY})({STOP})')
     for row in report.pop('results'):
         check(*row)
-    if not report.pop('home'):
-        print('XFAIL', RETURN_WALK, flush=True)
-        known.append(RETURN_WALK)
-    else:
-        check('clerk returns at closing', True)
     print(report)
     door('spinwash', 5.99, False)
     door('spinwash', 6, True)
@@ -356,7 +373,6 @@ def walk(page, touch, zh, check, known):
     stop('patrol', 12)
     stop('taxi', 20)
     door('sunburst', 21, False)
-    stop('bus', 21+10/60)
     visit('spinwash', 21.99, 2, 'pinnedSocks', '粉色 · 两颗星' if zh else 'PINK · TWO STARS',
           '配成一双' if zh else 'REUNITED!')
     door('spinwash', 22, False)
@@ -365,15 +381,11 @@ def walk(page, touch, zh, check, known):
     sizes = page.evaluate(CACHE)
     print('unique room bytes and total', sizes)
     for key, size, cap in zip(['sunburst', 'spinwash', 'mirabel', 'cache'], sizes, [1.25, 1.75, 2, 5]):
-        if key == 'sunburst' and cap*2**20 < size <= 1480880:
-            print('XFAIL', SUNBURST_MEMORY, flush=True)
-            known.append(SUNBURST_MEMORY)
-        else:
-            check(key+' inventory', 0 < size <= cap*2**20)
+        check(key+' inventory', 0 < size <= cap*2**20)
 
 
 def main():
-    results, known = [], []
+    results = []
     with sync_playwright() as p:
         browser = p.chromium.launch(args=ARGS, executable_path=CHROME if Path(CHROME).exists() else None)
         for locale in ['en-US', 'zh-CN']:
@@ -399,7 +411,7 @@ def main():
                         for(let i=0;i<8;i++) { await new Promise(requestAnimationFrame); __neon.debug.skip(); }
                     }""")
                     wait_world(page)
-                    walk(page, touch, locale=='zh-CN', check, known)
+                    walk(page, touch, locale=='zh-CN', check)
                 except Exception as e:
                     check(f'{locale} {mode} interrupted: {e}', False)
                     print(page.evaluate("""() => {
@@ -411,7 +423,7 @@ def main():
                     page.close()
                     check('no page errors '+str(errors), not errors)
         browser.close()
-    print(f'{sum(results)}/{len(results)} passed, {len(known)} known failures')
+    print(f'{sum(results)}/{len(results)} passed')
     if not all(results):
         raise SystemExit(1)
 

@@ -5,7 +5,10 @@ import { angleDelta, box, clamp, merge, segBlocked } from '../core/util.js';
 import { shiftDay } from '../game/cityWeek.js';
 import { disabled } from '../game/damage.js';
 import { pathSite, resolveLifeSites } from '../world/lifeSites.js';
-import { lifeDoorOpen, sunburstClerk, sunburstCustomer } from '../game/lifeRooms.js';
+import { lifeDoorOpen, sunburstClerk, sunburstClose, sunburstCustomer } from '../game/lifeRooms.js';
+
+const EVENING_BUS = 1270, BUS_WINDOW = 5, CLERK_WAIT_UNTIL = 21.75;
+const CLERK_DWELL_EXTENSION = 25;
 
 const PLANS = [
   { id: 'delivery', type: 'delivery', hours: [7, 10], sites: ['sunburst'], dwell: 6 },
@@ -75,6 +78,7 @@ export function createServices(R, vehicles, grid, game) {
   const walking = new Set(), arrivals = new Map();
   let parcel, roof;
   let lastClock;
+  let clerkReturn, clerkDay;
   const roofOn = new THREE.Color('#ffe49b'), roofOff = new THREE.Color('#665548');
   const point = (x, z) => ({ x, z });
   const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -109,15 +113,18 @@ export function createServices(R, vehicles, grid, game) {
 
   function endWalk(w, arrived) {
     walking.delete(w);
+    if (w === clerkReturn) clerkReturn = null;
     game.peds.endServiceWalk(w.ped, arrived);
     if (arrived) arrivals.set(w.kind, { day: game.env.day, hour: game.env.tod, site: w.site });
     if (w.kind === 'delivery' && parcel) parcel.visible = false;
   }
 
   function advanceWalk(w, dt) {
-    const { ped: p, path, car } = w, target = path[w.index];
+    const { ped: p, path, car } = w;
     if (p.off || p.flee > 0 || p.evtLock || (w.member && p.routine !== w.member) ||
         (car && (car.off || car.sink || car.driven || car.jacking || disabled(car)))) return 'blocked';
+    const target = path[w.index];
+    if (!target) return 'arrived';
     if (distance(p, target) < 0.06) return ++w.index === path.length ? 'arrived' : 'walking';
     const yaw = Math.atan2(target.x - p.x, target.z - p.z);
     const step = Math.min(distance(p, target), 2.35 * dt);
@@ -166,12 +173,38 @@ export function createServices(R, vehicles, grid, game) {
     startWalk(kind, ped, path, car, bay.site);
   }
 
+  function stageClerk(clock, bus) {
+    if (clerkDay === clock.day || clock.hour < sunburstClose ||
+        clock.hour * 60 >= EVENING_BUS + BUS_WINDOW) return;
+    const site = pathSite(sites, game.districts, 'sunburst');
+    if (!site || !nearby(site.door)) return;
+    const bay = berth(bus, site);
+    if (!bay) return;
+    if (bay.clerkPath === undefined) {
+      const door = kerbDoor(bus, vehicles.VTYPES.bus, bay);
+      // Wait behind the kerb where the clerk cannot obstruct the pull-in.
+      const wait = point(door.x, door.z + bay.edge.dx * 1.25);
+      const inbound = sunburstPath(wait);
+      bay.clerkPath = inbound && solidFree(wait, door) ? [...inbound.reverse(), wait] : null;
+    }
+    if (!bay.clerkPath) return;
+    const [start, ...path] = bay.clerkPath;
+    const ped = game.peds?.serviceActor(start, sunburstClerk);
+    if (!ped) return;
+    ped.yaw = Math.atan2(path[0].x - ped.x, path[0].z - ped.z);
+    clerkReturn = startWalk('clerkHome', ped, path, null, site.id);
+    clerkDay = clock.day;
+  }
+
   function presentWalks(dt, jumped) {
     for (const w of walking) {
       if (w.kind === 'boarding') continue;
+      const home = w.kind === 'clerkHome';
       const interrupted = jumped || game.inside || game.busy || game.wanted >= 2 ||
+        (home && (game.env.day !== clerkDay || game.env.tod >= CLERK_WAIT_UNTIL)) ||
         !nearby(w.ped) || !pathSite(sites, game.districts, w.site);
       const state = interrupted ? 'blocked' : advanceWalk(w, dt);
+      if (home && state === 'arrived') { w.ped.v = 0; continue; }
       if (state !== 'walking') { endWalk(w, state === 'arrived'); continue; }
       if (w.kind === 'delivery') {
         const p = w.ped;
@@ -286,14 +319,15 @@ export function createServices(R, vehicles, grid, game) {
     // Start the two commuter runs at Sunburst around the advertised times.
     if (plan.id === 'bus') {
       const minute = clock.hour * 60;
-      const trip = [410, 1270].find(m => Math.abs(minute - m) < 5);
+      const trip = [410, EVENING_BUS].find(m => Math.abs(minute - m) < BUS_WINDOW);
       if (trip && plan.trip !== clock.day * 1440 + trip) {
         plan.trip = clock.day * 1440 + trip;
         plan.index = 0;
       }
     }
+    const index = plan.id === 'bus' && clerkReturn ? 0 : plan.index;
     for (let i = 0; i < plan.sites.length; i++) {
-      const id = plan.sites[(plan.index + i) % plan.sites.length];
+      const id = plan.sites[(index + i) % plan.sites.length];
       const site = pathSite(sites, game.districts, id);
       if (!site || !nearby(site.stop || site.door)) continue;
       const bay = berth(plan, site);
@@ -308,7 +342,10 @@ export function createServices(R, vehicles, grid, game) {
     presentWalks(dt, lastClock !== undefined && Math.abs(now - lastClock) > 0.05 + dt / 60);
     lastClock = now;
     const dispatch = elapsed >= dispatchAt;
-    if (dispatch) dispatchAt = elapsed + 0.5;
+    if (dispatch) {
+      dispatchAt = elapsed + 0.5;
+      if (!game.inside && !game.busy && game.wanted < 2) stageClerk(clock, plans[1]);
+    }
     for (const plan of plans) {
       const owner = shiftDay(clock, ...plan.hours), c = plan.car;
       if (dispatch) plan.demand = null;
@@ -369,18 +406,22 @@ export function createServices(R, vehicles, grid, game) {
     return ped || (bay.site === 'mirabel' ? crowd?.walkers(bay.x, bay.z, 3, 17)[0] : null);
   }
 
-  function board(plan, bay, end) {
+  function board(plan, bay, end, remaining, walk = null) {
     const crowd = game.peds;
-    const rider = plan.id === 'taxi' ? wave(bay) : crowd.walkers(end.x, end.z, 1, 7)[0];
-    if (!crowd.canBoard(rider)) return;
+    const rider = walk?.ped ?? (plan.id === 'taxi' ? wave(bay) : crowd.walkers(end.x, end.z, 1, 7)[0]);
+    if (!crowd.canBoard(rider, walk)) return;
     const path = footPath(rider, end);
     const meters = path?.reduce((total, p, i) => total + distance(i ? path[i - 1] : rider, p), 0);
-    if (!path || meters > (plan.dwell - 0.45) * 2.35) return;
+    if (!path || meters > (remaining - 0.45) * 2.35) return;
     const member = rider.routine;
     plan.rider = { ped: rider, member, hold: member?.hold };
     if (member) member.hold = Infinity;
     plan.boarding = startWalk('boarding', rider, path, plan.car, bay.site);
     plan.boarding.member = member;
+    if (walk) {
+      walking.delete(walk);
+      clerkReturn = plan.boarding;
+    }
   }
 
   function nextStop(plan, reason) {
@@ -424,6 +465,17 @@ export function createServices(R, vehicles, grid, game) {
     }
     const d = bay.s - ai.s;
     if (d > 0.001 || ai.speed > 0.05) return Math.min(5, Math.sqrt(Math.max(0, d) * 8));
+    const minute = game.env.tod * 60;
+    const collectsClerk = plan.id === 'bus' && bay.site === 'sunburst' && clerkReturn?.kind === 'clerkHome' &&
+      minute >= EVENING_BUS - BUS_WINDOW;
+    const clerkAtStop = collectsClerk && clerkReturn.index === clerkReturn.path.length;
+    if (collectsClerk && (minute < EVENING_BUS || !clerkAtStop) &&
+        (ai.bay.commuterWait ?? 0) < CLERK_DWELL_EXTENSION) {
+      // The walk can outlast the gap between closing and pickup. Keep the
+      // boarding dwell available for when the clerk reaches the kerb.
+      ai.bay.commuterWait = (ai.bay.commuterWait ?? 0) + dt;
+      return 0;
+    }
     if (!ai.bay.presentation && dt > 0 && game.peds && plan.id !== 'patrol') {
       ai.bay.presentation = true;
       const door = kerbDoor(plan, c.spec, bay);
@@ -431,13 +483,16 @@ export function createServices(R, vehicles, grid, game) {
         const hour = game.env.tod;
         if (hour >= 6.6 && hour < 7) dropOff(c, bay, door, 'clerk');
         else if (lifeDoorOpen('sunburst', hour)) dropOff(c, bay, door, 'customer');
-        board(plan, bay, door);
+        if (!collectsClerk) board(plan, bay, door, ai.bay.remaining);
       }
       if (plan.id === 'delivery') dropOff(c, bay, door, 'delivery');
       if (plan.id === 'taxi') {
         plan.occupied = false;
-        board(plan, bay, door);
+        board(plan, bay, door, ai.bay.remaining);
       }
+    }
+    if (clerkAtStop && minute >= EVENING_BUS && dt > 0 && !plan.boarding) {
+      board(plan, bay, kerbDoor(plan, c.spec, bay), ai.bay.remaining, clerkReturn);
     }
     if (plan.boarding && dt > 0) {
       const state = advanceWalk(plan.boarding, dt);
