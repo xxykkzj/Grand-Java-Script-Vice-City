@@ -4,12 +4,17 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      test:
+        description: 'One test name without .py (leave empty for all)'
+        type: string
+        required: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.test || 'all' }}
   cancel-in-progress: true
 
 env:
@@ -19,12 +24,59 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    outputs:
+      matrix: ${{ steps.select.outputs.matrix }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
+      - name: Select headless tests
+        id: select
+        env:
+          REQUESTED_TEST: ${{ inputs.test }}
+        shell: bash
+        run: |
+          node --input-type=module <<'JS' >> "$GITHUB_OUTPUT"
+          // common.py is a helper. boottimes and viewperf need real GPUs or a local baseline.
+          // npm_dependencies covers Node subprocesses importing project packages.
+          const tests = [
+            { test: 'backrowtest' },
+            { test: 'beach' },
+            // bridgetest.py:62 can time out in wait_for_function on slow runners.
+            { test: 'bridgetest', 'continue-on-error': true },
+            { test: 'camfollow' },
+            { test: 'carflicker' },
+            { test: 'cheat' },
+            { test: 'driverslots' },
+            { test: 'heroalloc', npm_dependencies: true },
+            { test: 'herotest', npm_dependencies: true },
+            { test: 'i18ntest', npm_dependencies: true },
+            { test: 'jettytest' },
+            { test: 'lagoontest' },
+            { test: 'lanternmodels', npm_dependencies: true },
+            { test: 'lanterntest' },
+            { test: 'navtest' },
+            { test: 'palisadefauna' },
+            { test: 'palisadeplay' },
+            { test: 'palisadetest' },
+            { test: 'parktest' },
+            { test: 'popin' },
+            { test: 'postviews' },
+            { test: 'propstest' },
+            { test: 'savetest' },
+            { test: 'shadowviews' },
+            { test: 'smoke' },
+            { test: 'solidpairs', npm_dependencies: true },
+            { test: 'vaulttest' },
+            { test: 'waterfronttest', npm_dependencies: true },
+          ];
+          const name = process.env.REQUESTED_TEST.trim();
+          const include = name ? tests.filter(t => t.test === name) : tests;
+          if (!include.length) throw new Error('Unknown headless test name');
+          console.log('matrix=' + JSON.stringify({ include }));
+          JS
       - run: npm ci
       - name: Check the English string index
         shell: bash
@@ -49,53 +101,7 @@ jobs:
     continue-on-error: ${{ matrix['continue-on-error'] == true }}
     strategy:
       fail-fast: false
-      matrix:
-        # common.py is a shared helper. boottimes.py profiles real GPUs.
-        # viewperf.py needs a same-machine baseline for regression gating.
-        test:
-          - backrowtest
-          - beach
-          - bridgetest
-          - camfollow
-          - carflicker
-          - cheat
-          - driverslots
-          - heroalloc
-          - herotest
-          - i18ntest
-          - jettytest
-          - lagoontest
-          - lanternmodels
-          - lanterntest
-          - navtest
-          - palisadefauna
-          - palisadeplay
-          - palisadetest
-          - parktest
-          - popin
-          - postviews
-          - propstest
-          - savetest
-          - shadowviews
-          - smoke
-          - solidpairs
-          - vaulttest
-          - waterfronttest
-        include:
-          - test: bridgetest
-            # bridgetest.py:62 can time out in wait_for_function on slow runners.
-            continue-on-error: true
-          # These tests import npm packages in their Node subprocesses.
-          - test: heroalloc
-            npm_dependencies: true
-          - test: herotest
-            npm_dependencies: true
-          - test: lanternmodels
-            npm_dependencies: true
-          - test: solidpairs
-            npm_dependencies: true
-          - test: waterfronttest
-            npm_dependencies: true
+      matrix: ${{ fromJSON(needs.build.outputs.matrix) }}
     env:
       CHROME: /usr/bin/google-chrome
       PYTHONUNBUFFERED: '1'

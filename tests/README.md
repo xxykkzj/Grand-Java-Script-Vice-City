@@ -27,5 +27,12 @@ wrote. The bridge check remains visible and can fail without blocking the run
 because it can time out on slow runners.
 
 Open **Actions → Headless tests**. Select an existing run and choose **Re-run
-jobs**, or choose **Run workflow** and select a branch for a fresh run once the
-workflow is on the default branch.
+jobs**, or choose **Run workflow** and select a branch. Leave **test** blank
+for the full matrix or enter one exact name without `.py`, such as `parktest`.
+The latter runs the shared build and just that test. Unknown names fail the build.
+Pull requests always run the full matrix.
+
+The build job defines the test list and per-test settings. Set
+`npm_dependencies: true` for a test that imports project packages in a Node
+subprocess, including indirectly through tools like the string extractor.
+Each test job starts with a fresh checkout and the built HTML.
