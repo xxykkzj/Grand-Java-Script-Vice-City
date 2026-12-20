@@ -17,7 +17,8 @@ import { hdr } from '../core/quality.js';
 import { createGlow } from './glow.js';
 import { footprint, onLand } from './layout.js';
 import { wetDeckMaterial } from './wetDeck.js';
-import { LANTERN, LANTERN_KEY, LANTERN_LADDERS, LINKS, BASCULE_MAX_LIFT, BASCULE_STUNT_MIN, BASCULE_RAMP_MAX, pointAt, profileY, linkHit, linkDist, linkWet } from './links.js';
+import { LANTERN, LANTERN_KEY, LANTERN_LADDERS, LINKS, BASCULE_MAX_LIFT, BASCULE_STUNT_MIN, BASCULE_RAMP_MAX, pointAt, profileY, linkHit, linkDist, linkWet, bridgeStop } from './links.js';
+import { createKeeperLog } from '../ui/keeperLog.js';
 import * as LM from './lanternModels.js';
 
 const LIFT_T = 6, WARN_T = 2.5, HOLD_T = 5, HORN_T = 8, BOAT_RANGE = 70;
@@ -25,6 +26,15 @@ const GATE_T = 1.1, GATE_UP = 1.40;      // barrier arm lowering/raising time (s
 const CALL_RANGE = 40;
 // End at the old approach cutoff so the dissolve never brings the whole detail group into a far view.
 const SIL_IN = 260, SIL_OUT = 300;
+
+// Model swap point: metres, deck-level origin at the lectern base, reader on -Z.
+function keeperLecternModel() {
+  return { solid: merge([
+    box(0.24, 0.95, 0.24, 0, 0.475, 0, '#704532'),
+    box(0.82, 0.10, 0.55, 0, 0.95, 0, '#9e6646', -0.28),
+    box(0.59, 0.055, 0.38, 0, 1.025, 0, '#f4dfae', -0.28),
+  ]), anchors: { read: [0, 0, -0.85] } };
+}
 
 // Complementary 4x4 masks keep the depth buffer opaque against the sea. Fade both ways so even the
 // parts of the towers that stick out of their horizon boxes disappear gradually.
@@ -213,11 +223,19 @@ export function buildLantern(scene, L) {
     }
   }
   // ---- Lantern Key: the islet, the diner, the lookout
+  let logSpot;
   {
     const K = LANTERN_KEY;
     place(LM.isletGround(1, K.rx, K.rz), K.x, 0, K.z, 0, 0);
     place(LM.tollPlazaDiner(1), K.diner.x, 0, K.diner.z, K.diner.yaw, 0);
-    place(LM.lookout(1), K.lookout.x, 0, K.lookout.z, K.lookout.yaw, 0);
+    const { x, z, yaw } = K.lookout, lookout = LM.lookout(1);
+    place(lookout, x, 0, z, yaw, 0);
+    // The west rail already has a plaque; the matching east bay has space to stand at the book.
+    const c = Math.cos(yaw), s = Math.sin(yaw), deckY = lookout.anchors.deckY;
+    const lectern = keeperLecternModel(), px = x + 1.75 * c + 2.15 * s, pz = z - 1.75 * s + 2.15 * c;
+    place(lectern, px, deckY, pz, yaw, 0);
+    const [rx, ry, rz] = lectern.anchors.read;
+    logSpot = { x: px + rx * c + rz * s, y: deckY + ry, z: pz - rx * s + rz * c };
   }
 
   // ---- the meshes
@@ -288,47 +306,79 @@ export function buildLantern(scene, L) {
   let toastT = 0;
   // a boat lined up with the gap and coming at the deck (or already waiting by it) wants the bridge; one sailing past
   // along the causeway does not
-  const boatsNear = (b, r) => {
+  const boatNear = (b, r) => {
     const B = game && game.boats;
-    if (!B) return false;
+    if (!B) return null;
     const nx = -b.uz, nz = b.ux;
+    let found = null;
     for (const bt of B.boats) {
       if (bt.off || bt.down) continue;
       const dx = bt.x - b.x, dz = bt.z - b.z, along = dx * b.ux + dz * b.uz, across = dx * nx + dz * nz;
       if (Math.abs(along) > b.gap / 2 + 10 || Math.abs(across) > r) continue;
       const toward = -(bt.vx * nx + bt.vz * nz) * Math.sign(across || 1);
-      if (Math.abs(across) < 30 || toward > 0.6) return true;
+      if (Math.abs(across) >= 30 && toward <= 0.6) continue;
+      if (bt.type === 'marigold') {
+        if (b.state === 'closed' && playerOnDeck(b)) continue;
+        return bt;
+      }
+      found ||= bt;
     }
-    return false;
+    return found;
+  };
+  const betweenGates = (b, x, z, margin = 2) => {
+    const h = linkHit(C, x, z, 2);
+    return h && h.s > b.gates[0] - margin && h.s < b.gates[1] + margin;
+  };
+  const playerOnDeck = (b) => {
+    const v = game.vehicle, p = game.player.pos;
+    // Swimmers and craft can be inside the horizontal buffer, below the deck.
+    if (v) return !v.boat && !v.sink && v.y > -0.3 && v.y < 5 && betweenGates(b, v.x, v.z);
+    return p.y > -0.3 && betweenGates(b, p.x, p.z);
   };
   // the deck between the barriers is clear of cars and of you
   const clearOf = (b) => {
-    const zone = (x, z, margin = 2) => { const h = linkHit(C, x, z, 2); return h && h.s > b.gates[0] - margin && h.s < b.gates[1] + margin; };
     if (game) {
       // A swimmer beside a pier is within the traffic buffer but below the deck.
-      if (!game.vehicle && game.player.pos.y > -0.3 && zone(game.player.pos.x, game.player.pos.z)) return false;
+      if (!game.vehicle && playerOnDeck(b)) return false;
       for (const c of game.vehicles.cars) {
         if (c.off) continue;
         // A driver can pull right up to the gate, still six metres short of the hinge.
         // Keep the normal buffer for traffic and long vehicles.
         const atGate = b.driverCall && c === game.vehicle && c.len / 2 < b.s0 - b.gates[0];
-        if (zone(c.x, c.z, atGate ? 0 : 2)) return false;
+        if (betweenGates(b, c.x, c.z, atGate ? 0 : 2)) return false;
       }
     }
     return true;
   };
   const near = (b, r) => { if (!game) return false; const f = game.focus(); return Math.hypot(f.x - b.x, f.z - b.z) < r; };
+  function waitingHorn(b) {
+    if (b.liftCause !== 'marigold' || b.taps === 2 || b.state === 'closed' || b.state === 'closing' || !near(b, 130) || game.inside) return;
+    if (b.taps === 0) {
+      const stopped = game.vehicles.cars.some((car) => {
+        if (car.off || !car.ai || car.ai.speed > 0.35 || Math.hypot(car.x - b.x, car.z - b.z) > 40) return false;
+        const d = bridgeStop(car.x, car.z, Math.sin(car.yaw), Math.cos(car.yaw));
+        return d !== null && d <= 1.5;
+      });
+      if (!stopped) return;
+      b.tapAt = b.clock + 0.38;
+    } else if (b.clock < b.tapAt) return;
+    game.audio.horn(0.42);
+    b.taps++;
+  }
   function stepBridge(b, dt) {
+    b.clock = (b.clock || 0) + dt;
     b.t = (b.t || 0) + dt; b.req = Math.max(0, (b.req || 0) - dt); b.cool = Math.max(0, (b.cool || 0) - dt);
-    const want = b.req > 0 || b.force > 0 || boatsNear(b, BOAT_RANGE);
+    const boat = boatNear(b, BOAT_RANGE), want = b.req > 0 || b.force > 0 || boat;
     if (b.force > 0) b.force -= dt;
     const to = (st) => {
-      if (st === 'closed') b.driverCall = false;
+      if (st === 'closed') { b.driverCall = false; b.boatCall = false; b.liftCause = null; }
       b.state = st; b.t = 0; stats[st] = (stats[st] || 0) + 1;
     };
     switch (b.state) {
       case 'closed':
         if (want && b.cool <= 0) {
+          b.liftCause = boat?.type === 'marigold' ? 'marigold' : boat || (b.req > 0 && b.boatCall) ? 'boat' : b.driverCall ? 'driver' : 'other';
+          b.taps = 0;
           to('warning');
           if (near(b, 160) && game.hud && toastT <= 0) {
             game.hud.toast(b.name + ' · BRIDGE UP', b.driverCall && b.req > 0 ? 'GREEN LIGHT FOR THE LEAP' : 'A BOAT IS COMING THROUGH · WAIT AT THE BARRIER');
@@ -337,7 +387,11 @@ export function buildLantern(scene, L) {
         }
         break;
       case 'warning':
-        if (b.t > WARN_T && clearOf(b)) to('opening');
+        if (boat?.type === 'marigold') b.liftCause = 'marigold';
+        if (b.t > WARN_T && clearOf(b)) {
+          to('opening');
+          api.keeperLog?.record('bridge', b.name, b.liftCause);
+        }
         else if (b.t > 20) { to('closed'); b.cool = 6; stats.cancelled = (stats.cancelled || 0) + 1; }
         break;
       case 'opening':
@@ -353,6 +407,7 @@ export function buildLantern(scene, L) {
         if (b.lift <= 0) { to('closed'); b.cool = 3; }
         break;
     }
+    waitingHorn(b);
     const angle = b.lift * BASCULE_MAX_LIFT;
     for (const lf of b.leaves) lf.pivot.rotation.x = -lf.dir * angle;
     updateSignal(b, angle);
@@ -407,6 +462,7 @@ export function buildLantern(scene, L) {
   function request(b, driver) {
     b.req = HORN_T;
     b.driverCall = driver;
+    b.boatCall = !driver;
     stats.horns = (stats.horns || 0) + 1;
   }
   let prompted = null;
@@ -425,7 +481,7 @@ export function buildLantern(scene, L) {
     const honk = input.wasPressed('KeyB') || (input.touchMode && input.wasPressed('Space'));
     if (!honk && prompted === b) return;
     if (honk) game.audio.horn(1);
-    if (b.state !== 'closed' || b.req > 0 || boatsNear(b, BOAT_RANGE)) return;
+    if (b.state !== 'closed' || b.req > 0 || boatNear(b, BOAT_RANGE)) return;
     if (honk) request(b, true);
     else if (prompted !== b && game.hud) {
       game.hud.toast(b.name, input.touchMode ? 'TAP DRIFT TO CALL THE BRIDGE' : 'B · HONK TO CALL THE BRIDGE');
@@ -444,6 +500,7 @@ export function buildLantern(scene, L) {
     },
     attach(g) {
       game = g;
+      api.keeperLog = createKeeperLog(g, logSpot);
       // districts swaps the whole group for the horizon mesh. Reuse its geometry inside the group
       // only during the overlap, sharing the live horizon uniforms without changing other districts.
       const sil = g.districts.extra.find(e => e.d === api).sil;
@@ -464,6 +521,7 @@ export function buildLantern(scene, L) {
       toastT -= dt;
       if (game) carHorn();
       for (const b of C.bascules) stepBridge(b, dt);
+      api.keeperLog?.update();
     },
     setLights(neonK) { neonMat.color.setScalar((0.5 + neonK * 0.9) * (1 + hdr.neon * neonK)); },
     debug: {
