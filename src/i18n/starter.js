@@ -54,7 +54,7 @@ export default {
   BUY: '购买', DONE: '完成', OWNED: '已拥有', WEARING: '穿戴中', 'WEAR / BUY': '穿戴或购买',
   'Dee is out of syrup and the pier is out of patience.': 'Dee 没糖浆了，码头那边也没耐心了。',
   'Club Prism needs flyers on every corner by showtime.': '开场之前，Club Prism 的传单得发到每个街角。',
-  'Gus has something in the freezer that is not a popsicle.': 'Gus 的冰柜里藏了点东西，反正不是冰棍。',
+  'Gus has something in the freezer that is not an ice pop.': 'Gus 的冰柜里藏了点东西，反正不是冰棍。',
   'FIZZ RUN': '汽水急送', 'PAPER TRAIL': '传单满天飞', 'COLD FEET': '临阵脚软',
   'Pick up the syrup crate from Gus at Pelican Pantry 24': '去 Pelican Pantry 24 找 Gus 取一箱糖浆',
   'Paper the town with Dance-Off flyers': '把舞王争霸赛的传单发遍全城',

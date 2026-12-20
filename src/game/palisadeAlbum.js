@@ -25,7 +25,7 @@ export const PALISADE_ALBUM = [
   page('bridge', 'Across the Channel', 'vista_bridge', 'view', 'north', 'any', 'Frame the viaduct and old town from the north deck.', 'Two shores, one long ribbon of light.'),
   page('skyline', 'Coast to Coast', 'vista_skyline', 'view', 'summit', 'any', 'Face the old town from South Summit Overlook.', 'Room for the whole coast in one frame.'),
 ];
-export const PALISADE_REWARD = { cash: 1500, badge: 'Palisade Naturalist', filter: 'polaroid' };
+export const PALISADE_REWARD = { cash: 1500, badge: 'Palisade Naturalist', filter: 'instant' };
 export const VISTAS = [
   { spot: 'balcony', species: 'vista_sunset', x: 300, y: 32, z: -40 },
   { spot: 'west', species: 'vista_cinema', x: 585, y: 22, z: 14 },

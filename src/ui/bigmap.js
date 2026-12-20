@@ -49,7 +49,7 @@ const DESC = {
   barber: ['Dolly\'s chair: a new cut, colour or facial hair.'],
   realty: ['Brenda Shore sells homes on the coast (listings, tours, keys).'],
   estates: ['Vaughn Castellane sells homes on the coast (listings, tours, keys).'],
-  boats: ['Marisol: runabouts, jet skis, a sport boat, a motor yacht and the airboat. Test rides.'],
+  boats: ['Marisol: runabouts, water scooters, a sport boat, a motor yacht and the airboat. Test rides.'],
   bait: ["Cap'n Rudy: the snorkel vest, Tackle Trivia, saltwater taffy."],
 };
 const AREAS = [
@@ -104,14 +104,14 @@ export function createBigMap(game) {
       out.push(P('home', v.x, v.z, v.name, own ? 'YOURS. Walk into the ring to go home: sleep, shower, the wardrobe.' : `FOR SALE · $${game.homes.priceOf(h).toLocaleString('en-US')} · ask at Coral Keys Realty or Skyline Estates.`, { shape: 'house', dim: !own, hours: h.tier }));
     }
     for (const id in BERTHS) if ((game.save.boats || []).includes(id)) out.push(P('boat', BERTHS[id].ring.x, BERTHS[id].ring.z, `YOUR ${id.toUpperCase()} · BERTH`, 'Step into the ring on the marina pier to go aboard.', { shape: 'anchor' }));
-    for (const s of RENTAL_SITES) { const t = siteType(s); out.push(P('boat', s.ring.x, s.ring.z, `${t === 'airboat' ? 'AIRBOAT' : t === 'kayak' ? 'KAYAK' : 'JET SKI'} RENTAL · ${s.name}`, `$${siteFee(s)} a go. E at the ring.`, { shape: 'anchor', color: t === 'airboat' ? '#ffd166' : t === 'kayak' ? '#ff8a3d' : '#ff9ad5' })); }
+    for (const s of RENTAL_SITES) { const t = siteType(s); out.push(P('boat', s.ring.x, s.ring.z, `${t === 'airboat' ? 'AIRBOAT' : t === 'kayak' ? 'KAYAK' : 'WATER SCOOTER'} RENTAL · ${s.name}`, `$${siteFee(s)} a go. E at the ring.`, { shape: 'anchor', color: t === 'airboat' ? '#ffd166' : t === 'kayak' ? '#ff8a3d' : '#ff9ad5' })); }
     out.push(P('service', L.clinic.x, L.clinic.z, 'SEABREEZE CLINIC', 'Where you wake up after a knock-out (for a bill).', { shape: 'cross' }));
     out.push(P('service', L.station.x, L.station.z, 'COAST PATROL STATION', 'The patrol\'s base. Keep your nose clean round here.', { shape: 'shield', color: '#9fd8ff' }));
     const lm = (k) => LANDMARKS[k].at;
     out.push(P('sight', lm('AFTERGLOW BAR')[0] + 6, lm('AFTERGLOW BAR')[1] - 8, 'SOLSTICE TERRACE · FLOOR 33', 'The roof of the Spire: loungers, the Afterglow Bar, the sunset. Up by the lobby lift.', { shape: 'diamond', hours: 'GUESTS 6:00 TILL 2:00' }));
     out.push(P('sight', WHEEL.x, WHEEL.z, 'STARLIGHT WHEEL', 'The Ferris wheel at the end of Starlight Pier; rides, the candy stand.', { shape: 'diamond', hours: 'RIDES 9:00 TILL 2:00' }));
     out.push(P('sight', CANDY.x, CANDY.z, 'SUGAR TIDE CANDY', 'Cotton candy and treats on Starlight Pier.', { shape: 'diamond', hours: '10:00 TILL 0:30' }));
-    out.push(P('sight', 40, 233, 'DRIFTWOOD PIER', 'The old pier off Coral Beach; jet-ski rentals at its foot.', { shape: 'diamond' }));
+    out.push(P('sight', 40, 233, 'DRIFTWOOD PIER', 'The old pier off Coral Beach; water-scooter rentals at its foot.', { shape: 'diamond' }));
     out.push(P('sight', CHERRY_TREE.x, CHERRY_TREE.z, 'CHERRY DREAM TREE', 'Fernwood Park\'s cherry tree: E by the trunk picks a pair.', { shape: 'tree', color: '#ff9ad5' }));
     if (game.cat) out.push(P('sight', game.cat.spot.x, game.cat.spot.z, 'MARMALADE', 'The alley cat on her windowsill. Pat her (E).', { shape: 'cat', color: '#ffb05a' }));
     out.push(P('sight', L.key.stadium ? L.key.stadium.cx : -790, L.key.stadium ? L.key.stadium.cz : -100, 'SUNBOWL STADIUM', 'Home of the Stingrays.', { shape: 'diamond' }));

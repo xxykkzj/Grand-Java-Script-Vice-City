@@ -27,6 +27,7 @@ import { PALISADE_ALBUM, PALISADE_REWARD, palisadeVistas } from './palisadeAlbum
 import { inPalisade } from '../world/palisade.js';
 const ALBUM = [...SAWGRASS_ALBUM, ...PALISADE_ALBUM];
 import { parkDefaults } from './saves.js';
+import { localText } from '../i18n/i18n.js';
 import { OUTPOST, SUNNY_AT, TOWER, SLALOM, inPark, onBridge, PARK_ZONES, inIdleZone, RELIC, parkBed } from '../world/park.js';
 
 const $ = (id) => document.getElementById(id);
@@ -43,8 +44,15 @@ export const KNOWN = {
 // pages that want something more than subject + action + where + when (the animal must carry this tag too): the gator
 // with a heron standing on it, the raccoon in Sunny's hat. When one of these can be had it wins over the plain page.
 export const NEEDS = { gator_heron_ride: 'rider', raccoon_hat: 'hat' };
-const FILTERS = { vhs: 'saturate(1.5) contrast(1.15) hue-rotate(-8deg)', sepia: 'sepia(0.85) contrast(1.05)', neon: 'saturate(2) hue-rotate(35deg) contrast(1.2) brightness(1.08)', mono: 'grayscale(1) contrast(1.2)', polaroid: 'sepia(0.25) saturate(1.25) contrast(0.92) brightness(1.08)' };
-const filterCss = (f) => FILTERS[f] || (f ? 'saturate(1.3)' : 'none');
+const FILTERS = {
+  vhs: { label: 'VHS', css: 'saturate(1.5) contrast(1.15) hue-rotate(-8deg)' },
+  sepia: { label: 'SEPIA', css: 'sepia(0.85) contrast(1.05)' },
+  neon: { label: 'NEON', css: 'saturate(2) hue-rotate(35deg) contrast(1.2) brightness(1.08)' },
+  mono: { label: 'MONO', css: 'grayscale(1) contrast(1.2)' },
+  instant: { label: 'INSTANT', css: 'sepia(0.25) saturate(1.25) contrast(0.92) brightness(1.08)' },
+};
+const filterCss = (id) => FILTERS[id]?.css || (id ? 'saturate(1.3)' : 'none');
+const filterLabel = (id) => FILTERS[id]?.label || id.toUpperCase();
 const pick = (list) => (Array.isArray(list) && list.length ? list[Math.floor(Math.random() * list.length)] : null);
 
 // Ranger Sunny's look (SUNNY_LOOK in parkLines.js describes her; this is the build): khaki shirt and shorts, a ranger
@@ -318,7 +326,11 @@ export function createPark(game, scene, parkWorld, fauna) {
     PK.album[e.id] = { d: env.day || 1, h: +env.tod.toFixed(2), w: o.where, f: PK.filter || null };
     stats.pages++;
     const reward = grant(e.reward);
-    hud.toast('NEW ALBUM PAGE: ' + String(e.title).toUpperCase(), reward + ' · ' + Object.keys(PK.album).length + ' / ' + ALBUM.length);
+    if (!reward.length) {
+      const label = 'A FINE PHOTO';
+      reward.push(label);
+    }
+    hud.toast('NEW ALBUM PAGE: ' + String(e.title).toUpperCase(), [...reward, `${Object.keys(PK.album).length} / ${ALBUM.length}`]);
     audio.pickup();
     if (SAWGRASS_ALBUM.every(q => PK.album[q.id])) setTimeout(albumComplete, 2600);
     if (PALISADE_ALBUM.every(q => PK.album[q.id]) && !PK.badges.includes(PALISADE_REWARD.badge)) {
@@ -329,7 +341,7 @@ export function createPark(game, scene, parkWorld, fauna) {
     if (api.onPage) api.onPage(e);
   }
   function grant(r) {
-    if (!r || typeof r !== 'object') return 'A FINE PHOTO';
+    if (!r || typeof r !== 'object') return [];
     const out = [];
     if (Number.isFinite(r.cash) && r.cash > 0) { game.money += Math.min(r.cash, 100000); out.push('+$' + Math.round(r.cash).toLocaleString('en-US')); }
     if (typeof r.outfit === 'string') {
@@ -339,9 +351,21 @@ export function createPark(game, scene, parkWorld, fauna) {
       if (o) { if (!save.owned.includes(o.id)) save.owned.push(o.id); out.push('NEW OUTFIT: ' + o.name + ' (AT ZIGZAG THREADS)'); }
       else { const k = 'outfit:' + String(r.outfit).slice(0, 24); if (!PK.badges.includes(k)) PK.badges.push(k); out.push('OUTFIT VOUCHER: ' + String(r.outfit).toUpperCase()); }
     }
-    if (typeof r.filter === 'string') { const f = r.filter.slice(0, 16); if (!PK.filters.includes(f)) PK.filters.push(f); out.push('PHOTO FILTER: ' + f.toUpperCase() + ' (F IN THE ALBUM)'); }
-    if (typeof r.badge === 'string') { const b = r.badge.slice(0, 32); if (!PK.badges.includes(b)) PK.badges.push(b); out.push('BADGE: ' + b.toUpperCase()); }
-    return out.join(' · ') || 'A FINE PHOTO';
+    if (typeof r.filter === 'string') {
+      const f = r.filter.slice(0, 16);
+      if (!PK.filters.includes(f)) {
+        PK.filters.push(f);
+        const label = `PHOTO FILTER: ${filterLabel(f)} (F IN THE ALBUM)`;
+        out.push(label);
+      }
+    }
+    if (typeof r.badge === 'string') {
+      const b = r.badge.slice(0, 32);
+      if (!PK.badges.includes(b)) PK.badges.push(b);
+      const label = `BADGE: ${b.toUpperCase()}`;
+      out.push(label);
+    }
+    return out;
   }
   // the full album: Honorary Ranger, and the album file's own grand prize (ALBUM_COMPLETE_REWARD: cash, an outfit (a
   // voucher badge until it exists), a photo filter, a badge); the Ranger Jacket too if a page has not given it already
@@ -351,7 +375,8 @@ export function createPark(game, scene, parkWorld, fauna) {
     const R0 = ALBUM_COMPLETE_REWARD && typeof ALBUM_COMPLETE_REWARD === 'object' ? ALBUM_COMPLETE_REWARD : { cash: 2500 };
     const got = grant({ ...R0, cash: Number.isFinite(R0.cash) ? R0.cash : 2500 });
     if (OUTFITS.find((o) => o.id === 'ranger') && !save.owned.includes('ranger')) save.owned.push('ranger');
-    hud.toast('ALBUM COMPLETE! HONORARY RANGER', got + ' · VISIT SUNNY');
+    const label = 'VISIT SUNNY';
+    hud.toast('ALBUM COMPLETE! HONORARY RANGER', [...got, label]);
     audio.pickup(); game.persist();
     if (api.onComplete) api.onComplete();
   }
@@ -389,7 +414,9 @@ export function createPark(game, scene, parkWorld, fauna) {
     head.textContent = '';
     const t = document.createElement('b'); t.textContent = 'SAWGRASS KEY + PALISADE PHOTO ALBUM';
     const n = document.createElement('span'); n.textContent = `${have} / ${total} PAGES`;
-    const fl = document.createElement('span'); fl.className = 'af'; fl.textContent = 'FILTER: ' + (PK.filter ? PK.filter.toUpperCase() : 'NONE') + (PK.filters.length ? ' (F)' : '');
+    const fl = document.createElement('span'); fl.className = 'af';
+    fl.append(localText(`FILTER: ${PK.filter ? filterLabel(PK.filter) : 'NONE'}`));
+    if (PK.filters.length) fl.append(' (F)');
     const bd = document.createElement('span'); bd.className = 'ab'; bd.textContent = PK.badges.filter((x) => !x.startsWith('outfit:')).map((x) => '★ ' + x.toUpperCase()).join('  ') || 'NO BADGES YET';
     head.append(t, n, fl, bd);
     grid.textContent = '';
@@ -413,11 +440,17 @@ export function createPark(game, scene, parkWorld, fauna) {
       const w = document.createElement('span'); w.textContent = `${String(e.action || 'any').toUpperCase()} · ${(PARK_ZONES[e.where] || String(e.where || 'anywhere')).toUpperCase()} · ${String(e.when || 'any').toUpperCase()}`;
       const hint = document.createElement('p'); hint.textContent = known ? e.hint : 'Not seen on Sawgrass Key yet. Maybe one day.';
       const note = document.createElement('p'); note.className = 'an'; note.textContent = got ? e.note : '';
-      const rw = document.createElement('span'); rw.className = 'ar'; rw.textContent = 'REWARD: ' + rewardText(e.reward) + (got ? ' · COLLECTED' : '');
+      const rw = document.createElement('span'); rw.className = 'ar';
+      rw.append(rewardText(e.reward));
+      if (got) rw.append(' · ', localText('COLLECTED'));
       info.append(h, w, hint, note, rw);
     }
   }
-  const rewardText = (r) => !r ? '—' : r.cash ? '$' + r.cash : r.outfit ? 'OUTFIT (' + String(r.outfit).toUpperCase() + ')' : r.filter ? 'FILTER (' + String(r.filter).toUpperCase() + ')' : r.badge ? 'BADGE (' + String(r.badge).toUpperCase() + ')' : '—';
+  function rewardText(r) {
+    if (r?.filter && !r.cash && !r.outfit) return localText(`REWARD: FILTER (${filterLabel(r.filter)})`);
+    const prize = r?.cash ? '$' + r.cash : r?.outfit ? 'OUTFIT (' + r.outfit.toUpperCase() + ')' : r?.badge ? 'BADGE (' + r.badge.toUpperCase() + ')' : '—';
+    return localText(`REWARD: ${prize}`);
+  }
   function openAlbum() {
     if (game.busy && game.busy !== BUSY.SCOPE) return false;
     if (S.scope) closeScope();
@@ -640,7 +673,7 @@ export function createPark(game, scene, parkWorld, fauna) {
       frame: () => { const r = frame(); return { any: r.any, label: r.label, page: r.page && r.page.e.id }; },
       snap: () => { snap(); return Object.keys(PK.album); },
       slalomGate: (i) => G[i] && [G[i][0], G[i][1], G[i].yaw],
-      grant,
+      grant: (reward) => grant(reward).join(' · ') || 'A FINE PHOTO',
     },
   };
   return api;

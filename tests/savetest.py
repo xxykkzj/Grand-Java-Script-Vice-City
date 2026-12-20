@@ -104,25 +104,46 @@ def saves(page, check):
         __neon.env.weather, __neon.save.story, __neon.save.homes]"""), [43210, 72, 4, 'rain', 1, ['villa']])
 
     # Load a real v6 slot, then verify the next write upgrades it in place.
-    page.add_init_script("""(() => {
+    page.add_init_script(r"""(() => {
         if (sessionStorage.getItem('six-seeded')) return;
         sessionStorage.setItem('six-seeded', '1');
         const key = 'neon-coast-save-2', slot = JSON.parse(localStorage.getItem(key));
         slot.v = 6;
         delete slot.palisade;
         slot.park.best.slalom = 47.25;
+        const legacyFilter = 'pola\u0072oid';
+        Object.assign(slot.park, {
+            filter: legacyFilter, filters: ['sepia', legacyFilter, 'instant', 'neon'],
+            badges: ['Palisade Naturalist'], rents: 4,
+            album: {
+                heron_flight: {d: 3, h: 6.25, w: 'flats', f: legacyFilter},
+                gator_bask: {d: 2, h: 10.5, w: 'banks', f: 'sepia'}
+            }
+        });
         localStorage.setItem(key, JSON.stringify(slot));
     })()""")
     page.reload(timeout=180000)
     title()
     check('schema 6 loads with empty trials and visits', js('__neon.save.palisade'),
           {'best': {}, 'driveInVisits': 0})
+    park = js('__neon.save.park')
+    check('legacy filter loads selected and unlocked once', [park['filter'], park['filters']],
+          ['instant', ['sepia', 'instant', 'neon']])
+    check('album filter metadata migrates and other progress stays intact',
+          [park['album'], park['badges'], park['rents']], [
+              {'heron_flight': {'d': 3, 'h': 6.25, 'w': 'flats', 'f': 'instant'},
+               'gator_bask': {'d': 2, 'h': 10.5, 'w': 'banks', 'f': 'sepia'}},
+              ['Palisade Naturalist'], 4])
     resume()
     check('schema upgrade retains old records, home and car', js("""() => {
         __neon.saves.write();
         const s = JSON.parse(localStorage.getItem('neon-coast-save-2'));
         return [s.v, s.palisade.best, s.park.best.slalom, s.homes, s.world.vehicle.type];
     }"""), [current_version, {}, 47.25, ['villa'], 'sedan'])
+    check('legacy filter is rewritten with the new ID', js("""() => {
+        const {park} = JSON.parse(localStorage.getItem('neon-coast-save-2'));
+        return [park.filter, park.filters, park.album.heron_flight.f];
+    }"""), ['instant', ['sepia', 'instant', 'neon'], 'instant'])
     check('export keeps cinema visits and unique stunt IDs', js("""() => {
         const g = __neon;
         g.save.palisade.driveInVisits = 3;

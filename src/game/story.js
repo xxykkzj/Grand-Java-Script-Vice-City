@@ -131,7 +131,7 @@ export const MISSIONS = [
   },
   {
     id: 'cold', title: 'COLD FEET', giver: 'mart', reward: 400,
-    blurb: 'Gus has something in the freezer that is not a popsicle.',
+    blurb: 'Gus has something in the freezer that is not an ice pop.',
     intro: [
       ['GUS', 'Skye! Shut the door. Is anyone behind you? Anyone shiny?', 'wide', 'wave'],
       ['SKYE', 'Just a guy asleep in the phone booth. Talk to me, Gus.', 'ots'],
@@ -239,7 +239,7 @@ export const BARKS = {
   barber: ['DOLLY', ['Sit down, sugar. Nobody leaves Fade & Fringe looking the way they came in.', 'Hats off at the door. I need to see what we are working with.', 'A new cut changes your whole walk. Ask anybody on the boulevard.', 'Hairspray is a lifestyle, not a product.']],
   realty: ['BRENDA', ['Coral Keys Realty, where every key opens a door! Usually the right one.', 'Sit, sit. Mind the fan, it has opinions.', 'Location, location, and a balcony. That is the whole business.']],
   estates: ['VAUGHN', ['Skyline Estates. We do not sell homes. We sell views with walls.', 'Mind the model, it took a man four months and most of his patience.', 'The penthouse? Of course. Everyone asks about the penthouse.']],
-  boats: ['MARISOL', ['Welcome to Seaglass Marine. Everything here floats, I checked this morning.', 'Jet skis to sixteen metres of yacht. Your berth is right outside on the pier.', 'Test rides are free. Scratches are not.']],
+  boats: ['MARISOL', ['Welcome to Seaglass Marine. Everything here floats, I checked this morning.', 'Water scooters to sixteen metres of yacht. Your berth is right outside on the pier.', 'Test rides are free. Scratches are not.']],
   bait: ['RUDY', ['Ahoy. Mind the bait fridge, it bites back.', "Forty years on the water and I still can't swim. Ask me how.", 'Tides are up, prices are down. Mostly.']],
   arms: ['ZIZI', ['Goggles on, fingers off the glowy ones.', 'Everything here is certified toy-grade. Mostly.', 'Bangs are for the road, not the boardwalk.', 'It only zaps cars and bins. People just get a fright.']],
 };

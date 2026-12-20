@@ -138,7 +138,7 @@ export function createBoats(game, scene) {
       Sg.push(box(0.9, 1.0, 1.6, x, 0.5, z, '#ff9ad5'), box(1.0, 0.06, 1.7, x, 1.03, z, '#f6f1e7'), box(0.06, 2.4, 0.06, x - 0.4, 1.2, z - 0.75, '#f6f1e7'), box(0.06, 2.4, 0.06, x - 0.4, 1.2, z + 0.75, '#f6f1e7'),
         box(1.3, 0.1, 2.0, x - 0.1, 2.45, z, '#27d8cf'), box(0.3, 0.5, 0.5, x - 0.1, 1.3, z + 0.4, '#ff7a1a'), box(0.3, 0.5, 0.5, x - 0.1, 1.3, z - 0.1, '#ffe14a'));
       N.push(box(0.04, 0.04, 2.0, x + 0.56, 2.38, z, '#ff2bd1'));
-      Bd.add(1.8, 0.5, x + 0.52, 1.75, z, yaw, (c, W, H) => { P.fill(c, W, H, '#1b2a5a'); P.frame(c, W, H, '#ff9ad5', 3); P.text(c, 'ZIPFIN RENTALS', W / 2, H * 0.36, H * 0.32, '#ff9ad5', { italic: true, max: W * 0.92 }); P.text(c, `JET SKIS · $${RENT_FEE} A RIDE`, W / 2, H * 0.74, H * 0.22, '#fff6ec', { max: W * 0.92 }); });
+      Bd.add(1.8, 0.5, x + 0.52, 1.75, z, yaw, (c, W, H) => { P.fill(c, W, H, '#1b2a5a'); P.frame(c, W, H, '#ff9ad5', 3); P.text(c, 'ZIPFIN RENTALS', W / 2, H * 0.36, H * 0.32, '#ff9ad5', { italic: true, max: W * 0.92 }); P.text(c, `WATER SCOOTERS · $${RENT_FEE} A RIDE`, W / 2, H * 0.74, H * 0.22, '#fff6ec', { max: W * 0.92 }); });
     }
     for (const id in BERTHS) {
       const b = BERTHS[id];
@@ -780,7 +780,7 @@ export function createBoats(game, scene) {
   function seatNear() {
     const A = S.aboard; if (!A || game.vehicle) return null;
     const b = A.boat, T = b.spec;
-    if (!T.deck) return null;   // (a jet ski or an airboat: no deck to walk to a seat on)
+    if (!T.deck) return null;   // (a water scooter or an airboat: no deck to walk to a seat on)
     let best = null, bd = 1.3;
     for (const s of T.seats || []) {
       const h = heightAt(T, s.x, s.z, A.ly); if (h === null || (s.fy !== undefined && Math.abs(s.fy - A.ly) > 0.6)) continue;
@@ -1027,7 +1027,7 @@ export function createBoats(game, scene) {
       if (v.spec.kind === 'jetski') out.push(['Space', 'jump']);
       if (v.spec.kind === 'airboat') out.push(['Space', 'horn']);
       if (v === S.test && !S.loan) out.push(['E', `end the test ride (${Math.max(0, Math.ceil(S.testT))} s)`]);
-      else if (v === S.rent && nearRentalReturn(v) >= 0) out.push(['E', v.spec.kind === 'airboat' ? 'return the airboat' : v.spec.kind === 'kayak' ? 'return the kayak' : 'return the jet ski']);
+      else if (v === S.rent && nearRentalReturn(v) >= 0) out.push(['E', v.spec.kind === 'airboat' ? 'return the airboat' : v.spec.kind === 'kayak' ? 'return the kayak' : 'return the water scooter']);
       else out.push(['E', v.spec.deck ? 'leave the helm' : 'get off']);
       out.push(['V', 'camera view']);
       return out;
@@ -1035,7 +1035,7 @@ export function createBoats(game, scene) {
     if (v) return null;
     if (game.swim && game.swim.wet) {
       const b = ladderNear(player.pos.x, player.pos.z); if (b) return [['E', b.spec.deck ? 'climb aboard' : 'climb on'], ...game.swim.hint()];
-      const si = nearSite(); if (si >= 0) { const ty = siteType(RENTAL_SITES[si]); return [['E', `rent ${ty === 'airboat' ? 'an airboat' : ty === 'kayak' ? 'a kayak' : 'a jet ski'} ($${siteFee(RENTAL_SITES[si])})`], ...game.swim.hint()]; }
+      const si = nearSite(); if (si >= 0) { const ty = siteType(RENTAL_SITES[si]); return [['E', `rent ${ty === 'airboat' ? 'an airboat' : ty === 'kayak' ? 'a kayak' : 'a water scooter'} ($${siteFee(RENTAL_SITES[si])})`], ...game.swim.hint()]; }
       return null;
     }
     if (S.aboard) {
@@ -1043,7 +1043,7 @@ export function createBoats(game, scene) {
       const u = useNear(), s = seatNear(), b = S.aboard.boat, p = !u && dryHint(b);
       return [...(u ? [['E', u.hint]] : p ? [['E', 'step ashore']] : []), ...(s ? [['F', 'sit']] : []), ['WASD', 'walk the deck'], ['Space', 'dive in'], ['V', 'camera view']];
     }
-    const si = nearSite(); if (si >= 0) { const ty = siteType(RENTAL_SITES[si]); return [['E', `rent ${ty === 'airboat' ? 'an airboat' : ty === 'kayak' ? 'a kayak' : 'a jet ski'} ($${siteFee(RENTAL_SITES[si])})`]]; }
+    const si = nearSite(); if (si >= 0) { const ty = siteType(RENTAL_SITES[si]); return [['E', `rent ${ty === 'airboat' ? 'an airboat' : ty === 'kayak' ? 'a kayak' : 'a water scooter'} ($${siteFee(RENTAL_SITES[si])})`]]; }
     const r = nearRing(); if (r) return [['E', 'board the ' + r.spec.model]];
     if (player.pos.y > -0.3) { const b = boardable(player.pos.x, player.pos.z); if (b) return [['E', 'board the ' + b.spec.model]]; }
     return null;
