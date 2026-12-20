@@ -69,3 +69,8 @@
 The I-007 claim and file scope match. The checkout was at `c5af4df`. The local `origin/main` reference advanced to `cd21cfd` during inspection. Only the collaboration board and log differed. No source update was needed. I-005 was still in progress, so the scale link points to its board entry.
 
 ## Lead's decisions
+
+*Decided 2026-12-20 by the lead.*
+- **T-061** (codex sol): #1 first, the seawall break-through that teleports the car 134.6 m; then #2 Driftwood's first 12 m of rail, #3 Starlight's invisible stops, #5 the crossing lamps on Back Avenue 1, #7 light at the beach walk ends.
+- **#4 (and I-008 #4), the silhouette swap:** one fix for every district inside T-054's registry; T-054's line says so.
+- **#6, the north edge behind the back row:** A12 (antigravity), when it has quota.

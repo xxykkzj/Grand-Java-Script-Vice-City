@@ -69,3 +69,8 @@
 - **Placement and limits.** Both tiers returned empty lists for footprints, props on roads, doors, beach, parked cars and the park check. No page errors logged in the completed captures. These were targeted browser probes on software rendering. Real-GPU bloom, frame time and the full regression suite were outside this pass.
 
 ## Lead's decisions
+
+*Decided 2026-12-20 by the lead.*
+- **T-062** (codex sol): #2 vaulting through the seawall posts (and the lamp clips), #3 the bandstand eating the skates and the pond carrying a sedan, #1 the Sunbowl car park at night, #5 the campfire in rain, #7 the nav light colours in fog.
+- **#4:** goes with I-007 #4 into T-054.
+- **#6, the empty back lawns:** feeds the I-005 plot tables.

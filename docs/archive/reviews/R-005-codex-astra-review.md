@@ -131,3 +131,13 @@ All 20 comparisons passed. Largest increases were **+0.96% calls** at the High q
 R-005 has the correct claim at `docs/collab/BOARD.md:54` in `cead2dc`. The CI-001 and T-025a-fix entries at lines 52 and 55 still show review despite merges #74 and #75. Reconcile them on the next board pass. Coordinate the matrix additions with the workflow's current owner. The local tracking ref advanced during review. Scope stayed fixed at `7b77528`.
 
 ## Lead's decisions
+
+*Decided 2026-12-20 by the lead.*
+- **T-063** (codex astra): #1, unstuck saving a hull inside the rock boundary, plus #7, the radio preset after a rewind.
+- **T-064** (codex sol):
+  - #3, the Drive-In premiere accepting a noon photo of the back of the screen;
+  - #4, `i18n-extract --check` missing the Palisade dialogue lines;
+  - the workflow's repeated setup.
+- **#2:** done by CI-002 (#85).
+- **#6:** goes into the T-052 brief before step 2. The cake's collision grade has to be frame-rate independent.
+- **#5 (design conflicts between D-006 and D-007):** resolved in TW1, the Tidewell frame slice, before any building. The buoys, the ladders on dry Main Street, the spur through the lunch counter and the reused diner speaker ID go on its checklist.

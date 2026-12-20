@@ -158,3 +158,19 @@ These are street-facing opportunities and residual spaces, ranked by likely bene
 I-005 is present and assigned. The checkout is two commits behind the local `origin/main` reference (`e74b71f`). The diff is confined to the board and collaboration log. No source drift in that comparison. Flag the courier reference and corner intersection for D-005 before any global scaling decision.
 
 ## Lead's decisions
+
+*Decided 2026-12-20 by the lead. This is also D-005's standard.*
+
+1. **Fix the courier, not the houses.** The courier is re-proportioned to **1.80 m** to the top of the cap on skates (the model is scaled; she was 2.11 m). That's **T-059** (codex astra, M). It has to re-verify everything tied to her height: the camera, vault and climb reach (T-029), swim depth, car seats and exit, the boat deck, the doorway checks, photos and the album.
+2. **The standard** (it goes into AGENTS.md when T-059 lands):
+   - courier 1.80 m;
+   - door leaf 2.10–2.20 m (surround 2.40 m);
+   - floor pitch 3.2–3.4 m;
+   - kerb 0.16 m;
+   - one-storey eaves ≥ 3.0 m;
+   - canopy underside ≥ 2.6 m.
+   New models are checked against it before they repeat.
+3. **T-060** (codex sol, S/M):
+   - the low spots: 55 roof-hut doors at 2.00 m, 48 motel panels at 2.05 m, the 1.85 m shed door, the 1.425 m Solano deco canopies;
+   - move the overlapping Halcyon bungalow at (−980, 22) onto the clear Mango Grove plots.
+4. **Empty plots:** the per-district tables feed Tidewell (TW2) and later dressing tasks. No rescale of the main streets.
