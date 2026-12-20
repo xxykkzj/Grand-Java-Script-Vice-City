@@ -472,23 +472,32 @@ export function createBoats(game, scene) {
 
   function sailMarigold(dt) {
     const { tod, day } = env, hour = day * 24 + tod;
-    const seek = lastHour === null || hour < lastHour || hour - lastHour > 0.5;
+    const seek = lastHour === null || hour < lastHour || hour - lastHour > Math.max(0.5, env.clockAdvance + 1e-8);
     lastHour = hour;
-    const b = marigold, returning = tod >= NIGHT, start = returning ? NIGHT : 18;
-    if (!game.started || tod < start) { b.off = true; eveningLeg = null; return; }
-    const mid = returning ? NORTH : SOUTH, hold = mid - WAIT, clear = mid + WAIT + b.len / 2;
-    const planned = clamp((tod - start) * 2, 0, 1) * CROSSING;
-    const newLeg = !eveningLeg || eveningLeg.start !== start || eveningLeg.day !== day;
-    // An uninterrupted wait can outlast the timetable. At the return hour, an inbound
-    // boat still south of the span can turn back without going through an occupied deck.
-    if (!seek && newLeg && returning && eveningLeg?.distance < SOUTH) {
-      eveningLeg = { start, day, distance: CROSSING - eveningLeg.distance, bell: true };
-    } else if (seek || newLeg) {
+    const b = marigold, wantsReturn = tod >= NIGHT, sternClear = WAIT + b.len / 2;
+    if (!game.started || tod < 18) { b.off = true; eveningLeg = null; return; }
+    if (seek || !eveningLeg || eveningLeg.day !== day) {
+      const start = wantsReturn ? NIGHT : 18, mid = wantsReturn ? NORTH : SOUTH;
+      const hold = mid - WAIT, clear = mid + sternClear;
+      const planned = clamp((tod - start) * 2, 0, 1) * CROSSING;
       const distance = planned >= clear ? planned : Math.min(planned, hold);
       eveningLeg = { start, day, distance, bell: distance >= clear };
       b.wk.last = null;
     }
-    const leg = eveningLeg, before = leg.distance, open = DRIFTWOOD.state === 'open';
+    const leg = eveningLeg;
+    if (wantsReturn && leg.start !== NIGHT) {
+      const southOfHold = leg.distance <= SOUTH - WAIT;
+      // Finish clearing the open span before turning. Reversing the route preserves the hull's position.
+      if (southOfHold || leg.distance >= SOUTH + sternClear) {
+        leg.start = NIGHT;
+        leg.distance = CROSSING - leg.distance;
+        leg.bell = southOfHold;
+      }
+    }
+    const returning = leg.start === NIGHT, mid = returning ? NORTH : SOUTH;
+    const hold = mid - WAIT, clear = mid + sternClear;
+    const planned = wantsReturn && !returning ? clear : clamp((tod - leg.start) * 2, 0, 1) * CROSSING;
+    const before = leg.distance, open = DRIFTWOOD.state === 'open';
     let target = Math.max(planned, before);
     if (before < clear) {
       if (open && target >= hold) target = Math.max(target, clear);
