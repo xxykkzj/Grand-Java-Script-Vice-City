@@ -9,7 +9,8 @@ import { shadowTag, shadowStatic } from './shadows.js';
 import { envMaterial, envU } from './envlight.js';
 import { box, cyl, tint, merge, timeU, fogU, FOG_PARS, PI, rng, wetU, rainU, reflU, nightU, glareU } from '../core/util.js';
 import { HX, HZ, PIER, SIGN_NAMES, ADS, EDGE_SIGNS } from './layout.js';
-import { LADDERS, LADDER_GAP, shelfGeometry } from './sea.js';
+import { shelfGeometry } from './sea.js';
+import { DRIFTWOOD_LADDERS, DRIFTWOOD_SIDES, LADDER_GAP } from './driftwood.js';
 import { addEdges, addCauseway } from './edges.js';
 import { tagWaterfront } from './waterfront.js';
 import { wetDeckMaterial } from './wetDeck.js';
@@ -57,7 +58,7 @@ function createLampMap(L) {
   const paint = () => {
     ctx.globalCompositeOperation = 'source-over'; ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
     ctx.globalCompositeOperation = 'lighter';
-    for (const l of L.lamps) if (!l.dead) pool(l.x + Math.sin(l.yaw) * 1.45 + HX, l.z + Math.cos(l.yaw) * 1.45 + HZ, 9.5, 0.8);
+    for (const l of L.lamps) if (!l.dead) pool(l.x + Math.sin(l.yaw) * 1.45 + HX, l.z + Math.cos(l.yaw) * 1.45 + HZ, l.poolRadius ?? 9.5, 0.8);
     for (const b of L.buildings) {
       if (b.hotel) { pool(b.cx + HX, b.z1 + 2.2 + HZ, 5, 0.32, '255,214,160'); continue; }
       const sx = b.cx + b.w * 0.17 + HX, sw = Math.min(b.w * 0.42, 8), z = b.z1 + HZ;
@@ -67,7 +68,10 @@ function createLampMap(L) {
     }
     for (const k in L.places) { const p = L.places[k]; pool(p.x + HX, p.z - 3 + HZ, 5, 0.35, '255,150,220'); }
     // the beach fire pit (only lit at night, like the lamps)
-    if (L.beach) pool(L.beach.fire.x + HX, L.beach.fire.z + HZ, 6.5, 0.75, '255,150,80');
+    if (L.beach) {
+      pool(L.beach.fire.x + HX, L.beach.fire.z + HZ, 6.5, 0.75, '255,150,80');
+      for (const { x, z } of L.beach.walkLights) pool(x + HX, z + HZ, 5, 0.65);
+    }
     // the big neon signs throw a pool of their own colour (High quality)
     if (quality.high && L.neonPools) for (const n of L.neonPools) pool(n.x + HX, n.z + HZ, n.r, n.a, n.rgb);
     data = null;
@@ -339,23 +343,16 @@ export function buildCity(scene0, L) {
   const px = (PIER.x0 + PIER.x1) / 2, plen = PIER.z1 - PIER.z0, pzc = PIER.z0 + plen / 2;
   solid.push(box(12, 0.5, plen, px, -0.25, pzc, '#b98a5e'));
   for (let z = PIER.z0 + 2; z < PIER.z1; z += 4) solid.push(box(11.6, 0.02, 0.18, px, 0.012, z, '#93683f'));
-  for (const sx of [PIER.x0 + 0.15, PIER.x1 - 0.15]) {
-    // the rail opens at each ladder (LADDER_GAP metres either side)
-    const gaps = LADDERS.filter((l) => l.pier === 'a' && (l.s < 0) === (sx < px)).map((l) => l.z).sort((a, b) => a - b);
-    let a0 = PIER.z0;
-    for (const gz of [...gaps, PIER.z1 + LADDER_GAP]) {
-      const a1 = Math.min(gz - LADDER_GAP, PIER.z1);
-      if (a1 > a0 + 0.2) {
-        solid.push(box(0.12, 0.12, a1 - a0, sx, 1.1, (a0 + a1) / 2, '#fbf7f0'));
-        neon.push(box(0.07, 0.07, a1 - a0, sx, 1.2, (a0 + a1) / 2, sx < px ? '#18f0ff' : '#ff2bd1'));
-      }
-      a0 = gz + LADDER_GAP;
+  for (const { x: sx, side, gaps, rails } of DRIFTWOOD_SIDES) {
+    for (const [a0, a1] of rails) {
+      solid.push(box(0.12, 0.12, a1 - a0, sx, 1.1, (a0 + a1) / 2, '#fbf7f0'));
+      neon.push(box(0.07, 0.07, a1 - a0, sx, 1.2, (a0 + a1) / 2, side < 0 ? '#18f0ff' : '#ff2bd1'));
     }
     for (let z = PIER.z0; z <= PIER.z1; z += 5) if (!gaps.some((g) => Math.abs(g - z) < LADDER_GAP + 0.1)) solid.push(box(0.16, 1.1, 0.16, sx, 0.55, z, '#fbf7f0'));
     for (let z = PIER.z0 + 6; z <= PIER.z1; z += 12.5) solid.push(cyl(0.32, 0.32, 4, 6, sx, -2, z, '#6b4a30'));
   }
   // ladders: two steel rails and rungs from under the water up over the deck edge, with grab handles
-  for (const l of LADDERS.filter((k) => k.pier === 'a')) {
+  for (const l of DRIFTWOOD_LADDERS) {
     const sx = l.x + l.s * 0.22, hx = l.x - l.s * 0.35;
     for (const o of [-0.3, 0.3]) {
       solid.push(box(0.07, 3.9, 0.07, sx, -0.75, l.z + o, '#cfd6dd'));

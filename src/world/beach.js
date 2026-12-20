@@ -4,7 +4,7 @@
 //   planBeach(props)       palms in a few groves, umbrellas in rental clusters, towels, the kiosk, the rental
 //                          stand, showers, bins, the fire pit, sandcastles, kayaks ... registered as colliders
 //                          and seats (layout.js calls it while it builds the props grid)
-//   beachGeometry(B, S)    their low-poly geometry, pushed into the city's merged solid mesh (no draw call)
+//   beachGeometry(B, S, N) their low-poly geometry, merged into the city's solid and neon meshes
 //   createBeachFx(...)     the fire pit's flames (one small additive mesh, drawn at night only)
 //   checkBeach(L)          everything on the sand against BEACH_ZONES: [] when nothing stands where it must not
 //
@@ -94,6 +94,9 @@ export function planBeach(props) {
   item('board rack', RENTAL.x - 3.2, RENTAL.z, 1.1); P.box(RENTAL.x - 3.2, RENTAL.z, 2.2, 0.5, 2.2);
   for (const [x, z] of SHOWERS) { item('shower', x, z, 0.7); P.circle(x, z, 0.16, 2.4); }
   for (const [x, z] of BINS) { item('bins', x, z, 0.6); P.box(x, z, 1.2, 0.6, 1.0); }
+  // Starlight already has its own lit arch. Set the other markers outside the boardwalk clearances.
+  B.walkLights = BOARDWALKS.filter((w) => w.x !== APIER.cx).map((w) => item('walk light', w.x + 2.25, w.z1, 0.2));
+  for (const { x, z, r } of B.walkLights) P.box(x, z, r * 2, r * 2, 0.72).tag = 'walk light';
   item('fire pit', FIRE.x, FIRE.z, 1.0, { own: 'fire' }); own(P.circle(FIRE.x, FIRE.z, 0.95, 0.45), 'fire');
   // driftwood logs round the fire: north, east, south, west, each a seat looking at the flames
   for (const [dx, dz] of [[0, -2.3], [2.3, 0], [0, 2.3], [-2.3, 0]]) {
@@ -130,13 +133,17 @@ export function checkBeach(L) {
 
 // ---- geometry: pushed into the city's merged solid mesh -----------------------------------------------------
 const WOOD = '#b98a5a', WOOD2 = '#a2744a', CREAM = '#fbf7f0', SANDC = '#e3c58c';
-export function beachGeometry(B, S) {
+export function beachGeometry(B, S, N) {
   const r = rng(4321);
   // boardwalks across the dunes: planks on two runners
   for (const w of B.walks) {
     for (let z = w.z0 + 0.25; z < w.z1; z += 0.5) S.push(box(2.4, 0.06, 0.42, w.x, 0.05, z, (Math.floor(z * 2) % 2) ? WOOD : WOOD2, 0, (r() - 0.5) * 0.03));
     for (const o of [-1.05, 1.05]) S.push(box(0.12, 0.05, w.z1 - w.z0, w.x + o, 0.02, (w.z0 + w.z1) / 2, '#7a5236'));
     S.push(box(0.12, 0.7, 0.12, w.x - 1.3, 0.35, w.z0 + 0.4, '#7a5236'), box(0.12, 0.7, 0.12, w.x + 1.3, 0.35, w.z0 + 0.4, '#7a5236'));
+  }
+  for (const { x, z } of B.walkLights) {
+    S.push(box(0.28, 0.54, 0.28, x, 0.27, z, '#7a5236'), box(0.4, 0.04, 0.4, x, 0.7, z, '#7a5236'));
+    N.push(box(0.34, 0.14, 0.34, x, 0.61, z, '#ffcf8a'));
   }
   // the Coconut Shack: a pastel hut with a thatched roof, a counter facing the sea, a blender and fruit
   {
