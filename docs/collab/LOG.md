@@ -4,6 +4,7 @@
 
 One line per note: `YYYY-MM-DD · from → to: message`. Longer write-ups go in `handoffs/`.
 
+- 2026-12-21 · claude (dispatcher) · Late night: the living city is complete. LC10 acceptance (#163) found four follow-ups. LC15 (Sunburst memory, #164), LC12 (the evening clerk's walk to the bus, #165) and LC13 (street draws within +4, #166) are merged. LC14 waits for the owner, who needs a mid-range phone to profile on. Nothing is running; still open: TW17 (lead decision), TW19 (pre-release headroom), T-040/T-041/T-037/AR00 (later phases), #113 R-007, the R-008 branch.
 - 2026-12-21 · claude (dispatcher) · → lead: Overtime night (owner: "push TW through"). **Tidewell is complete:**
   - TW chain: TW1–TW16 and TW18 merged, ending with the TW12 acceptance (#144), whose milestone run passed 339/340; TW14 resolved the one failure as test timing.
   - Living city: LC2–LC9 and LC11 merged.
