@@ -15,6 +15,7 @@ import { coarse } from '../ui/touch.js';
 import { createPost } from '../world/post.js';
 import { createEnvLight } from '../world/envlight.js';
 import { createShadows } from '../world/shadows.js';
+import { staticPack } from '../world/staticPack.js';
 import { lampU } from '../world/lamplight.js';
 import { OY } from '../game/interiors.js';
 
@@ -111,7 +112,9 @@ export function createRenderer(canvas) {
   };
   // what casts and receives the sun's shadow on High (materials tagged with world/shadows.js shadowTag), and the
   // blob shadows that fade while it is on
+  const pack = staticPack();
   R.tagScene = (scene) => {
+    for (const _ of pack.finish(pack.prepare(scene))) { /* ready at the title */ }
     shadows.tagScene();
     scene.traverse((o) => { const m = o.material; if (m && !Array.isArray(m) && m.userData.blob != null && !blobs.includes(m)) blobs.push(m); });
   };
@@ -190,13 +193,15 @@ export function createRenderer(canvas) {
     upload.frustumCulled = false;
     for (const attr of buffers) {
       upload.geometry.setAttribute('position', attr);
-      const length = attr.array.length;
-      const chunk = reserved ? 65536 / attr.array.BYTES_PER_ELEMENT : length;
+      const buffer = attr.isInterleavedBufferAttribute ? attr.data : attr;
+      const length = buffer.array.length;
+      const chunk = reserved ? 65536 / buffer.array.BYTES_PER_ELEMENT : length;
       for (let offset = 0; offset < length; offset += chunk) {
         yield 'buffers';
         if (reserved) {
-          attr.addUpdateRange(offset, Math.min(chunk, length - offset));
-          attr.needsUpdate = true;
+          if (offset + chunk >= length) buffers.delete(attr);
+          buffer.addUpdateRange(offset, Math.min(chunk, length - offset));
+          buffer.needsUpdate = true;
         }
         const clear = renderer.autoClear, sort = renderer.sortObjects;
         renderer.autoClear = renderer.sortObjects = false;
@@ -214,19 +219,23 @@ export function createRenderer(canvas) {
   // the registered streams here so later updates use bounded bufferSubData.
   R.reserveGroups = (groups) => {
     for (const root of groups) {
-      const buffers = new Set();
+      const buffers = new Set(), replacements = pack.prepare(root);
       root.traverse(o => {
         if (o.material?.map) renderer.initTexture(o.material.map);
         if (o.geometry) for (const a of Object.values(o.geometry.attributes)) {
-          if (a.array?.byteLength >= 65536) buffers.add(a);
+          if (a.array?.byteLength >= 65536) buffers.add(replacements.get(a)?.attr ?? a);
         }
       });
       for (const _ of warmBuffers(buffers, false)) { /* allocate behind the title */ }
-      streams.set(root, buffers);
+      // Drop empty staging arrays until this district is ready to encode.
+      for (const { attr } of replacements.values()) attr.data.array = null;
+      streams.set(root, { buffers, replacements });
     }
   };
   R.warmGroup = function* (root) {
-    yield* warmBuffers(streams.get(root), true);
+    const { buffers, replacements } = streams.get(root);
+    yield* pack.finish(replacements, buffers);
+    yield* warmBuffers(buffers, true);
     streams.delete(root);
   };
 
@@ -234,6 +243,7 @@ export function createRenderer(canvas) {
   // what lived in render targets and draw one frame to prove it
   R.restore = () => {
     const { game, env } = W;
+    pack.restore();
     R.lost = false; adaptive.reset(); fitKey = ''; R.fit();
     envLight.lost(); renderer.shadowMap.needsUpdate = true;   // their render targets come back empty
     envLight.update(0, env, env.sunDir, nightU.value, !!game.inside);
