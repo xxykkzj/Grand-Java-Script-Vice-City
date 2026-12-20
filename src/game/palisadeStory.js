@@ -164,8 +164,8 @@ export const PALISADE_JOBS = [
       ['MILO', 'Skye! Crisis at twenty-four frames a second! Reel Two of Neon Drifter is gone!', 'cu', 'shrug'],
       ['SKYE', 'Gone like borrowed, or gone like rolling downhill at forty miles an hour?', 'ots', 'talk'],
       ['MILO', 'The second one! It slipped off the villa wall, hopped the stairs, and hit the sea!', 'two', 'point'],
-      ['MILO', 'Carmen has my waterproof case at Villa Sol, and there is a jet ski by the jetty.', 'cu', 'think'],
-      ['SKYE', 'Dry box, jet ski, runaway car-chase reel. Say less, Milo—I am on it.', 'ots', 'wave'],
+      ['MILO', 'Carmen has my waterproof case at Villa Sol, and there is a water scooter by the jetty.', 'cu', 'think'],
+      ['SKYE', 'Dry box, water scooter, runaway car-chase reel. Say less, Milo—I am on it.', 'ots', 'wave'],
     ],
     steps: [
       {
@@ -175,14 +175,14 @@ export const PALISADE_JOBS = [
           ['CARMEN', 'Here is Milo\'s dry-box. That tin took the lower hairpin like a pro!', 'cu', 'wave'],
           ['SKYE', 'Where did the runaway climax end up?', 'ots', 'talk'],
           ['CARMEN', 'Bobbing on a driftwood raft out toward the Lumina Viaduct boat arch.', 'two', 'point'],
-          ['CARMEN', 'Marisol left a spare jet ski down at South Cove Jetty. Go fish it out!', 'cu', 'nod'],
+          ['CARMEN', 'Marisol left a spare water scooter down at South Cove Jetty. Go fish it out!', 'cu', 'nod'],
         ],
       },
       {
         // Note for T-027: lend the jet ski off SOUTH COVE JETTY for this job rather than Starboard Marina.
         type: 'boat_route', boat: 'jetski',
         points: ['PALISADE COVE BUOY', 'STARLIGHT CHANNEL MARKER', 'VIADUCT BOAT ARCH', 'CHANNEL RETURN BUOY', 'SOUTH COVE JETTY WATER'],
-        text: 'Ride the jet ski under the viaduct boat arch and snag the drifting film reel',
+        text: 'Ride the water scooter under the viaduct boat arch and snag the drifting film reel',
         time: 85, bonus: 12, checkpoint: true, ashore: 'SOUTH COVE JETTY',
         talk: [
           ['SKYE', 'Scooped it dry right under the viaduct arch! Even the cove dolphins cheered!', 'cu', 'wave'],

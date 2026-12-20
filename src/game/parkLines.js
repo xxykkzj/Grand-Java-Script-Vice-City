@@ -29,7 +29,7 @@ export const SUNNY_LINES = {
 
   photoGood: [
     'Whoa, look at that framing! Putting that straight on the outpost wall.',
-    'National Geographic is gonna be calling my landline over this one, Skye.',
+    'Every nature editor on the coast is gonna ring my landline over this one, Skye.',
     'Not a single feather ruffled—now that is how you shoot the marsh!',
     'Crystal sharp! You’ve got a real eye for the wild side of the coast.',
     'Oh, that’s a keeper! Check the counter for your reward.',
@@ -42,7 +42,7 @@ export const SUNNY_LINES = {
     'HEY! EASE OFF THE THROTTLE—YOU’RE SPOOKING THE LOCALS!',
     'SKYE! THAT’S A MANATEE ZONE, NOT A DRAG STRIP!',
     'EASY ON THE FAN! THOSE SPOONBILLS JUST SETTLED DOWN!',
-    'SLOW DOWN, SPEED RACER—LET THE GATORS NAP IN PEACE!',
+    'SLOW DOWN, HOTSHOT—LET THE GATORS NAP IN PEACE!',
     'THIS IS A NATIONAL PARK, NOT A DEMOLITION DERBY! IDLE SPEED!',
     'WHOA THERE! PHOTOGRAPH THE WILDLIFE, DON’T CHASE IT!',
   ],

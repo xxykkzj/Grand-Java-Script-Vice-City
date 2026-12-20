@@ -232,7 +232,7 @@ function fisherGeo() {
 // displacement hull), hump (bow rise at the hump, rad), bank (lean into turns, rad), wave (how fast it follows
 // the swell: high is twitchy, low is a big heavy hull riding it out), draft (m), mass (in collisions), hp
 export const BOAT_TYPES = {
-  jetski: { id: 'jetski', kind: 'jetski', name: 'ZIPFIN JET SKI', model: 'ZIPFIN 2-SEAT', price: 3500, tier: 'PERSONAL WATERCRAFT',
+  jetski: { id: 'jetski', kind: 'jetski', name: 'ZIPFIN WATER SCOOTER', model: 'ZIPFIN 2-SEAT', price: 3500, tier: 'PERSONAL WATERCRAFT',
     features: 'Twitchy, quick, loud. Hops off wave crests (Space for a jump). Seats two if the second one holds on.',
     L: 3.2, B: 1.16, draft: 0.24, mass: 0.35, top: 29, acc: 15, rev: 4, turn: 2.7, turnLow: 0.5, resp: 9, grip: 2.0, planeV: 5.5, hump: 0.05, bank: 0.5, wave: 11, hp: 55,
     sound: 'jetski', cam: 0.72, eye: [1.38, 0.15], seat: [0, 0.66, -0.3], rider: 'straddle', geo: jetskiGeo, light: [0, 0.9, -1.4], ladder: [0, -1.85], knots: 56, sleeps: 0 },

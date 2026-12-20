@@ -38,8 +38,8 @@ export const KEY_SIGNS = [
 ];
 // 80s billboards and wall ads (all brands made up)
 export const KEY_ADS = [
-  'Hyperwave Cassettes', 'Glo-Cola: Taste the Glow', 'Laser Lanes Bowling', 'Radvision VHS', 'Sunset Sneakers',
-  'Mega Byte Arcade', 'Tropic Tan Lotion', 'Starlite Drive-In', 'Synthwave 99.1', 'Turbo Jet Ski Rental',
+  'Hyperwave Cassettes', 'Glo-Cola: Taste the Glow', 'Moonhook Bowling', 'Video Tapes: Buy or Rent', 'Sunset Sneakers',
+  'Mega Byte Arcade', 'Tropic Tan Lotion', 'Starlite Drive-In', 'Synthwave 99.1', 'Turbo Water Scooter Rental',
   'Cosmic Cola Zero', 'Neon Nights Cruises',
 ];
 // the scoreboard: invented teams

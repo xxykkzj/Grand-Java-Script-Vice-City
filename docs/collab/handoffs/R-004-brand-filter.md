@@ -49,3 +49,44 @@ All eight budget checks passed. The largest increases were 3.09% in calls and 0.
 `dist/index.html` grew from 3,222,826 to 3,223,556 bytes (+730 bytes). Builds and checks used the task worktree at `803008b`. The upstream branch advanced during verification.
 
 The original `dist/index.html` was restored byte for byte. The command approval system rejected deletion of the untracked `.r004-checks/` directory with “approval request failed”. That directory contains the temporary build copies, scripts and test logs.
+
+## Round 2 · player-facing text audit
+
+Sunny now says, “Every nature editor on the coast is gonna ring my landline over this one, Skye.” The Chinese line keeps the same joke. The audit covered the English index and Chinese catalogue, the underlying dialogue, story and job data, radio and music labels, HUD and control hints, map entries, and painted signage outside the extractor.
+
+The locations below refer to the start of round 2 (`92f72ba`).
+
+| Reference | Player-facing locations | Replacement |
+| --- | --- | --- |
+| National Geographic | `src/game/parkLines.js:32` | Sunny's nature-editor line |
+| Speed Racer | `src/game/parkLines.js:45` | Hotshot |
+| Popsicle | `src/game/story.js:127`, `src/game/story2.js:865`, fallback `src/i18n/starter.js:57` | Ice pop |
+| Jet Ski | `src/game/damage.js:245`; `src/game/palisadeStory.js:167`, `:168`, `:178`, `:185`; `src/game/story.js:234`; `src/game/story2.js:462`, `:470`, `:471`, `:474`, `:488`, `:825`, `:901`; `src/game/venuerooms.js:1076`; `src/ui/bigmap.js:52`, `:107`, `:114`; `src/vehicles/boatmodels.js:235`; `src/vehicles/boats.js:141`, `:1030`, `:1038`, `:1046`; `src/world/key.js:42` | Water scooter, with 摩托艇 in Chinese. The `jetski` type and saved ID retain compatibility. |
+| Video Vortex and Pet Palace | `src/game/venuerooms.js:475`, `src/game/venuerooms.js:508` | Rewind Reef and Tails by the Tide on both the storefronts and the directory |
+| Radvision and Laser Lanes Bowling | `src/world/key.js:41` | Video Tapes: Buy or Rent and Moonhook Bowling |
+
+The old catalogue entries were at `src/i18n/strings.en.json:223`, `:390`, `:713`, `:789`, `:849`, `:860`, `:932`, `:1003`, `:1090`, `:1340`, `:1359`, `:1457`, `:1665`, `:1881`, `:2102`, `:2117`, `:2274` and `src/i18n/zh.js:319`, `:480`, `:791`, `:866`, `:924`, `:935`, `:1010`, `:1081`, `:1156`, `:1395`, `:1414`, `:1502`, `:1703`, `:1909`, `:2121`, `:2136`, `:2284`.
+
+`tools/i18n-extract.mjs` uses the same `--check` implementation that landed on `main` via T-043. That flag was missing on this branch. Generation and the read-only check both found 2,400 keys and 132 patterns. Removing the new Sunny line from the index temporarily caused `--check` to report the missing key and exit 2.
+
+### Round 2 verification
+
+| Check | Passed | Failed |
+| --- | ---: | ---: |
+| `parktest.py` | 49 | 0 |
+| `i18ntest.py` (catalogue, desktop, phone) | 3 | 0 |
+| `smoke.py` | 23 | 0 |
+| Draw-call and triangle budget | 8 | 0 |
+
+Chinese coverage was 2,400/2,400. Placement checks returned empty lists. The targeted rescan found the old watercraft term only in source comments. The known stored type is still `jetski`.
+
+Chrome and SwiftShader used the same two fixed views and settings as round 1. Sawgrass Low was 70 calls and 633,980 triangles across both rounds. Palisade Low was 114 calls with 474,602 → 474,938 triangles. Sawgrass High was 100 calls with 797,258 → 797,090 triangles. Palisade High was 139 calls with 553,988 → 553,736 triangles.
+
+The local build passed and grew from 3,223,556 to 3,224,433 bytes (+877 bytes). The test runner restored the original build and README bytes.
+
+### For the dispatcher
+
+- `Starlite Drive-In` is an in-world venue name that resembles real drive-in names. Examples include the sign at `src/world/palisadeWorld.js:824`, the map at `src/ui/bigmap.js:124` and the radio mention at `src/game/palisadeStory.js:425`. Confirm whether the fictional venue needs a project-wide rename.
+- `Sunset Strip Diner` at `src/world/layout.js:59` and `src/game/venuerooms.js:177` borrows a familiar place name. Confirm whether the diner name is intentional.
+- `Tropic Tan Lotion` at `src/world/key.js:42` and `Snaxx 24` at `src/world/loose.js:51` with product names at `src/game/story.js:360` and `:362` are possible name overlaps. These were flagged by the local audit and were not independently checked against commercial names.
+- `VHS` at `src/game/park.js:48` names the video format. Confirm whether to use a generic tape label for that filter.

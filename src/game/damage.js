@@ -242,7 +242,7 @@ export function createDamage(game) {
       // HUD: the condition of whatever you are in, and a flashing GET OUT! while it burns
       const v = game.vehicle;
       if (v && !v.wreck) {
-        const f = frac(v), st = stageOf(v), key = (v.police ? 'PATROL CAR' : v.boat ? (v.spec.kind === 'jetski' ? 'JET SKI' : 'BOAT') : NAME[v.kind] || 'CAR') + '|' + Math.round(f * 100) + '|' + st;
+        const f = frac(v), st = stageOf(v), key = (v.police ? 'PATROL CAR' : v.boat ? (v.spec.kind === 'jetski' ? 'WATER SCOOTER' : 'BOAT') : NAME[v.kind] || 'CAR') + '|' + Math.round(f * 100) + '|' + st;
         if (key !== shown) {
           shown = key;
           el.cond.hidden = false;
