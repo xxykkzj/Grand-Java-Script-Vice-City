@@ -111,8 +111,8 @@ def run(args):
                 page.goto(html.resolve().as_uri() + '?debug&perf')
                 page.wait_for_function("window.__neon?.debug && document.getElementById('go').offsetParent !== null",
                                        timeout=180000)
+                device = page.evaluate(INIT, level)  # INIT clicks Go
                 wait_world(page)  # T-039: compare views of the finished world
-                device = page.evaluate(INIT, level)
                 check(level + ' placement', device.pop('checks') == [[]] * 6)
                 print('DEVICE', level, json.dumps(device), flush=True)
                 page.evaluate(INSTALL)
