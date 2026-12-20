@@ -31,6 +31,7 @@ import { quality } from '../core/quality.js';
 import { boards, P } from '../game/dress.js';
 import { box, merge } from '../core/util.js';
 import { BUSY } from '../game/playerState.js';
+import { createCruise } from '../actors/cruise.js';
 
 const $ = (id) => document.getElementById(id);
 const ss = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -78,6 +79,7 @@ const STRIP_HALOS = {
 const HULL_GLOWS = 5;       // three nav lights, deck light, strip halo
 const DRIFTWOOD = LANTERN.bascules.find((b) => b.id === 'driftwood');
 const SOUTH = 105, NORTH = 155, CROSSING = SOUTH + NORTH, WAIT = 26;
+const trafficBoat = (b) => b.role === 'ai' || b.cruise;
 
 // ---- the airboat's ground: open water, the marsh (grass in shallow water, mud and hummocks it slides over), a dock
 // ramp, or firm ground (a gentle, damage-free grounding). Returns the height it rides at and what it is on.
@@ -113,7 +115,7 @@ export function createBoats(game, scene) {
   const boats = [];
   const moored = mooredBoatLights(L, MPIER);
   const fleetCapacity = RENTAL_SITES.reduce((n, site) => n + site.slots.length, 0) +
-    Object.keys(ROUTES).length + 1 + 2 * BOAT_IDS.length;        // ketch, owned hulls and reusable test/loan hulls
+    Object.keys(ROUTES).length + 3 + 2 * BOAT_IDS.length;        // ketch, cruises, owned hulls and reusable test/loan hulls
   const glow = createGlow(scene, fleetCapacity * HULL_GLOWS + moored.length);
   glow.points.name = 'boat-halos';
   const lightLevel = { value: 0 };
@@ -125,8 +127,8 @@ export function createBoats(game, scene) {
   // ---------------------------------------------------------------- the craft
   const geoCache = {};
   function make(id, role, at, extra = {}) {
-    const T = id === MARIGOLD.id ? MARIGOLD : BOAT_TYPES[id] || AI_TYPES[id] || RENT_TYPES[id];
-    const geo = geoCache[id] || (geoCache[id] = T.geo());
+    const T = extra.spec || (id === MARIGOLD.id ? MARIGOLD : BOAT_TYPES[id] || AI_TYPES[id] || RENT_TYPES[id]);
+    const geo = T.solid || geoCache[id] || (geoCache[id] = T.geo());
     const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
     const mesh = new THREE.Mesh(geo, mat);
     mesh.rotation.order = 'YXZ';
@@ -140,7 +142,7 @@ export function createBoats(game, scene) {
       off: false, slapCd: 0, lastSurf: null, lastBow: 0, idleT: 0, g: freeGlows.pop() ?? gN++ * HULL_GLOWS,
       perf: 1, parts, fanSpin: 0, rudder: 0, ...extra,
     };
-    if (role !== 'ai') resetDamage(b);
+    if (!trafficBoat(b)) resetDamage(b);
     boats.push(b);
     return b;
   }
@@ -150,6 +152,7 @@ export function createBoats(game, scene) {
   const ai = Object.keys(ROUTES).map((id) => { const r = ROUTES[id], [x, z] = r[0], [x2, z2] = r[1]; return make(id, 'ai', { x, z, yaw: Math.atan2(x2 - x, z2 - z) }, { route: r, wp: 1 }); });
   const marigold = make(MARIGOLD.id, 'ai', { x: DRIFTWOOD.x, z: DRIFTWOOD.z, yaw: Math.PI }, { off: true, rip: 2 });
   marigold.mesh.visible = false;
+  const cruise = createCruise(game, make, toWorld);
   let eveningLeg = null, lastHour = null;
   const tests = {};
   function ensureOwned() {
@@ -394,7 +397,7 @@ export function createBoats(game, scene) {
   function stationaryHulls(self) {
     const occupied = [];
     for (const b of boats) {
-      if (b === self || b.off || b.down || b.air || b.role === 'ai' || b.driven) continue;
+      if (b === self || b.off || b.down || b.air || trafficBoat(b) || b.driven) continue;
       if (b.vx || b.vz || b.yawRate) continue;
       occupied.push(...circles(b));
     }
@@ -436,7 +439,7 @@ export function createBoats(game, scene) {
   }
   function hit(b, imp, x, z) {
     stats.bumps++;
-    if (b.role === 'ai') return;
+    if (trafficBoat(b)) return;
     if (imp > 2.5) water.burst(x, z, 4 + imp, 1.5 + imp * 0.15, 1.8, 0.4);
     if (b.driven || Math.hypot(camera.position.x - b.x, camera.position.z - b.z) < 40) audio.thud(clamp(imp / 14, 0.15, 0.9));
     if (imp > 4.5 && game.damage) { game.damage.hit(b, (imp - 4.5) * (b.spec.kind === 'jetski' ? 3.2 : 4.2), 'crash'); if (b.driven && imp > 7 && audio.crunch) audio.crunch(Math.min(1.2, imp / 20)); }
@@ -451,13 +454,14 @@ export function createBoats(game, scene) {
       let ov = 0, nx = 0, nz = 0;
       for (const p of circles(a)) for (const q of circles(c)) { const dx = q[0] - p[0], dz = q[1] - p[1], d = Math.hypot(dx, dz), o = p[2] + q[2] - d; if (o > ov && d > 1e-4) { ov = o; nx = dx / d; nz = dz / d; } }
       if (ov <= 0) continue;
-      const ka = a.role === 'ai' ? 0 : c.role === 'ai' ? 1 : c.mass / (a.mass + c.mass), kc = 1 - ka;
+      if (a.cruise && c.cruise) continue;
+      const ka = a.cruise ? 0 : c.cruise ? 1 : trafficBoat(a) ? 0 : trafficBoat(c) ? 1 : c.mass / (a.mass + c.mass), kc = 1 - ka;
       a.x -= nx * ov * ka; a.z -= nz * ov * ka; c.x += nx * ov * kc; c.z += nz * ov * kc;
       const rel = (c.vx - a.vx) * nx + (c.vz - a.vz) * nz;
       if (rel < 0) {
         const imp = -1.25 * rel;
-        if (a.role !== 'ai') { a.vx -= imp * ka * nx; a.vz -= imp * ka * nz; }
-        if (c.role !== 'ai') { c.vx += imp * kc * nx; c.vz += imp * kc * nz; }
+        if (!trafficBoat(a)) { a.vx -= imp * ka * nx; a.vz -= imp * ka * nz; }
+        if (!trafficBoat(c)) { c.vx += imp * kc * nx; c.vz += imp * kc * nz; }
         const mx = (a.x + c.x) / 2, mz = (a.z + c.z) / 2;
         if (-rel > 1.5) { hit(a, -rel * (ka || 0.3) * 2, mx, mz); hit(c, -rel * (kc || 0.3) * 2, mx, mz); }
       }
@@ -717,7 +721,7 @@ export function createBoats(game, scene) {
   function ladderNear(x, z, reach = 2.6) {
     let best = null, bd = reach;
     for (const b of active()) {
-      if (b.role === 'ai' || b.down || (b.role === 'rent' && S.rent !== b) || (b.role === 'test' && S.test !== b)) continue;
+      if (trafficBoat(b) || b.down || (b.role === 'rent' && S.rent !== b) || (b.role === 'test' && S.test !== b)) continue;
       const T = b.spec, l = T.ladder; if (!l) continue;
       const p = toWorld(b, l[0], 0, l[1], {}), d = Math.hypot(p.x - x, p.z - z);
       if (d < bd) { bd = d; best = b; }
@@ -963,6 +967,7 @@ export function createBoats(game, scene) {
     if (dt <= 0) return;
     seaState(dt); ensureOwned();
     sailMarigold(dt);
+    cruise.step(dt);
     const v = game.vehicle, cx = camera.position.x, cz = camera.position.z;
     // (the park camera raised at the helm, game/park.js: she holds her course and the speed she had)
     const inp = v && v.boat && !game.busy ? { throttle: v.down ? 0 : ctl.throttle, steer: v.down ? 0 : ctl.steer, hop: ctl.up }
@@ -970,7 +975,7 @@ export function createBoats(game, scene) {
     const list = active();
     for (const b of list) {
       const near = Math.hypot(b.x - cx, b.z - cz);
-      if (b === marigold) rockAI(b, dt);
+      if (b === marigold || b.cruise) rockAI(b, dt);
       else if (b.role === 'ai') aiStep(b, dt);
       else if (b.down) sinkStep(b, dt);
       else {
@@ -983,6 +988,8 @@ export function createBoats(game, scene) {
       if (b.hp !== undefined && !b.down && b.maxHp && b.hp / b.maxHp <= 0.18) sinkStart(b);
     }
     pairs(list);
+    const aboard = S.aboard;
+    if (aboard?.exitRequested && aboard.boat.docked && !game.busy) leaveCruise(aboard.boat);
     // the moving decks carry you (and push swimmers out of the hulls)
     if (game.swim && game.swim.wet && !S.aboard) for (const b of list) {
       if (player.pos.y < WL - b.spec.draft - 0.6) continue;
@@ -1028,13 +1035,13 @@ export function createBoats(game, scene) {
         b.emit.x = wx; b.emit.z = wz;
         const vf = Math.max(0, b.vx * fx + b.vz * fz);
         const foamCap = T.kind === 'airboat' ? 1.1 - 0.6 * nightU.value : 1.1;
-        const strength = clamp(0.3 + vf / (T.top || T.speed * 2) * 0.95, 0, foamCap) * (b.role === 'ai' ? T.wake : 1);
+        const strength = clamp(0.3 + vf / (T.top || T.speed * 2) * 0.95, 0, foamCap) * (trafficBoat(b) ? T.wake : 1);
         water.emit(b.wk, wx, wz, rx, rz, vf, T.B * 0.8, strength);
       }
     } else if (sp < 0.6) b.wk.last = null;
     if (near > 160) return;
     const k = quality.high ? 1 : 0.45, vf = b.vx * fx + b.vz * fz;
-    if (!b.air && vf > 5 && b.role !== 'ai' && !(T.kind === 'airboat' && b.y > WL + 0.12)) {
+    if (!b.air && vf > 5 && !trafficBoat(b) && !(T.kind === 'airboat' && b.y > WL + 0.12)) {
       // bow spray: sheets off both sides of the bow, more with speed (and when turning hard)
       let n = (vf - 5) * (T.kind === 'jetski' ? 3.5 : 3) * k * dt * (1 + Math.abs(b.yawRate) * 1.5);
       while (n > 0) {
@@ -1065,9 +1072,10 @@ export function createBoats(game, scene) {
   }
   function draw(b) {
     const m = b.mesh;
-    m.visible = !b.off && (b !== marigold || Math.hypot(b.x - camera.position.x, b.z - camera.position.z) < 420);
+    m.visible = !b.off && (!(b === marigold || b.cruise) || Math.hypot(b.x - camera.position.x, b.z - camera.position.z) < 420);
     if (!m.visible) { hideHullGlows(b); return; }
     m.position.set(b.x, b.y, b.z); m.rotation.set(b.tx, b.yaw, b.tz, 'YXZ');
+    if (b.cruise) return;
     // the airboat's fan and rudders are their own meshes (two more draw calls): only near the camera
     if (b.parts && b.parts.fan) { const near = Math.hypot(b.x - camera.position.x, b.z - camera.position.z) < 90; b.parts.fan.visible = b.parts.rudders.visible = near; }
     if (b.parts && b.parts.paddle) b.parts.paddle.visible = Math.hypot(b.x - camera.position.x, b.z - camera.position.z) < 45;
@@ -1099,11 +1107,23 @@ export function createBoats(game, scene) {
     if (!glow.points.layers.test(view.layers)) return;
     // The city clock's daytime floor gives street lighting a faint base even at noon.
     lightLevel.value = Math.min(nightU.value, env.cur.lit / 0.14);
+    cruise.light(lightLevel.value);
     glow.points.visible = lightLevel.value > 0;
     if (!glow.points.visible) { lights.hide(); return; }
     // The world clock and camera both finish their updates after boat physics.
     lights.begin(view);
     for (const b of boats) {
+      if (b.cruise) {
+        if (b.mesh.visible) {
+          const lamps = [0, 1, 2, 5, 7];
+          lamps.forEach((index, i) => {
+            const [x, y, z, color, size] = b.spec.lights[index];
+            haloPos.set(x, y, z).applyMatrix4(b.mesh.matrix);
+            glow.set(b.g + i, haloPos.x, haloPos.y, haloPos.z, color, size);
+          });
+        } else hideHullGlows(b);
+        continue;
+      }
       if (b.mesh.visible && lights.add(b.type, b.mesh.matrix)) stripHalo(b.g + 4, b.type, b.mesh.matrix, view);
       else glow.hide(b.g + 4);
     }
@@ -1129,7 +1149,7 @@ export function createBoats(game, scene) {
     S.rush = damp(S.rush, b ? clamp(sp, 0, 1.2) * (v === b ? 1 : 0.6) : 0, 3, dt);
     S.air = b && b.air ? 1 : 0;
     let lap = 0;
-    if (!game.inside) for (const q of boats) { if (q.off || q.role === 'ai') continue; const d = Math.hypot(q.x - camera.position.x, q.z - camera.position.z); lap = Math.max(lap, (1 - d / 25) * (Math.hypot(q.vx, q.vz) < 2 ? 1 : 0.3)); }
+    if (!game.inside) for (const q of boats) { if (q.off || trafficBoat(q)) continue; const d = Math.hypot(q.x - camera.position.x, q.z - camera.position.z); lap = Math.max(lap, (1 - d / 25) * (Math.hypot(q.vx, q.vz) < 2 ? 1 : 0.3)); }
     S.lap = clamp(lap, 0, 1) * 0.6;
   }
 
@@ -1151,7 +1171,7 @@ export function createBoats(game, scene) {
   function boardable(x, z) {
     let best = null, bd = 2.6;
     for (const b of active()) {
-      if (b.role === 'ai' || b.down || b.driven || (b.role === 'rent' && S.rent !== b) || (b.role === 'test' && S.test !== b)) continue;
+      if (trafficBoat(b) || b.down || b.driven || (b.role === 'rent' && S.rent !== b) || (b.role === 'test' && S.test !== b)) continue;
       const d = hullDist(b, x, z); if (d < bd) { bd = d; best = b; }
     }
     return best;
@@ -1167,8 +1187,22 @@ export function createBoats(game, scene) {
     for (const u of T.uses || []) if (Math.hypot(A.lx - u.x, A.lz - u.z) < u.r && lvl(u)) return u;
     return null;
   }
+  function leaveCruise(b) {
+    endWait(false);
+    ashore(b, cruise.dock);
+  }
   function interact() {
-    if (game.busy || game.act.mode) return false;
+    if (game.busy) return false;
+    const A = S.aboard;
+    if (A?.boat.cruise) {
+      if (A.boat.docked) leaveCruise(A.boat);
+      else if (!A.exitRequested) {
+        A.exitRequested = true;
+        hud.toast('NEXT STOP: DRIFTWOOD PIER');
+      }
+      return true;
+    }
+    if (game.act.mode) return false;
     const v = game.vehicle;
     if (v && v.boat) {
       if (v === S.test && !S.loan) { endTest(); return true; }
@@ -1194,6 +1228,12 @@ export function createBoats(game, scene) {
       return true;
     }
     if (game.lantern.keeperLog?.interact()) return true;
+    if (cruise.nearPier()) {
+      const b = cruise.docked();
+      if (b) cruise.board(b, boardDeck);
+      else hud.toast('THE CRUISE IS OUT ON THE BAY');
+      return true;
+    }
     // on foot: your berth's ring, a rental stand, or a boat right beside you
     const si = nearSite(); if (si >= 0) return rent(si);
     const r = nearRing(); if (r) { if (r.spec.deck) boardDeck(r); else takeHelm(r); hud.toast('ABOARD THE ' + r.spec.model, r.spec.deck ? 'E AT THE WHEEL TO DRIVE · F TO SIT · SPACE TO DIVE IN' : 'W TO GO · SPACE TO JUMP'); return true; }
@@ -1220,11 +1260,18 @@ export function createBoats(game, scene) {
       return null;
     }
     if (S.aboard) {
+      if (S.aboard.boat.cruise) {
+        const exit = S.aboard.exitRequested ? [] : [['E', 'get off at Driftwood Pier']];
+        return game.act.mode
+          ? [...exit, ...(seatedView() ? [['1', 'wait for sunset (19:30)'], ['2', 'wait for night (22:00)']] : []), ['F / WASD', 'get up']]
+          : [...exit, ...(seatNear() ? [['F', 'sit']] : []), ['WASD', 'walk the deck'], ['Space', 'dive in'], ['V', 'camera view']];
+      }
       if (game.act.mode) return seatedView() ? [['1', 'wait for sunset (19:30)'], ['2', 'wait for night (22:00)'], ['F / E / WASD', 'get up']] : [['F / E / WASD', 'get up']];
       const u = useNear(), s = seatNear(), b = S.aboard.boat, p = !u && dryHint(b);
       return [...(u ? [['E', u.hint]] : p ? [['E', 'step ashore']] : []), ...(s ? [['F', 'sit']] : []), ['WASD', 'walk the deck'], ['Space', 'dive in'], ['V', 'camera view']];
     }
     if (game.lantern.keeperLog?.near()) return [['E', 'read the keeper’s log']];
+    if (cruise.nearPier()) return cruise.docked() ? [['E', 'board the cruise ($20)']] : [['E', 'check the cruise']];
     const si = nearSite(); if (si >= 0) { const ty = siteType(RENTAL_SITES[si]); return [['E', `rent ${ty === 'airboat' ? 'an airboat' : ty === 'kayak' ? 'a kayak' : 'a water scooter'} ($${siteFee(RENTAL_SITES[si])})`]]; }
     const r = nearRing(); if (r) return [['E', 'board the ' + r.spec.model]];
     if (player.pos.y > -0.3) { const b = boardable(player.pos.x, player.pos.z); if (b) return [['E', 'board the ' + b.spec.model]]; }
@@ -1238,16 +1285,24 @@ export function createBoats(game, scene) {
     if (v) return null;
     if (game.swim && game.swim.wet) { const b = ladderNear(player.pos.x, player.pos.z); if (b) return [['KeyE', 'CLIMB ABOARD'], ...game.swim.touchButtons().filter((q) => q[0] !== 'KeyE')]; return nearSite() >= 0 ? [['KeyE', 'RENT'], ...game.swim.touchButtons().filter((q) => q[0] !== 'KeyE')] : null; }
     if (S.aboard) {
+      if (S.aboard.boat.cruise) {
+        const exit = S.aboard.exitRequested ? [] : [['KeyE', 'ASHORE']];
+        return game.act.mode
+          ? [...exit, ...(seatedView() ? [['Digit1', 'SUNSET'], ['Digit2', 'NIGHT']] : []), ['KeyF', 'GET UP']]
+          : [['Space', 'DIVE'], ...exit, ...(seatNear() ? [['KeyF', 'SIT']] : [])];
+      }
       if (game.act.mode) return seatedView() ? [['Digit1', 'SUNSET'], ['Digit2', 'NIGHT'], ['KeyF', 'GET UP']] : [['KeyF', 'GET UP']];
       const u = useNear(), s = seatNear(), b = S.aboard.boat, p = !u && dryHint(b);
       return [['Space', 'DIVE'], ...(u ? [['KeyE', u.kind === 'helm' ? 'HELM' : u.kind === 'bar' ? 'BAR' : 'CABIN']] : p ? [['KeyE', 'ASHORE']] : []), ...(s ? [['KeyF', 'SIT']] : [])];
     }
+    if (cruise.nearPier()) return [['KeyE', cruise.docked() ? 'BOARD $20' : 'CRUISE']];
     if (nearSite() >= 0) return [['Space', 'JUMP'], ['KeyE', 'RENT']];
     if (nearRing() || (player.pos.y > -0.3 && boardable(player.pos.x, player.pos.z))) return [['Space', 'JUMP'], ['KeyE', 'BOARD']];
     return null;
   }
   function blips(out) {
     if (game.inside) return;
+    out.push({ x: cruise.dock.x, z: cruise.dock.z, color: '#ff9ad5', anchor: true });
     for (const id in own) { const b = own[id]; if (b.off) continue; out.push({ x: BERTHS[id].ring.x, z: BERTHS[id].ring.z - 0.01, color: '#7fe0ff', anchor: true }); if (Math.hypot(b.x - b.home.x, b.z - b.home.z) > 30) out.push({ x: b.x, z: b.z, color: '#7fe0ff', near: true }); }
     for (const s of RENTAL_SITES) out.push({ x: s.ring.x, z: s.ring.z, color: siteType(s) === 'airboat' ? '#ffd166' : siteType(s) === 'kayak' ? '#ff8a3d' : '#ff9ad5', near: true, sq: true });
     if (S.rent && !S.rent.driven) out.push({ x: S.rent.x, z: S.rent.z, color: '#ff9ad5', near: false, diamond: true });
@@ -1354,8 +1409,10 @@ export function createBoats(game, scene) {
     get sound() { return { rush: S.rush, air: S.air, lap: S.lap }; },
     // a swimmer near the boat she dived off is not swept back by the current (player/swim.js)
     sheltered(x, z) { const d = S.dove; return !!(d && !d.boat.off && Math.hypot(x - d.boat.x, z - d.boat.z) < 45); },
-    // on your own boat out in the bay (world/fireworks.js: the guaranteed show)
-    inBay() { const o = aboardOwned(); return !!o && shoreDist(o.b.x, o.b.z) > 30; },
+    // The guaranteed show can follow an owned boat offshore or a cruise at its viewing stop.
+    inBay() { const o = aboardOwned(); return S.aboard?.boat.cruise ? cruise.holding : !!o && shoreDist(o.b.x, o.b.z) > 30; },
+    cruiseReady: () => !S.aboard?.boat.cruise || cruise.holding,
+    watchCruiseFireworks: () => cruise.watch(),
     saveKey() { const o = aboardOwned(); return o ? o.b.type + (o.helm ? 'h' : 'd') : S.aboard ? 'x' : ''; },
     hullClear, savedSpot, boatSpot, boatFallback, snapshot,
     reset() {
@@ -1369,6 +1426,7 @@ export function createBoats(game, scene) {
     },
     // ---- automated checks: everything is driven from script (software GL runs at ~2 fps)
     debug: {
+      cruise,
       lighting() {
         const a = glow.points.geometry.attributes;
         return { night: nightU.value, rings: siteRings.map((m, i) => ({ id: RENTAL_SITES[i].id, color: m.material.uniforms.uCol.value.toArray() })),
