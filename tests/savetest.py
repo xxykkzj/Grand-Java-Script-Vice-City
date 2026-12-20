@@ -234,6 +234,93 @@ def saves(page, check):
         check(kind + ' retry excludes first bonus', retry[0], amount-250 if kind=='jump' else 0)
         js("() => { __neon.park.drop(); __neon.paused=false; }")
 
+    # An older shoreline let a stationary Zipfin save in the rock apron.
+    js("""() => {
+        const g = __neon, slot = JSON.parse(g.saves.exportFile()).save;
+        const pos = {x: -479, z: -60, yaw: -Math.PI / 2};
+        slot.boats = ['jetski'];
+        slot.jobs = 37;
+        Object.assign(slot.world, {venue: null, vehicle: null, pos: {...pos, y: 0},
+            boat: {...pos, id: 'jetski', helm: true}});
+        g.importing = true;
+        localStorage.setItem('neon-coast-save-2', JSON.stringify(slot));
+    }""")
+    page.reload(timeout=180000)
+    title()
+    # Observe Continue before a frame can hide a bad placement by pushing it out.
+    restored = js("""() => {
+        const g = __neon;
+        document.querySelector('#go').click();
+        g.paused = true;
+        const b = g.vehicle, w = JSON.parse(localStorage.getItem('neon-coast-save-2')).world;
+        const {x, z, yaw} = b;
+        g.boats.debug.sim(1/30);
+        return [g.saves.stats.restored, b.type, x > -476.962 && x < -476.95, z, yaw === -Math.PI/2,
+                w.boat.x === x && w.pos.x === x, b.x === x && b.z === z];
+    }""")
+    check('Continue repairs the slot at the closest clear water and holds on tick one',
+          restored, ['boat', 'jetski', True, -60, True, True, True])
+    check('shoreline repair preserves the job count on disk',
+          js("JSON.parse(localStorage.getItem('neon-coast-save-2')).jobs"), 37)
+
+    check('obstructed berth is checked before the first sample', js("""() => {
+        const g = __neon, b = g.vehicle, home = b.home;
+        b.home = {x: -479, z: -60, yaw: -Math.PI/2};
+        b.x = -477.5;
+        g.saves.unstuck();
+        b.home = home;
+        const {x, z} = b;
+        g.boats.debug.sim(1/30);
+        return x > -476.962 && x < -476.95 && b.x === x && b.z === z;
+    }"""))
+    for x in (-479, -477.5):
+        check(f'wet centre at {x} cannot replace a clear sample or snapshot', js("""x => {
+            const g = __neon, b = g.vehicle;
+            g.paused = false;
+            Object.assign(b, {x: -476, y: -0.6, z: -60, yaw: -Math.PI/2, vx: 0, vz: 0});
+            g.saves.tick(1);
+            b.x = x;
+            g.saves.tick(1);
+            g.paused = true;
+            if (b.x !== x || g.boats.debug.state().b.depth < 0.5 || !g.debug.saveNow()) return false;
+            const w = JSON.parse(localStorage.getItem('neon-coast-save-2')).world;
+            if (b.x !== x || w.boat.x !== -476 || w.pos.x !== -476) return false;
+            g.saves.unstuck();
+            if (b.x !== -476 || g.player.pos.x !== b.x) return false;
+            g.boats.debug.sim(1/30);
+            return b.x === -476 && b.z === -60;
+        }""", x))
+
+    check('deck passenger resumes on a clear hull with the saved heading', js("""() => {
+        const g = __neon, boats = g.boats;
+        boats.drop();
+        boats.debug.homeAll();
+        boats.gift('runabout', '#11ccee');
+        const yaw = -Math.PI/2;
+        if (!boats.resumeAboard({id: 'runabout', x: -477.5, z: -60, yaw, helm: false})) return false;
+        const b = boats.aboard.boat, {x, z} = b;
+        if (g.vehicle || b.yaw !== yaw || x < -475.68 || x > -475.66 || z !== -60) return false;
+        boats.debug.sim(1/30);
+        return b.x === x && b.z === z && g.debug.saveNow() && !g.saves.world.boat.helm;
+    }"""))
+    js("""() => {
+        const g = __neon;
+        g.boats.drop();
+        g.debug.foot(-10, 0, 67);
+        g.paused = false;
+    }""")
+    for selected in (True, False):
+        check(f'REWIND locks the radio then restores selection {selected} on unlock', js("""on => {
+            const g = __neon, perk = 'wave86_sunset';
+            g.story.J.grant(perk);
+            g.sunsetCruiser = on;
+            const before = g.sunsetCruiser;
+            g.debug.cheat('REWIND');
+            const locked = !g.story.perk(perk) && !g.sunsetCruiser;
+            g.story.J.grant(perk);
+            return before === on && locked && g.sunsetCruiser === on;
+        }""", selected))
+
 
 if __name__ == '__main__':
     run(saves)

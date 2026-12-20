@@ -10,8 +10,8 @@
 // in or out of a vehicle, on every purchase / haircut (game.persist), when the tab is hidden and on pagehide.
 // The motel bed is the manual save. Settings has Export / Import (a code with a checksum, or a .json file).
 // Get unstuck and world snapshots share a once-per-second, in-memory fallback for unsafe positions.
-import { onLand, onRoad, seaPull, zoneName } from '../world/layout.js';
-import { depthAt, onDeck, WL } from '../world/sea.js';
+import { onLand, onRoad, zoneName } from '../world/layout.js';
+import { WL } from '../world/sea.js';
 import { nextSolidIndex, pushOut } from '../core/util.js';
 import { WEATHER } from '../world/environment.js';
 import { STORY_LINE, OUTFITS, SIDE_JOBS, PERKS } from './story.js';
@@ -172,13 +172,32 @@ export function createSaves(game) {
   try { const k = 'neon-coast-probe'; localStorage.setItem(k, '1'); localStorage.removeItem(k); } catch (e) { storage = false; }
   const loaded = load(storage);
   const save = profileDefaults();
+  // REWIND locks the preset until the next unlock. Remember the listener's choice
+  // for this session, but never expose a locked theme to the mixer or the counter.
+  let sunsetSelected = false;
+  Object.defineProperty(game, 'sunsetCruiser', {
+    get: () => sunsetSelected && save.perks.includes('wave86_sunset'),
+    set: on => { sunsetSelected = !!on && save.perks.includes('wave86_sunset'); },
+  });
   let slot = loaded.slot;
   if (slot) Object.assign(save, slot.profile);
   let world = slot ? slot.world : null, jobs0 = slot ? slot.jobs : 0, savedAt = slot ? slot.at : 0;
   const stats = { writes: 0, autos: 0, skipped: 0, lastWhy: null, failed: 0, migrated: loaded.from === 'v1', restored: false };
   let has = !!slot, warned = false, lastWrite = 0, autoT = AUTOSAVE_S, soon = 1e9, lastKey = '';
 
+  // A profile-only write or export can reuse a world from before the coast changed.
+  function repairBoat(w) {
+    if (!w?.boat || !game.boats) return false;
+    const b = w.boat, p = game.boats.savedSpot(b);
+    if (!p) { w.boat = null; return true; }
+    if (p.x === b.x && p.z === b.z && p.yaw === b.yaw) return false;
+    Object.assign(b, p);
+    w.pos = { ...p, y: 0 };
+    w.zone = zoneName(p.x, p.z);
+    return true;
+  }
   function payload() {
+    repairBoat(world);
     const o = { v: VERSION, at: savedAt || Date.now() };
     for (const k of PROFILE_KEYS) o[k] = save[k];
     o.jobs = game.stats ? game.stats.jobs : jobs0;
@@ -241,21 +260,12 @@ export function createSaves(game) {
     }
     return best || { ...START, y: 0 };
   }
-  function afloat(b, p) {
-    return depthAt(p.x, p.z) > b.spec.draft + 0.2 && !onDeck(p.x, p.z) &&
-      seaPull(p.x, p.z).over < -40 && !blocked(p.x, WL, p.z, b.radius);
-  }
-  function boatSpot(b) {
-    if (!b.air && !b.down && Math.abs(b.y - WL) < 1 && afloat(b, b)) return { x: b.x, z: b.z, yaw: b.yaw };
-    return null;
-  }
-  const boatFallback = b => lastBoat?.boat === b && afloat(b, lastBoat) ? lastBoat : b.home;
   function remember() {
     const { busy, inside, vehicle: v, player, boats, swim } = game;
     if (busy || inside || swim.wet) return;
     const b = v?.boat ? v : boats.aboard?.boat;
     if (b) {
-      const spot = boatSpot(b);
+      const spot = boats.boatSpot(b);
       if (spot) lastBoat = { boat: b, ...spot };
     } else if (v ? !v.air && !v.sink && !v.wreck : player.onGround) {
       const spot = landSpot(game.focus(), v, game.heading());
@@ -275,7 +285,9 @@ export function createSaves(game) {
     const a = boats.aboard;
     let p;
     if (v?.boat || a) {
-      const b = v || a.boat, { x, z, yaw } = boatFallback(b);
+      const b = v || a.boat, spot = boats.boatFallback(b, lastBoat);
+      if (!spot) return;
+      const { x, z, yaw } = spot;
       Object.assign(b, { x, z, yaw, y: WL, speed: 0, vx: 0, vy: 0, vz: 0, yawRate: 0, heave: 0, tx: 0, tz: 0, air: false, airVy: 0, onRamp: null });
       b.wk.last = null;
       if (a) a.vx = a.vz = 0;
@@ -331,9 +343,8 @@ export function createSaves(game) {
     if (p) { const k = p.up || p.key, q = g.places.byKey(k) || p; w.venue = k; w.zone = String(q.name || '').toUpperCase(); }
     else if (g.spire && g.spire.on) { w.venue = 'spire'; w.zone = 'THE SOLSTICE SPIRE'; }
     else if (g.boats?.aboardOwned()) {
-      const boat = g.vehicle || g.boats.aboard.boat, b = g.boats.snapshot();
-      const { x, z, yaw } = boatSpot(boat) || boatFallback(boat);
-      Object.assign(b, { x, z, yaw });
+      const b = g.boats.snapshot(lastBoat);
+      if (!b) return null;
       w.boat = b; w.pos = { x: b.x, y: 0, z: b.z, yaw: b.yaw }; w.zone = zoneName(b.x, b.z);
     } else {
       const v = g.vehicle;
@@ -357,7 +368,9 @@ export function createSaves(game) {
     const why = unsafe();
     if (why) { stats.skipped++; stats.lastWhy = why; return false; }
     if (!force && Date.now() - lastWrite < MIN_GAP) return false;
-    world = snapshot(); savedAt = Date.now(); lastWrite = savedAt; stats.lastWhy = null;
+    const next = snapshot();
+    if (!next) { stats.skipped++; stats.lastWhy = 'no safe water'; return false; }
+    world = next; savedAt = Date.now(); lastWrite = savedAt; stats.lastWhy = null;
     const ok = write();
     if (ok && reason !== 'hidden' && reason !== 'manual') blink();
     if (ok && reason === 'auto') stats.autos++;
@@ -411,9 +424,10 @@ export function createSaves(game) {
     if (!w) return { where: 'start' };
     const { env, places, player } = g;
     g.money = w.cash; g.health = w.health; g.wanted = 0;
+    if (g.stats) g.stats.jobs = jobs0;
+    if (repairBoat(w)) write();
     // one-off top-up for saves made before the starting bankroll went up to $150,000
     if (!save.bankroll) { g.money = Math.max(g.money, START_CASH); save.bankroll = 1; }
-    if (g.stats) g.stats.jobs = jobs0;
     env.tod = w.tod; env.day = w.day || 1; env.target = null;
     env.setWeather(w.weather, 3);
     const W = WEATHER[w.weather]; for (const k in env.w) if (k in W) env.w[k] = W[k];
@@ -448,6 +462,7 @@ export function createSaves(game) {
     if (g.player) { g.player.model.setOutfit(OUTFITS.find((o) => o.id === 'classic') || OUTFITS[0]); g.player.model.setHair(save.hair, true); }
   }
   function newGame() {
+    sunsetSelected = false;
     resetProfile();
     world = null; savedAt = 0; jobs0 = 0; has = false;
     if (game.env) game.env.day = 1;
@@ -487,6 +502,7 @@ export function createSaves(game) {
     if (r.error) return r;
     if (!storage) return { error: 'SAVING UNAVAILABLE IN THIS BROWSER' };
     const o = { v: VERSION, at: r.slot.at || Date.now(), ...r.slot.profile, jobs: r.slot.jobs, world: r.slot.world };
+    repairBoat(o.world);
     try { localStorage.setItem(SAVE_KEY, JSON.stringify(o)); localStorage.removeItem(OLD_KEY); } catch (e) { return { error: 'SAVING UNAVAILABLE IN THIS BROWSER' }; }
     return { ok: true };
   }
@@ -525,7 +541,7 @@ export function createSaves(game) {
 
   const api = {
     save, stats, attempt, write, unsafe, resume, resetProfile, newGame, summary, ago, tick,
-    exportCode, exportFile, parseImport, importText, safeFoot, unstuck,
+    exportCode, exportFile, parseImport, importText, safeFoot, blocked, unstuck,
     get has() { return has && !!(world || savedAt || slot); },
     get storage() { return storage; },
     get world() { return world; },
