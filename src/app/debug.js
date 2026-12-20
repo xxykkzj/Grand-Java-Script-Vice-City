@@ -213,6 +213,11 @@ export function installDebug(game, ctx) {
     parkWorld: () => ({ ...game.parkWorld.stats, shown: districts.showC, plantsDrawn: { ...game.parkWorld.stats.drawn } }),
     parkCheck: () => game.parkWorld.check(),
     fauna: () => game.fauna.state(),
+    palisadePlacement: () => {
+      const { dressing, exclusions, roads } = game.palisadeWorld;
+      return { props: dressing.map(p => ({ ...p, bounds: { ...p.bounds } })),
+        exclusions: [...exclusions, ...roads].map(r => ({ ...r })) };
+    },
     palisadeFauna: () => game.palisadeFauna.state(),
     faunaPanther: () => game.fauna.panther(),
     faunaPantherState: () => game.fauna.pantherState(),

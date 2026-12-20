@@ -10,7 +10,7 @@ import { VTYPES, BATCHED, shapeOf, pickWeighted, PARKED_WEIGHTS, proxyGeometry }
 import { HERO, HERO_N, createHeroLayer, heroTemplate } from './heroCars.js';
 import { mid } from './heroCarMid.js';
 import { spanY } from '../world/causewaySpan.js';
-import { onViaduct, viaductY } from '../world/palisade.js';
+import { onViaduct, viaductY, palisadeY } from '../world/palisade.js';
 import { linkY, BASCULE_MAX_LIFT, BASCULE_RAMP_MAX } from '../world/links.js';
 import { quality } from '../core/quality.js';
 import { lampPatch } from '../world/lamplight.js';
@@ -364,6 +364,12 @@ export function createVehicles(scene, L, fx, audio) {
   partDone('fleet');
   const heliNow = () => helis.find((h) => h.driven) || helis.find((h) => h.hi === 0) || helis[0] || null;
   const shells = [];
+  const muzzle = new THREE.Vector3(), shotDir = new THREE.Vector3();
+  function alignTank(t) {
+    t.group.position.set(t.x, t.y, t.z); t.group.rotation.y = t.yaw;
+    t.turret.rotation.y = t.turretYaw; t.barrel.rotation.x = -t.elev;
+    t.barrel.position.z = 1.2 - t.recoil;
+  }
   for (let i = 0; i < 4; i++) {
     const m = new THREE.Mesh(new THREE.SphereGeometry(0.22, 6, 5), new THREE.MeshBasicMaterial({ color: '#ffe9a0' }));
     m.visible = false; scene.add(m);
@@ -704,8 +710,7 @@ export function createVehicles(scene, L, fx, audio) {
     const gh = surf.at(t.x, t.z, (t.y || 0) + 1.6);
     if (gh > (t.y || 0) - 3) t.y = t.gy = gh; else { t.x -= t.vx * dt; t.z -= t.vz * dt; t.speed *= 0.5; }
     t.cool -= dt; t.recoil = damp(t.recoil, 0, 9, dt);
-    t.group.position.set(t.x, t.y || 0, t.z); t.group.rotation.y = t.yaw;
-    t.turret.rotation.y = t.turretYaw; t.barrel.rotation.x = -t.elev; t.barrel.position.z = 1.2 - t.recoil;
+    alignTank(t);
   }
 
   function updateHeli(h, dt, inp) {
@@ -903,10 +908,13 @@ export function createVehicles(scene, L, fx, audio) {
       if (!tank || tank.cool > 0 || tank.wreck) return false;
       const s = shells.find((k) => !k.on);
       if (!s) return false;
-      const yaw = tank.yaw + tank.turretYaw, ce = Math.cos(tank.elev);
-      const dx = Math.sin(yaw) * ce, dy = Math.sin(tank.elev), dz = Math.cos(yaw) * ce;
+      // Firing can precede the first render after a spawn or a turret turn.
+      alignTank(tank);
+      if (!tank.barrel.geometry.boundingBox) tank.barrel.geometry.computeBoundingBox();
+      tank.barrel.localToWorld(muzzle.set(0, 0, tank.barrel.geometry.boundingBox.max.z));
+      const { x: dx, y: dy, z: dz } = tank.barrel.getWorldDirection(shotDir);
       s.on = true; s.life = 3.5;
-      s.x = tank.x + Math.sin(yaw) * 1.0 + dx * 4.4; s.y = 2.15 + dy * 4.4; s.z = tank.z + Math.cos(yaw) * 1.0 + dz * 4.4;
+      s.x = muzzle.x; s.y = muzzle.y; s.z = muzzle.z;
       s.vx = dx * 85; s.vy = dy * 85; s.vz = dz * 85;
       tank.cool = 0.55; tank.recoil = 0.7; tank.speed -= 1.5;
       fx.puff(s.x, s.y, s.z, dx, dy, dz);
@@ -924,10 +932,13 @@ export function createVehicles(scene, L, fx, audio) {
       // shells
       shells.forEach((s, i) => {
         if (s.on) {
-          const steps = 3, h = dt / steps;
+          const steps = Math.max(3, Math.ceil(dt * 85)), h = dt / steps;
           for (let k = 0; k < steps && s.on; k++) {
             s.vy -= 12 * h; s.x += s.vx * h; s.y += s.vy * h; s.z += s.vz * h; s.life -= h;
-            let hit = s.y <= 0.1 || s.life <= 0 || seaPull(s.x, s.z).over > -200;
+            // The headland is solid. Raised decks only intercept a crossing from above.
+            const terrain = s.x > 460 ? palisadeY(s.x, s.z) : 0;
+            const floor = Math.max(terrain, surf.at(s.x, s.z, s.y - s.vy * h));
+            let hit = s.y <= floor + 0.1 || s.life <= 0 || seaPull(s.x, s.z).over > -200;
             if (!hit) for (const b of solids) if (s.y < b.h && s.x > b.x0 && s.x < b.x1 && s.z > b.z0 && s.z < b.z1) { hit = true; break; }
             let direct = null;
             if (!hit) for (const c of cars) if (!c.driven && !c.off && Math.abs(s.y - c.y - 0.8) < 1.6 && Math.hypot(s.x - c.x, s.z - c.z) < 2.3) { hit = true; direct = c; break; }
@@ -1065,8 +1076,8 @@ export function createVehicles(scene, L, fx, audio) {
       carMesh.instanceMatrix.needsUpdate = true; shadows.instanceMatrix.needsUpdate = true;
       if (tank) {
         const fx_ = Math.sin(tank.yaw), fz = Math.cos(tank.yaw);
-        glow.set(G_TANK, tank.x - fx_ * 3.2 + fz * 1.2, 1.5, tank.z - fz * 3.2 - fx_ * 1.2, '#ff1830', 1.8, 0.5);
-        glow.set(G_TANK + 1, tank.x - fx_ * 3.2 - fz * 1.2, 1.5, tank.z - fz * 3.2 + fx_ * 1.2, '#ff1830', 1.8, 0.5);
+        glow.set(G_TANK, tank.x - fx_ * 3.2 + fz * 1.2, tank.y + 1.5, tank.z - fz * 3.2 - fx_ * 1.2, '#ff1830', 1.8, 0.5);
+        glow.set(G_TANK + 1, tank.x - fx_ * 3.2 - fz * 1.2, tank.y + 1.5, tank.z - fz * 3.2 + fx_ * 1.2, '#ff1830', 1.8, 0.5);
       }
       helis.forEach((heli, i) => {
         const fx_ = Math.sin(heli.yaw), fz = Math.cos(heli.yaw), G = G_HELI + i * 2;

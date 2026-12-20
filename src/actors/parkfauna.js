@@ -65,13 +65,14 @@ const GLSL = /* glsl */`
     if (pt < 12.5) return rZ(q, aAct.x);                                        // the fiddler crab's big claw: waving
     return nrm ? q : q * aAct.w;                                                // a hat (the raccoon's stolen one): w = 1 shows it
   }`;
-function material() {
+export function faunaMaterial(tuck = false) {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true });
-  m.customProgramCacheKey = () => 'parkfauna';
+  m.customProgramCacheKey = () => tuck ? 'palisadefauna' : 'parkfauna';
   m.onBeforeCompile = (sh) => {
     sh.vertexShader = GLSL + '\n' + sh.vertexShader
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n  objectNormal = animPart(objectNormal, true);')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\n  transformed = aPivot + animPart(position - aPivot, false);');
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n  transformed = aPivot + animPart(position - aPivot, false);' +
+        (tuck ? ' if (aAct.y < -1.5 && aPart > 5.5) transformed = vec3(position.x * 0.2, 0.09, position.z * 0.2);' : ''));
   };
   return m;
 }
@@ -121,7 +122,7 @@ const MID = { manatee: 0.5, gator: 0.25, crab: 0.08, fish: 0.05, dolphin: 0.4, t
 export function createParkFauna(scene, game, parkWorld) {
   const { camera, env, audio } = game;
   const R = rng(9119), rnd = (a, b) => a + R() * (b - a);
-  const mat = material(), RIG = rigs();
+  const mat = faunaMaterial(), RIG = rigs();
   const meshes = {}, animals = [];
   const stats = { slides: 0, takeoffs: 0, dives: 0, rolls: 0, heronFlights: 0, raids: 0, panther: 0, pantherSeen: 0, pantherFled: 0, scares: 0, heronRides: 0, crabHides: 0, mulletLeaps: 0, dolphinLeaps: 0, dolphinRides: 0, boostT: 0, ibisFlights: 0, turtleBreaths: 0, hats: 0 };
   const wadeY = (x, z) => Math.max(parkBed(x, z), WL - 0.38);
@@ -711,10 +712,8 @@ export function createParkFauna(scene, game, parkWorld) {
 
   // ---- per frame
   let nearSandbar = false;
-  function update(dt) {
-    if (dt <= 0) return;
+  function simulate(dt) {
     threat();
-    const vis = parkWorld.group.visible;
     const cx0 = camera.position.x, cz0 = camera.position.z;
     nearSandbar = Math.hypot(cx0 - SANDBAR.x, cz0 - SANDBAR.z) < 260 || Math.hypot(T.x - SANDBAR.x, T.z - SANDBAR.z) < 120;
     for (const sc of schools) if (Math.hypot(cx0 - sc.x, cz0 - sc.z) < 200) school(sc, dt);
@@ -741,6 +740,12 @@ export function createParkFauna(scene, game, parkWorld) {
     for (const f of flocks) { const feeding = f.birds.filter((b) => b.st === 'feed').length; if (feeding >= 4) for (const b of f.birds) if (b.st === 'feed') b.tags = [...b.tags, 'group']; const flying = f.birds.filter((b) => b.st !== 'feed').length; if (flying >= 4) for (const b of f.birds) if (b.st !== 'feed') b.tags = [...b.tags, 'group']; }
     // panther sightings (for the stats and Sunny's lines)
     if (panther.on && T.ok) { const d = Math.hypot(T.x - panther.x, T.z - panther.z); if (d < 60 && !panther.seen) { panther.seen = true; stats.pantherSeen++; } } else panther.seen = false;
+  }
+  function update(dt) {
+    if (dt <= 0) return;
+    const steps = Math.ceil(dt * 30);
+    for (let i = 0; i < steps; i++) simulate(dt / steps);
+    const vis = parkWorld.group.visible;
     // write the instances near the camera
     const cx = camera.position.x, cz = camera.position.z, under = !!(game.sea && game.sea.under);
     for (const sp in meshes) {

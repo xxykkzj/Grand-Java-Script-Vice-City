@@ -127,7 +127,7 @@ export function createBigMap(game) {
     out.push(P('sight', 540, 170, 'SOUTH COVE JETTY', 'Boat landing and swim ladders below the limestone bluffs.', { shape: 'anchor', color: '#27d8cf' }));
     out.push(P('stunt', HELIPAD.x, HELIPAD.z, 'SUMMIT HELIPAD', '30 m cliffside helipad beside Wave 86 FM Observatory.', { shape: 'roof', color: '#ffd447' }));
     void PARK_DOCK;
-    for (const r of L.ramps || []) out.push(P('stunt', r.x, r.z, r.name, (game.save.stunts || []).includes(r.id) ? 'Stunt jump · FOUND' : 'Stunt jump · hit it fast and land in the zone', { shape: 'tri' }));
+    for (const r of game.stunts.discoveries) out.push(P('stunt', r.x, r.z, r.name, (game.save.stunts || []).includes(r.id) ? 'Stunt jump · FOUND' : 'Stunt jump · hit it fast and land in the zone', { shape: 'tri' }));
     for (const u of (game.roofs && game.roofs.ups) || []) if (!u.when || u.when()) out.push(P('stunt', u.x, u.z, (u.label || 'ROOF ACCESS').toUpperCase(), 'A street door that goes up (F).', { shape: 'roof' }));
     const pad = L.key.buildings.find((b) => b.name === 'Glasswater Tower');
     if (pad && pad.pad) out.push(P('stunt', pad.pad.x, pad.pad.z, 'GLASSWATER HELIPAD', 'A helicopter waits up here.', { shape: 'roof', color: '#ffd447' }));

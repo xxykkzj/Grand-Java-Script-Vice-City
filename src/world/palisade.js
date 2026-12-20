@@ -56,7 +56,7 @@ export const LANDMARKS = {
   ],
   // Anchors reserved for T-025 (time trials, stunts, home bay)
   t025: {
-    hillclimbStart: { x: 472, z: 53, y: 0, yaw: PI / 2 },
+    hillclimbStart: { x: 505, z: 41, y: 0, yaw: PI },
     hillclimbFinish: { x: 745, z: -95, y: 30, yaw: PI / 2 },
     skateStart: { x: 710, z: -60, y: 30, yaw: -PI / 2 },
     skateFinish: { x: 482, z: 53, y: 0, yaw: -PI / 2 },

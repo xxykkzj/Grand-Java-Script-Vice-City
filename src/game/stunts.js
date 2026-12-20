@@ -1,9 +1,9 @@
-// Stunt jumps: eight ramps across both districts (world/layout.js A_RAMPS, world/key.js). Hit one fast
+// Stunt jumps: ramps and the moving span (world/layout.js A_RAMPS, world/key.js). Hit one fast
 // enough and land in its zone: a moment of slow motion from the side, the AIRTIME card with the distance,
 // height and flips, cash, and the jump goes on your list (kept with the save; the pause panel shows
-// "stunts found x/8"). The vertical physics are in vehicles/vehicles.js (onTakeoff / onLand).
+// "stunts found x/9"). The vertical physics are in vehicles/vehicles.js (onTakeoff / onLand).
 import { reducedMotion, damp, clamp } from '../core/util.js';
-import { BASCULE_MAX_LIFT, BASCULE_STUNT_MIN, basculeLanded } from '../world/links.js';
+import { LANTERN, BASCULE_MAX_LIFT, BASCULE_STUNT_MIN, basculeLanded } from '../world/links.js';
 import * as THREE from 'three';
 
 const $ = (id) => document.getElementById(id);
@@ -14,7 +14,10 @@ export function createStunts(game) {
   const { vehicles, hud, audio, L, camera } = game;
   const save = game.save;
   if (!Array.isArray(save.stunts)) save.stunts = [];
-  const ramps = L.ramps, total = ramps.length + 1;
+  const span = LANTERN.bascules.find(b => b.id === DRIFTWOOD_STUNT.id);
+  const ramps = L.ramps;
+  const discoveries = [...ramps, { ...DRIFTWOOD_STUNT, x: span.x, z: span.z }];
+  const total = discoveries.length;
   const stats = { jumps: 0, clean: 0, last: null };
   const banner = $('airtime');
   let jump = null, slow = 0, bannerT = 0, camOn = false;
@@ -54,9 +57,10 @@ export function createStunts(game) {
     if (clean) {
       stats.clean++;
       const first = !save.stunts.includes(r.id);
-      if (first) { save.stunts.push(r.id); game.persist(); }
+      if (first) save.stunts.push(r.id);
       const cash = Math.round((80 + dist * 8 + height * 30 + flips * 250 + (first ? 250 : 0)) / 10) * 10;
       game.money += cash;
+      if (first) game.saves.persistAward(cash);
       stats.last.cash = cash;
       show(r.name, dist, height, flips, cash, first);
       audio.cash();
@@ -77,7 +81,7 @@ export function createStunts(game) {
   }
 
   return {
-    stats, ramps,
+    stats, ramps, discoveries,
     found: () => save.stunts.length, total,
     // the game's time scale this frame (slow motion while a clean jump is in the air)
     get scale() { return slow > 0 ? (reducedMotion ? 0.6 : 0.35) : 1; },

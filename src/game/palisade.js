@@ -8,7 +8,7 @@ export const TRIAL_LIMIT = 240;
 // T-025b: provisional placements. Each list runs start → ordered checkpoints → finish.
 // Change just these points (yaw in the direction of travel). Keep the save IDs stable.
 export const COURSES = [
-  { id: 'hillclimb', mode: 'car', name: 'PALISADE HILL CLIMB', hint: 'Drive east through the white gate, then follow the gold rings.',
+  { id: 'hillclimb', mode: 'car', name: 'PALISADE HILL CLIMB', hint: 'Drive north through the white gate, then follow the gold rings.',
     gates: [
       A.hillclimbStart,
       gate(505, 31, N), gate(505, -20, N), gate(505, -68, N), gate(522, -88, E),
@@ -82,7 +82,7 @@ export function createPalisade(game) {
   }
   function update(dt) {
     const v = game.vehicle, p = game.focus();
-    const free = !game.inside && !game.busy && !game.act.mode && !game.swim.wet && !v?.wreck && !v?.sink
+    const free = !game.story.active && !game.inside && !game.busy && !game.act.mode && !game.swim.wet && !v?.wreck && !v?.sink
       && p.x >= PALISADE.x0 - 20 && p.x <= PALISADE.x1 && p.z >= PALISADE.z0 && p.z <= PALISADE.z1;
     if (!free && !runner) return;
     const course = free ? COURSES.find((c) => c.mode === game.mode) : null;

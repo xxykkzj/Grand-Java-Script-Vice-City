@@ -252,13 +252,17 @@ export function buildLantern(scene, L) {
       group.add(new THREE.Mesh(g, mat));
     }
   }
+  let barsDirty = false;
   let barSolidMesh = null, barNeonMesh = null;
   const _bm = new THREE.Matrix4(), _bp = new THREE.Vector3(), _bq = new THREE.Quaternion(), _be = new THREE.Euler(0, 0, 0, 'YXZ'), _bs = new THREE.Vector3(1, 1, 1);
   const setBarMatrix = (arm, gate) => {
     if (!barSolidMesh) return;
     const ry = arm.broken ? arm.baseYaw + arm.swingDir * arm.swing : arm.baseYaw;
     const rz = arm.broken ? arm.droop : -(1 - gate) * GATE_UP;
+    if (arm.ry === ry && arm.rz === rz) return;
     _be.set(0, ry, rz); _bq.setFromEuler(_be);
+    arm.ry = ry; arm.rz = rz;
+    barsDirty = true;
     _bm.compose(_bp.set(arm.wx, arm.wy, arm.wz), _bq, _bs);
     barSolidMesh.setMatrixAt(arm.idx, _bm);
     barNeonMesh.setMatrixAt(arm.idx, _bm);
@@ -269,6 +273,7 @@ export function buildLantern(scene, L) {
     barSolidMesh.frustumCulled = barNeonMesh.frustumCulled = false;
     for (const arm of barrierArms) setBarMatrix(arm, 0);
     barSolidMesh.instanceMatrix.needsUpdate = barNeonMesh.instanceMatrix.needsUpdate = true;
+    barsDirty = false;
     group.add(barSolidMesh, barNeonMesh);
     stats.tris += (barSolidGeo.attributes.position.count + barNeonGeo.attributes.position.count) / 3 * barrierArms.length;
   }
@@ -341,7 +346,7 @@ export function buildLantern(scene, L) {
       // A swimmer beside a pier is within the traffic buffer but below the deck.
       if (!game.vehicle && playerOnDeck(b)) return false;
       for (const c of game.vehicles.cars) {
-        if (c.off) continue;
+        if (c.off || c.sink) continue;
         // A driver can pull right up to the gate, still six metres short of the hinge.
         // Keep the normal buffer for traffic and long vehicles.
         const atGate = b.driverCall && c === game.vehicle && c.len / 2 < b.s0 - b.gates[0];
@@ -416,35 +421,43 @@ export function buildLantern(scene, L) {
     b.gate = b.gate || 0;
     if (b.gate < gateWant) b.gate = Math.min(gateWant, b.gate + dt / GATE_T);
     else if (b.gate > gateWant) b.gate = Math.max(gateWant, b.gate - dt / GATE_T);
-    if (b.barriers && b.barriers.length) {
-      if (b.state === 'closed' && b.gate < 0.05) {
-        for (const arm of b.barriers) if (arm.broken) { arm.broken = false; arm.breakT = 0; arm.swing = 0; arm.droop = 0; }
+    if (b.state === 'closed' && b.gate < 0.05) {
+      for (const arm of b.barriers) if (arm.broken) { arm.broken = false; arm.breakT = 0; arm.swing = 0; arm.droop = 0; }
+    }
+  }
+  function hitArms(c) {
+    if (c.off || c.ai || c.sink || (c.y || 0) > 2.2) return;
+    const sp = c.kind === 'tank' ? Math.abs(c.speed || 0) : Math.hypot(c.vx || 0, c.vz || 0);
+    if (sp < 1.5) return;
+    const h = linkHit(C, c.x, c.z, 2);
+    if (!h || Math.abs(h.lat) > C.hw) return;
+    const hl = (c.len || 4.4) * 0.5, g = C.segs[h.seg];
+    const vs = (c.vx || 0) * g.ux + (c.vz || 0) * g.uz;
+    const travelDir = vs >= 0 ? 1 : -1;
+    const b = C.bascules.find(q => q.gate > 0.35 && h.s >= q.gates[0] - hl - 1 && h.s <= q.gates[1] + hl + 1);
+    if (!b) return;
+    let hit = false;
+    for (const arm of b.barriers) {
+      if (arm.broken || Math.abs(h.s - arm.gateS) > hl + 0.6 || arm.side * (-h.lat) <= -1.8) continue;
+      arm.broken = true; arm.breakT = 0; arm.swing = 0; arm.droop = 0; arm.swingDir = arm.side * travelDir;
+      stats.barriersBroken = (stats.barriersBroken || 0) + 1;
+      if (!hit) {
+        hit = true;
+        if (game.audio) game.audio.thud(Math.min(0.75, Math.max(0.25, sp / 25)));
+        if (game.fx) game.fx.sparks(arm.wx, 1.1, arm.wz, 12, '#ffd166');
+        if (game.damage) game.damage.hit(c, 2, 'world');
+        if (c.kind !== 'tank') { c.vx *= 0.96; c.vz *= 0.96; }
       }
-      if (b.gate > 0.35 && game && game.vehicles) {
-        for (const c of game.vehicles.all()) {
-          if (c.off || c.ai || c.sink || c.kind === 'heli' || (c.y || 0) > 2.2) continue;
-          const sp = c.kind === 'tank' ? Math.abs(c.speed || 0) : Math.hypot(c.vx || 0, c.vz || 0);
-          if (sp < 1.5) continue;
-          const h = linkHit(C, c.x, c.z, 2);
-          if (!h || Math.abs(h.lat) > C.hw) continue;
-          const hl = (c.len || 4.4) * 0.5, g = C.segs[h.seg];
-          const vs = (c.vx || 0) * g.ux + (c.vz || 0) * g.uz;
-          const travelDir = vs >= 0 ? 1 : -1;
-          let hit = false;
-          for (const arm of b.barriers) {
-            if (arm.broken || Math.abs(h.s - arm.gateS) > hl + 0.6 || arm.side * (-h.lat) <= -1.8) continue;
-            arm.broken = true; arm.breakT = 0; arm.swing = 0; arm.droop = 0; arm.swingDir = arm.side * travelDir;
-            stats.barriersBroken = (stats.barriersBroken || 0) + 1;
-            if (!hit) {
-              hit = true;
-              if (game.audio) game.audio.thud(Math.min(0.75, Math.max(0.25, sp / 25)));
-              if (game.fx) game.fx.sparks(arm.wx, 1.1, arm.wz, 12, '#ffd166');
-              if (game.damage) game.damage.hit(c, 2, 'world');
-              if (c.kind !== 'tank') { c.vx *= 0.96; c.vz *= 0.96; }
-            }
-          }
-        }
-      }
+    }
+  }
+  function updateArms(dt) {
+    if (game && C.bascules.some(b => b.gate > 0.35)) {
+      for (const c of game.vehicles.cars) hitArms(c);
+      if (game.vehicles.tank) hitArms(game.vehicles.tank);
+    }
+    for (const b of C.bascules) {
+      if (b.gate === b.drawnGate && b.state === 'closed' && !b.gate) continue;
+      b.drawnGate = b.gate;
       for (const arm of b.barriers) {
         if (arm.broken) {
           arm.breakT += dt;
@@ -454,7 +467,10 @@ export function buildLantern(scene, L) {
         }
         setBarMatrix(arm, b.gate);
       }
-      if (barSolidMesh) barSolidMesh.instanceMatrix.needsUpdate = barNeonMesh.instanceMatrix.needsUpdate = true;
+    }
+    if (barsDirty) {
+      barSolidMesh.instanceMatrix.needsUpdate = barNeonMesh.instanceMatrix.needsUpdate = true;
+      barsDirty = false;
     }
   }
   // One pulse covers the warning and most of the lift. With a clear channel the normal hold and descent
@@ -466,30 +482,32 @@ export function buildLantern(scene, L) {
     stats.horns = (stats.horns || 0) + 1;
   }
   let prompted = null;
-  function carHorn() {
+  function hornSpan() {
     const car = game.vehicle;
     if (car?.kind !== 'car' || car.off || car.sink || car.air || !game.started || game.busy || game.cheats.open || game.cine.active) {
-      prompted = null;
-      return;
+      return null;
     }
     const h = linkHit(C, car.x, car.z);
-    const b = h && C.bascules.find(q => (h.s >= q.stops[0] - CALL_RANGE && h.s <= q.gates[0]) ||
+    return h && C.bascules.find(q => (h.s >= q.stops[0] - CALL_RANGE && h.s <= q.gates[0]) ||
                                       (h.s <= q.stops[1] + CALL_RANGE && h.s >= q.gates[1]));
+  }
+  function carHorn() {
+    const b = hornSpan();
     if (!b) { prompted = null; return; }
     const input = game.input;
-    // The touch DRIFT button feeds Space. Only its press edge counts, never a held handbrake.
-    const honk = input.wasPressed('KeyB') || (input.touchMode && input.wasPressed('Space'));
+    const honk = input.wasPressed('KeyB');
     if (!honk && prompted === b) return;
     if (honk) game.audio.horn(1);
     if (b.state !== 'closed' || b.req > 0 || boatNear(b, BOAT_RANGE)) return;
     if (honk) request(b, true);
     else if (prompted !== b && game.hud) {
-      game.hud.toast(b.name, input.touchMode ? 'TAP DRIFT TO CALL THE BRIDGE' : 'B · HONK TO CALL THE BRIDGE');
+      game.hud.toast(b.name, input.touchMode ? 'TAP HORN TO CALL THE BRIDGE' : 'B · HONK TO CALL THE BRIDGE');
     }
     prompted = b;
   }
 
   const api = {
+    canHonk: () => !!hornSpan(),
     group, silBoxes, silFade, stats, poolLamps, name: 'lantern',
     show: SIL_OUT, hide: SIL_OUT,
     dist(x, z) {
@@ -520,7 +538,10 @@ export function buildLantern(scene, L) {
     update(dt) {
       toastT -= dt;
       if (game) carHorn();
-      for (const b of C.bascules) stepBridge(b, dt);
+      // Integrate the clocks in bounded steps, but sample vehicles and upload arms once.
+      const steps = Math.max(1, Math.ceil(dt * 30));
+      for (let i = 0; i < steps; i++) for (const b of C.bascules) stepBridge(b, dt / steps);
+      updateArms(dt);
       api.keeperLog?.update();
     },
     setLights(neonK) { neonMat.color.setScalar((0.5 + neonK * 0.9) * (1 + hdr.neon * neonK)); },
