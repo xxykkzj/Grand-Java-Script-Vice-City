@@ -3,13 +3,6 @@ from common import wait_world
 from smoke import enter, run
 
 
-MARINA_GPS_ISSUE = (
-    '| TBD | Route drive GPS around the marina office from Marisol’s outdoor road checkpoint '
-    'to Sawgrass Lantern Turn. The first displayed segment clips the office footprint. '
-    '| open | todo | — | `src/game/nav.js`, `tests/tidewellstory.py` | TW15 |'
-)
-
-
 DRIVE = """({targets, timed = false}) => {
     const g = __neon, d = g.debug, l = g.lantern.debug, dt = 1/30;
     const lagoon = () => l.state().find(b => b.id === 'lagoon');
@@ -19,36 +12,53 @@ DRIVE = """({targets, timed = false}) => {
     const hidden = [];
     let elapsed = 0, wait = 0, called = false, open = false, passed = false;
     const rings = [], completed = [];
-    let v;
+    let v, marina;
     const report = extra => ({elapsed, wait, open, passed, rings, completed,
-        at:v && [v.x,v.z], bridge:lagoon(), ...extra});
+        at:v && [v.x,v.z], bridge:lagoon(), marina, ...extra});
     try {
         d.leave();
         // Keep parked scenery and world collision live. Omit moving traffic so the
         // only scheduled obstruction in this replay is the Lagoon lift.
         for (const c of g.vehicles.cars) if (c.traffic && !c.off) { c.off = true; hidden.push(c); }
         const {x,z} = g.player.pos;
-        // Leave the marina along its quay before joining Dockside. The road
-        // grid projects the door toward Dockside through the marina building.
-        const quay = timed ? [[-812,139], [-866,139], [-880,145]] : null;
-        if (quay && Math.hypot(quay[0][0]-x,quay[0][1]-z) > 18) return report({wrongStart:[x,z]});
-        const first = !quay && g.gps.test('drive', x, z, ...targets[0]);
-        if (first && (!first.ok || first.tail)) return report({route:first});
-        const [start,next] = quay || first.line;
-        v = d.car(d.asType('sedan', ...start, Math.atan2(next[0]-start[0], next[1]-start[1])));
+        const first = g.gps.test('drive', x, z, ...targets[0]);
+        if (!first.ok || first.tail || !first.line[1]) return report({route:first});
+        const [nx,nz] = first.line[1];
+        v = d.car(d.asType('sedan', x,z,Math.atan2(nx-x,nz-z)));
         v.y = v.gy = g.L.surf.at(v.x, v.z, 99);
         d.drive(v);
-        for (const [tx,tz] of (quay ? [quay[2], ...targets] : targets)) {
+        for (const [index, [tx,tz]] of targets.entries()) {
             // Route to each real ring in order. A 2 m finish radius is inside
             // the objective's 3.4 m trigger, even on the last approach.
-            const fromMarina = quay && tx === quay[2][0] && tz === quay[2][1];
-            const route = fromMarina ? null : g.gps.set(tx,tz);
-            if (route && (!route.ok || route.tail)) return report({route});
-            const points = fromMarina ? quay.slice(1) : g.gps.route.pts.slice(1);
+            const fromMarina = timed && index === 0;
+            const route = g.gps.set(tx,tz);
+            if (!route.ok || route.tail) return report({route});
+            if (fromMarina) {
+                g.gps.update(0);
+                const line = g.gps.mini.r.pts;
+                const office = g.L.venues.boats.b;
+                const throughOffice = line.slice(1).some(([ex,ez], i) => {
+                    const [sx,sz] = line[i], n = Math.ceil(Math.hypot(ex-sx,ez-sz)*2);
+                    for (let j = 0; j <= n; j++) {
+                        const f = j / Math.max(1,n);
+                        const px = sx + (ex-sx)*f, pz = sz + (ez-sz)*f;
+                        if (px > office.x0 && px < office.x1 && pz > office.z0 && pz < office.z1) return true;
+                    }
+                    return false;
+                });
+                const {turn} = g.gps.S, {text,chevrons} = g.gps.state();
+                const [ex,ez] = line.at(-1);
+                marina = {line, throughOffice, turn, text, chevrons, road: first.road,
+                    ok: route.mode === 'drive' && !throughOffice && ex === tx && ez === tz &&
+                        turn?.right && turn.d < 30 && chevrons > 0};
+            }
+            const points = g.gps.route.pts.slice(1);
             for (const [px,pz] of points) {
                 const last = px === tx && pz === tz;
                 let best = Infinity, stalled = 0;
-                while (Math.hypot(px-v.x,pz-v.z) > (last ? 2 : 4)) {
+                // Track the two quay corners closely before aiming down the trestle.
+                const arrival = last ? 2 : fromMarina ? 1 : 4;
+                while (Math.hypot(px-v.x,pz-v.z) > arrival) {
                     const h = l.hit(v.x,v.z);
                     if (timed && h && !called && h.s > lagoon().s + 48 && h.s < lagoon().s + 120) {
                         l.ask('lagoon', 28);
@@ -174,26 +184,6 @@ def offshore_markers(page, check):
     }""")
 
 
-def marina_gps(page, check, target):
-    route = page.evaluate("""target => {
-        const g = __neon, {x,z} = g.player.pos;
-        const nav = g.gps.test('drive', x,z,...target);
-        const office = g.L.key.buildings.find(b => b.name === 'Starboard Marina');
-        const segment = nav.line.slice(0,2);
-        if (!nav.ok || nav.tail || segment.length !== 2 || !office) return {nav};
-        const [[sx,sz],[ex,ez]] = segment, n = Math.ceil(Math.hypot(ex-sx,ez-sz)*2);
-        const throughOffice = Array.from({length:n}, (_,i) => i/n).some(t =>
-            Math.abs(sx+(ex-sx)*t-office.cx) < office.w/2 &&
-            Math.abs(sz+(ez-sz)*t-office.cz) < office.d/2);
-        return {throughOffice, segment};
-    }""", target)
-    if route.get('throughOffice'):
-        print(f'XFAIL {MARINA_GPS_ISSUE} {route["segment"]}', flush=True)
-    else:
-        check('drive GPS leaves Marisol without clipping the marina office',
-              True if route.get('throughOffice') is False else route)
-
-
 def tidewell_story(page, check):
     page.set_default_timeout(30000)
     js = page.evaluate
@@ -309,9 +299,11 @@ def tidewell_story(page, check):
     key('Enter')
     step('retry after Continue starts the full drive at Marisol again', ids[0], 1, 1)
     targets = js('__neon.story.active.pts.map(p => [p.x,p.z])')
-    marina_gps(page, check, targets[0])
     road = js(DRIVE, {'targets': targets, 'timed': True})
     print('Timed road leg', road, flush=True)
+    marina = road.get('marina') or {}
+    check('Marisol checkpoint GPS line and guidance follow the quay around the office',
+          True if marina.get('ok') else road)
     check('the raised Lagoon lift holds the sedan before releasing the road leg',
           road['open'] and road['wait'] >= 2 and road['passed'])
     check('drive all three road rings with time to spare after the lift delay',

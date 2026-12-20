@@ -35,7 +35,7 @@ def signs(page, check):
     check('no blade or pole overhangs a road', report['roads'], [])
     check('every sign has a physical support', report['floats'], [])
     check('only six new pole footprints', report['posts'], 6)
-    check('English panels render both faces in one atlas mesh', report['faces'], [[48, True]])
+    check('English panels render both faces in one atlas mesh', report['faces'], [[52, True]])
     check('every blade clears 2.60 m', all(b['bounds']['y0'] >= 2.60 for s in sites.values() for b in s['blades']))
 
     def blade(site, label):
@@ -54,6 +54,7 @@ def signs(page, check):
     west, centre = sites['return-west'], sites['return-centre']
     check('west return sends the courier toward the centre', blade(west, None)['tip'][0] > west['x'])
     check('centre return sends the courier down the west pavement', blade(centre, None)['tip'][2] > centre['z'])
+    check('centre return directs beach arrivals west to Back Bay', blade(centre, 'BACK BAY')['tip'][0] < centre['x'])
     for i, walk in enumerate(report['walks'], 1):
         site = sites[f'boardwalk-{i}']
         tip = blade(site, 'CORAL BEACH')['tip']
