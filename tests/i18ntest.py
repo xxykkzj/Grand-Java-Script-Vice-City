@@ -108,13 +108,13 @@ def boat_pins(browser):
                 return page.locator('#bmstat').inner_text()
 
             def arrive():
-                js('''([x, z]) => {
+                return js('''([x, z]) => {
                     const g = __neon;
                     g.bigmap.close();
                     g.debug.foot(x, 0, z);
                     g.gps.update(0);
+                    return document.querySelector('#toast small')?.innerText;
                 }''', [x, z])
-                return page.locator('#toast small').inner_text()
 
             check(f'{prefix} restored waypoint and objective flag', js('__neon.save.wp'),
                   {'x': x, 'z': z, 'label': english, 'obj': obj})
@@ -161,10 +161,19 @@ def check(browser, phone, shots):
     def click(selector):
         page.locator(selector).click()
 
-    def chinese(selector):
-        text = page.locator(selector).inner_text()
+    def assert_chinese(text, selector):
         assert re.search('[一-鿿]', text), (selector, text)
-        return text
+
+    def chinese(selector):
+        assert_chinese(page.locator(selector).inner_text(), selector)
+
+    def show_toast(title, sub=''):
+        # Read the rendered toast before a later game frame can replace it.
+        return js('''([title, sub]) => {
+            __neon.hud.toast(title, sub);
+            const toast = document.querySelector('#toast');
+            return [toast.innerText, toast.textContent, toast.querySelector('small')?.innerText];
+        }''', [title, sub])
 
     def fits(selector):
         bad = page.locator(selector).evaluate_all("""els => els.filter(el => {
@@ -202,22 +211,23 @@ def check(browser, phone, shots):
         chinese(selector)
     fits('#settings, #settings .panel, #settings button')
     click('#sresume')
-    js("""() => __neon.hud.toast('ABOARD THE PLACES', 'CHECKPOINT 7/12')""")
-    toast = chinese('#toast')
+    toast, _, _ = show_toast('ABOARD THE PLACES', 'CHECKPOINT 7/12')
+    assert_chinese(toast, '#toast')
     assert 'PLACES' not in toast and '7' in toast and '12' in toast, toast
-    js("""() => __neon.hud.toast('NOT ENOUGH CASH: PLACES IS $1,234')""")
-    assert '$1,234' in chinese('#toast')
-    js("""() => __neon.hud.toast('FUTURE ENGLISH KEY 987', '$1,234 / 09:30')""")
-    assert js('document.querySelector("#toast").textContent') == 'FUTURE ENGLISH KEY 987$1,234 / 09:30'
-    js("""() => __neon.hud.toast('PALISADE CHAPTER COMPLETE', [
+    toast, _, _ = show_toast('NOT ENOUGH CASH: PLACES IS $1,234')
+    assert_chinese(toast, '#toast')
+    assert '$1,234' in toast, toast
+    _, raw, _ = show_toast('FUTURE ENGLISH KEY 987', '$1,234 / 09:30')
+    assert raw == 'FUTURE ENGLISH KEY 987$1,234 / 09:30'
+    _, _, sub = show_toast('PALISADE CHAPTER COMPLETE', [
         '+$1,500', 'PHOTO FILTER: INSTANT (F IN THE ALBUM)', 'BADGE: PALISADE NATURALIST'
-    ])""")
-    assert page.locator('#toast small').inner_text() == (
+    ])
+    assert sub == (
         '+$1,500 · 照片滤镜：即显（在图鉴中按 F 切换） · 徽章：Palisade 高地博物家'
     )
-    js("""() => __neon.hud.toast('TURN LEFT IN 80 M', 'KEEP THIS IN THE ALBUM')""")
-    assert '80 M' in chinese('#toast') and '转弯' in chinese('#toast')
-    assert page.locator('#toast small').inner_text() == 'KEEP THIS IN THE ALBUM'
+    toast, _, sub = show_toast('TURN LEFT IN 80 M', 'KEEP THIS IN THE ALBUM')
+    assert '80 M' in toast and '转弯' in toast, toast
+    assert sub == 'KEEP THIS IN THE ALBUM'
     click('#bmap')
     page.wait_for_function('__neon.bigmap.open')
     chinese('#bmhead')
