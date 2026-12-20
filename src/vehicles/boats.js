@@ -1,6 +1,6 @@
 // Boats and jet skis: the craft you own (bought at Seaglass Marine, moored at a private berth on the Starboard
 // Marina pier), the jet-ski rentals (Starboard Marina and Driftwood Pier), test rides, and the bay's traffic
-// (a ferry, two sailboats, a fishing boat and the evening ketch). Most models and handling data live in
+// (a scheduled ferry and fisher, two sailboats, the evening ketch and two cruises). Models and handling data live in
 // vehicles/boatmodels.js, the wakes and spray in vehicles/wake.js, and the swell in world/waves.js.
 //
 // Driving: throttle with inertia and water drag, reverse thrust, a keel that grips sideways (less on the jet ski,
@@ -78,6 +78,7 @@ const STRIP_HALOS = {
 };
 const HULL_GLOWS = 5;       // three nav lights, deck light, strip halo
 const DRIFTWOOD = LANTERN.bascules.find((b) => b.id === 'driftwood');
+const DEPARTURES = { ferry: [6, 12, 18], fisher: [5, 15] };
 const SOUTH = 105, NORTH = 155, CROSSING = SOUTH + NORTH, WAIT = 26;
 const trafficBoat = (b) => b.role === 'ai' || b.cruise;
 
@@ -150,6 +151,10 @@ export function createBoats(game, scene) {
   const rentals = [];
   RENTAL_SITES.forEach((site, si) => site.slots.forEach((sl, k) => rentals.push(make(siteType(site), 'rent', sl, { site: si, slot: k, rentedT: 0 }))));
   const ai = Object.keys(ROUTES).map((id) => { const r = ROUTES[id], [x, z] = r[0], [x2, z2] = r[1]; return make(id, 'ai', { x, z, yaw: Math.atan2(x2 - x, z2 - z) }, { route: r, wp: 1 }); });
+  for (const b of ai) if (DEPARTURES[b.type]) {
+    b.service = { phase: 'berth', slot: -1, retry: 0, jumps: 0, last: null, clear: null };
+    b.speed = 0;
+  }
   const marigold = make(MARIGOLD.id, 'ai', { x: DRIFTWOOD.x, z: DRIFTWOOD.z, yaw: Math.PI }, { off: true, rip: 2 });
   marigold.mesh.visible = false;
   const cruise = createCruise(game, make, toWorld);
@@ -477,19 +482,103 @@ export function createBoats(game, scene) {
   }
 
   // ---------------------------------------------------------------- the bay's traffic
-  function aiStep(b, dt) {
+  // Both services lie off the channel at waypoint zero. Consume a slot even if
+  // the previous trip is still out. A seek never queues the hours it crossed.
+  function serviceDue(b, dt) {
+    const s = b.service, life = game.life, clock = life.clock;
+    if (!game.started || !clock || game.arrivalHold) return false;
+    const hour = Math.floor(clock.hour), slot = clock.day * 24 + hour;
+    if (s.phase === 'waiting' && (slot !== s.slot || life.skipping || life.jumps !== s.jumps)) {
+      s.phase = 'berth';
+    }
+    const now = clock.day * 24 + clock.hour;
+    const crossed = s.last !== null && s.last < slot && s.jumps === life.jumps;
+    s.last = life.skipping ? null : now;
+    s.jumps = life.jumps;
+    if (!life.skipping && slot > s.slot && DEPARTURES[b.type].includes(hour)) {
+      s.slot = slot;
+      if (s.phase === 'berth' && (crossed || now === slot)) {
+        s.phase = 'waiting';
+        s.retry = 0;
+      }
+    }
+    if (s.phase === 'berth') return false;
+    s.retry -= dt;
+    return s.retry <= 0;
+  }
+
+  // Cover translation and rotation with a padded rectangle. The static bed
+  // needs resampling only when a corner could leave the last checked area.
+  function deepSweep(b, travel, turn) {
+    const { L, B, draft } = b.spec, s = b.service, c = s.clear;
+    const radius = Math.hypot(L, B) / 2, reach = travel + radius * Math.abs(turn);
+    if (c && Math.hypot(b.x - c.x, b.z - c.z) + radius * Math.abs(b.yaw - c.yaw) + reach <= c.pad) return true;
+    const pad = Math.max(2, reach), hl = L / 2 + pad, hw = B / 2 + pad;
+    const nl = Math.ceil(hl), nw = Math.ceil(hw), fx = Math.sin(b.yaw), fz = Math.cos(b.yaw);
+    for (let i = -nl; i <= nl; i++) for (let j = -nw; j <= nw; j++) {
+      const u = hl * i / nl, v = hw * j / nw;
+      if (depthAt(b.x + fx * u + fz * v, b.z + fz * u - fx * v) < draft + 0.2) return false;
+    }
+    s.clear = { x: b.x, z: b.z, yaw: b.yaw, pad };
+    return true;
+  }
+
+  function passageClear(b, travel, turn) {
+    const { L, B } = b.spec, fx = Math.sin(b.yaw), fz = Math.cos(b.yaw);
+    const other = game.vehicle?.boat ? game.vehicle : S.aboard?.boat;
+    const p = other || player.pos, dx = p.x - b.x, dz = p.z - b.z;
+    const margin = other ? Math.hypot(other.spec.L, other.spec.B) / 2 : 1;
+    const ahead = dx * fx + dz * fz;
+    if (ahead >= -L / 2 - margin && ahead <= L * 2 + margin + travel &&
+        Math.abs(dx * fz - dz * fx) < B / 2 + margin + 1) return false;
+    for (const span of LANTERN.bascules) {
+      const x = span.x - b.x, z = span.z - b.z, distance = x * fx + z * fz;
+      if (distance <= 0 || distance > L / 2 + 24 + travel || Math.abs(x * fz - z * fx) > span.gap / 2) continue;
+      if (span.state !== 'open') {
+        if (span.state === 'closed' && !span.req && !span.cool) api.onHorn?.(b);
+        return false;
+      }
+    }
+    return deepSweep(b, travel, turn);
+  }
+
+  function aiStep(b, dt, service) {
     const T = b.spec, [tx, tz] = b.route[b.wp], dx = tx - b.x, dz = tz - b.z, d = Math.hypot(dx, dz);
-    if (d < 25) b.wp = (b.wp + 1) % b.route.length;
     // ease off when your boat is close ahead
     let slow = 1;
     const v = game.vehicle;
     if (v && v.boat) { const fx = Math.sin(b.yaw), fz = Math.cos(b.yaw), ax = v.x - b.x, az = v.z - b.z, ahead = ax * fx + az * fz; if (ahead > 0 && ahead < T.L * 2 && Math.abs(ax * fz - az * fx) < T.B * 2) slow = 0.3; }
-    const sp = damp(Math.hypot(b.vx, b.vz), T.speed * slow, 0.5, dt);
-    b.yawRate = damp(b.yawRate, clamp(angleDelta(b.yaw, Math.atan2(dx, dz)) * 0.6, -0.12, 0.12), 1.5, dt);
-    b.yaw += b.yawRate * dt;
+    let sp = damp(Math.hypot(b.vx, b.vz), T.speed * slow, 0.5, dt);
+    const bearing = angleDelta(b.yaw, Math.atan2(dx, dz));
+    let rate = damp(b.yawRate, clamp(bearing * 0.6, -0.12, 0.12), 1.5, dt);
+    if (service) {
+      // The usual 25 m waypoint tolerance would cut the short western leg
+      // almost entirely. Turn at low speed, berth exactly and face outbound.
+      const home = b.wp === 0, tied = home && d < 1e-6;
+      if (b.wp === b.route.length - 1) sp = Math.min(sp, Math.max(0.4, (d - 25) * 0.45));
+      if (home) {
+        const angle = tied ? angleDelta(b.yaw, b.home.yaw) : bearing;
+        rate = clamp(angle / dt, -0.12, 0.12);
+        sp = tied || Math.abs(angle) > 0.12 * dt ? 0 : Math.min(sp, d / dt, Math.max(0.4, d * 0.45));
+      }
+      if (!passageClear(b, sp * dt, rate * dt)) {
+        service.retry = 0.25;
+        b.vx = b.vz = b.speed = b.yawRate = 0;
+        return;
+      }
+      service.phase = 'sailing';
+      if (tied && Math.abs(angleDelta(b.yaw, b.home.yaw)) <= 0.12 * dt) {
+        service.phase = 'berth';
+        service.clear = null;
+        b.wp = 1;
+        rate = 0;
+        b.yaw = b.home.yaw;
+      } else if (!home && d < 25) b.wp = (b.wp + 1) % b.route.length;
+    } else if (d < 25) b.wp = (b.wp + 1) % b.route.length;
+    b.yawRate = rate;
+    b.yaw += rate * dt;
     b.vx = Math.sin(b.yaw) * sp; b.vz = Math.cos(b.yaw) * sp;
     b.x += b.vx * dt; b.z += b.vz * dt;
-    rockAI(b, dt);
     b.speed = sp;
   }
 
@@ -976,7 +1065,12 @@ export function createBoats(game, scene) {
     for (const b of list) {
       const near = Math.hypot(b.x - cx, b.z - cz);
       if (b === marigold || b.cruise) rockAI(b, dt);
-      else if (b.role === 'ai') aiStep(b, dt);
+      else if (b.role === 'ai') {
+        // Standalone physics replays step the routes with the frame loop paused.
+        const service = game.paused ? null : b.service;
+        if (!service || serviceDue(b, dt)) aiStep(b, dt, service);
+        rockAI(b, dt);
+      }
       else if (b.down) sinkStep(b, dt);
       else {
         const mine = b === v ? inp : null;
