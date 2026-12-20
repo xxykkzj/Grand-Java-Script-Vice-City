@@ -19,6 +19,8 @@ Each item: `- [ ] YYYY-MM-DD · subject: what's needed`. Whoever acts ticks it (
 
 - [ ] 2026-12-20 · **Boundary correction** (owner, 14:30): keep B's **4 km × 2.8 km**, but as an archipelago with open water between islands, not a mainland, and not packed with small islands. D-008's decision 1 is rewritten. New board line **D-010** (astra, after D-009) redraws phases 3–4 as islands.
 
+- [ ] 2026-12-20 · **D-010 framing** (owner, 14:42, from GTA 6's Leonida): one main island plus barrier and bay islands, a southwest key chain and a wetland region, all inside B's 4 × 2.8 km. The sea is the boundary, so the scope is fixed from the start and there are no air walls. The board line has the full brief. It stays after D-009 in the astra queue, unless the owner moves it.
+
 ## To the lead
 
 *(the dispatcher writes here: provisional design decisions to look at, a 4th fixing round, conflicting reviews, anything the board can't settle)*
