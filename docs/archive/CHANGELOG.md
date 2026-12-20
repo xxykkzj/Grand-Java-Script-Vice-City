@@ -2,6 +2,7 @@
 
 `date · id · what · where`. Details are in the linked handoff or review; the full history is in git.
 
+- 2026-12-20 · TW14 · Lagoon horn: the test now reads the state after the bridge's first update; game unchanged · PR #146
 - 2026-12-20 · T-052 · The long way round with a cake: courier job Old Town to Moonlite, sliding tier · PR #145
 - 2026-12-20 · TW12 · Tidewell acceptance: Chinese, README and tests/README, audit against TW1, milestone run 339/340 · PR #144
 - 2026-12-20 · T-069 · Big map: one anchor per id, K9 and K10 fixed, zoom priority, two-line names · PR #143
