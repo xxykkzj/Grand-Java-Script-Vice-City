@@ -343,7 +343,7 @@ function* bakePools(texture, pools) {
   texture.needsUpdate = true;
 }
 
-function bodyMaterial(texture, night, glare, fade, level) {
+function bodyMaterial(texture, night, fade, level) {
   const mat = wetDeckMaterial('tidewell', null);
   mat.tidePools = texture;
   const wet = mat.onBeforeCompile;
@@ -351,7 +351,8 @@ function bodyMaterial(texture, night, glare, fade, level) {
   const { width, height } = texture.image;
   mat.onBeforeCompile = sh => {
     wet(sh);
-    Object.assign(sh.uniforms, { uTidePools: { value: texture }, uTideNight: night, uTideGlare: glare, uTideNeon: level });
+    // The district lighting callback's third argument is glass colour. Glare is a shared scalar.
+    Object.assign(sh.uniforms, { uTidePools: { value: texture }, uTideNight: night, uTideGlare: glareU, uTideNeon: level });
     // Pools and wet reflections need world coordinates even for the shared quay.
     sh.vertexShader = 'attribute float aTideEmissive; varying float vTideEmissive;\n' +
       sh.vertexShader.replace('vWD = (modelMatrix * vec4(transformed, 1.0)).xyz;', `
@@ -455,7 +456,7 @@ export function* buildTidewell({ scene, L }) {
   const { pools, posts, green } = lightPlan(road.roads);
   const solids = [], pieces = [], glows = [], owned = new Set();
   let surfaces = createSurfaces();
-  const night = { value: 0 }, glare = { value: 0 }, silFade = { value: 0 }, level = { value: 0.5 };
+  const night = { value: 0 }, silFade = { value: 0 }, level = { value: 0.5 };
   const solid = [], emissive = [];
   let disposed = false, glow, blink = -1, multiDraw = false, restoreBounds;
 
@@ -540,9 +541,8 @@ export function* buildTidewell({ scene, L }) {
       for (const p of road.walks) paint(p, WALK);
       for (const p of road.roads) paint(p, ASPHALT);
     },
-    setLights(neonK, lampK = neonK, glareK = glareU.value) {
+    setLights(neonK, lampK = neonK) {
       night.value = lampK;
-      glare.value = glareK;
       level.value = (0.5 + neonK * 0.9) * (1 + hdr.neon * neonK);
       if (glow && blink >= 0) {
         const g = glows[blink];
@@ -629,7 +629,7 @@ export function* buildTidewell({ scene, L }) {
     const texture = own(new THREE.DataTexture(new Uint8Array(width * height * 2), width, height, THREE.RGFormat));
     texture.minFilter = texture.magFilter = THREE.LinearFilter;
     yield* bakePools(texture, pools);
-    const mat = own(bodyMaterial(texture, night, glare, silFade, level));
+    const mat = own(bodyMaterial(texture, night, silFade, level));
     // The same material handles the quay, buildings, signs and fixture faces.
     for (const geo of [...solid, quayKit.solid, ...emissive]) {
       const mask = new Float32Array(geo.attributes.position.count);
