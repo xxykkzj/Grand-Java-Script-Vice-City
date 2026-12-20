@@ -380,6 +380,18 @@ Anchor coordinates are for design and map lookup. A view is a proposed camera te
 5. **Water crossings (provisional)** — Survey a fixed clear span first for the spur. If tall vessels fail, test a lift before authorising piles. End the initial taxi route at Driftwood until the Lantern detour passes in both directions. Keep ferries off Tide Knot at opening. Require the north ferry diversion before G and a clear fisher passage before W. Delay any affected link if clearance or recovery fails.
 6. **Address rollout (provisional)** — Adopt the four refinements in §3 on today's coast. Keep T-054 visually neutral. Feed it pure address data, then switch the map, HUD and debug consumers separately. Resolve place names by id in translated instructions. Keep the old script entry point and saved coordinates.
 
+### The owner's decisions (2026-12-20), which override the provisional ones where they differ
+
+1. **Grow the islands, not a mainland, inside B's 4 km × 2.8 km.** The owner: "with a mainland, widening later gets too big; I'd rather expand the islands themselves, like GTA 6's map." And (14:30): "the water can grow with the boundary, 4 km like B; otherwise the sea is islands dropped in one after another like dumplings."
+   - The boundary stays **B, 4 km × 2.8 km**, but as an **archipelago**: the river, mainland and airfield become islands, with real open water between them. That means channels, a sheltered inner bay, a rougher outer sea, and sightlines across the water.
+   - Islands are spaced deliberately, not packed. Each new one has its own character and a reason to sail or drive there.
+   - **D-010** (astra) redraws B's phases 3–4 as islands.
+   - **Depth comes before distance:** D-009, "a living city", runs first.
+
+2. **Target phones:** OnePlus 13 is the main target; **an iPhone 13-class phone is the floor** (A15, 4 GB). Peak memory stays ≤ 512 MiB (provisional 3), which fits that floor. Load to the title is ≤ 8 s on it, and the arrival hold is ≤ 1 s.
+3. **Names stay English on the street.** It's a Miami-style English-speaking city: shopfronts, street signs and place names stay English. Chinese appears only in the UI, the map's labels and the directions, around the English names (T-068 already does this). The owner's real problem is **legibility**: "I can't find the fireworks or weapons shop." That's **T-075**.
+4. **Tide Knot opens first as a free promenade.** Yes.
+
 ## Board lines (phase 1)
 
 Paste these six cells per row. The board's trailing Notes cell can stay empty. Dependencies are in the task text. Branches remain unassigned. Only today's five districts and 43 neighbourhoods are in scope.
