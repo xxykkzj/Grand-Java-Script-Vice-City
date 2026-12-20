@@ -2,6 +2,7 @@
 
 `date · id · what · where`. Details are in the linked handoff or review; the full history is in git.
 
+- 2026-12-20 · LC4 · Life lines: seven notices and three activities by id, wet and closed variants · PR #125
 - 2026-12-20 · TW5 · Boat routes clear of Tidewell; the ferry out of 0 m water · PR #124
 - 2026-12-20 · T-025 · Palisade stunts, the Drive-In and course markers · PR #112
 - 2026-12-20 · TW4 · Tidewell story kit, data only, with Chinese lines · PR #111
