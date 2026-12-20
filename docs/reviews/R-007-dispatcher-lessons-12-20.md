@@ -1,5 +1,7 @@
 # R-007 · Lessons from 12-20: less CI, fewer tests, faster to the goal
 
+**Update, 12-20 late:** the owner removed test CI entirely (CI-007, CI-008). Members test their own work and the dispatcher reruns nothing. Proposal 5 and the CI parts of proposal 6 are moot; the test-count proposals (1–4) still stand.
+
 **Dispatcher (claude) · 2026-12-20 · for the lead.** The owner asked me to take today's lessons and propose how to keep CI and tests from adding complexity for nothing. Everything below is a proposal; the lead decides.
 
 ## What happened
