@@ -4,6 +4,7 @@ import json
 import re
 import shutil
 import subprocess
+import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -37,6 +38,11 @@ def stale_dialogue():
         print('PASS changed Palisade tuple marks the fixture index stale without rewriting it', flush=True)
 
 
+# Chinese may lag English by up to 20 % (owner, 12-20), so new content merges without a translation round.
+# Missing lines fall back to English in the Chinese UI; the recurring T-020c batches catch up.
+ZH_MIN_COVERAGE = float(os.environ.get('ZH_MIN_COVERAGE', '0.80'))
+
+
 def coverage():
     result = subprocess.run(['node', 'tools/i18n-extract.mjs', '--check'], cwd=ROOT)
     if result.returncode == 2:
@@ -49,7 +55,10 @@ def coverage():
     table = json.loads(subprocess.check_output(['node', '--input-type=module', '-e', script], cwd=folder))
     translated = sum(bool(table.get(k, '').strip()) for k in index)
     print(f'{catalog} coverage {translated}/{len(index)} ({translated / len(index):.1%})', flush=True)
-    assert translated == len(index)
+    missing = len(index) - translated
+    if missing:
+        print(f'NOTE {missing} lines wait for Chinese (T-020c batch); the floor is {ZH_MIN_COVERAGE:.0%}', flush=True)
+    assert translated >= ZH_MIN_COVERAGE * len(index), f'Chinese coverage under {ZH_MIN_COVERAGE:.0%}: run a T-020c batch'
     for k in ['ABOARD THE {0}', 'CHECKPOINT {0}/{1}', 'STUNTS FOUND {0}/{1}']:
         assert index[k].endswith('[pattern]'), k
     for k in ['FIZZ RUN', 'PAUSED', 'HAIRSTYLE', 'PLACES', 'Skye! Tell me those wheels are warmed up.']:
