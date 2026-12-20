@@ -2,6 +2,7 @@
 
 `date · id · what · where`. Details are in the linked handoff or review; the full history is in git.
 
+- 2026-12-20 · T-041 · Far districts disposed after 120 s with pinning; rebuilt and re-packed on return · PR #173
 - 2026-12-20 · HC2 · Halcyon models: six envelopes, corner lights, quay and cheek-wall kit · PR #172
 - 2026-12-20 · A10 · Otis's Neon Yard: breaker rows of retired signs, a repairable OPEN 25 HRS, custom home neon · PR #171
 - 2026-12-20 · R-007 · Lessons from 12-20: less CI, fewer tests, protect the critical path (for the lead) · PR #113
