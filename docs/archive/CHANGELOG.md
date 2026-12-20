@@ -2,6 +2,7 @@
 
 `date · id · what · where`. Details are in the linked handoff or review; the full history is in git.
 
+- 2026-12-20 · LC1 · City week clock and life sites (D-009 wave 0) · PR #109
 - 2026-12-20 · T-085 · Slalom keeps timing with the camera open · PR #101
 - 2026-12-20 · TW2 · Tidewell production models + model lab preview · PR #107
 - 2026-12-20 · T-081 · Continue without a world keeps jobs and grants once; restored boats clear a waiting rental · PR #104
