@@ -22,9 +22,20 @@ Agent: Codex · Branch: agent/codex/T-075-shopfronts
 - `tests/i18ntest.py` passed the stale-index fixture and the 1,280 × 720 and 390 × 844 browser checks. All three checks passed.
 - Before changing the code, `tests/viewperf.py` completed five baseline views on each tier with clean placement checks. The shop test supplies the paired before/after figures by switching both batches in the same camera view.
 
+## Round 2 merge
+
+- `src/world/shopSigns.js` uses main's `rentalLabel(s)` and `siteFee(s)` for the five rental destinations. The shared destination supplies both the map marker and the nearest-route toast.
+- `src/ui/bigmap.js` uses `BERTHS` display labels for owned berths. The shop block supplies all five rental markers and their fee text. The status line uses main's separate `localText` nodes for the destination and route details, including nearest destinations.
+- Main's Continue migration in the GPS and save code carries through the merge. The English index was regenerated and checked at 2,553 keys and 142 patterns. Chinese coverage is 2,553 of 2,553.
+- The merged build measured 3,306,918 bytes, up 9,154 bytes from the round 1 build including the other changes from main.
+- `tests/shopsigns.py` passed 82 checks with zero failures. At noon in the Volt & Spark view, Low went from 83 calls and 678,732 triangles to 85 calls and 679,138 triangles. High went from 83 calls and 682,161 triangles to 85 calls and 682,567 triangles.
+- `tests/smoke.py` passed 23 of 23 checks.
+- `tests/i18ntest.py` passed twice with 45 checks and zero failures in each run. Both runs verified waypoint renaming on Continue and translated labels in both languages. The T-089 toast race did not occur.
+- A separate Chrome check found exactly one map marker at each of the five rental sites and confirmed its glyph, display name and fee text.
+
 ## For the dispatcher
 
 - The current worktree has no spray garage business or interaction. A garage destination needs a confirmed location and service. The fireworks module runs the bay show. It has no independent retail outlet, so the fireworks route uses the existing shop that sells throwable fireworks.
 - The homes shortcut leads to the nearer estate agency. Individual properties keep their existing home markers. Rentals cover the five working boat hire points. The beach equipment booth is scenery.
 - The board claim covers `src/world/*` and `src/ui/bigmap.js`. The brief also calls for the new test and this handoff. The Chinese catalog and generated English index were updated outside the claim for the new UI strings.
-- T-082 can keep its berth-label changes. The shop POIs are built in their own block. When combining the imports, keep the berth symbols T-082 needs. Rental site data now comes from the shared shop destinations.
+- The T-082 conflict is resolved in the source. The shared Git index is outside this worktree. The sandbox blocked its index lock and the approval request failed. Stage `src/ui/bigmap.js`, `src/world/shopSigns.js`, `src/i18n/strings.en.json` and this handoff before committing the merge.

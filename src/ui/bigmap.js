@@ -155,8 +155,8 @@ export function createBigMap(game) {
     // Shop destinations are independent of the private-berth labels below.
     for (const p of game.shopSigns) {
       const d = DESC[p.key] || [];
-      const desc = p.fee === undefined ? d[0] : `$${p.fee} a go. E at the ring.`;
-      out.push(P(p.type === 'rental' ? 'boat' : 'shop', p.x, p.z, p.name, desc, {
+      out.push(P(p.type === 'rental' ? 'boat' : 'shop', p.x, p.z, p.name,
+        p.type === 'rental' ? `$${p.fee} a go. E at the ring.` : d[0], {
         shape: 'shop', glyph: p.glyph, color: p.color, shopKey: p.key, hours: d[1] || '', big: true,
       }));
     }
@@ -165,7 +165,7 @@ export function createBigMap(game) {
       const own = game.homes && game.homes.owned(h.id);
       out.push(P('home', v.x, v.z, v.name, own ? 'YOURS. Walk into the ring to go home: sleep, shower, the wardrobe.' : `FOR SALE · $${game.homes.priceOf(h).toLocaleString('en-US')} · ask at Coral Keys Realty or Skyline Estates.`, { shape: 'house', dim: !own, hours: h.tier }));
     }
-    for (const id in BERTHS) if ((game.save.boats || []).includes(id)) out.push(P('boat', BERTHS[id].ring.x, BERTHS[id].ring.z, `YOUR ${id.toUpperCase()} · BERTH`, 'Step into the ring on the marina pier to go aboard.', { shape: 'anchor' }));
+    for (const b of Object.values(BERTHS)) if ((game.save.boats || []).includes(b.id)) out.push(P('boat', b.ring.x, b.ring.z, b.label, 'Step into the ring on the marina pier to go aboard.', { shape: 'anchor' }));
     out.push(P('service', L.clinic.x, L.clinic.z, 'SEABREEZE CLINIC', 'Where you wake up after a knock-out (for a bill).', { shape: 'cross' }));
     out.push(P('service', L.station.x, L.station.z, 'COAST PATROL STATION', 'The patrol\'s base. Keep your nose clean round here.', { shape: 'shield', color: '#9fd8ff' }));
     const lm = (k) => LANDMARKS[k].at;
@@ -371,9 +371,14 @@ export function createBigMap(game) {
     g.strokeStyle = '#27e8ff'; g.lineWidth = 2; g.beginPath(); g.moveTo(18, by); g.lineTo(18 + bw, by); g.moveTo(18, by - 5); g.lineTo(18, by + 2); g.moveTo(18 + bw, by - 5); g.lineTo(18 + bw, by + 2); g.stroke();
     g.font = '700 10px ui-monospace,monospace'; g.textAlign = 'left'; g.fillStyle = '#27e8ff'; g.fillText(m + ' M', 24 + bw, by - 2);
     label(g, 'N ▲', W - 30, 20, '#27e8ff', 12, true);
-    // the status line
+    // Translate the destination as a whole before adding the route details.
     const s = gps.state();
-    stat.textContent = gps.wp ? `${t(s.wp.label)} · ${s.mode === 'drive' ? 'BY ROAD' : s.mode === 'walk' ? 'ON FOOT' : s.mode === 'fly' ? 'AS THE CROW FLIES' : 'BY WATER'} · ${gps.S.left ? (gps.S.left / 1000).toFixed(2) + ' KM' : s.len ? (s.len / 1000).toFixed(2) + ' KM' : ''}${s.ok === false ? ' · NO ROUTE FROM HERE' : ''}` : (input.touchMode ? 'TAP THE MAP FOR A WAYPOINT · PINCH TO ZOOM' : 'CLICK FOR A WAYPOINT · DRAG TO PAN · WHEEL TO ZOOM · J: ROUTE TO OBJECTIVE');
+    if (s.wp) {
+      const text = s.mode === 'drive' ? 'BY ROAD' : s.mode === 'walk' ? 'ON FOOT' : s.mode === 'fly' ? 'AS THE CROW FLIES' : 'BY WATER';
+      const distance = gps.S.left || s.len;
+      stat.replaceChildren(localText(s.wp.label), ' · ', localText(text), ` · ${distance ? (distance / 1000).toFixed(2) + ' KM' : ''}`);
+      if (s.ok === false) stat.append(' · ', localText('NO ROUTE FROM HERE'));
+    } else stat.textContent = input.touchMode ? 'TAP THE MAP FOR A WAYPOINT · PINCH TO ZOOM' : 'CLICK FOR A WAYPOINT · DRAG TO PAN · WHEEL TO ZOOM · J: ROUTE TO OBJECTIVE';
   }
   function loop(t) {
     raf = open ? requestAnimationFrame(loop) : 0;

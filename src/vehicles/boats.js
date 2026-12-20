@@ -363,13 +363,27 @@ export function createBoats(game, scene) {
     }
     return hit;
   }
-  function hullClear(spec, p) {
+  // A rental can return to its stand between save and load. Sample stationary
+  // hulls once per search and leave encounters with moving boats to pairs().
+  function stationaryHulls(self) {
+    const occupied = [];
+    for (const b of boats) {
+      if (b === self || b.off || b.down || b.air || b.role === 'ai' || b.driven) continue;
+      if (b.vx || b.vz || b.yawRate) continue;
+      occupied.push(...circles(b));
+    }
+    return occupied;
+  }
+  function hullClear(spec, p, occupied = stationaryHulls(p)) {
     const { x, z, yaw } = p;
     if (!Number.isFinite(x) || !Number.isFinite(z) || !Number.isFinite(yaw) ||
         seaPull(x, z).over >= -40 || depthAt(x, z) <= spec.draft + 0.2 || onDeck(x, z)) return false;
     if (spec.kind === 'airboat' && airFirm(x, z)) return false;
     for (const [cx, cz, r] of circles(p, spec)) {
       if (pushMarine({ x: cx, z: cz }, r) || game.saves.blocked(cx, WL, cz, r)) return false;
+      for (const [x, z, radius] of occupied) {
+        if (Math.hypot(cx - x, cz - z) < r + radius) return false;
+      }
     }
     return true;
   }
@@ -1171,19 +1185,19 @@ export function createBoats(game, scene) {
   };
   // Old slots can predate a shoreline. Keep the heading and find the closest clear
   // approach on expanding rings, refining each candidate on the first clear ring.
-  function nearestWater(spec, p) {
+  function nearestWater(spec, p, occupied) {
     const { x, z, yaw } = p;
-    if (hullClear(spec, p)) return { x, z, yaw };
+    if (hullClear(spec, p, occupied)) return { x, z, yaw };
     let best = null, distance = Infinity;
     for (let radius = 0.25; radius < 600; radius *= 1.25) {
       for (let i = 0; i < 32; i++) {
         const a = i * PI / 16, dx = Math.cos(a), dz = Math.sin(a);
         const at = d => ({ x: x + dx * d, z: z + dz * d, yaw });
         let lo = 0, hi = Math.min(radius, distance);
-        if (!hullClear(spec, at(hi))) continue;
+        if (!hullClear(spec, at(hi), occupied)) continue;
         while (hi - lo > 0.001) {
           const mid = (lo + hi) / 2;
-          if (hullClear(spec, at(mid))) hi = mid; else lo = mid;
+          if (hullClear(spec, at(mid), occupied)) hi = mid; else lo = mid;
         }
         if (hi < distance) { best = at(hi); distance = hi; }
       }
@@ -1192,16 +1206,17 @@ export function createBoats(game, scene) {
     return null;
   }
   function savedSpot(w) {
-    const spec = BOAT_TYPES[w.id];
-    return nearestWater(spec, w) || nearestWater(spec, BERTHS[w.id]);
+    const spec = BOAT_TYPES[w.id], occupied = stationaryHulls(own[w.id]);
+    return nearestWater(spec, w, occupied) || nearestWater(spec, BERTHS[w.id], occupied);
   }
   function boatSpot(b) {
     return !b.air && !b.down && Math.abs(b.y - WL) < 1 && hullClear(b.spec, b)
       ? { x: b.x, z: b.z, yaw: b.yaw } : null;
   }
   function boatFallback(b, last) {
-    if (last?.boat === b && hullClear(b.spec, last)) return last;
-    return nearestWater(b.spec, b.home);
+    const occupied = stationaryHulls(b);
+    if (last?.boat === b && hullClear(b.spec, last, occupied)) return last;
+    return nearestWater(b.spec, b.home, occupied);
   }
   function snapshot(last) {
     const o = aboardOwned();
@@ -1215,7 +1230,10 @@ export function createBoats(game, scene) {
     const spot = savedSpot(w);
     if (!spot) return false;
     Object.assign(b, spot, { vx: 0, vz: 0, yawRate: 0 });
-    if (w.helm || !b.spec.deck) takeHelm(b); else boardDeck(b);
+    if (w.helm || !b.spec.deck) {
+      takeHelm(b);
+      player.pos.set(b.x, b.y, b.z);
+    } else boardDeck(b);
     game.cam.yaw = b.yaw; game.cam.pitch = 0.2; game.cam.snap(b);
     return true;
   }

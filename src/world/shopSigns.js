@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { box, merge, PI } from '../core/util.js';
 import { boards, P } from '../game/dress.js';
-import { RENTAL_SITES, siteType, siteFee } from '../vehicles/boatmodels.js';
+import { RENTAL_SITES, rentalLabel, siteType, siteFee } from '../vehicles/boatmodels.js';
 import { KIOSK, KIOSK_SPOT } from './beach.js';
 import { CANDY, CANDY_SPOT } from './pier.js';
 import { footBox } from './layout.js';
@@ -49,7 +49,7 @@ export function buildShopSigns(L, scene) {
     const craft = kind === 'airboat' ? 'AIRBOAT' : kind === 'kayak' ? 'KAYAK' : 'WATER SCOOTER';
     const side = s.id === 'old' || s.id === 'marina' ? 1 : -1;
     const anchor = s.stand || { x: s.ring.x + 0.55, z: s.ring.z + 0.2 };
-    add(s.id, 'rental', `${craft} RENTAL · ${s.name}`, s.ring, {
+    add(s.id, 'rental', rentalLabel(s), s.ring, {
       ...anchor, y: s.built ? 4.45 : 4.15, yaw: side * PI / 2,
       w: 3.3, h: 2.8, post: s.stand ? (s.built ? 2.6 : 2.15) : 0.5,
     }, [craft, 'RENTALS'], { fee: siteFee(s) });
