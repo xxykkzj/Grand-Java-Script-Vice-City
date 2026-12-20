@@ -21,8 +21,11 @@ import { tidewellRoad, onLinkRoad, onLinkDeck, onLinkLand, linkWaterGap } from '
 // (the airboat's firm ground, as vehicles/boats.js airFirm has it)
 const airFirm = (x, z) => (inParkGrid(x, z) ? parkFirmD(x, z) < 0.25 : onLand(x, z) && !onDeck(x, z) && !linkWaterGap(x, z));
 
-// the short joins between road rectangles that cars drive across (abutments, kerb gaps)
+// Driveable joins outside the road rectangles (aprons, abutments, kerb gaps).
 const JOINS = [
+  // The marina's east apron leads around the office to the south quay and onto Dockside Road.
+  { x0: -816, x1: -806, z0: 123, z1: 143 },
+  { x0: -882, x1: -806, z0: 136, z1: 144 },
   { x0: -884, x1: -876, z0: 126, z1: 142 },          // the end of Dockside Road onto the trestle's abutment
   { x0: -893, x1: -883, z0: 306, z1: 324 },          // the park road into the car park
 ];

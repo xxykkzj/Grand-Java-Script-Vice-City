@@ -3,6 +3,7 @@ import { createTidewellFauna } from '../actors/tidewellFauna.js';
 import { clamp, reducedMotion, VIEW } from '../core/util.js';
 import { TIDEWELL } from '../world/tidewell.js';
 import { BUSY } from './playerState.js';
+import { t } from '../i18n/i18n.js';
 
 const { anchors: A, groundY } = TIDEWELL;
 const at = ([x, z], y = groundY) => ({ x, y, z });
@@ -13,7 +14,14 @@ const stopped = (v) => Math.hypot(v.vx, v.vz) < 0.8 && !v.air;
 export const TIDEWELL_COUNTERS = {
   twYard: { key: 'twYard', ...at(A.twYard), nz: 1, hint: 'ask about boat repairs', label: 'REPAIRS' },
   twMarket: { key: 'twMarket', ...at(A.twMarket), nz: 1, hint: 'order at the fish exchange', label: 'ORDER' },
-  twCourt: { key: 'twCourt', ...at(A.twCourt), nz: -1, hint: 'set a wake-up call', label: 'WAKE-UP CALL' },
+  twCourt: {
+    key: 'twCourt', ...at(A.twCourt), nz: -1, hint: 'set a wake-up call',
+    get label() {
+      // Keep the short English button while translating the desk service independently of the job.
+      const deskLabel = t('SET WAKE-UP CALL');
+      return deskLabel === 'SET WAKE-UP CALL' ? 'WAKE-UP CALL' : deskLabel;
+    },
+  },
   twWindow: { key: 'twWindow', ...at(A.twBurger), nz: 1, hint: 'order at the burger window', label: 'ORDER' },
 };
 export const DAWN_HOUR = 6.1;
