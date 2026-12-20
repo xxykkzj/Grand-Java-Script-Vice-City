@@ -4,9 +4,9 @@ Verifies:
   - Low cold start builds zero tile or instanced shadow proxies (zero proxy TypedArray bytes) and draws zero shadow maps.
   - First Low -> High switch builds exactly one set of proxies; shadow maps update by day and stop at night / indoors.
   - Five consecutive High <-> Low switches add no proxies, geometries or proxy bytes.
-  - High cold start (set(true) before tagScene) builds the exact same set of proxies.
+  - High cold start (set(true) before tagScene) builds the same proxies sized for its source meshes.
   - Ground, bridge crown and tall rooftops (Glasswater Tower, The Solstice Spire) have zero missing or mis-culled
-    instanced shadow casters vs full 3D light-space bounds, include elevated patrol cars in carMesh's shadow proxy,
+    instanced shadow casters vs full 3D light-space bounds, include the patrol body and its driver's moving proxies,
     cover static bridge/roof tiles, and trigger static proxy refreshes on vertical elevation jumps.
 """
 import argparse
@@ -24,7 +24,7 @@ INSPECT_JS = """() => {
     s.traverse((o) => {
         if (!o.isMesh || (o.layers.mask & (1 << 7)) === 0) return;
         if (o.isInstancedMesh) {
-            instProxies.push({ count: o.count, cap: o.instanceMatrix.count, bytes: o.instanceMatrix.array.byteLength });
+            instProxies.push({ cap: o.instanceMatrix.count, palisade: o.parent === g.palisadeWorld.group });
             instMatrixBytes += o.instanceMatrix.array.byteLength;
         } else {
             const idx = o.geometry && o.geometry.index;
@@ -52,6 +52,9 @@ INSPECT_JS = """() => {
         tileTris: tiles.reduce((a, t) => a + t.tris, 0),
         tileIndexBytes,
         instProxyCount: instProxies.length,
+        palms: g.palisadeWorld.stats.palms,
+        palmCaps: instProxies.filter(p => p.palisade).map(p => p.cap),
+        otherCaps: instProxies.filter(p => !p.palisade).map(p => p.cap).sort((a,b) => a-b),
         instCapTotal: instProxies.reduce((a, p) => a + p.cap, 0),
         instMatrixBytes,
         totalProxyBytes: tileIndexBytes + instMatrixBytes,
@@ -183,11 +186,12 @@ ELEVATION_AUDIT_JS = """async () => {
         }
     });
 
-    // Patrol car stays in carMesh (shadowMoving) and never swaps to a hero close-up
+    // The sedan casts directly from the vehicle batch. Keep a driver aboard so every
+    // view also exercises moving instance culling, even on otherwise empty roofs.
     const cop = g.traffic.police[0];
-    const savedAi = cop.ai;
+    const savedAi = cop.ai, savedDriver = cop.hasDriver;
     const placeCop = (x, y, z) => {
-        cop.ai = null; cop.off = false; cop.sink = null;
+        cop.ai = { hold: true }; cop.hasDriver = true; cop.off = false; cop.sink = null;
         cop.x = x; cop.y = y; cop.gy = y; cop.z = z;
         cop.vx = 0; cop.vy = 0; cop.vz = 0; cop.spin = 0; cop.yaw = 0;
     };
@@ -262,9 +266,19 @@ ELEVATION_AUDIT_JS = """async () => {
         const c = sun.target.position.clone();
         const hs = cam.right;
 
+        const { mesh, index } = g.vehicles.carVisual(cop);
+        const body = new THREE_M();
+        mesh.getMatrixAt(index, body);
+        const center = new THREE_V().setFromMatrixPosition(body).applyMatrix4(mesh.matrixWorld);
+        const clip = center.clone().project(cam);
+        const copCasts = mesh.isBatchedMesh && mesh.parent === g.scene && mesh.visible && mesh.castShadow
+            && mesh.layers.test(cam.layers) && mesh.getVisibleAt(index)
+            && center.distanceTo(new THREE_V(...copPos)) < 2
+            && Math.max(Math.abs(clip.x), Math.abs(clip.y), Math.abs(clip.z)) <= 1;
+
         let missingMoving = 0, extraMoving = 0, expectedMoving = 0, actualMoving = 0;
         let missingStatic = 0, extraStatic = 0, expectedStatic = 0, actualStatic = 0;
-        let copProxyHits = 0;
+        let driverHits = 0;
 
         for (const { src, proxy, moving } of pairs) {
             if (!src.visible || !src.parent) continue;
@@ -285,7 +299,7 @@ ELEVATION_AUDIT_JS = """async () => {
                 if (b[o] === 0 && b[o + 1] === 0 && b[o + 2] === 0 && b[o + 5] === 0) continue;
                 actualNonZero++;
                 const pxw = b[o + 12], pyw = b[o + 13], pzw = b[o + 14];
-                if (moving && Math.hypot(pxw - copPos[0], pyw - copPos[1], pzw - copPos[2]) < 2.0) copProxyHits++;
+                if (moving && Math.hypot(pxw - copPos[0], pyw - copPos[1], pzw - copPos[2]) < 2.0) driverHits++;
                 const k = `${roundKey(pxw)},${roundKey(pyw)},${roundKey(pzw)}`;
                 actualKeys.set(k, (actualKeys.get(k) || 0) + 1);
             }
@@ -344,7 +358,7 @@ ELEVATION_AUDIT_JS = """async () => {
             sunTarget: c.toArray().map((n) => +n.toFixed(2)),
             shadowK: +sh.k.toFixed(2),
             tilesVisible,
-            copProxyHits,
+            copCasts, driverHits,
             moving: { expected: expectedMoving, actual: actualMoving, missing: missingMoving, extra: extraMoving },
             static: { expected: expectedStatic, actual: actualStatic, missing: missingStatic, extra: extraStatic },
             lightingMs: +g.perf.last.lighting.toFixed(2),
@@ -366,7 +380,7 @@ ELEVATION_AUDIT_JS = """async () => {
     sh.update(g.env.sunAim, atRoof, 0, false, 1, 0.016);
     const refAfterRoof = sh.stats.refreshes;
 
-    cop.ai = savedAi;
+    cop.ai = savedAi; cop.hasDriver = savedDriver;
     return { views: results, verticalRefreshDelta: refAfterRoof - refAfterGround, refBefore, refAfterGround, refAfterRoof };
 }"""
 
@@ -466,14 +480,14 @@ def main():
                 ok = (
                     v['shadowK'] > 0.5
                     and v['tilesVisible'] > 0
-                    and v['copProxyHits'] >= 1
+                    and v['copCasts'] and v['driverHits'] >= 1
                     and v['moving']['missing'] == 0 and v['moving']['extra'] == 0
                     and v['static']['missing'] == 0 and v['static']['extra'] == 0
                 )
                 check(
                     ok,
                     f"Elevated shadow audit {v['name']}",
-                    f"y={v['playerY']} tiles={v['tilesVisible']} copHits={v['copProxyHits']} "
+                    f"y={v['playerY']} tiles={v['tilesVisible']} copCasts={v['copCasts']} driverHits={v['driverHits']} "
                     f"mov={v['moving']['actual']}/{v['moving']['expected']}(-{v['moving']['missing']}/+{v['moving']['extra']}) "
                     f"sta={v['static']['actual']}/{v['static']['expected']}(-{v['static']['missing']}/+{v['static']['extra']}) "
                     f"lighting={v['lightingMs']}ms tris={v['tris']}",
@@ -488,15 +502,21 @@ def main():
 
             # 2. High cold start (set(true) before tagScene)
             pg_high, errs_high, high_boot_ms, high_pre, high_post = boot_tier(browser, args.html, 'high')
+            # Palisade plants more palms at High boot. A later tier switch keeps
+            # the original planting. Only those source matrices may change size.
+            palm_bytes = (high_post['palms'] - h1['palms']) * 16 * 4
             check(
                 high_post['tileCount'] == h1['tileCount']
                 and high_post['instProxyCount'] == h1['instProxyCount']
                 and high_post['proxiedSources'] == h1['proxiedSources']
-                and high_post['totalProxyBytes'] == h1['totalProxyBytes']
+                and high_post['tileIndexBytes'] == h1['tileIndexBytes']
+                and high_post['otherCaps'] == h1['otherCaps']
+                and all(s['palmCaps'] == [s['palms']] for s in (h1, high_post))
+                and high_post['totalProxyBytes'] == h1['totalProxyBytes'] + palm_bytes
                 and high_post['doubleCasters'] == 0
                 and high_post['gfx']['shadowMaps'] > 0,
-                'High cold start builds the exact same single proxy set',
-                f"tiles={high_post['tileCount']} inst={high_post['instProxyCount']} bytes={high_post['totalProxyBytes']} maps={high_post['gfx']['shadowMaps']} boot_ms={high_boot_ms}",
+                'High cold start builds one matching proxy set sized to the source palms',
+                f"tiles={high_post['tileCount']} inst={high_post['instProxyCount']} bytes={high_post['totalProxyBytes']} palms={h1['palms']}->{high_post['palms']} maps={high_post['gfx']['shadowMaps']} boot_ms={high_boot_ms}",
             )
             pg_high.close()
 
