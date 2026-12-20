@@ -4,7 +4,7 @@ The **lead** (Claude in the cloud) plans, writes briefs and decides designs and 
 
 **Since 2026-12-20 the dispatcher is also the integrator** (the owner: "merging goes to the dispatcher, so I don't have to remind the lead"). It merges PRs, resolves conflicts and archives handoffs, following COLLAB §9.
 - **The board bot (CI-003)** archives finished rows, prunes the dispatch queue and writes CHANGELOG after merges. It rebuilds `dist/index.html` when a merge changes `src/` or `package*.json`. Check the bot's commit, run `node tools/board.mjs tidy` after manual board edits, and keep writing LOG lines yourself.
-- **Tests are the members' job; there is no test CI** (owner, 12-20, CI-007: "other chats already checked what they deliver"). Each member runs the tests its task touches, on this PC, and reports the numbers. That report is the check: the dispatcher doesn't rerun tests and doesn't wait for CI. Never add CI, test runs or new checks unless the owner asks.
+- **Tests are the members' job; there is no test CI** (owner, 12-20, CI-007: "other chats already checked what they deliver"). Each member runs the tests its task touches, on this PC, and reports the numbers. That report is the check: the dispatcher doesn't rerun tests and doesn't wait for CI. Never add CI, workflows, test runs, new checks or new process rules unless the owner asks; this file only gets shorter on your own initiative.
 - **It merges a PR when** the member's report shows its tests passing, only the claimed files changed, and the branch merges cleanly with main. If the report shows a failure or a doubt, resume that member to fix it rather than checking it yourself.
 - **Chinese may lag by up to 20 %** (owner, 12-20; CI-005): briefs no longer ask for translations of new lines. When i18ntest prints `NOTE n lines wait for Chinese` and n passes about 150, queue a T-020c batch for Antigravity.
 - **The owner's PC is shared with everything** (owner, 12-20: it froze with three headless Chromes and several agents at once, 1.2 of 15.8 GB free):
@@ -103,19 +103,13 @@ The lead keeps an ordered **Dispatch queue** at the bottom of `docs/collab/BOARD
    - **Checking in:** run it in the background and look at its log every **5 minutes**, not every minute: each check-in costs Claude usage and the run doesn't go faster.
    - **Record the session id** (agent-cast prints `--resume <member:id>`) in `..\gjsvc-sessions.md` with the task id, so a crash or shutdown can be resumed without digging through logs.
    - **If it times out:** the worktree keeps whatever was done. Read the log, then continue with `run work ... --resume <session id>` and a note on what is left (at most 2 continuations). Never start over in a fresh worktree.
-5. **Verify** it yourself before anything leaves the machine:
+5. **Check, don't test** (owner, 12-20: the member's own test report is the check). Before anything leaves the machine, look at four things, and nothing more:
    - `git status`: only the claimed files changed;
-   - `npm run build` passes;
-   - the tests the brief names pass (`python tests\<name>.py`; they need Playwright and Chrome);
    - no banned words (`git diff | Select-String -Pattern 'vice city|grand theft|rockstar|wasted|busted|gta' -CaseSensitive:$false`);
-   - the handoff exists and has real numbers.
+   - the report or handoff has real numbers for the tests the task touched;
+   - the branch merges cleanly with `origin/main`.
 
-   - **Merge `origin/main` into the branch first** and verify that; take the viewperf baseline from the same main.
-   - Run **every test that covers a changed file** (`rg -l <module> tests`), not only the ones the brief names. *(During the Codex sprint, the focused list above replaces this.)*
-   - **Timing gates** (probe budgets, p50/p95): run them with no other browser job going, write the CPU load next to the number, and call a timing failure only on an idle PC. The calls/triangles gates are not affected.
-   - PR bodies quote the member's numbers. If a task changes what a generator produces (e.g. `strings.en.json`), regenerate it in the same PR.
-
-   Fix small gaps yourself, or send it back with `run work ... --resume <session id> --allow-dirty` (at most 3 fixing rounds; a round that only measures doesn't count; past 3, ask the lead in LOG).
+   You run **no** tests, builds or measurements yourself, and you don't rerun a member's. If the report shows a failure, a gap or a doubt, resume the member (`run work ... --resume <session id> --allow-dirty`, at most 3 rounds) and let it fix and re-report.
 6. **Cross-review (optional, for code tasks):** run `py -3 $CAST run review ..\gjsvc-T-xxx "review this change against the brief" --to <the other member> --diff origin/main --me claude` and paste its findings under the handoff's Review heading as "advisory review".
 7. **Ship:** commit in the worktree (`T-xxx <title>` with the member named, and the member's co-author trailer as the last lines of the message, so GitHub credits it: Codex `Co-authored-by: Codex <noreply@openai.com>`; antigravity `Co-authored-by: gemini-code-assist[bot] <176961590+gemini-code-assist[bot]@users.noreply.github.com>`, never `antigravity@google.com`, which belongs to a stranger's account; see `AGENTS.md` "Commit credit"), `git push -u origin HEAD`, then `gh pr create --base main --title "T-xxx <title>" --body-file docs/collab/handoffs/T-xxx-<short>.md`. Set the board status to `review` and add a LOG line with the PR link.
 8. **Clean up** after the merge: `git worktree remove ..\gjsvc-T-xxx`.
@@ -142,7 +136,7 @@ The lead keeps an ordered **Dispatch queue** at the bottom of `docs/collab/BOARD
   - subagents can spawn their own subagents (up to 5 levels). Every subagent prompt says **"do not spawn further agents"**, so verification stays cheap and traceable.
 
 ## When something goes wrong
-- **Caught mistakes become rules here.** When anyone catches a dispatcher mistake (a member's report, the lead, the owner, or the dispatcher itself), add a one-line rule to this section in the dispatcher's next PR, with the date and who caught it, and fix the instance. A lesson kept only in one dispatcher's private memory is lost when the dispatcher changes; this file is what the next one reads.
+- **No new rules, checks or CI without the owner.** When a mistake is caught, fix that instance and, if you think a rule would prevent it, propose it in `INBOX.md` → "To the lead". This file, `AGENTS.md`, `COLLAB.md`, `tests/` harness settings and `.github/workflows/` change only when the owner or the lead says so. (Owner, 12-20: rules and CI piling up slowed everything down.)
 - **Codex "program not found":** the Codex app updated and moved `codex.exe`. Find it with `(Get-AppxPackage -Name "OpenAI.Codex").InstallLocation + "\app\resources\codex.exe"` and re-register with `py -3 $CAST member codex codex <path>`. Check the path before each Codex run.
 - **Resuming in a worktree with the member's uncommitted work** needs `--allow-dirty`, or agent-cast refuses.
 - **Getting a PR number:** `gh pr create` prints the URL twice in some outputs; take `| grep -o "pull/[0-9]*" | head -1` and check it is digits before writing it into BOARD.md.
