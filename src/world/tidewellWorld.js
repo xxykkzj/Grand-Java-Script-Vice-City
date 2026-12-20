@@ -349,11 +349,13 @@ function bodyMaterial(texture, night, glare, fade, level) {
   mat.onBeforeCompile = sh => {
     wet(sh);
     Object.assign(sh.uniforms, { uTidePools: { value: texture }, uTideNight: night, uTideGlare: glare, uTideNeon: level });
-    // wetPatch's world position normally assumes a merged mesh.
+    // Pools and wet reflections need world coordinates even for the shared quay.
     sh.vertexShader = 'attribute float aTideEmissive; varying float vTideEmissive;\n' +
       sh.vertexShader.replace('vWD = (modelMatrix * vec4(transformed, 1.0)).xyz;', `
       vec4 tidePosition = vec4(transformed, 1.0);
-      #ifdef USE_INSTANCING
+      #ifdef USE_BATCHING
+        tidePosition = batchingMatrix * tidePosition;
+      #elif defined(USE_INSTANCING)
         tidePosition = instanceMatrix * tidePosition;
       #endif
       vWD = (modelMatrix * tidePosition).xyz;
@@ -407,6 +409,41 @@ const FOOTPRINTS = {
   'inlet lamp': [[-0.21, 0.21, -0.21, 0.21, 1.645]],
 };
 
+// On either approach the neighbouring shore can still be in detail range but
+// entirely behind the camera. Bound fixed bases once, allowing full rotation
+// for tipped lamps, palms and hinged lids, plus room for wind sway.
+function boundShoreInstances(city, park) {
+  const restore = [];
+  const bases = new THREE.Box3(), matrix = new THREE.Matrix4(), point = new THREE.Vector3();
+  for (const mesh of [...city.group.children, ...park.group.children]) {
+    if (!mesh.isInstancedMesh || mesh.frustumCulled || !mesh.count) continue;
+    // Exclude the changing marsh plant lists, mist and flying gulls. Only
+    // the town windows use a scalar seed with fixed instance transforms.
+    if (mesh.instanceMatrix.usage !== THREE.StaticDrawUsage) continue;
+    const geo = mesh.geometry;
+    if (mesh !== park.rings && !mesh.material.isMeshLambertMaterial &&
+        !(mesh.parent === city.group && geo.attributes.aSeed?.itemSize === 1)) continue;
+    const previous = mesh.boundingSphere;
+    bases.makeEmpty();
+    let scale = 0;
+    for (let i = 0; i < mesh.count; i++) {
+      mesh.getMatrixAt(i, matrix);
+      bases.expandByPoint(point.setFromMatrixPosition(matrix));
+      scale = Math.max(scale, matrix.getMaxScaleOnAxis());
+    }
+    if (!geo.boundingSphere) geo.computeBoundingSphere();
+    const { center, radius } = geo.boundingSphere;
+    mesh.boundingSphere = bases.getBoundingSphere(new THREE.Sphere());
+    mesh.boundingSphere.radius += scale * (center.length() + radius + 1);
+    mesh.frustumCulled = true;
+    restore.push(() => {
+      mesh.frustumCulled = false;
+      mesh.boundingSphere = previous;
+    });
+  }
+  return () => { for (const reset of restore) reset(); };
+}
+
 export function* buildTidewell({ scene, L }) {
   const group = new THREE.Group();
   group.name = 'tidewell';
@@ -417,7 +454,7 @@ export function* buildTidewell({ scene, L }) {
   let surfaces = createSurfaces();
   const night = { value: 0 }, glare = { value: 0 }, silFade = { value: 0 }, level = { value: 0.5 };
   const solid = [], emissive = [];
-  let disposed = false, glow, blink = -1;
+  let disposed = false, glow, blink = -1, multiDraw = false, restoreBounds;
 
   const own = r => {
     if (!owned.has(r)) {
@@ -479,6 +516,10 @@ export function* buildTidewell({ scene, L }) {
 
   const api = {
     group, rect, silBoxes: farBoxes(), silFade, pools, name: 'tidewell',
+    attach({ renderer, city, parkWorld }) {
+      multiDraw = renderer.extensions.has('WEBGL_multi_draw');
+      restoreBounds = boundShoreInstances(city, parkWorld);
+    },
     get surfaces() { return surfaces; },
     zone(x, z) {
       return tidewellZone(x, z)?.name ?? null;
@@ -512,6 +553,7 @@ export function* buildTidewell({ scene, L }) {
     dispose() {
       if (disposed) return;
       disposed = true;
+      restoreBounds?.();
       group.removeFromParent();
       for (const resource of owned) resource.dispose();
       owned.clear();
@@ -585,8 +627,7 @@ export function* buildTidewell({ scene, L }) {
     texture.minFilter = texture.magFilter = THREE.LinearFilter;
     yield* bakePools(texture, pools);
     const mat = own(bodyMaterial(texture, night, glare, silFade, level));
-    // Share the body draw with the sign and fixture faces. The quay
-    // gets the draw this saves, with one instance for each repeated length.
+    // The same material handles the quay, buildings, signs and fixture faces.
     for (const geo of [...solid, quayKit.solid, ...emissive]) {
       const mask = new Float32Array(geo.attributes.position.count);
       if (emissive.includes(geo)) mask.fill(1);
@@ -594,15 +635,39 @@ export function* buildTidewell({ scene, L }) {
     }
     solid.push(...emissive);
     emissive.length = 0;
-    const body = own(batch(solid));
-    yield* mergeSteps(solid, body);
-    const instances = own(new THREE.InstancedMesh(quayKit.solid, mat, repeat.length));
     const matrix = new THREE.Matrix4();
-    for (const [i, [x, z, yaw]] of repeat.entries()) {
-      instances.setMatrixAt(i, matrix.makeRotationY(yaw).setPosition(x, -0.01, z));
+    if (multiDraw) {
+      // Keep each model's bounds so a street-level view can skip whole blocks
+      // behind the camera. The repeated lengths share a single vertex range.
+      const vertices = solid.reduce((n, geo) => n + geo.attributes.position.count,
+        quayKit.solid.attributes.position.count);
+      const mesh = own(new THREE.BatchedMesh(solid.length + repeat.length, vertices, 0, mat));
+      mesh.sortObjects = false;
+      for (const geo of solid) {
+        geo.computeBoundingSphere();
+        mesh.addInstance(mesh.addGeometry(geo));
+        geo.dispose();
+        yield 'batch detail';
+      }
+      solid.length = 0;
+      const quayId = mesh.addGeometry(quayKit.solid);
+      quayKit.solid.dispose();
+      for (const [x, z, yaw] of repeat) {
+        mesh.setMatrixAt(mesh.addInstance(quayId), matrix.makeRotationY(yaw).setPosition(x, -0.01, z));
+      }
+      mesh.computeBoundingSphere();
+      group.add(mesh);
+    } else {
+      // Without multi-draw a batch would issue one call per visible part.
+      const body = own(batch(solid));
+      yield* mergeSteps(solid, body);
+      const instances = own(new THREE.InstancedMesh(quayKit.solid, mat, repeat.length));
+      for (const [i, [x, z, yaw]] of repeat.entries()) {
+        instances.setMatrixAt(i, matrix.makeRotationY(yaw).setPosition(x, -0.01, z));
+      }
+      instances.computeBoundingSphere();
+      group.add(new THREE.Mesh(body, mat), instances);
     }
-    instances.computeBoundingSphere();
-    group.add(new THREE.Mesh(body, mat), instances);
     glow = createGlow(group, glows.length);
     own(glow.points.geometry);
     own(glow.points.material);
