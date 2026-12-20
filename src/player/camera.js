@@ -2,8 +2,9 @@
 import * as THREE from 'three';
 import { damp, clamp, angleDelta, reducedMotion } from '../core/util.js';
 
-const DIST = { foot: 7.5, car: 10.5, bike: 8.2, tank: 14, heli: 17, boat: 10.5 };
-const LIFT = { foot: 1.5, car: 1.6, bike: 1.6, tank: 3, heli: 2.4, boat: 1.9 };
+// Preserve the courier's share of the frame in both chase views at 1.80 m.
+const DIST = { foot: 6.4, car: 10.5, bike: 8.2, tank: 14, heli: 17, boat: 10.5 };
+const LIFT = { foot: 1.28, car: 1.6, bike: 1.6, tank: 3, heli: 2.4, boat: 1.9 };
 // first-person eye: height above the vehicle/feet and how far forward of its centre
 export const EYE = { foot: [1.62, 0.25], car: [1.25, 0.35], bike: [1.7, 0.2], tank: [3.5, 0.4], heli: [1.9, 1.3], boat: [1.6, 0] };
 export const VIEWS = [
@@ -15,11 +16,11 @@ let saved = 0;
 try { saved = +localStorage.getItem('neon-view') || 0; } catch {}
 
 export function createFollowCamera(camera, solids) {
-  const target = new THREE.Vector3(-10, 1.5, 67), look = new THREE.Vector3();
+  const target = new THREE.Vector3(-10, LIFT.foot, 67), look = new THREE.Vector3();
   let follow = 'auto';
   try { if (localStorage.getItem('neon-camfollow') === 'manual') follow = 'manual'; } catch {}
   const cam = {
-    yaw: Math.PI / 2, pitch: 0.2, dist: 7.5, view: VIEWS[saved % VIEWS.length],
+    yaw: Math.PI / 2, pitch: 0.2, dist: DIST.foot, view: VIEWS[saved % VIEWS.length],
     spec: null,                  // the vehicle type being driven (app/loop.js), for its eye and chase distance
     minY: 0.5, maxY: 1e9, minPitch: -0.12, floorAt: null,   // underwater (player/swim.js): go below the surface, look up, stay above the sand
     shoulder: 0,                 // 0..1: over the right shoulder while a blaster is out on foot (game/combat.js)
@@ -34,7 +35,7 @@ export function createFollowCamera(camera, solids) {
       return cam.view;
     },
     get first() { return cam.view.id === 'first'; },
-    snap(p) { target.set(p.x, p.y + 1.5, p.z); },
+    snap(p) { target.set(p.x, p.y + LIFT.foot, p.z); },
     update(dt, input, mode, focus, heading, speed, fx, playerPhase, game = null) {
       const dragging = input.dragging || input.dragDX || input.dragDY;
       if (dragging) input.lastDrag = performance.now() / 1000;
@@ -109,7 +110,7 @@ export function createFollowCamera(camera, solids) {
       if (fx.shake > 0.01) {
         camera.position.x += (Math.random() - 0.5) * fx.shake; camera.position.y += (Math.random() - 0.5) * fx.shake;
       }
-      look.set(tx, ty + 0.4, tz);
+      look.set(tx, ty + (mode === 'foot' ? 0.34 : 0.4), tz);
       camera.lookAt(look);
       const fov = 62 + (reducedMotion ? 0 : clamp(Math.abs(speed) * 0.22, 0, 10));
       if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = damp(camera.fov, fov, 4, dt); camera.updateProjectionMatrix(); }
