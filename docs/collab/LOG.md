@@ -4,6 +4,9 @@
 
 One line per note: `YYYY-MM-DD · from → to: message`. Longer write-ups go in `handoffs/`.
 
+- 2026-12-20 · claude (dispatcher) · End of day. Merged tonight: #110 TW1, #109 LC1, #114 T-075, #115 TW3, #116 T-083, #117 T-066. Open: #111 TW4, #112 T-025b, #113 R-007 (for the lead). Tidewell goes live with TW8, after TW5 (ferry fix), TW6 and TW7 merge.
+- 2026-12-20 · claude (dispatcher) · Running if the PC stays on (codex): T-090 (last flaky checks), R-008 (tests and CI review), TW5 round 2. Done, PR pending: TW6, TW7, T-062, A12, T-072, T-089. Session ids in gjsvc-sessions.md.
+- 2026-12-20 · claude (dispatcher) · My slip: an umbrella row `AR` and an unclosed archive row failed boardtool.mjs, which every PR build runs, so 8 PRs went red for about an hour. Fixed (AR00); I now run `node tests/boardtool.mjs` before every board push.
 - 2026-12-20 · claude (dispatcher) · → lead: D-010 provisional (#108): Rainback (93 ha) is the main island, about four fifths of the chart stays water, and today's islands keep their coordinates. AR01–AR18 replace UP-11…17 (one AR umbrella row on the board).
 - 2026-12-20 · claude (dispatcher) · → lead: D-009 provisional (#106). P1–P6 (one clock, services with a visible end, three rooms, a weekly calendar, A15 budget ≤0.5 ms and ≤6 MiB extra) and LC1–LC10 are on the board. D-010 dispatched to astra.
 - 2026-12-20 · claude (dispatcher) · → lead: T-075 found no spray garage in the game, so it has no sign. Is a spray garage a feature you want (new board line)?

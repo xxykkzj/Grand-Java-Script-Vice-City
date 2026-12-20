@@ -19,6 +19,7 @@ import * as THREE from 'three';
 import { pointScaleU, reducedMotion, rng, clamp } from '../core/util.js';
 import { quality } from '../core/quality.js';
 import { BUSY } from '../game/playerState.js';
+import { buildShopSigns } from './shopSigns.js';
 
 export const FW = { x: -440, z: -760, every: 3, offset: 2, start: 21, window: 0.25, late: 3.5, dur: 76 };
 // the night that tod belongs to: the evening of day d runs on past midnight into the small hours of day d + 1
@@ -30,6 +31,8 @@ const PAL = [['#ff3f6a', '#ffd0dc'], ['#3fd8ff', '#d8f8ff'], ['#ffd447', '#fff3c
 const GOLD = '#ffc860', SILVER = '#e8f0ff';
 
 export function createFireworks(game, scene) {
+  // Volt & Spark sells the throwable fireworks as well as the toy blasters.
+  game.shopSigns = buildShopSigns(game.L, scene);
   // the pool is sized once, by the Graphics setting at load (shells fit the pool they have, whatever it is later)
   const HI = quality.high, N = HI ? 4096 : 1536;
   const geo = new THREE.BufferGeometry();
