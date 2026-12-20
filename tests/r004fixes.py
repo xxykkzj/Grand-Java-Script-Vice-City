@@ -165,26 +165,51 @@ SLALOM_CAMERA = """touch => {
 }"""
 
 LEAP = """hz => {
-    const g=__neon, d=g.debug, br=g.lantern.debug, b=br.state()[0], dt=1/hz;
-    d.leave(); d.foot(40,0,400);
+    const g=__neon, d=g.debug, br=g.lantern.debug, b=br.state()[0], raw=Math.min(1/hz,.05);
+    const initialCash=10000, key='neon-coast-save-2';
+    d.leave(); d.foot(-10,0,67);
+    g.player.onGround=true;
+    g.save.stunts=g.save.stunts.filter(id=>id!==b.id);
+    g.money=initialCash;
+    const seeded=g.saves.manual().ok;
+    d.foot(40,0,400);
     for(const c of g.vehicles.cars) {
         const h=br.hit(c.x,c.z);
         if(h && Math.abs(h.s-b.s)<80) c.off=true;
     }
-    br.ask(b.id,20);
-    for(let i=0;i<6*hz && br.state()[0].lift<.1;i++) g.lantern.update(dt);
-    const p=br.point(b.s-34), v=d.car(d.asType('sedan',p.x,p.z,Math.atan2(p.ux,p.uz)));
-    d.drive(v); v.vx=p.ux*25; v.vz=p.uz*25;
-    let air=false, landed=false;
-    for(let i=0;i<4*hz;i++) {
-        g.vehicles.update(dt,{throttle:1,steer:0,hand:false},g.cam,g.player);
-        g.sinking.update(dt); g.lantern.update(dt); g.stunts.update(dt);
-        air ||= v.air;
-        if(air && !v.air) { landed=true; break; }
+    function jump() {
+        br.ask(b.id,20);
+        // A fixed run-up to the starting angle keeps the initial bridge state identical.
+        for(let i=0;i<180 && br.state()[0].lift<.1;i++) g.lantern.update(1/30);
+        const p=br.point(b.s-34), v=d.car(d.asType('sedan',p.x,p.z,Math.atan2(p.ux,p.uz)));
+        d.repair(v); d.drive(v);
+        Object.assign(v,{vx:p.ux*25,vz:p.uz*25,air:false,surf:null,gx:0,gz:0});
+        const before=g.money, previous=g.stunts.stats.last;
+        let air=false, landed=false;
+        for(let i=0;i<6*hz;i++) {
+            g.stunts.update(raw);
+            const dt=raw*g.stunts.scale*(g.slow || 1);
+            g.sinking.update(dt);
+            g.vehicles.update(dt,{throttle:1,steer:0,hand:false},g.cam,g.player);
+            g.lantern.update(dt);
+            air ||= v.air;
+            if(air && !v.air) { landed=true; break; }
+        }
+        const st=br.state()[0], last=g.stunts.stats.last;
+        return {ok:!!(landed && !v.sink && st.broken && st.lift>.25 && last!==previous && last?.clean &&
+            last.id===b.id && br.hit(v.x,v.z)?.s>b.s+13),last,delta:g.money-before};
     }
-    const st=br.state()[0], last=g.stunts.stats.last;
-    return {ok:!!(landed && !v.sink && st.broken && st.lift>.25 && last?.clean &&
-        last.id===b.id && br.hit(v.x,v.z)?.s>b.s+13),detail:[st,last,g.saves.unsafe()]};
+    const first=jump(), saved=JSON.parse(localStorage.getItem(key));
+    let repeat=null;
+    if(hz===30) {
+        const v=g.vehicle;
+        d.leave(); v.off=true; d.foot(40,0,400);
+        g.stunts.update(6);
+        br.tick(45);
+        repeat=jump();
+    }
+    return {first,repeat,seeded,initialCash,savedCash:saved?.world?.cash ?? null,
+        discoveries:saved?.stunts.filter(id=>id===b.id).length ?? 0};
 }"""
 
 DRESSING = """() => {
@@ -498,11 +523,7 @@ def fixes(page, check):
         print(hz, 'Hz drive', result['detail'])
         for key in ('trestle','crown','traffic','idle'):
             check(f'{hz} Hz {key}', result[key])
-        result = js(LEAP, hz)
-        print(hz, 'Hz leap', result['detail'])
-        check(f'{hz} Hz real-time leap', result['ok'])
         reset()
-        check('map after saved jump', js(MAP), [12,12,40,440,True])
         lens = js(LENS, hz)
         check(f'{hz} Hz boat lens matches visible dive, disappearance and return',
               [lens['diving'], lens['boundary']], [True, [[1,1],[0,0],[1,1]]])
@@ -513,6 +534,29 @@ def fixes(page, check):
         cap, surround, rain, hour = js(STAKE)
         print('stake amber contrast', cap, surround, rain, hour)
         check('visible amber stake at night', cap > surround+25 and hour>=21 and (rain>.5)==(hz==15))
+
+    payouts, balances = [], []
+    for hz in (20, 30, 60, 120):
+        reset()
+        result = js(LEAP, hz)
+        print(hz, 'Hz leap', result, flush=True)
+        first = result['first']
+        cash = first['last'].get('cash') if first['last'] else None
+        balance = result['savedCash']
+        payouts.append(cash)
+        balances.append(balance)
+        check(f'{hz} Hz real-time leap', first['ok'])
+        check(f'{hz} Hz first leap credits live cash and persists the discovery',
+              result['seeded'] and cash is not None and cash > 250 and first['delta'] == cash
+              and balance == result['initialCash'] + cash and result['discoveries'] == 1)
+        if result['repeat']:
+            repeat = result['repeat']
+            check('repeat leap pays exactly $250 less', repeat['ok'] and cash is not None
+                  and repeat['last'].get('cash') == repeat['delta'] == cash - 250)
+    check('same payout at 20, 30, 60 and 120 Hz', len(set(payouts)), 1)
+    check('same saved balance at 20, 30, 60 and 120 Hz', len(set(balances)), 1)
+    reset()
+    check('map after saved jump', js(MAP), [12,12,40,440,True])
 
 
 if __name__ == '__main__':
