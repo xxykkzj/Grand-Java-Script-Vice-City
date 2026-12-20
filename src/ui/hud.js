@@ -7,7 +7,8 @@ import { PARK, PARK_GRID, BRIDGE, OUTPOST, TOWER, BW, CARPARK, PLAZA, PROAD } fr
 import { PALISADE, PALISADE_GRID, VIADUCT, JETTY, HELIPAD, headlandSD } from '../world/palisade.js';
 import { drawLinks } from '../world/links.js';
 import { CAKE_RADIUS } from '../game/cakeRun.js';
-import { resolveAddress } from '../world/addressZones.js';
+import { halcyonBankReady, resolveAddress } from '../world/addressZones.js';
+import { HALCYON } from '../world/halcyon.js';
 import { surfaceAt } from '../world/sea.js';
 import { where } from '../world/where.js';
 
@@ -100,6 +101,16 @@ export function createHud(L, groundCanvas, renderer, keyCanvas, parkCanvas, pali
   if (keyCanvas) b.drawImage(keyCanvas, OX + KEY.x0, OZ + KEY.z0, KEY.x1 - KEY.x0, KEY.z1 - KEY.z0);
   b.globalAlpha = 1;
   b.fillStyle = 'rgba(20,8,48,.35)'; b.fillRect(OX - HX, OZ - HZ, HX * 2, HZ * 2); b.fillRect(OX + KEY.x0, OZ + KEY.z0, KEY.x1 - KEY.x0, KEY.z1 - KEY.z0);
+  const halcyonBanks = HALCYON.banks.filter(halcyonBankReady);
+  b.fillStyle = '#48405e';
+  for (const bank of halcyonBanks) for (const r of [bank.main, bank.shoulder]) b.fillRect(OX + r.x0, OZ + r.z0, r.x1 - r.x0, r.z1 - r.z0);
+  b.strokeStyle = 'rgba(233,216,196,.7)'; b.lineWidth = 1.5;
+  b.beginPath();
+  for (const bank of halcyonBanks) for (const e of bank.edges) {
+    if (e.alongX) { b.moveTo(OX + e.a0, OZ + e.fixed); b.lineTo(OX + e.a1, OZ + e.fixed); }
+    else { b.moveTo(OX + e.fixed, OZ + e.a0); b.lineTo(OX + e.fixed, OZ + e.a1); }
+  }
+  b.stroke();
   b.fillStyle = '#b98a5e'; b.fillRect(OX + PIER.x0, OZ + PIER.z0, PIER.x1 - PIER.x0, PIER.z1 - PIER.z0); b.fillRect(OX + MPIER.x0, OZ + MPIER.z0, MPIER.x1 - MPIER.x0, MPIER.z1 - MPIER.z0); b.fillRect(OX + APIER.x0, OZ + APIER.z0, APIER.x1 - APIER.x0, APIER.z1 - APIER.z0);
   b.fillStyle = '#3b3548'; b.fillRect(OX + CAUSEWAY.x0, OZ + CAUSEWAY.z0, -HX - CAUSEWAY.x0, CAUSEWAY.z1 - CAUSEWAY.z0);
   // Sawgrass Key: its painted marsh (land and the marsh water under it), the trestle, the road, the outpost, the
@@ -135,7 +146,21 @@ export function createHud(L, groundCanvas, renderer, keyCanvas, parkCanvas, pali
   }
   // the road polylines: the Lantern Causeway, Lantern Key and its drawbridges (world/links.js)
   drawLinks(b, OX, OZ);
-  b.strokeStyle = 'rgba(233,216,196,.7)'; b.lineWidth = 1.5; b.strokeRect(OX - HX - 0.5, OZ - HZ - 0.5, HX * 2 + 1, HZ * 2 + 1); b.strokeRect(OX + KEY.x0 - 0.5, OZ + KEY.z0 - 0.5, KEY.x1 - KEY.x0 + 1, KEY.z1 - KEY.z0 + 1);
+  b.strokeStyle = 'rgba(233,216,196,.7)'; b.lineWidth = 1.5;
+  const townCoast = (id, x0, x1, z0, z1) => {
+    const bank = halcyonBanks.find(bank => bank.district === id);
+    if (!bank) { b.strokeRect(OX + x0, OZ + z0, x1 - x0, z1 - z0); return; }
+    // Trace the town perimeter from one end of the join to the other.
+    const x = OX + bank.shoreX, back = OX + (bank.dir > 0 ? x0 : x1);
+    b.beginPath(); b.moveTo(x, OZ + bank.cut.a0);
+    b.lineTo(x, OZ + z0); b.lineTo(back, OZ + z0);
+    b.lineTo(back, OZ + z1); b.lineTo(x, OZ + z1);
+    b.lineTo(x, OZ + bank.cut.a1); b.stroke();
+  };
+  townCoast('old', -HX - 0.5, HX + 0.5, -HZ - 0.5, HZ + 0.5);
+  townCoast('key', KEY.x0 - 0.5, KEY.x1 + 0.5, KEY.z0 - 0.5, KEY.z1 + 0.5);
+  b.fillStyle = '#c9a6ff';
+  for (const bank of halcyonBanks) for (const lot of bank.lots) b.fillRect(OX + lot.x0, OZ + lot.z0, lot.w, lot.d);
   for (const s of L.buildings) {
     b.fillStyle = s.bar ? '#ff2bd1' : s.hotel ? '#ff7ac8' : '#c9a6ff';
     b.fillRect(OX + s.x0, OZ + s.z0, s.w, s.d);
@@ -211,7 +236,7 @@ export function createHud(L, groundCanvas, renderer, keyCanvas, parkCanvas, pali
 
   const hud = {
     // the painted ground layer (1 px a metre) and its origin, for the full-screen map (ui/bigmap.js)
-    mapBase: { canvas: base, OX, OZ },
+    mapBase: { canvas: base, OX, OZ, halcyonBanks },
     show() { el.hud.hidden = false; fitMap(); },
     resize() { fitMap(); lastHint = ''; },
     touch: false,

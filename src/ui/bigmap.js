@@ -113,6 +113,10 @@ export function createBigMap(game) {
   const head = $('bmhead');
   const base = hud.mapBase;
   const anchors = mapAnchors(game.districts.entries);
+  const quayAnchors = new Map(base.halcyonBanks.flatMap(({ main, shoulder, stub, zones }) => [
+    [zones[0], [(main.x0 + main.x1) / 2, (main.z0 + stub.z0) / 2]],
+    [zones[1], [(shoulder.x0 + shoulder.x1) / 2, (stub.z1 + main.z1) / 2]],
+  ]));
   const view = { x: -300, z: 60, k: 1 };
   let open = false, dirty = true, raf = 0, W = 0, H = 0, dpr = 1, lastT = 0, lastDraw = 0, hover = null, pois = [];
   let selected = null, displayed = null, searchEntries = [], returnFocus = null;
@@ -493,7 +497,9 @@ export function createBigMap(game) {
 
     const drawPin = p => label(g, p.name, p.sx, p.sy + radius + (p.obj ? 16 : 12), p.color, p.obj ? 12 : 10);
     const drawAnchor = a => {
-      const [x, z] = a.point;
+      const quay = k >= 1.2 && quayAnchors.get(a.id);
+      const [x, z] = quay && Math.hypot(quay[0] - view.x, quay[1] - view.z) <
+        Math.hypot(a.point[0] - view.x, a.point[1] - view.z) ? quay : a.point;
       const y = sz(z);
       label(g, a.name.toUpperCase(), sx(x), y, a.district ? '#ff3fb4' : a.level < 2 ? '#27e8ff' : 'rgba(233,216,255,.8)',
         a.district ? 18 : a.level < 2 ? 12 : 10,
@@ -583,6 +589,10 @@ export function createBigMap(game) {
       g.lineWidth = 0.6 / k * 1.5; g.strokeStyle = 'rgba(10,5,24,.8)';
       for (const s of L.buildings) { g.fillStyle = s.place ? '#ff7ac8' : s.hotel ? '#e889c0' : '#b9a0ee'; g.fillRect(s.x0, s.z0, s.w, s.d); g.strokeRect(s.x0, s.z0, s.w, s.d); }
       for (const s of L.key.buildings) { g.fillStyle = s.style === 'tower' ? '#6fc8f0' : s.style === 'warehouse' ? '#9890a8' : s.hotel ? '#e889c0' : '#b9a0ee'; g.fillRect(s.x0, s.z0, s.w, s.d); g.strokeRect(s.x0, s.z0, s.w, s.d); }
+      g.fillStyle = '#b9a0ee';
+      for (const bank of base.halcyonBanks) for (const lot of bank.lots) {
+        g.fillRect(lot.x0, lot.z0, lot.w, lot.d); g.strokeRect(lot.x0, lot.z0, lot.w, lot.d);
+      }
     }
     // the route: a glowing line, the off-road leg dashed
     const R = gps.mini;

@@ -6,6 +6,12 @@ import { KEY, inKey, onMarinaPier } from './key.js';
 import { inPark, onBridge, parkFirm, parkWhere } from './park.js';
 import { headlandSD, inPalisade, onJetty, onViaduct } from './palisade.js';
 import { LANTERN, LANTERN_KEY, linkHit, linkWet, onIslet } from './links.js';
+import { HALCYON, halcyonBankAt } from './halcyon.js';
+import { onLand } from './layout.js';
+
+// Use a point inland of the planned swim exit and clear of the existing deck.
+// The frozen plan is available before the land is installed by layout.
+export const halcyonBankReady = bank => onLand(bank.swim[0], bank.swim[1] + HALCYON.pathWidth);
 
 // These three atlas boxes already include the legacy 3 m pier aprons and
 // 2 m causeway margin. Their outside edges are strict, unlike the town shore.
@@ -85,6 +91,11 @@ function lantern(x, z, deck) {
 function neighbourhoodAt(x, z, surface) {
   if (surface === 'water') return sawgrass(x, z, false);
   const deck = surface !== 'land';
+  const bank = halcyonBankAt(x, z);
+  if (bank && halcyonBankReady(bank)) {
+    if (z < HALCYON.deck.z0) return bank.zones[0];
+    if (z > HALCYON.deck.z1) return bank.zones[1];
+  }
   if (deck && inside('O9', x, z)) return 'O9';
   return lantern(x, z, deck) ?? tidewellZone(x, z)?.id ?? sawgrass(x, z, deck) ?? palisade(x, z, deck) ??
     solano(x, z, deck) ?? town(x, z, deck);
@@ -92,9 +103,10 @@ function neighbourhoodAt(x, z, surface) {
 
 // REGION.zone returns its own winning neighbourhood ID or null. Overlapping
 // search boxes must agree on the winner regardless of which is queried first.
-export function zoneFor({ id, bounds: [west, east, north, south] }) {
+export function zoneFor({ id, district, bounds: [west, east, north, south] }) {
+  const eastLimit = district === 'key' ? HALCYON.banks[0].faceX : east;
   return (x, z, surface) => {
-    if (x < west || x > east || z < north || z > south) return null;
+    if (x < west || x > eastLimit || z < north || z > south) return null;
     const local = neighbourhoodAt(x, z, surface);
     return getAddress(local)?.parentId === id ? local : null;
   };
