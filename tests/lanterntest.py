@@ -340,6 +340,7 @@ with sync_playwright() as p:
     tr = J("""() => { const g = __neon, br = g.lantern.debug, bz = br.state()[0];
         const c = g.vehicles.cars.find(k => k.traffic && k.kind === 'car' && !k.driven && !k.sink);
         const p = br.point(bz.s - 120); g.debug.foot(p.x, 0, p.z - 30);
+        g.vehicles.setType(c, 'bus');
         g.debug.repair(c);
         g.traffic.railNear(c, p.x - p.uz * 2.2, p.z + p.ux * 2.2, Math.atan2(p.ux, p.uz)); c.evtCar = true;   // (so the fleet does not park it mid-check)
         // This synchronous run skips the loop's neighbour pass. Give the lead car
@@ -348,28 +349,33 @@ with sync_playwright() as p:
             g.grid.clear(); g.grid.add(c);
             g.traffic.update(1 / 30, t); g.lantern.update(1 / 30);
         };
-        // railNear randomises cruise by vehicle type. Even a slow truck must reach
+        // railNear randomises cruise by vehicle type. Even a slow bus must reach
         // the line, stay stopped for two seconds and never roll through the gate.
         br.ask('driftwood', 26);
         const stop = bz.stops[0], gate = bz.gates[0], cruise = c.ai.cruise;
-        let sAt = 0, stopped = 0;
+        // LC6 uses the sedan's centre as the stop station. On this straight
+        // approach, compare the bus's nose with the sedan's nose at that station.
+        const frontTarget = stop + g.vehicles.VTYPES.sedan.len / 2;
+        let sAt = 0, frontS = 0, stopped = 0;
         for (let i = 0; i < 30 * 25; i++) {
             tick(100 + i / 30);
             const h = br.hit(c.x, c.z);
             if (!h || !c.ai || c.off) { stopped = 0; break; }
             sAt = h.s;
-            if (sAt >= gate - 2) break;
+            frontS = sAt + c.len / 2;
+            if (frontS >= gate - 2) { stopped = 0; break; }
             const up = ['open', 'opening'].includes(br.state()[0].state);
-            const waiting = up && Math.abs(sAt - stop) < 1 && c.ai.speed >= 0 && c.ai.speed < 0.3;
+            const waiting = up && Math.abs(frontS - frontTarget) < 1 && c.ai.speed >= 0 && c.ai.speed < 0.3;
             if (!waiting && stopped) { stopped = 0; break; }
             if (waiting) stopped++;
             if (i + 1 >= 30 * 14 && stopped >= 60) break;
         }
-        const held = { s: +sAt.toFixed(1), state: br.state()[0].state, speed: +(c.ai ? c.ai.speed : -1).toFixed(2), gate, stop, cruise, stopped };
+        const held = { s: +sAt.toFixed(1), frontS, frontTarget, state: br.state()[0].state,
+                       speed: +(c.ai ? c.ai.speed : -1).toFixed(2), gate, stop, cruise, stopped };
         br.tick(40);
         for (let i = 0; i < 30 * 20; i++) { tick(200 + i / 30); const h = br.hit(c.x, c.z); if (h) sAt = h.s; }
         c.evtCar = false; return { held, after: { s: +sAt.toFixed(1), state: br.state()[0].state } }; }""")
-    ok('traffic waits at the stop line while the bascule is up', tr['held']['stopped'] >= 60 and tr['held']['state'] in ('open', 'opening') and tr['held']['s'] < tr['held']['gate'] - 2 and 0 <= tr['held']['speed'] < 0.3, tr)
+    ok('the bus waits at the stop line while the bascule is up', tr['held']['stopped'] >= 60 and tr['held']['state'] in ('open', 'opening') and tr['held']['frontS'] < tr['held']['gate'] - 2 and 0 <= tr['held']['speed'] < 0.3, tr)
     ok('and drives on across once it is down', tr['after']['state'] == 'closed' and tr['after']['s'] > tr['held']['gate'] + 30, tr)
     # ---- T-045: jump the opening drawbridge, break the barriers, slow drop & bail, steep leaf wall, walker held
     jump = J("""() => {
