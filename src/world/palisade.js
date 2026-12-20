@@ -34,9 +34,9 @@ export const PALISADE_RAMPS = [
   // Canyon Leap: launch west from the east apron straight down Starlite Drive-In Lane
   { id: 'canyonLeap', name: 'CANYON LEAP', x: 621, z: 40, yaw: -PI / 2, len: 8, w: 5, h: 2.5, base: 14,
     land: { x0: 565, x1: 612, z0: 33, z1: 47 }, vmin: 15, clear: { x0: 565, x1: 642, z0: 34, z1: 46 } },
-  // Cove Splash: straight down South Cove Road and launch out into deep South Cove water
-  { id: 'coveSplash', name: 'COVE SPLASH', x: 505, z: 146.5, yaw: 0, len: 8, w: 5, h: 2.2, base: 0,
-    land: { x0: 490, x1: 526, z0: 154, z1: 210 }, vmin: 14, sea: true, clear: { x0: 498, x1: 512, z0: 120, z1: 156 } },
+  // Keep a separate run-up on the plaza so the causeway stays open in both directions.
+  { id: 'coveSplash', name: 'COVE SPLASH', x: 517, z: 146.5, yaw: 0, len: 8, w: 5, h: 2.2, base: 0,
+    land: { x0: 490, x1: 526, z0: 154, z1: 210 }, vmin: 14, sea: true, clear: { x0: 512, x1: 522, z0: 120, z1: 156 } },
   // Summit Kicker: west down Summit South Drive, leaping off the Tier 3 cliff across Switchback Upper onto Tier 2
   { id: 'summitKicker', name: 'SUMMIT KICKER', x: 686, z: 78, yaw: -PI / 2, len: 9, w: 5, h: 2.4, base: 28,
     land: { x0: 622, x1: 664, z0: 66, z1: 94 }, vmin: 15, clear: { x0: 622, x1: 716, z0: 71, z1: 85 } },

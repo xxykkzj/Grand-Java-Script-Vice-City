@@ -13,6 +13,7 @@ import { VENUE_BUILD, VENUE_LOOKS } from './venuerooms.js';
 import { HOME_BUILD, HOME_LOOKS } from './homerooms.js';
 import { quality } from '../core/quality.js';
 import { ACT2_LOOKS, makeBeep } from '../actors/act2cast.js';
+import { buildLifeRoom, sunburstClerk, sunburstCustomer } from './lifeRooms.js';
 
 export const OY = -90;
 const NEON = ['#ff2bd1', '#18f0ff', '#ffe14a', '#8dff5a', '#ff6a3d', '#b388ff'];
@@ -163,6 +164,20 @@ export function addRim(mat) {
 export const makeCastNPC = (key) => makeNPC(key);
 // a look from outside this file (Ranger Sunny, game/park.js): same shape as the LOOKS entries above
 export const addLook = (key, look) => { LOOKS[key] = look; };
+for (const [key, colors] of Object.entries({
+  sunburst: sunburstClerk,
+  sunburstGuest: sunburstCustomer,
+  spinwash: { skin: '#a9715c', top: '#8b71ab', legs: '#343451', hair: '#38283b' },
+  mirabel: { skin: '#a46549', top: '#883f60', legs: '#32283f', hair: '#32252c' },
+})) {
+  CAST_ROW[key] = CAST_ROW.GUS;
+  addLook(key, { ...colors, shoe: '#2d2636',
+    wear(K, P) {
+      P.head.push(K.B(0.31, 0.09, 0.29, 0, 0.31, -0.02, colors.hair, 'hair'));
+      if (key !== 'sunburstGuest') P.body.push(K.B(0.075, 0.037, 0.012, 0.12, 1.38, 0.14, '#e9ca84'));
+    },
+  });
+}
 function makeNPC(key) {
   if (key === 'BEEP') return makeBeep(addRim);           // BEEP-86, the camera-bot (Act II, actors/act2cast.js)
   const o = LOOKS[key], g = new THREE.Group(), atlas = castAtlas(), K = kit(atlas);
@@ -936,7 +951,8 @@ export function buildRoom(place, scene, game) {
   const mat = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false });
   const room = { key: place.key, mat, npc: {}, extras: [], ox: place.b.cx, oz: place.b.cz, game, idle() {}, lights: null, pools: [], hiPools: [], ticks: [] };
   const type = place.roomType || place.key;
-  if (HOME_BUILD[type]) HOME_BUILD[type](room, place); else BUILD[type](room, scene);
+  if (place.lifeDoor) buildLifeRoom(room, place);
+  else if (HOME_BUILD[type]) HOME_BUILD[type](room, place); else BUILD[type](room, scene);
   if (REDRESS[type]) REDRESS[type](room);
   const group = room.group = new THREE.Group();
   inflateParts(room.geo);

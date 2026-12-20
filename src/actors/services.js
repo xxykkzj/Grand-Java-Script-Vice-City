@@ -1,9 +1,11 @@
 ﻿// Road services borrow live fleet slots. Only the short pull-in owns a bay;
 // a car waiting at a signal or bridge has an itinerary but holds no kerb space.
-import { clamp, segBlocked } from '../core/util.js';
+import * as THREE from 'three';
+import { angleDelta, box, clamp, merge, segBlocked } from '../core/util.js';
 import { shiftDay } from '../game/cityWeek.js';
 import { disabled } from '../game/damage.js';
 import { pathSite, resolveLifeSites } from '../world/lifeSites.js';
+import { lifeDoorOpen, sunburstClerk, sunburstCustomer } from '../game/lifeRooms.js';
 
 const PLANS = [
   { id: 'delivery', type: 'delivery', hours: [7, 10], sites: ['sunburst'], dwell: 6 },
@@ -70,6 +72,137 @@ export function createServices(R, vehicles, grid, game) {
     completed: 0, pickups: 0, skipped: 0, interruptions: {}, retry: 0 }));
   let elapsed = 0, dispatchAt = 0;
   const reserved = new Map();
+  const walking = new Set(), arrivals = new Map();
+  let parcel, roof;
+  let lastClock;
+  const roofOn = new THREE.Color('#ffe49b'), roofOff = new THREE.Color('#665548');
+  const point = (x, z) => ({ x, z });
+  const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+
+  function solidFree(a, b) {
+    if (segBlocked(a.x, a.z, b.x, b.z, game.L.solids)) return false;
+    const n = Math.ceil(distance(a, b) / 0.65) || 1;
+    for (let i = 0; i <= n; i++) {
+      const k = i / n, p = point(a.x + (b.x - a.x) * k, a.z + (b.z - a.z) * k);
+      if (game.L.props.collide(p, 0.28, 0.25)) return false;
+    }
+    return true;
+  }
+
+  function footPath(a, b) {
+    const direct = [b];
+    if (solidFree(a, b)) return direct;
+    const paths = [[point(b.x, a.z), b], [point(a.x, b.z), b]];
+    for (const z of [a.z - 3, a.z + 3, a.z - 6, a.z + 6, b.z + 2]) {
+      paths.push([point(a.x, z), point(b.x, z), b]);
+    }
+    return paths.find(path => path.every((p, i) => solidFree(i ? path[i - 1] : a, p)));
+  }
+
+  function startWalk(kind, ped, path, car, site) {
+    const w = { kind, ped, path, car, site, index: 0, stalled: 0,
+      gesture: kind === 'delivery' ? 'bag' : null };
+    ped.serviceWalk = w;
+    walking.add(w);
+    return w;
+  }
+
+  function endWalk(w, arrived) {
+    walking.delete(w);
+    game.peds.endServiceWalk(w.ped, arrived);
+    if (arrived) arrivals.set(w.kind, { day: game.env.day, hour: game.env.tod, site: w.site });
+    if (w.kind === 'delivery' && parcel) parcel.visible = false;
+  }
+
+  function advanceWalk(w, dt) {
+    const { ped: p, path, car } = w, target = path[w.index];
+    if (p.off || p.flee > 0 || p.evtLock || (w.member && p.routine !== w.member) ||
+        (car && (car.off || car.sink || car.driven || car.jacking || disabled(car)))) return 'blocked';
+    if (distance(p, target) < 0.06) return ++w.index === path.length ? 'arrived' : 'walking';
+    const yaw = Math.atan2(target.x - p.x, target.z - p.z);
+    const step = Math.min(distance(p, target), 2.35 * dt);
+    const x = p.x + Math.sin(yaw) * step, z = p.z + Math.cos(yaw) * step;
+    let blocked = false;
+    grid.query(x, z, 4, o => {
+      if (o === car || o === p || o.off || o.y > 1.5) return;
+      if (o.isPlayer ? distance(o, { x, z }) < 0.7 :
+          !o.isPed && vehicles.bodyDist(o, x, z) < 0.34) blocked = true;
+    });
+    p.v = blocked ? 0 : 2.35;
+    if (blocked) {
+      w.stalled += dt;
+      return w.stalled > 4 ? 'blocked' : 'walking';
+    }
+    w.stalled = 0;
+    p.x = x; p.z = z;
+    p.yaw += angleDelta(p.yaw, yaw) * Math.min(1, 9 * dt);
+    p.phase += dt * 11;
+    return 'walking';
+  }
+
+  function kerbDoor(plan, spec, bay) {
+    // Stand outside the swept hull. The bus uses its front door and the
+    // taxi its rear seat, both on the side of the reserved bay.
+    const fore = plan.id === 'bus' ? spec.len * 0.34 : plan.id === 'taxi' ? -0.75 : -spec.len * 0.24;
+    const x = bay.x + bay.edge.dx * fore;
+    return point(x, bay.z + bay.edge.dx * (spec.w / 2 + 0.55));
+  }
+
+  function sunburstPath(start) {
+    const d = sites.sunburst.door;
+    const end = point(d.x + Math.sin(d.yaw) * 0.35, d.z + Math.cos(d.yaw) * 0.35);
+    return footPath(start, end);
+  }
+
+  function dropOff(car, bay, start, kind) {
+    if (bay.site !== 'sunburst' || arrivals.get(kind)?.day === game.env.day ||
+        [...walking].some(w => w.kind === kind)) return;
+    const path = bay.walk || sunburstPath(start);
+    if (!path) return;
+    const colors = kind === 'customer' ? sunburstCustomer : kind === 'clerk' ? sunburstClerk : null;
+    const ped = game.peds.serviceActor(start, colors);
+    if (!ped) return;
+    ped.yaw = Math.atan2(path[0].x - ped.x, path[0].z - ped.z);
+    startWalk(kind, ped, path, car, bay.site);
+  }
+
+  function presentWalks(dt, jumped) {
+    for (const w of walking) {
+      if (w.kind === 'boarding') continue;
+      const interrupted = jumped || game.inside || game.busy || game.wanted >= 2 ||
+        !nearby(w.ped) || !pathSite(sites, game.districts, w.site);
+      const state = interrupted ? 'blocked' : advanceWalk(w, dt);
+      if (state !== 'walking') { endWalk(w, state === 'arrived'); continue; }
+      if (w.kind === 'delivery') {
+        const p = w.ped;
+        if (!parcel) {
+          parcel = new THREE.Mesh(merge([
+            box(0.36, 0.24, 0.29, 0, 0, 0, '#bb824e'),
+            box(0.12, 0.005, 0.18, 0.04, 0.123, 0.02, '#fae8bc'),
+          ]), new THREE.MeshBasicMaterial({ vertexColors: true }));
+          game.scene.add(parcel);
+        }
+        parcel.position.set(p.x + Math.sin(p.yaw) * 0.31 + Math.cos(p.yaw) * 0.23,
+          1.02 * p.h, p.z + Math.cos(p.yaw) * 0.31 - Math.sin(p.yaw) * 0.23);
+        parcel.rotation.y = p.yaw;
+        parcel.visible = true;
+      }
+    }
+  }
+
+  function showTaxi(plan) {
+    const car = plan.car;
+    if (!car) { if (roof) roof.visible = false; return; }
+    // Cover the amber insert baked into the near and middle-distance cab.
+    if (!roof) {
+      roof = new THREE.Mesh(new THREE.BoxGeometry(0.63, 0.153, 0.235), new THREE.MeshBasicMaterial());
+      game.scene.add(roof);
+    }
+    roof.material.color.copy(plan.occupied ? roofOff : roofOn);
+    roof.position.set(car.x - Math.sin(car.yaw) * 0.08, car.y + 1.64, car.z - Math.cos(car.yaw) * 0.08);
+    roof.rotation.y = car.yaw;
+    roof.visible = true;
+  }
 
   function berth(plan, site) {
     if (plan.bays.has(site.id)) return plan.bays.get(site.id);
@@ -96,6 +229,10 @@ export function createServices(R, vehicles, grid, game) {
         if (lot && (x < lot.x0 + 4 || x > lot.x1 - 4)) continue;
         if (bay.start < spec.len / 2 + 0.5 || bay.end > e.len - spec.len / 2 - 0.5) continue;
         if (!clearPath(bay, spec, game.L)) continue;
+        if (lot) {
+          bay.walk = sunburstPath(kerbDoor(plan, spec, bay));
+          if (!bay.walk) continue;
+        }
         bay.exits = routes(bay);
         plan.bays.set(site.id, bay);
         return bay;
@@ -112,6 +249,7 @@ export function createServices(R, vehicles, grid, game) {
     if (plan.rider?.member && plan.rider.member === plan.rider.ped.routine) {
       plan.rider.member.hold = plan.rider.hold;
     }
+    if (plan.boarding) { endWalk(plan.boarding, false); plan.boarding = null; }
     plan.rider = null;
   }
 
@@ -130,6 +268,7 @@ export function createServices(R, vehicles, grid, game) {
     plan.target = null;
     if (car.roadService === plan) car.roadService = null;
     plan.car = null;
+    if (plan.id === 'taxi') { plan.occupied = false; showTaxi(plan); }
     plan.retry = elapsed + 1;
   }
 
@@ -165,6 +304,9 @@ export function createServices(R, vehicles, grid, game) {
   function update(dt) {
     elapsed += dt;
     const clock = { day: game.env.day, hour: game.env.tod };
+    const now = clock.day * 24 + clock.hour;
+    presentWalks(dt, lastClock !== undefined && Math.abs(now - lastClock) > 0.05 + dt / 60);
+    lastClock = now;
     const dispatch = elapsed >= dispatchAt;
     if (dispatch) dispatchAt = elapsed + 0.5;
     for (const plan of plans) {
@@ -224,7 +366,21 @@ export function createServices(R, vehicles, grid, game) {
     const crowd = game.peds;
     const ped = crowd?.peds.find(p => !p.off && p.routine?.group.plan.kind === 'night' &&
       p.routine.gesture === 'wave' && Math.abs(p.x - bay.x) < 10 && Math.abs(p.z - bay.z) < 26);
-    return ped || (bay.site === 'mirabel' ? crowd?.walkers(bay.x, bay.z, 3, 17)[0]?.[1] : null);
+    return ped || (bay.site === 'mirabel' ? crowd?.walkers(bay.x, bay.z, 3, 17)[0] : null);
+  }
+
+  function board(plan, bay, end) {
+    const crowd = game.peds;
+    const rider = plan.id === 'taxi' ? wave(bay) : crowd.walkers(end.x, end.z, 1, 7)[0];
+    if (!crowd.canBoard(rider)) return;
+    const path = footPath(rider, end);
+    const meters = path?.reduce((total, p, i) => total + distance(i ? path[i - 1] : rider, p), 0);
+    if (!path || meters > (plan.dwell - 0.45) * 2.35) return;
+    const member = rider.routine;
+    plan.rider = { ped: rider, member, hold: member?.hold };
+    if (member) member.hold = Infinity;
+    plan.boarding = startWalk('boarding', rider, path, plan.car, bay.site);
+    plan.boarding.member = member;
   }
 
   function nextStop(plan, reason) {
@@ -268,12 +424,31 @@ export function createServices(R, vehicles, grid, game) {
     }
     const d = bay.s - ai.s;
     if (d > 0.001 || ai.speed > 0.05) return Math.min(5, Math.sqrt(Math.max(0, d) * 8));
-    if (plan.id === 'taxi' && !plan.rider) {
-      const ped = wave(bay);
-      if (ped) {
-        const member = ped.routine;
-        plan.rider = { ped, member, hold: member?.hold };
-        if (member) member.hold = Infinity;
+    if (!ai.bay.presentation && dt > 0 && game.peds && plan.id !== 'patrol') {
+      ai.bay.presentation = true;
+      const door = kerbDoor(plan, c.spec, bay);
+      if (plan.id === 'bus') {
+        const hour = game.env.tod;
+        if (hour >= 6.6 && hour < 7) dropOff(c, bay, door, 'clerk');
+        else if (lifeDoorOpen('sunburst', hour)) dropOff(c, bay, door, 'customer');
+        board(plan, bay, door);
+      }
+      if (plan.id === 'delivery') dropOff(c, bay, door, 'delivery');
+      if (plan.id === 'taxi') {
+        plan.occupied = false;
+        board(plan, bay, door);
+      }
+    }
+    if (plan.boarding && dt > 0) {
+      const state = advanceWalk(plan.boarding, dt);
+      if (state !== 'walking') {
+        endWalk(plan.boarding, state === 'arrived');
+        plan.boarding = null;
+        if (state === 'arrived') {
+          plan.pickups++;
+          if (plan.id === 'taxi') plan.occupied = true;
+          if (plan.rider) plan.rider.hold = 0;
+        }
       }
     }
     ai.bay.remaining -= dt;
@@ -281,12 +456,6 @@ export function createServices(R, vehicles, grid, game) {
 
     plan.completed++;
     if (plan.id === 'bus') game.peds?.routines.serve(bay.site);
-    if (plan.id === 'taxi' && plan.rider && !plan.rider.ped.off &&
-        plan.rider.ped.routine === plan.rider.member && Math.abs(plan.rider.ped.x - bay.x) < 12 &&
-        Math.abs(plan.rider.ped.z - bay.z) < 26) {
-      plan.pickups++;
-      plan.rider.hold = 0;
-    }
     if (plan.id === 'delivery') {
       plan.delivered = plan.owner;
       finish(plan);
@@ -296,12 +465,15 @@ export function createServices(R, vehicles, grid, game) {
 
   return {
     update, release, limit, exit: (c, e) => c.roadService?.target?.exits.get(e),
+    arrival: kind => arrivals.get(kind),
+    paint: () => showTaxi(plans[2]),
     requestedType: (x, weights) => plans.find(p => p.demand && !p.car && p.id !== 'patrol' &&
       weights[p.type] > 0 && Math.abs(p.demand.x - x) < 160 &&
       shiftDay({ day: game.env.day, hour: game.env.tod }, ...p.hours) !== null)?.type,
     snapshot: () => plans.map(p => ({ id: p.id, car: p.car?.idx ?? null, site: p.target?.site ?? null,
       held: reserved.get(p.target) === p, rider: p.rider?.ped.i ?? null, completed: p.completed,
       pickups: p.pickups, skipped: p.skipped, interruptions: { ...p.interruptions },
+      occupied: !!p.occupied, walking: [...walking].filter(w => w.car === p.car).map(w => w.kind),
       bays: [...p.bays.values()].filter(Boolean).map(b => ({ site: b.site, x: b.x, z: b.z, s: b.s,
         start: b.start, end: b.end, edge: b.edge.id })),
     })),

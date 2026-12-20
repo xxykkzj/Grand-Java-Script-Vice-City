@@ -11,6 +11,7 @@ import { BRANDS } from '../world/loose.js';
 import { fixHair } from './salon.js';
 import { BUSY } from './playerState.js';
 import { TIDEWELL_COUNTERS } from './tidewell.js';
+import { beginLifeVisit, lifeDoorLine, lifeDoorOpen, lifeDoorSigns, updateLifeSign } from './lifeRooms.js';
 
 const $ = (id) => document.getElementById(id);
 const USE_HINT = { bar: 'ask Dee for a delivery', wear: 'try on outfits', mart: 'buy a snack', arms: 'browse the blasters' };
@@ -52,7 +53,14 @@ export function createPlaces(game, scene, camera) {
   const onLevel = (u) => Math.abs((u.fy || 0) - (player.pos.y - OY)) < 1.2;
   const nearUse = (r) => { let best = null, bd = 1e9; for (const u of usesOf(r)) { if (!onLevel(u)) continue; const d = Math.hypot(player.pos.x - r.ox - u.x, player.pos.z - r.oz - u.z); if (d < u.r && d < bd) { bd = d; best = u; } } return best; };
   let shopUse = null;
-  for (const p of list) { p.mark = makeMarker(p.b.service ? game.city.group : scene, p.color); p.mark.position.set(p.x, 0, p.z); p.armed = true; }
+  const lifeDoors = list.filter(p => p.lifeDoor);
+  for (const p of list) {
+    const district = p.lifeDoor && game.districts.byName[p.isle === 'key' ? 'key' : 'town'];
+    p.mark = district ? makeMarker(district.group, p.color, 0.88, 2.4)
+      : makeMarker(p.b.service ? game.city.group : scene, p.color);
+    p.mark.position.set(p.x, 0, p.z); p.armed = true;
+  }
+  lifeDoorSigns(lifeDoors);
   const exitMark = makeMarker(scene, '#fff6ec', 0.8, 2.6), useMark = makeMarker(scene, '#ffe14a', 0.7, 1.8);
   exitMark.layers.enable(1); useMark.layers.enable(1);
   const local = { x: 0, z: 0 };
@@ -143,6 +151,7 @@ export function createPlaces(game, scene, camera) {
   function setInside(p, x, z) {
     const r = p.room = room(p);
     if (game.inside && game.inside !== p) game.inside.room.group.visible = false;
+    if (p.lifeDoor && game.inside !== p) beginLifeVisit(game, p);
     r.group.visible = true; game.inside = p; audio.club = p.key === 'club';
     // a home with a view onto the real town (game/homerooms.js): outdoor fog and sky for the town pass
     const lookOut = !!(r.view && !r.view.sky); env.indoor = !lookOut; env.roomLit = lookOut;
@@ -159,7 +168,10 @@ export function createPlaces(game, scene, camera) {
   }
   function putOutside(x, z, yaw = 0, y = 0) {
     if (game.boats) game.boats.drop();
-    if (game.inside) game.inside.room.group.visible = false;
+    if (game.inside) {
+      if (game.inside.lifeDoor && shop) closeShop();
+      game.inside.room.group.visible = false;
+    }
     if (game.act) game.act.reset();
     game.inside = null; env.indoor = false; env.roomLit = false; audio.club = false; camera.layers.set(0); rimU.value.set(0); ly = 0;
     for (const p of list) p.armed = Math.hypot(p.x - x, p.z - z) > 3;
@@ -378,6 +390,13 @@ export function createPlaces(game, scene, camera) {
       for (const q of outdoor) if (Math.hypot(p.x - q.x, p.z - q.z) <= 3) q.armed = false;
     },
     list, enter, talk, putOutside, bark, byKey, openShop, closeShop, render, outside, faceYaw,
+    lifeHint() {
+      if (game.wanted || game.story.active) return null;
+      const q = lifeDoors.find(p => Math.hypot(player.pos.x - p.x, player.pos.z - p.z) < 6);
+      if (!q) return null;
+      const line = lifeDoorLine(game, q);
+      return ['Door', `${line.name} · ${line.hint}`];
+    },
     useTidewellCounter(q) {
       const ev = !game.vehicle && game.story.onEnter(q.key);
       if (ev) game.story.J.talkHere(ev.lines, ev.done);
@@ -454,9 +473,21 @@ export function createPlaces(game, scene, camera) {
         // door rings on the street
         const show = game.busy !== BUSY.CUT && game.busy !== BUSY.DOOR;
         for (const q of list) {
+          const d = Math.hypot(player.pos.x - q.x, player.pos.z - q.z);
+          if (q.lifeDoor) {
+            const open = lifeDoorOpen(q.key, env.tod);
+            updateLifeSign(q, open);
+            q.mark.visible = show && open && d < 45 && !game.wanted && !game.story.active;
+            if (d > 3) q.armed = true;
+            if (q.mark.visible && q.armed && !game.busy && !game.vehicle && d < 1.35 && player.pos.y < 1.5) {
+              q.armed = false;
+              enter(q, null);
+              break;
+            }
+            continue;
+          }
           const shut = q.home && !(game.homes && game.homes.owned(q.key)) && !(game.story.opens && game.story.opens(q.key));
           q.mark.visible = show && !shut;
-          const d = Math.hypot(player.pos.x - q.x, player.pos.z - q.z);
           if (!q.armed) { if (d > 3) q.armed = true; continue; }
           if (shut) { if (show && !game.busy && !game.vehicle && d < 1.7 && player.pos.y < 2) { q.armed = false; game.homes.forSale(q); } continue; }
           if (show && !game.busy && !game.vehicle && d < 1.7 && player.pos.y < 2) { enter(q, game.story.onEnter(q.key) || firstVisit(q.key)); break; }
