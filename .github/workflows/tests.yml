@@ -85,6 +85,7 @@ jobs:
             ['solidpairs', { npm_dependencies: true }],
             ['tidewellmodels', { npm_dependencies: true }], // imports three through the model files
             ['waterfronttest', { npm_dependencies: true }],
+            ['wayfindingmodels', { npm_dependencies: true }], // imports three & esbuild through the model lab
           ]);
           const files = readdirSync('tests', { withFileTypes: true })
             .filter(file => file.isFile() && /\.(py|mjs)$/.test(file.name) && !excluded.has(file.name))
