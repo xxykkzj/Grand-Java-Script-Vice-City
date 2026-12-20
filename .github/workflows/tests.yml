@@ -83,6 +83,7 @@ jobs:
             ['i18ntest', { npm_dependencies: true }], // The extractor imports acorn.
             ['lanternmodels', { npm_dependencies: true }],
             ['solidpairs', { npm_dependencies: true }],
+            ['tidewellmodels', { npm_dependencies: true }], // imports three through the model files
             ['waterfronttest', { npm_dependencies: true }],
           ]);
           const files = readdirSync('tests', { withFileTypes: true })
