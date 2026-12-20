@@ -171,6 +171,27 @@ window.checkTidewellWorld = () => {
 
   const amber = world.pools.filter(p => p.color === '#ffc174');
   const green = world.pools.filter(p => p.color === '#70f6a9');
+  const lamps = boxes.filter(b => b.tag === 'street lamp' || b.tag === 'inlet lamp').map(b => ({
+    ...b, center: new THREE.Vector3((b.x0 + b.x1) / 2, 0, (b.z0 + b.z1) / 2),
+    radius: Math.hypot(b.x1 - b.x0, b.z1 - b.z0) / 2,
+  }));
+  const { chord, spur, halfWidth } = T.streets.reserve;
+  const bend = [...T.streets.market.pts, ...spur.slice(1)];
+  const closest = new THREE.Vector3();
+  const reserved = [chord, bend].map(pts => {
+    const points = pts.map(([x, z]) => new THREE.Vector3(x, 0, z));
+    const segments = points.slice(1).map((end, i) => new THREE.Line3(points[i], end));
+    return lamps.filter(lamp => lamp.tag === 'street lamp' && segments.some(seg =>
+      seg.closestPointToPoint(lamp.center, true, closest).distanceTo(lamp.center) <= halfWidth + lamp.radius));
+  });
+  const movable = lamps.filter(lamp => lamp.movableForSpur === true);
+  check('both Market street lamps in the spur reservations are marked movable',
+    movable.length === 2 && reserved.every(posts => posts.length === 2 && posts.every(p => movable.includes(p))),
+    `${reserved[0].length} in the chord, ${reserved[1].length} in the bend, ${movable.length} marked movable`);
+  const lampGaps = lamps.map(({ tag, center }) => Math.min(...(tag === 'street lamp' ? amber : green)
+    .map(p => Math.hypot(center.x - p.x, center.z - p.z))));
+  check('every lamp is within 20 m of a matching light pool', lampGaps.every(d => d <= 20),
+    `${lamps.length} lamps, farthest ${Math.max(...lampGaps).toFixed(2)} m`);
   const [a, b] = T.stations.joins;
   const mainPools = amber.slice(0, Math.ceil((b - a - 14) / 33));
   const gaps = mainPools.slice(1).map((p, i) => {

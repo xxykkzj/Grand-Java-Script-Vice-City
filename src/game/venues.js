@@ -15,6 +15,7 @@ import { OY } from './interiors.js';
 import { createSalon } from './salon.js';
 import { BUSY } from './playerState.js';
 import { REPAIR_PRICE } from './tidewell.js';
+import { lifeRoomMenu } from './lifeRooms.js';
 
 const $ = (id) => document.getElementById(id);
 const pickOf = (a, n) => a[((n % a.length) + a.length) % a.length];
@@ -300,7 +301,7 @@ export function createVenues(game) {
   const api = {
     stats, arcade: A, canvas: cv, salon,
     get vest() { return !!save.vest; },
-    menu: (kind) => MENUS[kind] || (game.boats && game.boats.menu(kind)) || (game.homes ? game.homes.menu(kind) : null),
+    menu: (kind) => (game.inside?.lifeDoor && lifeRoomMenu(game, kind)) || MENUS[kind] || (game.boats && game.boats.menu(kind)) || (game.homes ? game.homes.menu(kind) : null),
     closeMenu: () => game.places.closeShop(),
     entered(p) {
       sitSeen = null; if (p.room.arcadeScreen) { A.mode = 'attract'; screenT = 0; }
@@ -338,6 +339,7 @@ export function createVenues(game) {
     },
     use(p, u) {
       const k = u.kind || p.key;
+      if (p.lifeDoor) { game.places.openShop(k); return true; }
       if (k === 'escalator') return api.escalator(true);
       if (k === 'boatsales') { game.places.openShop('boatsales'); return true; }
       if (k === 'fitting') { game.places.openShop('boutique'); return true; }
