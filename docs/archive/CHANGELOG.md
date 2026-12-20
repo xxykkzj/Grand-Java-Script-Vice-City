@@ -2,6 +2,7 @@
 
 `date · id · what · where`. Details are in the linked handoff or review; the full history is in git.
 
+- 2026-12-20 · T-068 · The Chinese UI uses Chinese place names; one language contract · PR #129
 - 2026-12-20 · TW8 · Tidewell goes live: activated through REGION, both landings, Lagoon and swim exits · PR #127
 - 2026-12-20 · LC2 · City routines: dawn lap, shift changes, queues, chats, night pairs · PR #128
 - 2026-12-20 · T-086 · The Driftwood jump pays the same at any frame rate · PR #126
