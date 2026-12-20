@@ -14,9 +14,12 @@ ROOT = Path(__file__).resolve().parents[1]
 GEOMETRY = r"""
 import * as THREE from 'three';
 import { merge, rng } from './src/core/util.js';
-import { makeLayout, footprintsOnRoad, propsOnRoad, ROAD_RECTS, PIER, MPIER } from './src/world/layout.js';
-import { LADDERS, nearLadder, pushFromSolids, WL, bedAt } from './src/world/sea.js';
-import { waveAt } from './src/world/waves.js';
+import { makeLayout, clampToWorld, onLand, footprintsOnRoad, propsOnRoad, ROAD_RECTS, PIER, MPIER } from './src/world/layout.js';
+import { LADDERS, nearLadder, pushFromSolids, WL, bedAt, depthAt } from './src/world/sea.js';
+import { waveAt, shoreDist } from './src/world/waves.js';
+import { HALCYON, halcyonShoreDistance } from './src/world/halcyon.js';
+import { navGrid, route, waterShare } from './src/game/nav.js';
+import { makeRoads } from './src/world/roads.js';
 import { createGlow } from './src/world/glow.js';
 import { BRIDGE } from './src/world/park.js';
 import { CHANNEL_X0, CHANNEL_X1 } from './src/world/causewaySpan.js';
@@ -59,7 +62,7 @@ for (const district of ['old','key']) {
   }));
 }
 check('swimmer and hull clear riprap, coping within 1.2 m swim reach',[
-  [299.8,-60,1,0],[-299.8,19,-1,0],[-3,-149.8,0,-1],[-773,-150.2,0,-1],
+  [299.8,-60,1,0],[-299.8,-60,-1,0],[-3,-149.8,0,-1],[-773,-150.2,0,-1],
   [-1080.2,0,-1,0],[-479.8,79,1,0],[-910,150.2,0,1]
 ].every(([x,z,nx,nz])=>[0.5,0.85,1.4].every(r=>{
   const p={x:x+nx,z:z+nz};
@@ -67,6 +70,56 @@ check('swimmer and hull clear riprap, coping within 1.2 m swim reach',[
   const d=(p.x-x)*nx+(p.z-z)*nz;
   return d>=1.3+r && (r!==0.5 || d-0.725<=1.2);
 })));
+check('old east kit bay is inland and both new quays are dry', depthAt(-299.8,19) === 0 &&
+  HALCYON.rects.every(r=>[[r.x0,r.z0],[r.x1,r.z1],[(r.x0+r.x1)/2,(r.z0+r.z1)/2]].every(([x,z])=>
+    onLand(x,z) && depthAt(x,z) === 0 && waveAt(x,z,17) === 0)));
+check('land and roof heights keep deck priority', HALCYON.banks.every(b=>
+  b.slabs.every(r=>L.surf.at((r.x0+r.x1)/2,(r.z0+r.z1)/2,1) === 0)) &&
+  HALCYON.lots.every(l=>L.surf.at(l.cx,l.cz) === l.roofY && L.surf.at(l.cx,l.cz,1) === 0) &&
+  L.surf.at(-390,53) > 9.5 && Math.abs(depthAt(-390,53) - 3.14) < 1e-6);
+check('flat openings clear and closed rails keep both sides apart', HALCYON.openings.every(g=>{
+  const n = g.z < 53 ? -1 : 1, x = (g.x0+g.x1)/2;
+  return [0.6,1].every(r=>!clampToWorld({x,z:g.z},r,1) &&
+    [-1,1].every(side=>{
+      const p = {x:g.x0-1,z:g.z+side*n*0.2};
+      return clampToWorld(p,r,1) && (p.z-g.z)*side*n > r;
+    }));
+}));
+check('new seawalls attenuate the swell on both banks', HALCYON.banks.every(b=>
+  shoreDist(b.faceX + 0.5*b.dir,25) === 0.5 && waveAt(b.faceX + b.dir*6,25,17) === 0));
+for(const [mode,total] of [['boat',2871],['air',2877]]) {
+  const grid=navGrid(L,mode);
+  let wet=0, throat=0;
+  for(let j=0;j<grid.h;j++)for(let i=0;i<grid.w;i++) {
+    const x=grid.x0+(i+.5)*grid.cs, z=grid.z0+(j+.5)*grid.cs;
+    if(x<=-480 || x>=-300 || z< -150 || z>150 || !grid.cost[j*grid.w+i])continue;
+    wet++;
+    if(z>=46 && z<=62)throat++;
+  }
+  check(mode+': wet survey cells and open throat', wet===total && throat===55, [wet,throat]);
+}
+const beam=2.352;
+const roads=makeRoads(), drive=navGrid(L,'drive');
+let driveCells=0;
+for(let j=0;j<drive.h;j++)for(let i=0;i<drive.w;i++) {
+  const x=drive.x0+(i+.5)*drive.cs, z=drive.z0+(j+.5)*drive.cs;
+  if(x> -480 && x< -300 && z>=-150 && z<=150 && drive.cost[j*drive.w+i])driveCells++;
+}
+check('drive graph and crossing cells retain the survey counts', roads.nodes.length===65 && roads.edges.length===154 &&
+  [64,65].every(i=>roads.edges[i].len===258) && driveCells===360, [roads.nodes.length,roads.edges.length,driveCells]);
+check('both water modes still route straight through the crown', ['boat','air'].every(mode=>[80,20].every(z=>{
+  const r=route(L,mode,-390,z,-390,100-z);
+  return r.ok && !r.tail && Math.abs(r.len-60)<1e-6 && waterShare(r.pts,mode==='air')===1;
+})));
+check('largest beam clears every throat centre', [-410,-406,-402,-398,-394,-390,-386,-382,-378,-374,-370]
+  .every(x=>[46,50,54,58,62].every(z=>!pushFromSolids({x,z},beam))));
+check('full-beam circles clear outside corners and stop at both shoulder turns', HALCYON.banks.every(b=>{
+  const x=b.faceX-b.dir*10;
+  const side={x:b.faceX+b.dir,z:30}, south={x,z:70.4};
+  const step={x:b.edges[3].fixed+b.dir,z:74};
+  return [side,south,step].every(p=>pushFromSolids(p,beam) && depthAt(p.x,p.z)>0 &&
+    !pushFromSolids({...p},beam) && halcyonShoreDistance(p.x,p.z)>=beam-1e-6);
+}));
 check('lit key walls within 25 m, no lamp in a bay or opening', lamps.length>=44 && KEY_WALLS.every(run=>{
   const [along,fixed,lo,hi,gap]=run, cuts=waterfrontCuts('key',...run);
   if(gap)cuts.push({a0:gap[0],a1:gap[1]});
@@ -107,17 +160,19 @@ for (const [district, [S,N]] of Object.entries(arrays)) {
   if (district === 'key') check('key: aWin is zero on all inserted solids; absent on glow',
     [...solids.attributes.aWin.array].every(v=>v===0) && !glow.attributes.aWin);
   // Independent builds must reproduce the vertex bytes, including colour and glow, in the browser.
-  const hash = (g, range) => {
+  const hash = (g, range, packed = {}) => {
     let h=2166136261;
     for(const k of ['position','normal','color']) {
-      const a=g.attributes[k], bytes=new Uint8Array(a.array.buffer,a.array.byteOffset+range[0]*a.itemSize*4,range[1]*a.itemSize*4);
+      const a=g.attributes[k], scale=packed[k], bytes=scale
+        ? Uint8Array.from(a.array.subarray(range[0]*3,(range[0]+range[1])*3),v=>Math.round(v*scale))
+        : new Uint8Array(a.array.buffer,a.array.byteOffset+range[0]*a.itemSize*4,range[1]*a.itemSize*4);
       for(const v of bytes) h=Math.imul(h^v,16777619)>>>0;
     }
     return h;
   };
   const heights = (g,[start,count])=>Array.from({length:count},(_,i)=>g.attributes.position.getY(start+i));
   snapshots[district] = stats.pieces.map(p=>({model:p.model,x:p.x,y:p.y,z:p.z,
-    solid:hash(solids,p.solid),glow:p.glow ? hash(glow,p.glow) : null,
+    solid:hash(solids,p.solid,{color:255,normal:district==='causeway'?127:0}),glow:p.glow ? hash(glow,p.glow) : null,
     rest:p.model==='channelBuoy'?[heights(solids,p.solid),heights(glow,p.glow)]:null}));
   if(district==='causeway') {
     span.add(tagWaterfront(new THREE.Mesh(solids),district,'solid'),tagWaterfront(new THREE.Mesh(glow),district,'glow'));
@@ -138,8 +193,8 @@ for (const [district, [S,N]] of Object.entries(arrays)) {
           Math.abs(lights.points.geometry.attributes.position.getY(p.halo)-p.y-2.85-dy)<1e-5;
       }
     }
-    check('body, lens and halo ride swell together without moving bridge',synced && solids.attributes.position.getY(0)===base &&
-      markers.every(p=>Math.abs(waveAt(p.x,p.z,0)-waveAt(p.x,p.z,2))>0.001));
+    check('body, lens and halo share the now calm water without moving bridge',synced && solids.attributes.position.getY(0)===base &&
+      markers.every(p=>waveAt(p.x,p.z,2)===0));
   }
 }
 check('registered footprints off roads', footprintsOnRoad().length===0, footprintsOnRoad());
@@ -184,7 +239,12 @@ BROWSER_GEOMETRY = r"""expected => {
         for(const k of ['position','normal','color']){
             const a=geo.attributes[k];
             if(!a || range[0]+range[1]>a.count) return null;
-            let bytes=new Uint8Array(a.array.buffer,a.array.byteOffset+range[0]*a.itemSize*4,range[1]*a.itemSize*4);
+            // Both towns keep the float normal probe. Check the actual GPU
+            // representation for packed colours and the causeway's normals.
+            const scale=a.isInterleavedBufferAttribute && (k==='color'?255:k==='normal' && !a.probe?127:0);
+            let bytes=scale
+                ? Uint8Array.from({length:range[1]*3},(_,i)=>Math.round(a[['getX','getY','getZ'][i%3]](range[0]+Math.floor(i/3))*scale))
+                : new Uint8Array(a.array.buffer,a.array.byteOffset+range[0]*a.itemSize*4,range[1]*a.itemSize*4);
             // Verify every animated height before restoring the rest pose in a private copy for the byte check.
             if(k==='position' && rest){
                 bytes=bytes.slice();
@@ -219,6 +279,13 @@ BROWSER_GEOMETRY = r"""expected => {
         }));
     }
     const old=meshes['old:solid']?.[0], key=meshes['key:solid']?.[0], bridge=meshes['causeway:solid']?.[0];
+    const a=old?.geometry.attributes;
+    let fill=false;
+    for(let i=0;a && i<a.position.count && !fill;i++) {
+        fill=a.position.getX(i)===-416 && a.position.getY(i)===-4 && a.position.getZ(i)===8;
+    }
+    check('new land is in the T-040 packed static body',fill && a.color.normalized && a.normal.normalized &&
+        a.color.isInterleavedBufferAttribute && a.normal.isInterleavedBufferAttribute);
     check('three distinct owners; causeway stays outside district LOD',old && key && bridge &&
         old.parent!==key.parent && key.parent!==bridge.parent && old.parent!==bridge.parent && bridge.parent.name==='Halcyon Causeway');
     const furniture=Object.values(g.L.waterfront||{}).flatMap(s=>s.pieces).filter(p=>p.collider);
@@ -259,6 +326,49 @@ def main():
                     for probe in ('footprints().bad', 'propsOnRoad()', 'doorCheck()', 'beachCheck()', 'parkedCheck().bad'):
                         found = page.evaluate('__neon.debug.' + probe)
                         check('runtime ' + probe, found == [], found if found else '')
+                    exits = page.evaluate("""() => {
+                        const g=__neon, p=g.player, step=1/30, still={move:0,strafe:0};
+                        return [-440,-340].map(x=>{
+                            p.vault.reset();
+                            g.debug.foot(x,-1.74,7.45); p.yaw=0;
+                            g.swim.update(step,still,g.cam);
+                            g.swim.update(step,{...still,jump:true},g.cam);
+                            const climb=p.vault.move?.kind;
+                            for(let i=0;i<25 && p.vault.active;i++)p.vault.step(step);
+                            const coping=p.vault.onCoping() && !g.swim.wet;
+                            p.vault.release(false);
+                            const vault=p.vault.probe();
+                            if(vault?.kind==='vault')p.vault.start(vault);
+                            for(let i=0;i<16 && p.vault.active;i++)p.vault.step(step);
+                            return {x,climb,coping,kind:vault?.kind,z:p.pos.z,y:p.pos.y};
+                        });
+                    }""")
+                    for exit in exits:
+                        check(f'swim mantles onto coping and vaults inland at {exit["x"]}',
+                              exit.get('climb') == 'mantle' and exit['coping'] and exit.get('kind') == 'vault'
+                              and exit['z'] > 9.44 and abs(exit['y']) < 0.1, exit)
+                    recoveries = page.evaluate("""() => {
+                        const g=__neon, boats=g.boats;
+                        g.debug.leave();
+                        boats.gift('motor','#dddddd');
+                        const results=[[-439,26,0],[-430,75,Math.PI]].map(([x,z,yaw])=>{
+                            const w={id:'motor',x,z,yaw,helm:true};
+                            const b=boats.own.motor, clear=boats.hullClear(b.spec,w);
+                            const depth=g.debug.seaFn(x,z).depth;
+                            const loaded=boats.resumeAboard(w), fixed=[b.x,b.z,b.yaw];
+                            const safe=boats.hullClear(b.spec,b);
+                            boats.debug.sim(1/30);
+                            const holds=b.x===fixed[0] && b.z===fixed[1];
+                            boats.drop(); boats.debug.homeAll();
+                            return {depth,clear,loaded,safe,holds,fixed,yaw};
+                        });
+                        return results;
+                    }""")
+                    for i, recovery in enumerate(recoveries):
+                        check(('old save within the new lot', 'old save with only the bow across the shore')[i],
+                              (recovery['depth'] > 0) == bool(i) and not recovery['clear'] and recovery['loaded']
+                              and recovery['safe'] and recovery['holds'] and recovery['fixed'][2] == recovery['yaw'],
+                              recovery)
                     # Existing boat simulation: both directions through the full channel.
                     page.evaluate('__neon.debug.leave()')
                     page.evaluate('__neon.boats.debug.rent(0)')
