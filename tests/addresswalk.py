@@ -62,23 +62,9 @@ ARROWS = {
         "Lumina south": [("lumina-south", BAY, "north"), ("lumina-north", None, "north")],
         "Back Avenue 1 south": [("back-1-south", BAY, "north"), ("back-1-north", None, "north")],
         "Back Avenue 2 south": [("back-2-south", BAY, "north"), ("back-2-north", None, "north")],
-        "central return": [("return-centre", "return", "west")],
+        "central return": [("return-centre", BAY, "west")],
     },
 }
-
-# A known failure matches one assertion and its observed result. Fixes must
-# produce an XPASS so the dispatcher can remove the corresponding board line.
-KNOWN_FAILURES = {
-    (12, "south", "rear walk", "return-centre", None): (
-        "arrow not visible",
-        "D-008 §3 · Make the central-return pink arrow visible at noon from the Back Bay rear-walk pin (−50, −136).",
-    ),
-    (None, "north", "central return", "return-centre", "return"): (
-        "missing west arrow",
-        "D-008 §3 · Add a west-pointing Back Bay cue at the central return for walkers arriving from Coral Beach.",
-    ),
-}
-
 
 WALK = """({stops, locale, hour, arrows, names}) => {
     const g = __neon, {debug, player, env, camera, renderer, L} = g;
@@ -136,8 +122,7 @@ WALK = """({stops, locale, hour, arrows, names}) => {
         if (!site || site.blocked) return {issue: site?.blocked || 'missing site'};
         const axis = {north: [0, -1], south: [0, 1], east: [1, 0], west: [-1, 0]}[direction];
         const pointsAhead = b => axis[0] * (b.tip[0] - site.x) + axis[1] * (b.tip[2] - site.z) > 0.25;
-        const blade = site.blades.find(b => label === 'return' ?
-            pointsAhead(b) && (!b.label || b.label === 'BACK BAY') : (b.label || null) === label);
+        const blade = site.blades.find(b => (b.label || null) === label);
         if (!blade || !pointsAhead(blade)) return {issue: 'missing ' + direction + ' arrow'};
 
         const vector = (x, y, z) => camera.position.clone().set(x, y, z);
@@ -239,12 +224,9 @@ def in_order(text, phrases):
 def run():
     counts = Counter()
 
-    def check(label, actual, expected, detail=None, *, known=None):
-        if known and actual == known[0]:
-            status = "XFAIL"
-            detail = f'"{known[1]}" ({detail or actual})'
-        elif actual == expected:
-            status = "XPASS" if known else "PASS"
+    def check(label, actual, expected, detail=None):
+        if actual == expected:
+            status = "PASS"
         else:
             status = "FAIL"
             detail = f"expected {expected!r}, got {actual!r}" + (f" ({detail})" if detail else "")
@@ -293,15 +275,13 @@ def run():
                                   [entry.get("pin"), in_order(description, DIRECTIONS[id][lang])],
                                   [[pin[1], pin[2], id], True], description)
                     for stop, site, label, result in leg["signs"]:
-                        key = (direction, stop, site, label)
                         check(f"{prefix} {stop} sees {site} ({label or 'pink mark'})",
-                              result.get("issue"), None, result.get("detail"),
-                              known=KNOWN_FAILURES.get((hour, *key), KNOWN_FAILURES.get((None, *key))))
+                              result.get("issue"), None, result.get("detail"))
         finally:
             browser.close()
             check("no page errors", errors, [])
-            print(", ".join(f"{counts[key]} {key}" for key in ("PASS", "FAIL", "XFAIL", "XPASS")))
-    if counts["FAIL"] or counts["XPASS"]:
+            print(f'{counts["PASS"]} PASS, {counts["FAIL"]} FAIL')
+    if counts["FAIL"]:
         raise SystemExit(1)
 
 
