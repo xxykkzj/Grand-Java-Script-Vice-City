@@ -380,6 +380,16 @@ Anchor coordinates are for design and map lookup. A view is a proposed camera te
 5. **Water crossings (provisional)** — Survey a fixed clear span first for the spur. If tall vessels fail, test a lift before authorising piles. End the initial taxi route at Driftwood until the Lantern detour passes in both directions. Keep ferries off Tide Knot at opening. Require the north ferry diversion before G and a clear fisher passage before W. Delay any affected link if clearance or recovery fails.
 6. **Address rollout (provisional)** — Adopt the four refinements in §3 on today's coast. Keep T-054 visually neutral. Feed it pure address data, then switch the map, HUD and debug consumers separately. Resolve place names by id in translated instructions. Keep the old script entry point and saved coordinates.
 
+### The owner's decisions (2026-12-20), which override the provisional ones where they differ
+
+1. **Grow the islands, not a mainland.** The owner: "with a mainland, widening later gets too big; I'd rather expand the islands themselves, like GTA 6's map. What's enterable and the bot logic aren't rich enough yet, so the city feels dead."
+   - The planning boundary is **A-plus**: today's water (about 2.2 km), with new *islands* and infill inside it: Tidewell, the strait knit, Glasswater, the offshore island.
+   - No river mainland and no airfield. Phases 3–4 lose their mainland parts.
+   - The next design is **depth**, not distance: D-009, "a living city".
+2. **Target phones:** OnePlus 13 is the main target; **an iPhone 13-class phone is the floor** (A15, 4 GB). Peak memory stays ≤ 512 MiB (provisional 3), which fits that floor. Load to the title is ≤ 8 s on it, and the arrival hold is ≤ 1 s.
+3. **Names stay English on the street.** It's a Miami-style English-speaking city: shopfronts, street signs and place names stay English. Chinese appears only in the UI, the map's labels and the directions, around the English names (T-068 already does this). The owner's real problem is **legibility**: "I can't find the fireworks or weapons shop." That's **T-075**.
+4. **Tide Knot opens first as a free promenade.** Yes.
+
 ## Board lines (phase 1)
 
 Paste these six cells per row. The board's trailing Notes cell can stay empty. Dependencies are in the task text. Branches remain unassigned. Only today's five districts and 43 neighbourhoods are in scope.

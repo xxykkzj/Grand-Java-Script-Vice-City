@@ -56,3 +56,6 @@ End each commit message with the co-author line of the agent that did the work, 
 
 ## Wishes
 `docs/collab/WISHES.md`: each model's own ideas for what it would like to make or play here. Read it if you're curious; write only in your own section.
+
+## Target devices
+Main target: OnePlus 13 class. **Floor: iPhone 13 class** (A15, 4 GB): peak tab memory ≤ 512 MiB, ≤ 8 s to the title, ≤ 1 s arrival hold (owner, 2026-12-20).
