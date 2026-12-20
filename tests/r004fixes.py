@@ -107,27 +107,109 @@ TOUCH = """() => {
     return [drift,horn,!!helm,album];
 }"""
 
+SLALOM_CAMERA = """touch => {
+    const g = __neon, boats = g.boats, park = g.park, dt = 1/30;
+    const ctl = {throttle: 0, steer: 0, up: false};
+    const state = () => park.debug.state().slalom;
+    function place(gate, offset) {
+        const [x, z, yaw] = park.debug.slalomGate(gate);
+        boats.debug.put(x + offset*Math.sin(yaw), z + offset*Math.cos(yaw), yaw);
+        park.update(dt);
+        return yaw;
+    }
+    function key(code) {
+        for (const type of ['keydown', 'keyup']) window.dispatchEvent(new KeyboardEvent(type, {code}));
+        g.input.endFrame();
+    }
+    function cameraButton() {
+        g.touch.update();
+        const button = document.querySelector('#tbtns [aria-label="CAMERA"]');
+        if (button) {
+            for (const type of ['pointerdown', 'pointerup']) {
+                button.dispatchEvent(new PointerEvent(type, {pointerId: 7, pointerType: 'touch'}));
+            }
+        }
+        g.input.endFrame();
+    }
+
+    g.debug.leave();
+    boats.debug.rent(3);
+    g.touch.setMode(touch ? 'touch' : 'keys', false);
+    place(0, -3);
+    place(0, 3);
+    const yaw = place(1, -10), before = state(), v = g.vehicle;
+    const start = [v.x, v.z];
+    Object.assign(v, {vx: 10*Math.sin(yaw), vz: 10*Math.cos(yaw), speed: 10});
+    if (touch) cameraButton(); else key('KeyB');
+    const opened = park.camOn;
+    for (let i = 0; i < 60; i++) {
+        boats.update(dt, ctl);
+        park.update(dt);
+    }
+    const during = state(), distance = Math.hypot(v.x - start[0], v.z - start[1]);
+    key('Escape');
+    boats.update(dt, ctl);
+    park.update(dt);
+    const after = state();
+
+    // Leaving while a view is open must also clear the previous position.
+    place(0, -3);
+    key('KeyL');
+    g.debug.leave();
+    park.update(dt);
+    const cancelled = !state();
+    key('Escape');
+    g.vehicle = v;
+    place(0, 3);
+    return {opened, distance, before, during, after, cancelled, noNewRun: !state()};
+}"""
+
 LEAP = """hz => {
-    const g=__neon, d=g.debug, br=g.lantern.debug, b=br.state()[0], dt=1/hz;
-    d.leave(); d.foot(40,0,400);
+    const g=__neon, d=g.debug, br=g.lantern.debug, b=br.state()[0], raw=Math.min(1/hz,.05);
+    const initialCash=10000, key='neon-coast-save-2';
+    d.leave(); d.foot(-10,0,67);
+    g.player.onGround=true;
+    g.save.stunts=g.save.stunts.filter(id=>id!==b.id);
+    g.money=initialCash;
+    const seeded=g.saves.manual().ok;
+    d.foot(40,0,400);
     for(const c of g.vehicles.cars) {
         const h=br.hit(c.x,c.z);
         if(h && Math.abs(h.s-b.s)<80) c.off=true;
     }
-    br.ask(b.id,20);
-    for(let i=0;i<6*hz && br.state()[0].lift<.1;i++) g.lantern.update(dt);
-    const p=br.point(b.s-34), v=d.car(d.asType('sedan',p.x,p.z,Math.atan2(p.ux,p.uz)));
-    d.drive(v); v.vx=p.ux*25; v.vz=p.uz*25;
-    let air=false, landed=false;
-    for(let i=0;i<4*hz;i++) {
-        g.vehicles.update(dt,{throttle:1,steer:0,hand:false},g.cam,g.player);
-        g.sinking.update(dt); g.lantern.update(dt); g.stunts.update(dt);
-        air ||= v.air;
-        if(air && !v.air) { landed=true; break; }
+    function jump() {
+        br.ask(b.id,20);
+        // A fixed run-up to the starting angle keeps the initial bridge state identical.
+        for(let i=0;i<180 && br.state()[0].lift<.1;i++) g.lantern.update(1/30);
+        const p=br.point(b.s-34), v=d.car(d.asType('sedan',p.x,p.z,Math.atan2(p.ux,p.uz)));
+        d.repair(v); d.drive(v);
+        Object.assign(v,{vx:p.ux*25,vz:p.uz*25,air:false,surf:null,gx:0,gz:0});
+        const before=g.money, previous=g.stunts.stats.last;
+        let air=false, landed=false;
+        for(let i=0;i<6*hz;i++) {
+            g.stunts.update(raw);
+            const dt=raw*g.stunts.scale*(g.slow || 1);
+            g.sinking.update(dt);
+            g.vehicles.update(dt,{throttle:1,steer:0,hand:false},g.cam,g.player);
+            g.lantern.update(dt);
+            air ||= v.air;
+            if(air && !v.air) { landed=true; break; }
+        }
+        const st=br.state()[0], last=g.stunts.stats.last;
+        return {ok:!!(landed && !v.sink && st.broken && st.lift>.25 && last!==previous && last?.clean &&
+            last.id===b.id && br.hit(v.x,v.z)?.s>b.s+13),last,delta:g.money-before};
     }
-    const st=br.state()[0], last=g.stunts.stats.last;
-    return {ok:!!(landed && !v.sink && st.broken && st.lift>.25 && last?.clean &&
-        last.id===b.id && br.hit(v.x,v.z)?.s>b.s+13),detail:[st,last,g.saves.unsafe()]};
+    const first=jump(), saved=JSON.parse(localStorage.getItem(key));
+    let repeat=null;
+    if(hz===30) {
+        const v=g.vehicle;
+        d.leave(); v.off=true; d.foot(40,0,400);
+        g.stunts.update(6);
+        br.tick(45);
+        repeat=jump();
+    }
+    return {first,repeat,seeded,initialCash,savedCash:saved?.world?.cash ?? null,
+        discoveries:saved?.stunts.filter(id=>id===b.id).length ?? 0};
 }"""
 
 DRESSING = """() => {
@@ -235,6 +317,56 @@ WRECK = """() => {
     g.input.vkey('KeyB',true); g.lantern.update(dt); g.input.endFrame(); g.input.vkey('KeyB',false);
     const requested=br.state()[0].request>0, car=tick(10);
     return [blocked,raised,!!bailed,down,boat,requested,car,!!v.sink && !v.off];
+}"""
+
+TANK_LIFT = """() => {
+    const g = __neon, d = g.debug, br = g.lantern.debug, spans = br.state(), rows = [];
+    d.leave(); d.foot(-10, 0, 67);
+    for (const c of g.vehicles.cars) {
+        const h = br.hit(c.x, c.z);
+        if (h && spans.some(b => Math.abs(h.s - b.s) < 80)) c.off = true;
+    }
+    for (const boat of g.boats.boats) boat.off = true;
+    const boat = {type: 'ski', off: true, vx: 0, vz: 0};
+    g.boats.boats.push(boat);
+
+    for (const [index, b] of spans.entries()) {
+        const deck = br.point(b.s), gate = br.point(b.gates[0] - 1), exit = br.point(b.stops[1] + 8);
+        Object.assign(boat, {x: deck.x - 25 * deck.uz, z: deck.z + 25 * deck.ux});
+        for (const source of ['approaching boat', 'boat horn', 'driver horn', 'timed request']) {
+            br.tick(40);
+            if (source === 'timed request') {
+                // Arrive after the warning begins and stay past the request timer.
+                br.ask(b.id, 3);
+                br.tick(1);
+            }
+            const tank = g.vehicles.spawnTank(deck.x, deck.z, Math.atan2(deck.ux, deck.uz), deck.y);
+            if (source === 'approaching boat') boat.off = false;
+            if (source === 'boat horn') {
+                d.drive(tank);
+                g.boats.onHorn(boat);
+            }
+            let driver;
+            if (source === 'driver horn') {
+                driver = d.car(d.asType('sedan', gate.x, gate.z, Math.atan2(gate.ux, gate.uz)));
+                d.drive(driver);
+                g.input.vkey('KeyB', true);
+                g.lantern.update(1 / 30);
+                g.input.endFrame();
+                g.input.vkey('KeyB', false);
+            }
+            const blocked = br.tick(5)[index];
+            d.put(tank, exit.x, exit.z);
+            const clear = br.tick(7)[index];
+            rows.push([b.id, source, blocked.state, blocked.lift, clear.state, clear.lift]);
+            boat.off = true;
+            d.leave(); d.foot(-10, 0, 67);
+            if (driver) driver.off = true;
+            g.vehicles.removeTank();
+        }
+    }
+    g.boats.boats.pop();
+    return rows;
 }"""
 
 SUNNY = """() => {
@@ -402,7 +534,7 @@ def fixes(page, check):
         wait_world(page)  # T-039: a reload starts a fresh progressive boot
 
     check('touch horn, barriers and signal windows at all four stops', js(HORNS), [True]*4)
-    check('map before discovery', js(MAP), [9,9,40,440,False])
+    check('map before discovery', js(MAP), [12,12,40,440,False])
     check('Sunny counts only local pages', js(SUNNY),
           [f'WILDLIFE ALBUM · {n} / 20' for n in (0,0,1,20)])
     check('deck control, slow bail, boat and driver reopen with wreck present',
@@ -422,6 +554,17 @@ def fixes(page, check):
     check('rotated dressing footprints and region exclusions', js(DRESSING), [])
     check('muzzle matches barrel on street, terrace and summit', js(TANK), [True]*3)
     check('touch drift, horn, helm camera and album', js(TOUCH), [True]*4)
+    for touch in (True, False):
+        reset()
+        mode = 'touch' if touch else 'keyboard'
+        slalom = js(SLALOM_CAMERA, touch)
+        print(f'{mode} slalom camera', slalom)
+        check(f'{mode} camera opens and the boat cruises', slalom['opened'] and slalom['distance'] > 10)
+        check(f'{mode} camera charges two seconds and counts one ring',
+              [slalom['before'], slalom['during']], [{'t': 0.03, 'next': 1}, {'t': 2.03, 'next': 2}])
+        check(f'{mode} camera closes without a catch-up crossing', slalom['after'], {'t': 2.07, 'next': 2})
+        check(f'{mode} departure clears the run and the previous position',
+              [slalom['cancelled'], slalom['noNewRun']], [True, True])
     reset()
     check('street, terrace, summit targets, slope impact and deck clearance', js(IMPACTS), [True]*5)
     for hz in (30, 15):
@@ -430,11 +573,7 @@ def fixes(page, check):
         print(hz, 'Hz drive', result['detail'])
         for key in ('trestle','crown','traffic','idle'):
             check(f'{hz} Hz {key}', result[key])
-        result = js(LEAP, hz)
-        print(hz, 'Hz leap', result['detail'])
-        check(f'{hz} Hz real-time leap', result['ok'])
         reset()
-        check('map after saved jump', js(MAP), [9,9,40,440,True])
         lens = js(LENS, hz)
         check(f'{hz} Hz boat lens matches visible dive, disappearance and return',
               [lens['diving'], lens['boundary']], [True, [[1,1],[0,0],[1,1]]])
@@ -445,6 +584,32 @@ def fixes(page, check):
         cap, surround, rain, hour = js(STAKE)
         print('stake amber contrast', cap, surround, rain, hour)
         check('visible amber stake at night', cap > surround+25 and hour>=21 and (rain>.5)==(hz==15))
+
+    payouts, balances = [], []
+    for hz in (20, 30, 60, 120):
+        reset()
+        result = js(LEAP, hz)
+        print(hz, 'Hz leap', result, flush=True)
+        first = result['first']
+        cash = first['last'].get('cash') if first['last'] else None
+        balance = result['savedCash']
+        payouts.append(cash)
+        balances.append(balance)
+        check(f'{hz} Hz real-time leap', first['ok'])
+        check(f'{hz} Hz first leap credits live cash and persists the discovery',
+              result['seeded'] and cash is not None and cash > 250 and first['delta'] == cash
+              and balance == result['initialCash'] + cash and result['discoveries'] == 1)
+        if result['repeat']:
+            repeat = result['repeat']
+            check('repeat leap pays exactly $250 less', repeat['ok'] and cash is not None
+                  and repeat['last'].get('cash') == repeat['delta'] == cash - 250)
+    check('same payout at 20, 30, 60 and 120 Hz', len(set(payouts)), 1)
+    check('same saved balance at 20, 30, 60 and 120 Hz', len(set(balances)), 1)
+    reset()
+    check('map after saved jump', js(MAP), [12,12,40,440,True])
+    reset()
+    for span, source, *states in js(TANK_LIFT):
+        check(f'{span} {source} waits for the tank to clear', states, ['warning', 0, 'open', 1])
 
 
 if __name__ == '__main__':

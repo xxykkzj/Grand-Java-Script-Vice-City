@@ -40,6 +40,7 @@ npm run build        # → dist/index.html; must pass with no errors
 - **Headless checks:** `tests/` (see `tests/README.md`): the regression set is `smoke`, `beach`, `cheat`, `savetest`, `parktest`, plus the feature checks listed there.
 - **i18n** — After English UI changes, run `node tools/i18n-extract.mjs` to refresh `src/i18n/strings.en.json`. `tests/i18ntest.py` runs the extractor with `--check` before measuring coverage. Chinese may lag English by up to 20 % (owner, 12-20): a PR that adds English lines doesn't have to translate them, because missing lines fall back to English and the recurring T-020c batches catch up. i18ntest fails only under 80 % coverage.
 - **Every check in `tests/` should pass**; there are no known expected failures.
+- **Test once, test only your task** (owner, 12-20): run your task's own test and smoke, once each, one at a time; viewperf only when you add geometry or models. No repeat runs, no parallel runs, no extra suites; if a test fails and you fix it, run it once more to confirm. GitHub's Build check covers the build and the Node checks after merging. Add a new test file only when no existing one covers the area, and say why in the handoff.
 
 ## Scale standard
 

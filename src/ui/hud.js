@@ -1,20 +1,80 @@
-// DOM HUD. Top-left: a round minimap that turns with the camera, the district name and the
+// DOM HUD. Top-left: a round minimap that turns with the camera, the place name and the
 // current objective. Top-right: cash, health, wanted stars and the clock. Also hints, toast, perf panel.
 import { localLabel, localText } from '../i18n/i18n.js';
-import { HX, HZ, PIER, CAUSEWAY, KEY, MPIER, APIER, zoneName } from '../world/layout.js';
+import { HX, HZ, PIER, CAUSEWAY, KEY, MPIER, APIER } from '../world/layout.js';
 import { WEATHER } from '../world/environment.js';
 import { PARK, PARK_GRID, BRIDGE, OUTPOST, TOWER, BW, CARPARK, PLAZA, PROAD } from '../world/park.js';
 import { PALISADE, PALISADE_GRID, VIADUCT, JETTY, HELIPAD, headlandSD } from '../world/palisade.js';
 import { drawLinks } from '../world/links.js';
+import { CAKE_RADIUS } from '../game/cakeRun.js';
+import { halcyonBankReady, resolveAddress } from '../world/addressZones.js';
+import { HALCYON } from '../world/halcyon.js';
+import { surfaceAt } from '../world/sea.js';
+import { where } from '../world/where.js';
 
 const $ = (id) => document.getElementById(id);
 
 import { perf } from '../app/perf.js';
 
+function cakeMirror() {
+  const slot = $('cakemirror'), canvas = $('caketier');
+  let ctx, backdrop, px, pz, last = -Infinity;
+  function oval(g, x, y, rx, ry, color, line) {
+    g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+    if (line) { g.strokeStyle = color; g.stroke(); }
+    else { g.fillStyle = color; g.fill(); }
+  }
+  function prepare() {
+    ctx = canvas.getContext('2d', { alpha: false });
+    backdrop = document.createElement('canvas');
+    backdrop.width = canvas.width; backdrop.height = canvas.height;
+    const g = backdrop.getContext('2d', { alpha: false });
+    g.fillStyle = '#19132a'; g.fillRect(0, 0, 160, 64);
+    g.fillStyle = '#40516c'; g.fillRect(18, 4, 124, 30);
+    g.strokeStyle = '#7f5078'; g.lineWidth = 4;
+    g.beginPath(); g.moveTo(18, 0); g.lineTo(31, 35); g.lineTo(129, 35); g.lineTo(142, 0); g.stroke();
+    g.fillStyle = '#302539'; g.fillRect(0, 34, 160, 30);
+    oval(g, 80, 50, 43, 12, '#c9976b');
+    oval(g, 80, 47, 37, 12, '#ff9eb7');
+    oval(g, 80, 42, 31, 12, '#ffd1e0');
+    oval(g, 80, 40, 30, 11, '#fff4e1');
+    g.lineWidth = 1;
+    oval(g, 80, 40, 30, 11, '#774864', true);
+    g.strokeStyle = '#774864';
+    g.beginPath(); g.moveTo(80, 27); g.lineTo(80, 31); g.moveTo(80, 49); g.lineTo(80, 53); g.stroke();
+  }
+  return {
+    hide() { if (!slot.hidden) slot.hidden = true; },
+    update(game, now) {
+      const d = game.story?.active?.cake;
+      if (!d?.car || d.car !== game.vehicle || game.paused || game.busy || game.cine.active) { this.hide(); return; }
+      const x = Math.round(d.x / CAKE_RADIUS * 15), z = Math.round(d.z / CAKE_RADIUS * 6);
+      if (!slot.hidden && (now - last < 1000 / 30 || (x === px && z === pz))) return;
+      if (!backdrop) prepare();
+      px = x; pz = z; last = now;
+      ctx.drawImage(backdrop, 0, 0);
+      oval(ctx, 80 + x, 40 + z, 14, 5.5, '#a16d46');
+      oval(ctx, 80 + x, 37 + z, 12, 5.5, '#ff8faf');
+      oval(ctx, 80 + x, 34 + z, 12, 5, '#fff4e1');
+      oval(ctx, 80 + x, 34 + z, 3, 1.5, '#a34d75');
+      slot.hidden = false;
+    },
+  };
+}
+
+const ZONE_STABLE_MS = 700;
+// Probe just inside a 4 m circle so a point exactly 4 m in can clear a strict seam.
+const ZONE_PROBE_R = 4 - 1e-6;
+const ZONE_PROBES = Array.from({ length: 8 }, (_, i) => {
+  const angle = i * Math.PI / 4;
+  return [ZONE_PROBE_R * Math.cos(angle), ZONE_PROBE_R * Math.sin(angle)];
+});
+
 export function createHud(L, groundCanvas, renderer, keyCanvas, parkCanvas, palisadeCanvas) {
   const el = {};
   for (const id of ['hud', 'time', 'phase', 'wx', 'zone', 'hint', 'toast', 'perf', 'map', 'money', 'cash', 'hpfill', 'stars', 'obj', 'objt', 'objs', 'objm']) el[id] = $(id);
   const starEls = [...el.stars.children];
+  const mirror = cakeMirror();
   // breath meter (swimming): ten bubbles, plus a thin stamina line
   const bEl = $('breath'), bubs = [...$('bubbles').children], stamEl = $('stamfill');
   let bOn = false, bKey = '';
@@ -41,6 +101,16 @@ export function createHud(L, groundCanvas, renderer, keyCanvas, parkCanvas, pali
   if (keyCanvas) b.drawImage(keyCanvas, OX + KEY.x0, OZ + KEY.z0, KEY.x1 - KEY.x0, KEY.z1 - KEY.z0);
   b.globalAlpha = 1;
   b.fillStyle = 'rgba(20,8,48,.35)'; b.fillRect(OX - HX, OZ - HZ, HX * 2, HZ * 2); b.fillRect(OX + KEY.x0, OZ + KEY.z0, KEY.x1 - KEY.x0, KEY.z1 - KEY.z0);
+  const halcyonBanks = HALCYON.banks.filter(halcyonBankReady);
+  b.fillStyle = '#48405e';
+  for (const bank of halcyonBanks) for (const r of [bank.main, bank.shoulder]) b.fillRect(OX + r.x0, OZ + r.z0, r.x1 - r.x0, r.z1 - r.z0);
+  b.strokeStyle = 'rgba(233,216,196,.7)'; b.lineWidth = 1.5;
+  b.beginPath();
+  for (const bank of halcyonBanks) for (const e of bank.edges) {
+    if (e.alongX) { b.moveTo(OX + e.a0, OZ + e.fixed); b.lineTo(OX + e.a1, OZ + e.fixed); }
+    else { b.moveTo(OX + e.fixed, OZ + e.a0); b.lineTo(OX + e.fixed, OZ + e.a1); }
+  }
+  b.stroke();
   b.fillStyle = '#b98a5e'; b.fillRect(OX + PIER.x0, OZ + PIER.z0, PIER.x1 - PIER.x0, PIER.z1 - PIER.z0); b.fillRect(OX + MPIER.x0, OZ + MPIER.z0, MPIER.x1 - MPIER.x0, MPIER.z1 - MPIER.z0); b.fillRect(OX + APIER.x0, OZ + APIER.z0, APIER.x1 - APIER.x0, APIER.z1 - APIER.z0);
   b.fillStyle = '#3b3548'; b.fillRect(OX + CAUSEWAY.x0, OZ + CAUSEWAY.z0, -HX - CAUSEWAY.x0, CAUSEWAY.z1 - CAUSEWAY.z0);
   // Sawgrass Key: its painted marsh (land and the marsh water under it), the trestle, the road, the outpost, the
@@ -76,7 +146,21 @@ export function createHud(L, groundCanvas, renderer, keyCanvas, parkCanvas, pali
   }
   // the road polylines: the Lantern Causeway, Lantern Key and its drawbridges (world/links.js)
   drawLinks(b, OX, OZ);
-  b.strokeStyle = 'rgba(233,216,196,.7)'; b.lineWidth = 1.5; b.strokeRect(OX - HX - 0.5, OZ - HZ - 0.5, HX * 2 + 1, HZ * 2 + 1); b.strokeRect(OX + KEY.x0 - 0.5, OZ + KEY.z0 - 0.5, KEY.x1 - KEY.x0 + 1, KEY.z1 - KEY.z0 + 1);
+  b.strokeStyle = 'rgba(233,216,196,.7)'; b.lineWidth = 1.5;
+  const townCoast = (id, x0, x1, z0, z1) => {
+    const bank = halcyonBanks.find(bank => bank.district === id);
+    if (!bank) { b.strokeRect(OX + x0, OZ + z0, x1 - x0, z1 - z0); return; }
+    // Trace the town perimeter from one end of the join to the other.
+    const x = OX + bank.shoreX, back = OX + (bank.dir > 0 ? x0 : x1);
+    b.beginPath(); b.moveTo(x, OZ + bank.cut.a0);
+    b.lineTo(x, OZ + z0); b.lineTo(back, OZ + z0);
+    b.lineTo(back, OZ + z1); b.lineTo(x, OZ + z1);
+    b.lineTo(x, OZ + bank.cut.a1); b.stroke();
+  };
+  townCoast('old', -HX - 0.5, HX + 0.5, -HZ - 0.5, HZ + 0.5);
+  townCoast('key', KEY.x0 - 0.5, KEY.x1 + 0.5, KEY.z0 - 0.5, KEY.z1 + 0.5);
+  b.fillStyle = '#c9a6ff';
+  for (const bank of halcyonBanks) for (const lot of bank.lots) b.fillRect(OX + lot.x0, OZ + lot.z0, lot.w, lot.d);
   for (const s of L.buildings) {
     b.fillStyle = s.bar ? '#ff2bd1' : s.hotel ? '#ff7ac8' : '#c9a6ff';
     b.fillRect(OX + s.x0, OZ + s.z0, s.w, s.d);
@@ -107,13 +191,52 @@ export function createHud(L, groundCanvas, renderer, keyCanvas, parkCanvas, pali
   fitMap();
   // touch mode: only hints that match an on-screen button (E, F, the door) are worth showing
   const TOUCH_KEY = { E: 'E', F: 'F', 'F / E / WASD': 'F', 'F / WASD': 'F', '1-8': '1-8', Door: 'DOOR' };
+  const PHOTO_TOUCH_KEY = { B: 'CAMERA', L: 'ALBUM', 'L / Esc / Backspace': 'CLOSE', 'B / Esc': 'BACK', 'E / Esc': 'BACK' };
 
   let toastT = 0, lastHint = '', lastClock = '', mapFrame = 0, pageKB = 0, perfOn = false;
   let fpsStart = null, frames = 0;
   let shown = -1, lastHp = -1, lastStars = -1, lastObj = '', tick = 0;
+  let lastMembership, currentZone, shownZone, pendingZone, pendingSince, renderedZone;
+
+  function updateZone(game, focus, now) {
+    // Use the same entrance and water rules as the actor lookup. The cheap membership
+    // query keeps where()'s door and landmark scans off the steady-state HUD path.
+    const room = game.inside;
+    const entrance = room?.up ? game.places.byKey(room.up) : room;
+    const { x, y, z } = entrance || focus;
+    const wet = !entrance && (game.vehicle?.boat || game.swim.wet || y <= surfaceAt());
+    const surface = wet ? 'water' : undefined;
+    const { neighbourhood } = resolveAddress(x, z, surface);
+    if (!currentZone || neighbourhood !== lastMembership) {
+      lastMembership = neighbourhood;
+      currentZone = where(game, undefined, undefined, { lang: 'en' });
+    }
+
+    if (!shownZone) shownZone = currentZone;
+    if (currentZone.neighbourhood === shownZone.neighbourhood) {
+      pendingZone = null;
+    } else {
+      if (pendingZone !== currentZone) {
+        pendingZone = currentZone;
+        pendingSince = now;
+      }
+      if (now - pendingSince >= ZONE_STABLE_MS || ZONE_PROBES.every(([dx, dz]) =>
+        resolveAddress(x + dx, z + dz, surface).neighbourhood === currentZone.neighbourhood)) {
+        shownZone = currentZone;
+        pendingZone = null;
+      }
+    }
+
+    const zone = game.spire.on ? null : shownZone;
+    if (renderedZone === zone) return;
+    renderedZone = zone;
+    // Keep the source name on the node so a language switch repaints even while paused.
+    el.zone.replaceChildren(localText(zone ? zone.name.toUpperCase() : 'SOLSTICE TERRACE'));
+  }
+
   const hud = {
     // the painted ground layer (1 px a metre) and its origin, for the full-screen map (ui/bigmap.js)
-    mapBase: { canvas: base, OX, OZ },
+    mapBase: { canvas: base, OX, OZ, halcyonBanks },
     show() { el.hud.hidden = false; fitMap(); },
     resize() { fitMap(); lastHint = ''; },
     touch: false,
@@ -135,17 +258,22 @@ export function createHud(L, groundCanvas, renderer, keyCanvas, parkCanvas, pali
     },
     // hints: array of [key, text]
     setHint(items) {
-      if (hud.touch) items = items.filter((i) => TOUCH_KEY[i[0]]).map((i) => [TOUCH_KEY[i[0]], i[1]]);
+      if (hud.touch) items = items.flatMap(([key, action]) => {
+        const button = PHOTO_TOUCH_KEY[key];
+        if (button) return [[button, '']];
+        return TOUCH_KEY[key] ? [[TOUCH_KEY[key], action]] : [];
+      });
       const key = items.map((i) => i.join(':')).join('|') + hud.touch;
       if (key === lastHint) return;
       lastHint = key;
       el.hint.textContent = '';
       for (const [k, text] of items) {
         const s = document.createElement('span'), kb = document.createElement('kbd');
-        kb.textContent = k; s.append(kb, localText(text)); el.hint.appendChild(s);
+        if (hud.touch && !text) kb.append(localText(k)); else kb.textContent = k;
+        s.append(kb, localText(text)); el.hint.appendChild(s);
       }
     },
-    resetFps() { fpsStart = null; frames = 0; },
+    resetFps() { fpsStart = null; frames = 0; mirror.hide(); },
     togglePerf(on = !perfOn) {
       hud.resetFps();
       perfOn = on; el.perf.hidden = !perfOn; perf.on = perfOn;
@@ -154,12 +282,14 @@ export function createHud(L, groundCanvas, renderer, keyCanvas, parkCanvas, pali
     // st: { env, focus, heading, camYaw, vehicles, inVehicle, game, counts: [cars, peds], blips: [{x, z, color, big, ring}] }
     update(dt, st, now) {
       const { env, focus, game } = st;
+      mirror.update(game, now);
       const h = Math.floor(env.tod), m = Math.floor((env.tod - h) * 60);
       const clock = String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0');
       if (clock !== lastClock) {
         lastClock = clock; el.time.textContent = clock; el.phase.textContent = env.phase;
-        el.wx.textContent = WEATHER[env.weather].label; el.zone.textContent = game.spire && game.spire.on ? 'SOLSTICE TERRACE' : zoneName(focus.x, focus.z);
+        el.wx.textContent = WEATHER[env.weather].label;
       }
+      updateZone(game, focus, now);
       breath(game.swim);
       // cash rolls towards its real value like a tape counter
       if (shown < 0) shown = game.money;

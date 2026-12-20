@@ -4,12 +4,18 @@ Codex · `agent/codex/T-089-toast-race`
 
 ## What changed
 
-- `tests/i18ntest.py` captures the rendered toast in the same browser callback that triggers it, including the GPS arrival toasts. The translation, fallback, formatting, and subtitle assertions check the DOM output.
+- `tests/i18ntest.py` keeps main's GPS banners and toasts, live place names, Tidewell labels, and updated Chinese expectations. It captures the rendered toast in the browser callback that triggers it, including GPS arrivals and story jobs. The translation, fallback, formatting, and subtitle assertions check the DOM output.
 - `docs/collab/handoffs/T-089-toast-race.md` records the build and test results.
 
 `src/ui/hud.js` writes the toast synchronously. The HUD and debug API expose no toast history. Capturing the text in the action callback prevents a later radio or game toast from replacing it before the test can read it.
 
 ## Verification
+
+### After resolving the merge (December 21)
+
+`python tests/i18ntest.py` ran once with the installed Chrome executable and the existing `dist/index.html`. It exited 0 with 72 PASS lines and zero failures. All 2,855 Chinese strings were covered. Both the desktop and phone scenarios passed, including the GPS, live place name, and Tidewell checks. The run used existing dependencies and required no network access.
+
+### Before merging main (December 20)
 
 `npm.cmd run build` passed offline. The Python tests ran with `CHROME` set to `C:\Program Files\Google\Chrome\Application\chrome.exe`.
 
@@ -37,6 +43,6 @@ None.
 
 ## For the dispatcher
 
-- The build temporarily regenerated `dist/index.html` and the music credits in `README.md`. Both were restored from Git with working-tree filters because checkout requires an index lock outside this worktree.
-- The build's npm logs and metadata remain in the ignored `node_modules/.cache/t089-npm` directory. The cleanup command could not obtain approval.
-- The requested build and seven test processes completed offline with existing dependencies. No dispatcher action is needed for verification.
+- Stage the resolved `tests/i18ntest.py` and this handoff when finishing the pending merge. The worktree's Git index is outside the permitted project directory.
+- The merge follow-up used the existing bundle for the single requested i18n suite. The build and smoke commands in the general rules were skipped per the merge-specific test scope.
+- The December 20 build briefly regenerated `dist/index.html` and the music credits in `README.md`. Both were restored before this follow-up. The ignored `node_modules/.cache/t089-npm` directory contains metadata from that build.

@@ -8,10 +8,14 @@
 // (rectangles you can walk on, at their heights, ramps for stairs, blocks for furniture), its seats, the helm, the
 // boarding spot and the swim-platform ladder, and the use spots (the cabin to sleep in, the bar).
 import * as THREE from 'three';
-import { box, cyl, tint, merge, PI } from '../core/util.js';
+import { box, cyl, tint, merge, PI, fogU, FOG_PARS, timeU } from '../core/util.js';
+import { WL } from '../world/sea.js';
+import { WAVE_GLSL, waveU } from '../world/waves.js';
+import { strips } from './boatLightModels.js';
 import { airboat as AIRBOAT_M, airboatGlow } from '../world/sawgrassModels.js';
 import { kayak as KAYAK_M } from '../world/sawgrassModels2.js';
 import { PARK_DOCK } from '../world/park.js';
+import { TIDEWELL } from '../world/tidewell.js';
 
 const W = '#f6f1e7', INK = '#22203a', TEAK = '#c8945e', GLASS = '#3f6f8f', CHROME = '#d9d6e6';
 
@@ -297,12 +301,11 @@ export const AI_TYPES = {
 export const BOAT_IDS = Object.keys(BOAT_TYPES);
 // the routes (deep water, clear of the piers, the causeway and the stunt landings)
 export const ROUTES = {
-  ferry: [[-760, -218], [-420, -236], [-120, -214], [150, -226], [-120, -262], [-420, -278], [-760, -252]],
+  // The ferry's wide west turn swings shoreward between waypoints.
+  ferry: [[-760, -258], [-420, -236], [-120, -214], [150, -226], [-120, -262], [-420, -278], [-760, -288]],
   sailA: [[-250, 300], [-60, 345], [120, 312], [-60, 282]],
-  // (south of the key, clear of the Sawgrass trestle and the park: it used to cross where the park now is)
-  // (east of the Lantern Causeway's bend by the Lagoon Bascule: its west turn used to swing across the deck at
-  // (-673, 350); now it stays 30 m clear. Tidewell Key will move it again, D-003)
-  sailB: [[-630, 282], [-520, 318], [-405, 318], [-520, 290]],
+  // The south loop leaves room for the hull to swing wide of Tidewell's seawall.
+  sailB: TIDEWELL.water.sailB,
   fisher: [[-1150, -60], [-1180, 60], [-1140, 140], [-1122, 0]],
 };
 
@@ -335,3 +338,137 @@ export function rentalLabel(s) {
   return label;
 }
 export const TEST_SPOT = { x: -838, z: 168, yaw: 0 };
+
+// The static hulls are merged into the scenery. Match their placements, keeping the
+// light instances here so they can share the moving fleet's draw call.
+export function mooredBoatLights(L, MP) {
+  const driftwood = [[24, 176, 0.4], [58, 196, -2.6], [22, 222, 2.2], [60, 236, 0.9], [-30, 172, 1.2]];
+  const marina = L.key.marina.boats.filter(({ x, z }) => !(x < MP.x0 && z < 220) && !(x > MP.x1 && z < 182));
+  const home = L.venues.houseboat.b;
+  return [
+    ...driftwood.map(([x, z, yaw], i) => ({
+      id: i % 2 ? 'mooredSail' : 'mooredCruiser', area: 'town', x, z, yaw, y: -0.35, sx: 1, sy: 1, sz: (6 + i % 3) / 7,
+    })),
+    ...marina.map(({ x, z, yaw, s }) => ({
+      id: 'mooredMarina', area: 'key', x, z, yaw, y: 0.36 * (1 - s), sx: s, sy: s, sz: s,
+    })),
+    { id: 'houseboat', area: 'key', x: home.cx, z: home.cz, yaw: 0, y: 0, sx: 1, sy: 1, sz: 1 },
+  ];
+}
+
+function houseboatStrips() {
+  return merge([
+    ...[-1, 1].map((s) => box(14.5, 0.08, 0.04, 0, 0.02, s * 3.26, '#ff9ac8')),
+    ...[-1, 1].map((s) => box(0.04, 0.08, 6.5, s * 7.26, 0.02, 0, '#ff9ac8')),
+  ]);
+}
+
+const WATER_REFLECTION = new Set(['sport', 'motor', 'ferry', 'sailA', 'sailB', 'fisher', 'marigold', 'houseboat']);
+function writeReflection(data, pStart, cStart, g) {
+  g.computeBoundingBox();
+  const { min, max } = g.boundingBox, x = (max.x - min.x) * 0.72, z = (max.z - min.z) * 0.53;
+  const corners = [[-x, -z], [x, -z], [x, z], [-x, z]];
+  const c = g.attributes.color, color = [c.getX(0), c.getY(0), c.getZ(0)];
+  for (let i = 0; i < 4; i++) {
+    const [ax, az] = corners[i], [bx, bz] = corners[(i + 1) % 4];
+    data.set([0, 0, 0, 1, ax, 0, az, 1, bx, 0, bz, 1], pStart + i * 12);
+    data.set([...color, 0.26, ...color, 0, ...color, 0], cStart + i * 12);
+  }
+}
+
+export function boatStripBatch(scene, ids, capacity, lightLevel, ocean) {
+  const models = ids.map((id) => id === 'houseboat' ? houseboatStrips() : strips(id));
+  const counts = models.map((g, i) => g.attributes.position.count + (WATER_REFLECTION.has(ids[i]) ? 12 : 0));
+  const width = Math.max(...counts);
+  // A row pair per type lets one instanced draw use different hull shapes on WebGL 2.
+  // Unused vertices in a shorter row form degenerate triangles.
+  const data = new Float32Array(width * 2 * ids.length * 4);
+  const types = new Map();
+  models.forEach((g, row) => {
+    g.computeBoundingSphere();
+    const { position, color } = g.attributes;
+    const pStart = 2 * row * width * 4, cStart = pStart + width * 4;
+    for (let i = 0; i < position.count; i++) {
+      data.set([position.getX(i), position.getY(i), position.getZ(i)], pStart + i * 4);
+      data.set([color.getX(i), color.getY(i), color.getZ(i)], cStart + i * 4);
+    }
+    if (counts[row] > position.count) writeReflection(data, pStart + position.count * 4, cStart + position.count * 4, g);
+    types.set(ids[row], { row, count: counts[row], bounds: g.boundingSphere });
+    g.dispose();
+  });
+  const atlas = new THREE.DataTexture(data, width, ids.length * 2, THREE.RGBAFormat, THREE.FloatType);
+  atlas.needsUpdate = true;
+  const geo = new THREE.BufferGeometry();
+  const rows = new THREE.InstancedBufferAttribute(new Float32Array(capacity), 1).setUsage(THREE.DynamicDrawUsage);
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(width * 3), 3));
+  geo.setAttribute('aStripRow', rows);
+  const { uIsle, uKey, uPark } = ocean.uniforms;
+  const mat = new THREE.ShaderMaterial({
+    uniforms: { uStrips: { value: atlas }, uNight: lightLevel, uTime: timeU, uWaveA: waveU, uIsle, uKey, uPark, ...fogU },
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true,
+    vertexShader: /* glsl */`
+      uniform highp sampler2D uStrips;
+      uniform float uTime;
+      ${WAVE_GLSL}
+      attribute float aStripRow;
+      varying vec3 vColor;
+      varying float vDist, vStrength;
+      void main() {
+        int row = int(aStripRow) * 2;
+        vec4 p = texelFetch(uStrips, ivec2(gl_VertexID, row), 0);
+        vec4 color = texelFetch(uStrips, ivec2(gl_VertexID, row + 1), 0);
+        vec4 world = instanceMatrix * vec4(p.xyz, 1.0);
+        vColor = color.rgb;
+        vStrength = 1.0;
+        if (p.w > 0.0) {
+          // A soft patch on the same swell as the wake, paid for in the strip draw.
+          float height = abs(instanceMatrix[3].y - ${WL.toFixed(2)});
+          vStrength = color.a * (1.0 - smoothstep(0.55, 1.15, height));
+          world.y = ${WL.toFixed(2)} + seaWave(world.xz, uTime) + 0.06;
+        }
+        vec4 mv = modelViewMatrix * world;
+        vDist = -mv.z;
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: /* glsl */`
+      uniform float uNight;
+      ${FOG_PARS}
+      varying vec3 vColor;
+      varying float vDist, vStrength;
+      void main() {
+        float fade = 1.0 - smoothstep(uFogNear, uFogFar, vDist);
+        gl_FragColor = vec4(vColor, uNight * fade * vStrength);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+  const mesh = new THREE.InstancedMesh(geo, mat, capacity);
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  mesh.name = 'boat-strips';
+  mesh.frustumCulled = false;
+  mesh.visible = false;
+  scene.add(mesh);
+  const frustum = new THREE.Frustum(), view = new THREE.Matrix4(), sphere = new THREE.Sphere();
+  let vertices = 0;
+  return {
+    begin(camera) {
+      mesh.count = vertices = 0;
+      frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    },
+    add(id, matrix) {
+      const { row, count, bounds } = types.get(id);
+      if (!frustum.intersectsSphere(sphere.copy(bounds).applyMatrix4(matrix))) return false;
+      mesh.setMatrixAt(mesh.count, matrix);
+      rows.setX(mesh.count++, row);
+      vertices = Math.max(vertices, count);
+      return true;
+    },
+    commit() {
+      mesh.visible = mesh.count > 0;
+      if (!mesh.visible) return;
+      geo.setDrawRange(0, vertices);
+      mesh.instanceMatrix.needsUpdate = rows.needsUpdate = true;
+    },
+    hide() { mesh.visible = false; },
+  };
+}

@@ -51,6 +51,7 @@ import { createHeatHint } from './ui/heathint.js';
 import { createRooftops } from './game/rooftops.js';
 import { createStunts } from './game/stunts.js';
 import { createPalisade } from './game/palisade.js';
+import { createTidewell } from './game/tidewell.js';
 import { createSwim } from './player/swim.js';
 import { createUnderwater } from './world/underwater.js';
 import { createMarine } from './actors/marine.js';
@@ -70,9 +71,10 @@ import { createHomes } from './game/homes.js';
 import { buildHomeFronts } from './world/homefronts.js';
 import { createCat } from './actors/cat.js';
 import { createCherryTree } from './world/cherrytree.js';
+import { createNeonYard } from './game/neonYard.js';
 import { BUSY, createPlayerState } from './game/playerState.js';
 import { createRenderer } from './app/renderer.js';
-import { createLoop } from './app/loop.js';
+import { createLifeClock, createLoop } from './app/loop.js';
 import { createHints } from './app/hints.js';
 import { createAudioMixer } from './app/audioMixer.js';
 import { installDebug } from './app/debug.js';
@@ -215,6 +217,7 @@ async function boot() {
   await progress(0.84, 'FILLING THE STREETS…');
   const traffic = game.traffic = timed('createTraffic', () => createTraffic(roads, vehicles, grid, game));
   const peds = game.peds = timed('createPeds', () => createPeds(scene, roads, grid, game));
+  game.life = createLifeClock(game);
   const animals = game.animals = timed('createAnimals', () => createAnimals(scene, game));
   const loose = game.loose = timed('createLoose', () => createLoose(scene, game, city, fx, audio));
   game.persist = () => { if (!game.arrivalHold) saves.persist(); };
@@ -249,6 +252,8 @@ async function boot() {
   const cat = game.cat = timed('createCat', () => createCat(game, scene));
   // the Cherry Dream Tree in Fernwood Park: E by the trunk picks a pair of cherries
   const cherry = game.cherry = timed('createCherryTree', () => createCherryTree(game));
+  // Otis's Neon Yard at Tradewind Docks: breakers, Otis Vane, custom home signs
+  const neonYard = game.neonYard = timed('createNeonYard', () => createNeonYard(game));
   // a second helicopter waits on the Glasswater Tower helipad downtown
   const padT = L.key.buildings.find((b) => b.name === 'Glasswater Tower');
   timed('vehicles.spawnHeli', () => vehicles.spawnHeli(padT.pad.x, padT.pad.z, Math.PI / 2, 1, padT.roofY));
@@ -265,6 +270,7 @@ async function boot() {
   game.palisadeFauna = timed('createPalisadeFauna', () => createPalisadeFauna(scene, game, palisadeWorld));
   const park = game.park = timed('createPark', () => createPark(game, scene, parkWorld, fauna));
   game.palisade = timed('createPalisade', () => createPalisade(game));
+  game.tidewell = timed('createTidewell', () => createTidewell(game, districts.byName.tidewell));
   // Act II's props, cast, scenes and perks (game/jobs2.js) dress systems made above
   timed('story.init', () => story.init());
   // the GPS (game/gps.js: the waypoint, the route, the chevrons, the chip) and the full-screen map (ui/bigmap.js, M)
@@ -301,6 +307,9 @@ async function boot() {
     if (!v && pier.use()) return;
     if (!v && cat.canPat() && cat.pat()) { story.onPat(); return; }
     if (!v && cherry.canPick() && cherry.pick()) return;
+    if (!v && neonYard.interact()) return;
+    if (game.palisade && game.palisade.interact()) return;
+    if (game.tidewell.interact()) return;
     if (v) {
       // what it stands on: a heli's landing floor, a ground vehicle's surface (a roof, a deck, the causeway's arched span)
       const floor = v.floor || (v.kind !== 'heli' ? v.gy : 0) || 0;
@@ -347,6 +356,7 @@ async function boot() {
     }
     // Sawgrass Key: the camera (B), the album (L), the telescope; the album and the viewfinder take every key
     if (park.key(e)) return;
+    if (game.palisade && game.palisade.key(e)) return;
     // riding the Starlight Wheel: its own keys (look, wait, skip, step out); the music and time keys still work
     if (game.busy === BUSY.RIDE) { if (pier.key(e) !== 'pass') return; }
     if (game.busy === BUSY.SHOP) { places.key(e); return; }
@@ -358,6 +368,7 @@ async function boot() {
     if (wd && spire.seated && !game.busy && !cheats.open && (wd[2] === '1' || wd[2] === '2')) { spire.wait(wd[2] === '1' ? 'sunset' : 'night'); return; }
     if (wd && homes.seatedView() && !game.busy && !cheats.open && (wd[2] === '1' || wd[2] === '2')) { homes.wait(wd[2] === '1' ? 'sunset' : 'night'); return; }
     if (wd && boats.seatedView() && !game.busy && !cheats.open && (wd[2] === '1' || wd[2] === '2')) { boats.wait(wd[2] === '1' ? 'sunset' : 'night'); return; }
+    if (wd && (wd[2] === '1' || wd[2] === '2') && game.tidewell.waitFor(wd[2] === '1' ? 'sunset' : 'night')) return;
     if (wd && !act.dancing && game.started && !game.busy && !cheats.open) { combat.select(+wd[2]); return; }
     // dancing: 1-8 pick a move and hit the beat, arrows step through the moves
     if (act.dancing && !game.busy) {
@@ -370,7 +381,7 @@ async function boot() {
       case 'BracketLeft': case 'BracketRight': { const sp = env.stepSpeed(e.code === 'BracketLeft' ? -1 : 1); hud.toast(sp ? `TIME ×${sp}` : 'TIME FROZEN', sp ? `ONE GAME MINUTE = ${+(1 / sp).toFixed(2)} S` : 'THE CLOCK IS STOPPED'); break; }
       case 'Backquote': case 'KeyT': e.preventDefault(); cheats.toggle(true); break;
       case 'KeyE': interact(); break;
-      case 'KeyF': if (game.mode === 'tank') fire(); else if (game.started && !game.busy && !cheats.open) act.toggle(); break;
+      case 'KeyF': if (game.mode === 'tank') fire(); else if (game.started && !game.busy && !cheats.open && !game.tidewell.alternate()) act.toggle(); break;
       case 'KeyN': hud.toast('TIME SKIP', 'FAST-FORWARDING TO ' + env.cycle().replace('GOLDEN', 'GOLDEN HOUR')); break;
       // M (or Tab): the full-screen map; Shift+M mutes everything (the ♪ button, top right, switches the music)
       case 'KeyM': case 'Tab':

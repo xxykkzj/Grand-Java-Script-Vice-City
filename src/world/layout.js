@@ -5,6 +5,7 @@ import { planBackRow } from './backRow.js';
 import { createProps } from './props.js';
 import { createSurfaces, registerRamps } from './surfaces.js';
 import { registerSpan } from './causewaySpan.js';
+import { HALCYON, halcyonBankAt, halcyonShoreDistance, onHalcyon } from './halcyon.js';
 import { planBeach } from './beach.js';
 import { PIER, DRIFTWOOD_SIDES } from './driftwood.js';
 import { APIER, planPier, onAPier } from './pier.js';
@@ -12,7 +13,9 @@ export { APIER };
 import { KEY, MPIER, makeKey, KEY_ROAD_RECTS, KEY_JUNCTIONS, inKey, onMarinaPier, keyZone } from './key.js';
 import { PARK, PARK_C, BRIDGE, LAGOON, PARK_ROAD_RECTS, onBridge, onParkLand, parkFirmD, inParkGrid, parkZoneName } from './park.js';
 import { PALISADE, PALISADE_C, VIADUCT, PALISADE_ROAD_RECTS, onViaduct, onPalisadeLand, onJetty, clampPalisade, palisadeZoneName, registerPalisade } from './palisade.js';
-import { onLinkRoad, onLinkLand, clampLink, linkZoneName, registerLinks, LINKS } from './links.js';
+import { onTidewell, tidewellZone } from './tidewell.js';
+import { tidewellRoad, onLinkRoad, onLinkLand, clampLink, linkZoneName, registerLinks, LINKS } from './links.js';
+import { resolveLifeSites } from './lifeSites.js';
 export { KEY, MPIER };
 
 export const HX = 300, HZ = 150;                          // island half extents
@@ -314,6 +317,14 @@ export function makeLayout() {
   // list, one prop grid and one fleet of parked cars
   // the Halcyon Causeway's arched middle span (world/causewaySpan.js): its deck, its median, its pylons
   registerSpan(surf, props, footprint);
+  // Keep the frontage footprints independent of procedural block numbering and venue lookup.
+  for (const b of HALCYON.banks) for (const r of b.slabs)
+    surf.rect(r.x0, r.x1, r.z0, r.z1, HALCYON.groundY, 'quay');
+  for (const lot of HALCYON.lots) {
+    const { x0, x1, z0, z1, roofY } = lot;
+    solids.push({ x0, x1, z0, z1, h: roofY - 0.05, halcyon: lot.id });
+    surf.rect(x0, x1, z0, z1, roofY, 'roof', { halcyon: lot.id });
+  }
   registerPalisade(surf);
   registerLinks(surf);                                      // the Lantern Causeway's arch (world/links.js)
   const key = makeKey(props, solids, surf);
@@ -334,6 +345,17 @@ export function makeLayout() {
     const fx = nx ? (nx > 0 ? b.x1 : b.x0) : b.cx + along, fz = nz ? (nz > 0 ? b.z1 : b.z0) : b.cz + along;
     venues[k] = { key: k, ...d, along, b, x: fx + nx * d.out, z: fz + nz * d.out, nx, nz, venue: true };
   }
+  // Mirabel already has double doors in its deco fin. Use that bay in place.
+  const hotel = key.buildings.find(b => b.name === 'Hotel Mirabel');
+  const lobbyDoor = resolveLifeSites({ key }).mirabel.door;
+  // Reserve room for the beacon beyond the deco canopy's footprint.
+  const nx = Math.round(Math.sin(lobbyDoor.yaw)), nz = Math.round(Math.cos(lobbyDoor.yaw)), out = 4.3;
+  venues.mirabel = {
+    key: 'mirabel', b: hotel, name: hotel.name, title: hotel.name.toUpperCase(), isle: 'key',
+    venue: true, lifeDoor: lobbyDoor, color: hotel.neon, nx, nz, out, exit: 1.25, camOff: 0.35,
+    x: lobbyDoor.x + nx * out, z: lobbyDoor.z + nz * out,
+  };
+  DOORS.push({ what: hotel.name + ' lobby', x: lobbyDoor.x, z: lobbyDoor.z });
   return { alleys, streetTrees, buildings, backRow, lamps, palms, parking, umbrellas, huts, beach, solids, bar, station, clinic, places, venues, bikes, booths, props, cafe, loose: [], planters: [], key, ramps, surf };
 }
 
@@ -364,7 +386,7 @@ export function inJunction(x, z, r = 0) {
 }
 export function onRoad(x, z, r = 0) {
   for (const b of ROAD_RECTS) if (x > b.x0 - r && x < b.x1 + r && z > b.z0 - r && z < b.z1 + r) return b;
-  return onLinkRoad(x, z, r);                                // the road polylines (world/links.js): a link has a name too
+  return onLinkRoad(x, z, r) || tidewellRoad(x, z, r);
 }
 // Move a footprint the shortest way off the road (onto the kerb side), or null if it cannot be done.
 export function offRoad(x, z, r = 0, m = 0.3) {
@@ -396,7 +418,9 @@ export function footprintsOnRoad() {
   for (const f of FOOTPRINTS) {
     if (pastLanes(f.x)) continue;
     // the causeway: its lanes run between the two parapets (the parapets themselves are wall, not lane)
-    const b = f.x < -HX && f.x > KEY.x1 ? (f.z + f.r > CAUSEWAY.z0 + 0.5 && f.z - f.r < CAUSEWAY.z1 - 0.5 ? { name: 'Halcyon Causeway deck' } : null) : onRoad(f.x, f.z, f.r);
+    const span = f.x < -HX && f.x > KEY.x1 && f.z + f.r >= CAUSEWAY.z0 - 2 && f.z - f.r <= CAUSEWAY.z1 + 2;
+    const b = span ? (f.z + f.r > CAUSEWAY.z0 + 0.5 && f.z - f.r < CAUSEWAY.z1 - 0.5
+      ? { name: 'Halcyon Causeway deck' } : null) : onRoad(f.x, f.z, f.r);
     if (b) bad.push({ what: f.what, x: +f.x.toFixed(2), z: +f.z.toFixed(2), road: b.name });
     else if (inJunction(f.x, f.z, 0) && !/mast|signal/.test(f.what)) bad.push({ what: f.what, x: +f.x.toFixed(2), z: +f.z.toFixed(2), road: 'junction' });
   }
@@ -404,7 +428,7 @@ export function footprintsOnRoad() {
     let b = ROAD_RECTS.find((q) => f.x0 < q.x1 - 0.05 && f.x1 > q.x0 + 0.05 && f.z0 < q.z1 - 0.05 && f.z1 > q.z0 + 0.05);
     // (and the road polylines: sample the box, a metre apart)
     if (!b && LINKS.some((L) => f.x1 > L.box.x0 && f.x0 < L.box.x1 && f.z1 > L.box.z0 && f.z0 < L.box.z1)) {
-      for (let x = f.x0 + 0.05; x <= f.x1 - 0.05 && !b; x += Math.max(0.2, Math.min(1, (f.x1 - f.x0) / 2))) for (let z = f.z0 + 0.05; z <= f.z1 - 0.05 && !b; z += Math.max(0.2, Math.min(1, (f.z1 - f.z0) / 2))) b = onLinkRoad(x, z);
+      for (let x = f.x0 + 0.05; x <= f.x1 - 0.05 && !b; x += Math.max(0.2, Math.min(1, (f.x1 - f.x0) / 2))) for (let z = f.z0 + 0.05; z <= f.z1 - 0.05 && !b; z += Math.max(0.2, Math.min(1, (f.z1 - f.z0) / 2))) b = onLinkRoad(x, z) || tidewellRoad(x, z);
     }
     if (b) bad.push({ what: f.what, x: +((f.x0 + f.x1) / 2).toFixed(2), z: +((f.z0 + f.z1) / 2).toFixed(2), box: [f.x0, f.x1, f.z0, f.z1].map((v) => +v.toFixed(2)), road: b.name });
   }
@@ -433,7 +457,24 @@ export function propsOnRoad(L) {
 export const WALL = 0.8;                                     // inner face of the seawall, from the island edge
 export const CAUSEWAY = { x0: KEY.x1, z0: 44, z1: 62 };      // deck from the key's wall to the old town's, deck sides
 const beyondCausewayRails = (z) => z < CAUSEWAY.z0 - 2 || z > CAUSEWAY.z1 + 2;
-export const pastWestSeawall = (x, z) => x < -HX - 0.5 && beyondCausewayRails(z);
+export const pastWestSeawall = (x, z) => x < -HX - 0.5 && beyondCausewayRails(z) && !onHalcyon(x, z);
+export const HALCYON_COPING = HALCYON.banks.flatMap(b => b.walls.flatMap(e => {
+  const width = 1.44, top = 0.99;
+  const bounds = (d0, d1, y0, h, rail = false) => {
+    const n = e.alongX ? e.nz : e.nx, p = e.fixed - n * d0, q = e.fixed - n * d1;
+    const lo = Math.min(p, q), hi = Math.max(p, q);
+    let { a0, a1 } = e;
+    // The horizontal cope owns the top at a convex corner.
+    if (!e.alongX) {
+      if (b.walls.some(w => w.alongX && w.fixed === a0 && w.nz < 0 && w.a0 <= lo && w.a1 >= hi)) a0 += width;
+      if (b.walls.some(w => w.alongX && w.fixed === a1 && w.nz > 0 && w.a0 <= lo && w.a1 >= hi)) a1 -= width;
+    }
+    return e.alongX ? { x0: a0, x1: a1, z0: lo, z1: hi, y0, h, shore: true, rail }
+      : { x0: lo, x1: hi, z0: a0, z1: a1, y0, h, shore: true, rail };
+  };
+  return [bounds(0, 0.67, HALCYON.wallBottomY, top),
+    bounds(0.77, width, HALCYON.wallBottomY, top), bounds(0.67, 0.77, top, 1.65, true)];
+}));
 // Helicopters (anything at sea) may roam out to this distance from the two islands' centre line; beyond it they are steered back.
 export const SEA_R = 640;
 const SEA_A = [0, 0], SEA_B = [(KEY.x0 + KEY.x1) / 2, 0];
@@ -454,7 +495,40 @@ export const EDGE_SIGNS = ['Halcyon Causeway · Solano Key', 'Lumina Point · Ro
 export const onIsland = (x, z) => Math.abs(x) <= HX && Math.abs(z) <= HZ;
 export const onCauseway = (x, z, m = 0) => x < -HX + m && x > KEY.x1 - m && z > CAUSEWAY.z0 - m && z < CAUSEWAY.z1 + m;
 // dry ground you can stand on: any island, the causeway, the viaduct, either pier or jetty
-export const onLand = (x, z) => onIsland(x, z) || onLinkLand(x, z) || inKey(x, z) || onCauseway(x, z, 0.5) || onViaduct(x, z, 0.5) || onPalisadeLand(x, z) || onJetty(x, z, 0.5) || onBridge(x, z, 0.3) || onParkLand(x, z) || onMarinaPier(x, z, 0.5) || (x > PIER.x0 - 1 && x < PIER.x1 + 1 && z > 0 && z < PIER.z1 + 1) || onAPier(x, z, 1);
+export const onLand = (x, z) => onIsland(x, z) || onTidewell(x, z) || onLinkLand(x, z) || inKey(x, z) || onCauseway(x, z, 0.5) || onHalcyon(x, z) || onViaduct(x, z, 0.5) || onPalisadeLand(x, z) || onJetty(x, z, 0.5) || onBridge(x, z, 0.3) || onParkLand(x, z) || onMarinaPier(x, z, 0.5) || (x > PIER.x0 - 1 && x < PIER.x1 + 1 && z > 0 && z < PIER.z1 + 1) || onAPier(x, z, 1);
+
+const quayPoint = {};
+function clampHalcyon(o, m, w, e) {
+  const { x, z } = o, { deck, openings } = HALCYON;
+  const bank = halcyonBankAt(x, z);
+  const side = z < (deck.z0 + deck.z1) / 2 ? deck.z0 : deck.z1;
+  const onDeck = z >= deck.z0 && z <= deck.z1;
+  const gap = openings.some(g => g.z === side && x >= g.x0 + m && x <= g.x1 - m);
+  const rail = m + 0.25;
+  if (onDeck || (bank && Math.abs(z - side) < rail)) {
+    if (gap || Math.abs(z - side) >= rail) return false;
+    const n = side === deck.z0 ? -1 : 1;
+    o.z = side + n * (onDeck ? -rail : rail);
+    return true;
+  }
+
+  // The old land joins across the whole back. Only the exposed quay edges
+  // can stop a mover here, including both sides of the shoulder's turn.
+  const d = halcyonShoreDistance(x, z, quayPoint);
+  const inside = bank || onIsland(x, z) || inKey(x, z);
+  if (d >= e && inside) return false;
+  if (!inside && (w & 1) && d > 0.5) return false;
+  if (w & 4) { edgeHit = 'wall'; return false; }
+
+  const n = quayPoint;
+  // On the wet side a corner can be nearest to both faces at once.
+  // Recheck the inset so the second face also gets its clearance.
+  for (let i = 0; i < 2; i++) {
+    o.x = n.x - n.nx * e; o.z = n.z - n.nz * e;
+    if (halcyonShoreDistance(o.x, o.z, n) >= e - 1e-6) break;
+  }
+  return true;
+}
 
 // Keep something inside the walkable world (both islands inside their seawalls, the piers and the causeway).
 // w (default 0: stay dry) is a set of bits for things that may leave it by water:
@@ -466,9 +540,13 @@ export function clampToWorld(o, m, w = 0) {
   let hit = false;
   // the road polylines over the water (world/links.js: the Lantern Causeway's deck, Lantern Key, the drawbridges)
   { const lk = clampLink(o, m, w); if (lk !== null) return lk; }
+  // Unrailed quay edges lead into the swim/sink systems, never to the strait.
+  if (onTidewell(o.x, o.z, m + 3)) return false;
   const x = m > 1 ? 1.4 : 0, e = WALL + m + x, C = CAUSEWAY;   // vehicles keep their noses off the wall
   const deck = o.z > C.z0 + m - 0.4 && o.z < C.z1 - m + 0.4;
   if (o.x < -HX + e && o.x > KEY.x1 - e) {
+    const { main, shoulder } = HALCYON.banks[0];
+    if (o.z >= main.z0 && o.z <= shoulder.z1) return clampHalcyon(o, m, w, e);
     // between the islands: the causeway, or the seawalls either side of it
     if (o.z > HZ + 0.5 && (w & 1)) return false;               // south of both islands: open sea
     if (!deck) {
@@ -570,6 +648,8 @@ export const takeEdge = () => { const e = edgeHit; edgeHit = null; return e; };
 export function zoneName(x, z) {
   if (onCauseway(x, z, 2)) return 'HALCYON CAUSEWAY';
   { const l = linkZoneName(x, z); if (l) return l; }
+  const local = tidewellZone(x, z);
+  if (local) return local.name.toUpperCase();
   { const p = parkZoneName(x, z); if (p) return p; }
   { const h = palisadeZoneName(x, z); if (h) return h; }
   const k = keyZone(x, z);

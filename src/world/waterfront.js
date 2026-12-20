@@ -7,7 +7,7 @@ import { HX, KEY, CAUSEWAY, MPIER, footBox } from './layout.js';
 import { BRIDGE } from './park.js';
 import { bedAt, RIPRAP } from './sea.js';
 import { waveAt } from './waves.js';
-import { CHANNEL_X0, CHANNEL_X1 } from './causewaySpan.js';
+import { HALCYON } from './halcyon.js';
 
 const PI = Math.PI, SPEC = M.WATERFRONT_SPEC;
 
@@ -49,28 +49,33 @@ export function wallRock(g, alongX, fixed, side, a, lo, hi, y, color, offset, sm
   return bedRock(g, alongX ? a : cross, y, alongX ? cross : a, color);
 }
 
+const [west, east] = HALCYON.banks;
 const E = KEY.x1 + 0.2, W = KEY.x0 - 0.2, SOUTH = KEY.z1 + 0.2;
 export const KEY_WALLS = [
-  [false, E, KEY.z0, CAUSEWAY.z0 - 0.3], [false, E, CAUSEWAY.z1 + 0.3, KEY.z1],
+  // Keep the original sampling lengths. As at the trestle, the gap consumes its rock draws.
+  [false, E, KEY.z0, CAUSEWAY.z0 - 0.3, [west.cut.a0, CAUSEWAY.z0 - 0.3]],
+  [false, E, CAUSEWAY.z1 + 0.3, KEY.z1, [CAUSEWAY.z1 + 0.3, west.cut.a1]],
   [false, W, KEY.z0, KEY.z1], [true, KEY.z0 - 0.2, KEY.x0, KEY.x1],
   [true, SOUTH, KEY.x0, MPIER.x0 - 0.2, [BRIDGE.x - BRIDGE.w / 2 - 0.3, BRIDGE.x + BRIDGE.w / 2 + 0.3]],
   [true, SOUTH, MPIER.x1 + 0.2, KEY.x1],
 ];
 
-export function addKeyEdging(push, glows, lamps, r, pieces, alongX, fixed, a0, a1, gap) {
+export function addKeyEdging(push, glows, lamps, r, pieces, alongX, fixed, a0, a1, gap, props) {
   const side = alongX ? Math.sign(fixed) : fixed === E ? 1 : -1;
   for (const [lo, hi] of gap ? [[a0, gap[0]], [gap[1], a1]] : [[a0, a1]]) {
-    push(rockFooting(alongX, fixed, side, lo, hi));
+    if (hi > lo) push(rockFooting(alongX, fixed, side, lo, hi));
   }
   // Centre the lamps in each uncut length so none straddles a bay or a bridge.
   for (const [lo, hi] of pieces) {
     const step = (hi - lo) / Math.ceil((hi - lo) / 40);
     for (let a = lo + step / 2; a < hi; a += step) {
       const x = alongX ? a : fixed - side * 0.2, z = alongX ? fixed - side * 0.2 : a;
-      push(cyl(0.07, 0.1, 4.2, 6, x, 2.95, z, '#3b3350'));
-      push(box(0.45, 0.16, 0.45, x, 5.1, z, '#fff2c8'));
-      glows.push([x, 4.95, z, '#ffcf8a', 5.5, 0]);
+      const base = 0.85, radius = 0.1, height = 4.2, top = base + height;
+      push(cyl(0.07, radius, height, 6, x, base + height / 2, z, '#3b3350'));
+      push(box(0.45, 0.16, 0.45, x, top + 0.05, z, '#fff2c8'));
+      glows.push([x, top - 0.1, z, '#ffcf8a', 5.5, 0]);
       lamps.push({ x, z });
+      if (props) Object.assign(props.circle(x, z, radius, top, base), { noStand: true, noTraverse: true, shorePost: true });
     }
   }
   for (let a = a0; a < a1; a += 3) {
@@ -88,11 +93,11 @@ export function addKeyEdging(push, glows, lamps, r, pieces, alongX, fixed, a0, a
 }
 export const WATERFRONT_RUNS = {
   old: [
-    { alongX: false, fixed: -HX + 0.2, a0: 16, a1: 32, yaw: -PI / 2 },
+    east.bay,
     { alongX: false, fixed: HX - 0.2, a0: 16, a1: 32, yaw: PI / 2 },
   ],
   key: [
-    { alongX: false, fixed: KEY.x1 + 0.2, a0: 76, a1: 92, yaw: PI / 2 },
+    west.bay,
     { alongX: true, fixed: KEY.z1 + 0.2, a0: -860, a1: -852, yaw: 0 },
     { alongX: true, fixed: KEY.z1 + 0.2, a0: -1028, a1: -1020, yaw: 0 },
   ],
@@ -176,7 +181,11 @@ export function addWaterfrontFurniture(w, district, glows) {
     for (const s of [-1, 1]) {
       put('lifebuoyStand', s * 297.5, s < 0 ? -118 : -107, -s * PI / 2, s < 0 ? 1 : 2);
       put('warningSign', s * 297.5, s < 0 ? -36 : -44, -s * PI / 2, s < 0 ? 2 : 3);
-      put('waterfrontBench', s * 296, 24, s * PI / 2, s < 0 ? 0 : 2);
+      if (s < 0) {
+        for (const { model, x, z, yaw, seed } of east.furniture) put(model, x, z, yaw, seed);
+        continue;
+      }
+      put('waterfrontBench', 296, 24, PI / 2, 2);
       put('lifebuoyStand', s * 296, 34, -s * PI / 2);
       put('warningSign', s * 296, 14, -s * PI / 2, 0);
     }
@@ -193,9 +202,7 @@ export function addWaterfrontFurniture(w, district, glows) {
     put('lifebuoyStand', -706, 147, PI, 2);
     put('warningSign', -629, 147, PI, 1);
     put('lifebuoyStand', -554, 147, PI, 1);
-    put('waterfrontBench', -484, 82, PI / 2, 2);
-    put('lifebuoyStand', -484, 94, -PI / 2);
-    put('warningSign', -484, 74, -PI / 2, 1);
+    for (const { model, x, z, yaw, seed } of west.furniture) put(model, x, z, yaw, seed);
     // On the quay, away from the cranes, office doors, pier, rentals and trestle mouth.
     for (const [x, seed] of [[-857, 0], [-1025, 1]]) {
       put('harbourBollard', x, 148.4, 0, seed);
@@ -204,20 +211,18 @@ export function addWaterfrontFurniture(w, district, glows) {
     put('lifebuoyStand', -861.5, 146, PI);
     put('warningSign', -1019, 146, PI, 1);
     put('harbourBeacon', -483, 146, 0, 0);
-    glows.push([-483, SPEC.harbourBeacon.beaconCenter[1], 146, '#3dff8b', 6, 0.12]);
+    glows.push([-483, SPEC.harbourBeacon.beaconCenter[1], 146, '#3dff8b', 6, 0.12, 340]);
     w.add('tideGauge', -1024, SPEC.tideGauge.worldY, 151.15);
   }
 }
 
 export function addChannelMarkers(w, glows) {
   // Outside BOTH channel boundaries, leaving its full original width available to boats and swimmers.
-  for (const z of [CAUSEWAY.z1 + 21, CAUSEWAY.z0 - 21]) {
-    for (const [seed, x] of [CHANNEL_X0 - 3, CHANNEL_X1 + 3].entries()) {
-      const y = SPEC.channelBuoy.worldY;
-      w.add('channelBuoy', x, y, z, 0, seed);
-      w.stats.pieces.at(-1).halo = glows.length;
-      glows.push([x, y + 2.85, z, seed ? '#ff384c' : '#3dff8b', 4.5, 0.12]);
-    }
+  for (const { x, z, seed } of HALCYON.markers) {
+    const y = SPEC.channelBuoy.worldY;
+    w.add('channelBuoy', x, y, z, 0, seed);
+    w.stats.pieces.at(-1).halo = glows.length;
+    glows.push([x, y + 2.85, z, seed ? '#ff384c' : '#3dff8b', 4.5, 0.12, 215]);
   }
 }
 

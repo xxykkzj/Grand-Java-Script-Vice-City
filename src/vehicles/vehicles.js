@@ -425,9 +425,17 @@ export function createVehicles(scene, L, fx, audio) {
       const x0 = tp.x, z0 = tp.z;
       if (clampToWorld(tp, Math.min(r, 1), wf)) {
         hit = true;
-        if (tp.x !== x0) c.vx *= -0.3;
-        if (tp.z !== z0) c.vz *= -0.3;
-        c.x += tp.x - x0; c.z += tp.z - z0;
+        const dx = tp.x - x0, dz = tp.z - z0;
+        const into = c.vx * dx + c.vz * dz;
+        // A diagonal parapet should bounce the inward component and keep
+        // the speed along the rail, so a long vehicle can steer out of contact.
+        if (into < 0) {
+          const bounce = 1.3 * into / (dx * dx + dz * dz);
+          c.vx -= dx * bounce;
+          c.vz -= dz * bounce;
+        }
+        c.x += dx;
+        c.z += dz;
       }
     }
     return hit;
@@ -489,11 +497,12 @@ export function createVehicles(scene, L, fx, audio) {
   function vertical(c, dt, px, pz) {
     const hs = Math.hypot(c.vx, c.vz);
     if (c.air) {
+      const prevY = c.y;
       c.vy -= GRAV * dt; c.y += c.vy * dt; c.tx += c.tvx * dt; c.tz += c.tvz * dt;
       c.flipA = (c.flipA || 0) + Math.abs(c.tvz) * dt + Math.abs(c.tvx) * dt;
       if (!c.tvx && !c.tvz && !(c.kind === 'bike' && c.driven && c.tx < -0.2)) c.tx = damp(c.tx, clamp(-Math.atan2(c.vy, Math.max(hs, 5)) * 0.8, -0.7, 0.7), 4, dt);
       c.airT = (c.airT || 0) + dt; c.apex = Math.max(c.apex || 0, c.y);
-      const gh = c.gy = surf.at(c.x, c.z, c.y + 0.3), sl = surf.last;
+      const gh = c.gy = surf.at(c.x, c.z, Math.max(c.y, prevY) + 0.3), sl = surf.last;
       if (c.y <= gh) {
         const impact = -c.vy, flip = Math.abs(c.flipA || 0);
         c.y = gh; c.air = false; c.surf = sl; c.tvx = c.tvz = 0;
@@ -591,7 +600,7 @@ export function createVehicles(scene, L, fx, audio) {
     sampleAttitude(c, gh, g.gx, g.gz);
   }
 
-  function updateCar(c, dt, user) {
+  function updateCar(c, dt, user, sample) {
     if (c.off || c.sink || onRails(c)) return;
     // a parked car at rest: nothing to integrate until something moves it (keep resting slope attitude)
     if (!c.driven && !c.ai && !c.air && c.vx * c.vx + c.vz * c.vz < 0.0004 && !c.vy && Math.abs(c.spin) < 0.01
@@ -656,6 +665,8 @@ export function createVehicles(scene, L, fx, audio) {
       c.vx *= k; c.vz *= k; c.yaw += c.spin * dt; c.spin *= Math.exp(-2.2 * dt); c.slip = 0;
     }
     const px = c.x, pz = c.z;
+    // Later horizontal changes are contact impulses, including the terrain's cliff response.
+    if (sample) { sample.vx = c.vx; sample.vz = c.vz; }
     c.x += c.vx * dt; c.z += c.vz * dt;
     vertical(c, dt, px, pz);
     if (!c.air) {
@@ -929,10 +940,18 @@ export function createVehicles(scene, L, fx, audio) {
       return true;
     },
     update(dt, inp, cam, player) {
-      for (const c of cars) updateCar(c, dt, inp);
+      const watcher = dt > 0 ? api.roadMotion : null;
+      const tracked = watcher?.car();
+      const vx = tracked?.vx, vz = tracked?.vz;
+      const smooth = tracked ? { vx, vz } : null;
+      for (const c of cars) updateCar(c, dt, inp, c === tracked ? smooth : null);
       if (tank) updateTank(tank, dt, inp, cam.yaw, cam.pitch);
       for (const h of helis) updateHeli(h, dt, inp);
       collidePairs(api.all());
+      if (tracked && api.roadMotion === watcher && watcher.car() === tracked) {
+        watcher.sample(dt, tracked.yaw, tracked.vx - vx, tracked.vz - vz,
+          tracked.vx - smooth.vx, tracked.vz - smooth.vz);
+      }
 
       // shells
       shells.forEach((s, i) => {

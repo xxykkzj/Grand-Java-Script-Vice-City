@@ -1191,3 +1191,199 @@ East of Old Town across the newly opened **Lumina East Viaduct** (`x +300…+460
   3. **Starlite Simulcast** *(108 BPM)* — Warm midnight cinema synth with a sweeping chorus pad and nostalgic melody that glows like a 26-metre outdoor screen over rows of tail-lights.
   4. **Signal Over Coral Cove** *(94 BPM)* — Breezy late-night sign-off groove with gentle rim clicks, silky electric piano, and a lingering horn riff drifting down from the 30-metre radio mast to the sea.
 
+## Tidewell Key · The auction tape
+
+A sneeze on an old cassette sends Skye over the Lagoon lift to Tidewell Key. The boat on the ways has come home for a coat of paint. The woman who sold it can still rattle off every bid, and lately so can half the guests at First Light Motor Court.
+
+This side story follows **Solano Regatta** (`bay_dash`). The script and landmarks live in [tidewellStory.js](src/game/tidewellStory.js) for TW11. Both mission shots work at any hour, independently of the wildlife album.
+
+### Cast
+
+| Who | Where | What they are like |
+| --- | --- | --- |
+| **Kit Keel** (`KIT`) | West yard, `twYard` | Rudy's oldest friend on the ways. Sea-green bibs, one immaculate brush behind an ear, one permanently green thumb. Paints boats by ear and remembers the sound of every launch. |
+| **Dot Pike** (`PIKE`) | Fish exchange, `twMarket` | Coral visor, white rubber boots, two pencils stuck through a high bun. Calls the auction at double speed. Slows down to tell the good bits. |
+| **Nell Dial** (`NELL`) | First Light desk, `twCourt` | Lemon cardigan over striped pyjamas, a spiral phone cord round one wrist. Takes messages for the night shift and knows everybody's breakfast order by room number. |
+
+### TW-A. Reels on Wheels
+
+*Match a mystery launch tape to the name on Kit Keel's hull.*
+Starts at `bait` after `bay_dash`. Pays $900.
+
+> **CAP'N RUDY** Skye! Marisol just played me an old launch tape over the phone.\
+> **SKYE** Let me guess. Side A goes clang.\
+> **CAP'N RUDY** Side B goes fifty, fifty, do I hear a dollar? Then I sneeze.\
+> **CAP'N RUDY** My old pal Kit taped every launch at Tidewell. Take it back. Find out which boat!\
+> **SKYE** Off to Seaglass Marine. I want to hear you hit that high note.
+
+**Step 1.** Pick up Kit's launch cassette from Marisol at Seaglass Marine (*VISIT · boats*)
+
+> **MARISOL** Here you go. Kit wrote the boat name on the label in green ink.\
+> **SKYE** I see a green thumbprint.\
+> **MARISOL** Kit tried to see if it was dry. The boat just came in for paint.\
+> **MARISOL** Take the Sawgrass turn onto Lantern. First yard past the Lagoon lift!
+
+**Step 2.** Follow Lantern from Sawgrass over the Lagoon lift to the Tidewell yard (*ROUTE · SAWGRASS LANTERN TURN → TIDEWELL WEST GATE → TIDEWELL YARD · 240 s (+15 a ring) · checkpoint*)
+
+> **KIT KEEL** Hear that? Two loose wheels and a squeak in B flat. You must be Skye.\
+> **SKYE** Which skate?\
+> **KIT KEEL** Left. The squeak is me. New boots. Got the tape?\
+> **SKYE** Got everything but the name. Mind if I borrow it off the bow?\
+> **KIT KEEL** Be my guest. Stand at the head of the inlet and shoot south.
+
+**Step 3.** Photograph the name on the bow from the head of the inlet (*PHOTO · TIDEWELL INLET HEAD · TIDEWELL HULL NAME · checkpoint*)
+
+> **SKYE** Penny Whistle. Look at that tiny penny over the i!\
+> **KIT KEEL** I did that with one hair off my best brush.\
+> **SKYE** Think the lady on Side B will recognize it?\
+> **KIT KEEL** Dot Pike could sell you that penny for a dime. Play it at the fish exchange.
+
+**Step 4.** Play Side B for Dot Pike at the fish exchange (*VISIT · twMarket*)
+
+> **DOT PIKE** Penny Whistle! My first auction. Punch PLAY, quick!\
+> **DOT PIKE** Going once, going twice, a dollar for the lady in the straw hat—\
+> **CAP'N RUDY** \*on tape\* Ah-CHOO!\
+> **DOT PIKE** Two dollars to the lad with the hankie! SOLD to Cap'n Rudy!\
+> **SKYE** He bought his first boat blowing his nose?\
+> **DOT PIKE** I called him Captain. He stood up so straight his hat fell off.\
+> **DOT PIKE** Say, got time for one more tape? First Light just called. Again.
+
+**Pass card** · SOLD TO THE CAPTAIN
+
+### TW-B. Wake-Up Call
+
+*Find out why the guests at First Light keep bidding on ice in their sleep.*
+Starts at `twMarket` after `tw_reels`. Pays $500.
+
+> **DOT PIKE** Three rooms at First Light just bought half a ton of crushed ice.\
+> **SKYE** Big party?\
+> **DOT PIKE** Wake-up calls. Somebody put my ice auction on the house deck.\
+> **DOT PIKE** Take the Penny Whistle tape to Nell at the desk. She needs to hear my voice.\
+> **SKYE** One voice sample, coming up. Keep the ice on ice.
+
+**Step 1.** Take the auction cassette to the First Light Motor Court desk (*VISIT · twCourt*)
+
+> **NELL DIAL** Yep, same voice. Listen to the end of the ice tape.\
+> **DOT PIKE** \*on tape\* And a very good morning to the crew at First Light!\
+> **SKYE** You cued it up to the greeting and the deck flipped sides!\
+> **NELL DIAL** Auto-reverse. Cost me a week in tips. I switched it off.\
+> **NELL DIAL** I'll dub just the greeting. Hang on till dawn for the big test.
+
+**Step 2.** Wait for dawn at First Light to hear the new wake-up call (*WAIT UNTIL · DAWN*)
+
+> **DOT PIKE** \*on tape\* And a very good morning to the crew at First Light!\
+> **SKYE** No bids. Just one very long yawn.\
+> **NELL DIAL** Uh-oh. I put both tapes in the bag for the breakfast crew.\
+> **NELL DIAL** Beat me to the burger window before they put ice on the jukebox!
+
+**Step 3.** Find the launch tape in the breakfast bag at the burger window (*VISIT · twWindow · checkpoint*)
+
+> **NELL DIAL** Two tapes, two buns. Grease all over the labels. Which one goes to Rudy?\
+> **SKYE** See that green thumbprint? Penny Whistle. Lend me a pencil.\
+> **NELL DIAL** To rewind it?\
+> **SKYE** To draw a penny on it. Back to Dot with both tapes!
+
+**Step 4.** Return the ice tape and the marked launch tape to Dot Pike (*VISIT · twMarket*)
+
+> **DOT PIKE** One ice auction for the files, one Penny Whistle for Rudy.\
+> **SKYE** And a very good morning to the crew at First Light.\
+> **DOT PIKE** You do me better than I do! Want the Saturday shift?\
+> **SKYE** Ask me after breakfast. Kit needs a hand at the yard.
+
+**Pass card** · GOING ONCE, SLEEPING TWICE
+
+### TW-C. A Fresh Coat
+
+*Help Kit mix the sea green Rudy remembers for Penny Whistle.*
+Starts at `twYard` after `tw_wake`. Pays $700.
+
+> **KIT KEEL** I paint by ear. Tap a tin, I can tell you the shade.\
+> **SKYE** What does sea green sound like?\
+> **KIT KEEL** Usually? A dollar rattling around in an empty tin.\
+> **KIT KEEL** Dot keeps my color card in the auction book. Fetch it before it's sold.
+
+**Step 1.** Collect Kit's color card at the fish exchange (*VISIT · twMarket*)
+
+> **DOT PIKE** Here. Sixteen greens, all named after soup.\
+> **SKYE** Rudy circled one, but the ink ran. What does that say?\
+> **DOT PIKE** It says LOOK UP. He matched her to the water tank years ago.\
+> **DOT PIKE** From the court breezeway, snap the green right along the tide mark.
+
+**Step 2.** Photograph the green at the tank tide mark from the First Light breezeway (*PHOTO · FIRST LIGHT BREEZEWAY · TIDEWELL TIDE MARK · checkpoint*)
+
+> **SKYE** There it is. Split pea with a little light coming through.\
+> **KIT KEEL** \*over radio\* Does that come with a little ham in it?\
+> **SKYE** Just a thin pink stripe.\
+> **KIT KEEL** I know that tin! Roll back to the yard for the unveiling!
+
+**Step 3.** Meet Kit at the yard for the unveiling of Penny Whistle (*VISIT · twYard*)
+
+> **KIT KEEL** Hear those wheels on the boards? Same sound Rudy made running down here.\
+> **KIT KEEL** Off with the tarp! Penny Whistle in her very first green.\
+> **SKYE** You put a second penny beside the first.\
+> **KIT KEEL** One for the boat. One for the first person who called him Captain.\
+> **SKYE** And the parcel under the counter?\
+> **KIT KEEL** Two little green signs. Leave it here for the Night Market pickup.\
+> **SKYE** One says GOING ONCE. The other says GONE TO BREAKFAST.
+
+**Pass card** · SHIPSHAPE IN SEA GREEN
+
+### Tidewell counter lines
+
+**KIT KEEL · `twYard`**
+
+- Pick a colour. If you say ocean blue, point to the bit you mean.
+- Listen to that outboard. Either she wants a tune or she knows one.
+
+**DOT PIKE · `twMarket`**
+
+- One bag of ice, two bags of ice, three! Sorry, sweetheart. Were you waving?
+- Auction at first light. Bring small bills and a very decisive elbow.
+
+**NELL DIAL · `twCourt`**
+
+- First Light Motor Court. Leave a message for the night shift after the yawn.
+- Need a dawn call? Put your room number on the back of this breakfast menu.
+
+**CAP'N RUDY after `tw_reels`**
+
+- Two dollars for my first boat. That hankie paid for itself.
+- Dot called me Captain before I even had a hat that fit.
+
+**DOT PIKE after `tw_wake`**
+
+- I sold three alarm clocks before I found the volume knob.
+- Room Six still calls in a bid on Fridays. I save them the good ice.
+
+**NELL DIAL after `tw_wake`**
+
+- The deck plays one side now. So do I. Good morning, good morning, good morning.
+- First quiet dawn in weeks. I could hear the butter melting.
+
+**KIT KEEL after `tw_coat`**
+
+- Rudy came by to admire the paint. Brought his good hankie.
+- That little parcel stays dry till the Night Market crew comes calling.
+
+### Voices along the quay
+
+**Inlet head · pelicans**
+
+- Two green piles, two pelicans. How do they know which is theirs?
+- Look north from the inlet. That fellow takes a whole tide to comb one wing.
+
+**Auction steps · hermit crabs**
+
+- Tiny wave from the auction steps! Does a hermit crab count as a bidder?
+- Give the little shells some room. They come with their own feet.
+
+**South wash lines · black skimmers**
+
+- Skimmers off the wash lines! Lowest flying school on the coast.
+- At dusk they all bank together. Wish my socks would do that.
+
+### Tidewell theme brief · Two to the Lad
+
+Eight bars in 4/4 at 104 BPM. A hollow washtub bass plunks on one and three. Brush the snare on two and four, with a little extra sweep like a paintbrush coming off the hull. Let two struck bottles answer the rhythm of Dot's “going once, going twice” a fourth apart. On the second pass, double the bottle taps as the bids come in. Leave the last bar empty for Rudy's bell.
+
+At First Light, start with the brushes alone. Bring the bass back under the first yawn and let the high bottle have the last word. Instrumental cue only.

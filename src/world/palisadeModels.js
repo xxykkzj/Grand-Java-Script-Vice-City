@@ -2151,3 +2151,70 @@ export function cliffFace(seed = 0, length = 20, height = 14) {
 
   return finalize(solid, neon, colliders, glows, anchors);
 }
+
+// ===========================================================================
+// 13. STUNT RAMP — Palisade Heights Art-Deco coastal kicker ramp (T-025b)
+// Local frame: origin at footprint centre on base y = 0; +Z is launch travel
+// direction (foot at z = -len/2, y = 0; lip at z = +len/2, y = h).
+// ===========================================================================
+export function stuntRamp(seed = 0, len = 9, w = 5, h = 2.4) {
+  const r = seeded(0x7d0d, seed);
+  const accent = pick(r, [C.teal, C.coral]);
+  const neonEdge = C.neonPink;
+  const neonLip = C.neonCyan;
+  const slope = h / len;
+  const pitch = Math.atan(-slope);
+  const slant = Math.hypot(len, h);
+  const skirt = -0.45;
+
+  const solid = [];
+  const neon = [];
+  const glows = [];
+
+  // Sloped coral-orange stunt wedge with a -0.45 m below-grade footing skirt
+  const wedge = new THREE.BoxGeometry(w, 1, len, 1, 1, 4);
+  const pos = wedge.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const z = pos.getZ(i);
+    const top = (z + len * 0.5) * slope;
+    pos.setY(i, pos.getY(i) > 0 ? top : skirt);
+  }
+  wedge.computeVertexNormals();
+  solid.push(tint(wedge, '#ff6a3d'));
+
+  // Art-Deco limestone side cheek skirts hugging both outer flanks
+  for (const s of [-1, 1]) {
+    const cheek = new THREE.BoxGeometry(0.32, 1, len, 1, 1, 2);
+    const cp = cheek.attributes.position;
+    for (let i = 0; i < cp.count; i++) {
+      const z = cp.getZ(i);
+      const top = (z + len * 0.5) * slope + 0.08;
+      cp.setY(i, cp.getY(i) > 0 ? top : skirt);
+    }
+    cheek.computeVertexNormals();
+    cheek.translate(s * (w * 0.5 + 0.16), 0, 0);
+    solid.push(tint(cheek, C.cream));
+    // Pastel Deco speed-stripe along outer face
+    solid.push(box(0.08, 0.20, slant * 0.92, s * (w * 0.5 + 0.34), h * 0.38, 0, accent, pitch));
+    // Glowing neon rail along the top deck edge
+    neon.push(box(0.11, 0.11, slant, s * (w * 0.5 + 0.06), h * 0.5 + 0.11, 0, neonEdge, pitch));
+    // Launch-lip marker bollard + glow beacon
+    solid.push(cyl(0.10, 0.12, 0.42, 6, s * (w * 0.5 + 0.20), h + 0.20, len * 0.5 - 0.16, C.iron));
+    neon.push(cyl(0.11, 0.11, 0.16, 6, s * (w * 0.5 + 0.20), h + 0.48, len * 0.5 - 0.16, neonLip));
+    glows.push([s * (w * 0.5 + 0.20), h + 0.52, len * 0.5 - 0.16, neonLip, 3.2]);
+  }
+
+  // High-contrast gold hazard stripes across the launch deck
+  for (let k = 0.5; k < len - 0.4; k += 1.65) {
+    const z = -len * 0.5 + k;
+    const y = k * slope + 0.03;
+    solid.push(box(w * 0.88, 0.04, 0.56, 0, y, z, C.laneYellow, pitch));
+  }
+  // Glowing cyan launch lip bar across the takeoff edge
+  neon.push(box(w + 0.16, 0.10, 0.12, 0, h + 0.04, len * 0.5 + 0.02, neonLip));
+
+  return finalize(solid, neon, [], glows, {
+    lip: [0, h, len * 0.5],
+    foot: [0, 0, -len * 0.5],
+  });
+}

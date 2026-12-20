@@ -2,7 +2,7 @@
 // clear objective each, checkpoints, a timer only on the legs that need one, a pass card with
 // the reward and a fail card with retry.
 // The main line is STORY_LINE (Act I, then Act II once Last Dance is passed; save.story counts through both);
-// Act II and Palisade side jobs start from their givers' doors once they are open (save.side keeps the ones done). The new
+// Side jobs start from their givers' doors or counters once they are open (save.side keeps the ones done). The new
 // step types, Act II's props and cast out in the world, scenes on the spot and the perks are in jobs2.js.
 import { STORY_LINE, ACT1_LEN, ODD_JOB, SIDE_JOBS } from './story.js';
 import * as THREE from 'three';
@@ -10,9 +10,11 @@ import { makeMarker } from './cutscene.js';
 import { FLOOR } from './interiors.js';
 import { BUSY } from './playerState.js';
 import { createJobs2, spot, ringR, ringY } from './jobs2.js';
+import { CAKE_RUN } from './cakeRun.js';
 
 const $ = (id) => document.getElementById(id);
 const RING_TYPES = new Set(['drop', 'route', 'boat_route']);
+const JOB_SESSION = 'neon-coast-tidewell-job';
 
 export function createStory(game, scene) {
   const { L, player, hud, audio, env, vehicles, save } = game;
@@ -44,6 +46,40 @@ export function createStory(game, scene) {
 
   // Act II's side (game/jobs2.js): made by init() once every system it dresses is up (main.js)
   let J = null;
+  let restorePending = true;
+
+  // A tab reload can resume the current Tidewell leg without extending the
+  // exported profile or carrying an unfinished job to another tab's save.
+  function rememberJob(active = A) {
+    try {
+      if (!active) sessionStorage.removeItem(JOB_SESSION);
+      else if (active.m.resume) {
+        const { m, si, cp, ri, t } = active;
+        sessionStorage.setItem(JOB_SESSION, JSON.stringify({ id: m.id, si, cp, ri, t }));
+      }
+    } catch { /* play continues when browser storage is unavailable */ }
+  }
+  function restoreJob() {
+    restorePending = false;
+    let stored;
+    try { stored = JSON.parse(sessionStorage.getItem(JOB_SESSION)); } catch { return; }
+    if (!stored) return;
+    const { id, si, cp, ri, t } = stored;
+    const m = !A && game.saves.stats.restored && J.resumeSide(id);
+    const s = m && Number.isInteger(si) && m.steps[si];
+    if (!s || !Number.isInteger(cp) || cp < 0 || cp > si || (cp && !m.steps[cp].checkpoint)) {
+      rememberJob(null);
+      return;
+    }
+    A = { m, side: true, si, cp };
+    begin();
+    if (s.type === 'route' && Number.isInteger(ri) && ri > 0 && ri < A.pts.length) {
+      A.ri = ri;
+      setMark(A.pts[ri]);
+    }
+    if (s.time && Number.isFinite(t) && t > 0 && t <= s.time + A.ri * s.bonus) A.t = t;
+    objective();
+  }
 
   function show(cls, title, text, hold) {
     $('cardt').textContent = title; $('cards').textContent = text; card.className = 'on ' + cls;
@@ -55,6 +91,10 @@ export function createStory(game, scene) {
     if (m.night && !env.isNight()) env.jump('night');
     hud.toast(m.title, m.blurb || '');
     begin();
+    if (m.resume) {
+      game.persist();
+      rememberJob();
+    }
   }
   function newTile() {
     const r = game.inside.room, at = r.tileAt(player.pos.x - r.ox, player.pos.z - r.oz);
@@ -109,7 +149,7 @@ export function createStory(game, scene) {
   }
   function objective() {
     const s = step();
-    let text = s.text;
+    let text = H(s)?.text?.(A, s) ?? s.text;
     if (s.type === 'route' || s.type === 'boat_route') text += ` (${A.ri}/${s.points.length})`;
     if (s.type === 'boat_route' && !(game.vehicle && game.vehicle.boat)) text += ' · GET ON A BOAT';
     if (s.type === 'tiles') text += ` (${A.hits}/${s.count})`;
@@ -125,7 +165,7 @@ export function createStory(game, scene) {
   }
   const upThere = (p) => Math.abs((game.focus().y || 0) - p.y) < 8;
   function advance() {
-    if (!A) return;
+    if (!A || (A.cake && !A.cake.score)) return;
     const s = step();
     if (s.type === 'dance') { game.act.stopDance(); game.act.contest = false; game.act.rival = null; }
     if (H(s) && H(s).end) H(s).end(A, s);
@@ -134,6 +174,7 @@ export function createStory(game, scene) {
     if (step().checkpoint) A.cp = A.si;
     audio.blip(true);
     begin();
+    rememberJob();
   }
   // a step that is not a visit is done: its talk (if any) plays here, then the next step
   function finish() {
@@ -154,6 +195,7 @@ export function createStory(game, scene) {
     advance();
   }
   function clear() {
+    if (A?.m.resume) rememberJob(null);
     if (A) { const s = step(); if (s && H(s) && H(s).end) H(s).end(A, s); if (A.bike && A.bike.homeCar === 'story') A.bike.homeCar = null; }
     A = null; game.mission = null; mark.visible = false; hot(-1, -1); if (game.act) { game.act.contest = false; game.act.rival = null; }
     if (game.boats && game.boats.endLoan) game.boats.endLoan();
@@ -161,8 +203,10 @@ export function createStory(game, scene) {
   }
   function pass() {
     const m = A.m;
+    const cake = A.cake?.score;
+    const reward = cake?.reward ?? m.reward;
     let extra = '';
-    game.money += m.reward; audio.win();
+    game.money += reward; audio.win();
     if (A.odd) game.stats.jobs++;
     else {
       if (A.side) save.side.push(m.id); else save.story++;
@@ -170,9 +214,10 @@ export function createStory(game, scene) {
       if (m.perkId) { J.grant(m.perkId); extra += ' · ' + m.perk.toUpperCase(); }
       if (!A.side && save.story === ACT1_LEN) extra += ' · ACT II UNLOCKED: DEE HAS NEWS';
       else if (!A.side && !next()) extra += ' · THE END OF ACT II (THE SIDE JOBS ARE STILL OPEN)';
-      game.persist();
     }
-    show('pass', m.passed, `${m.title} · +$${m.reward.toLocaleString('en-US')}${extra}`, 5200);
+    if (cake) game.saves.persistAward(reward);
+    else if (!A.odd) game.persist();
+    show('pass', cake?.title ?? m.passed, cake?.text ?? `${m.title} · +$${reward.toLocaleString('en-US')}${extra}`, 5200);
     game.places.disarmCounters();
     clear(); jobWait = 3;
   }
@@ -187,6 +232,7 @@ export function createStory(game, scene) {
   function prevEnd(i = A.si) {
     const prev = A.m.steps[i - 1];
     const doorAt = (key) => { const p = door(key), nx = p.nx ?? 0, nz = p.nz ?? 1; return { x: p.x + nx * 3.4, z: p.z + nz * 3.4, y: p.y || 0 }; };
+    if (prev?.type === 'wait_until' && prev.place) return doorAt(prev.place);
     if (!prev || prev.type === 'mount' || prev.type === 'wait_until') return doorAt(A.m.giver);
     if (prev.type === 'visit' || prev.type === 'buy' || prev.type === 'arcade') return doorAt(prev.place || 'arcade');
     if (prev.type === 'drop') { const p = spot(prev.at); return p.y > 2 && p.via === 'spire' ? doorAt('spire') : p; }
@@ -217,6 +263,7 @@ export function createStory(game, scene) {
       if (at.y > 0.5 || at.s === 'water') { if (at.s === 'water') game.swim.drop(at.x, at.z, 0, 0, 0); else { player.pos.y = at.y; player.floor = at.y; } }
     }
     begin();
+    rememberJob();
     hud.toast('TAKE TWO', A.m.title);
   }
 
@@ -242,7 +289,26 @@ export function createStory(game, scene) {
   const api = {
     get active() { return A; },
     get J() { return J; },
-    init() { J = createJobs2(game, scene, { job: () => (A && !A.odd ? A.m.id : null) }); return api; },
+    init() {
+      J = createJobs2(game, scene, {
+        job: () => (A && !A.odd ? A.m.id : null),
+        active: () => A,
+        finish,
+        cakeDone: (attempt) => { if (A === attempt) advance(); },
+      });
+      const { importText, resetProfile } = game.saves;
+      game.saves.importText = (value) => {
+        const result = importText(value);
+        if (result.ok) rememberJob(null);
+        return result;
+      };
+      game.saves.resetProfile = () => {
+        if (A?.m.resume) clear();
+        rememberJob(null);
+        resetProfile();
+      };
+      return api;
+    },
     next, start, fail, advance,
     cue: null,
     perk: (id) => !!J && J.perk(id),
@@ -278,13 +344,31 @@ export function createStory(game, scene) {
         done: () => start({ title: ODD_JOB.title, blurb: t.tag, giver: 'bar', reward: pay, passed: 'DELIVERED', steps: [{ type: 'drop', at: [t.x, t.z], text: `Deliver the Flamingo Fizz to ${t.tag}`, time: secs, checkpoint: true }] }, true),
       });
     },
+    askCake() {
+      if (A) { hud.toast('ONE JOB AT A TIME', game.places.bark('diner')); return; }
+      if (game.inside?.key !== 'diner') return;
+      game.places.talk({
+        lines: [
+          ['DOT', 'Three tiers for Hazel at the Moonlite. Take the bends like you’re carrying a full cup of coffee.', 'ots', 'point'],
+          ['SKYE', 'I’ll give the icing the scenic route.', 'cu', 'nod'],
+        ],
+        leave: true,
+        done: () => { if (!A) start(CAKE_RUN, true); },
+      });
+    },
     // knocked out or caught mid-job: the fail card comes up once you are back on your feet
-    onDown(why) { if (A) { pendingFail = why; mark.visible = false; } },
+    onDown(why) {
+      if (!A) return;
+      const handle = H(step());
+      if (handle?.down) { handle.down(A); return; }
+      pendingFail = why; mark.visible = false;
+    },
     key(e) {
       if (e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Space') retry();
       else if (e.code === 'Escape') { card.className = ''; game.busy = null; clear(); jobWait = 2; hud.toast('JOB DROPPED', 'IT WILL STILL BE THERE LATER'); }
     },
     update(dt) {
+      if (restorePending && !game.busy && !game.arrivalHold) restoreJob();
       jobWait -= dt;
       J.tick(dt, A);
       if (pendingFail && !game.busy) { const w = pendingFail; pendingFail = null; fail(w); return; }
@@ -308,6 +392,7 @@ export function createStory(game, scene) {
           A.ri++;
           if (A.ri >= A.pts.length) return finish();
           A.t += s.bonus; setMark(A.pts[A.ri]);
+          rememberJob();
           if (s.type === 'route' && A.m.id === 'starlight_toast' && J.P.pageM) J.P.pageM[A.ri - 1].visible = false;
           audio.pickup(); hud.toast(`CHECKPOINT ${A.ri}/${A.pts.length}`, `+${s.bonus} SECONDS`);
         }

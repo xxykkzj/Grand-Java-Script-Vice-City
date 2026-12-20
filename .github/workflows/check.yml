@@ -1,0 +1,35 @@
+name: Build check
+
+# CI-009 (owner, 12-20): one light check on GitHub's machines, never on the owner's PC. It catches what a
+# member's own test run can't see: the merged result fails to build, a file was left out, or the generated
+# string index is stale. Browser tests are not run here; members run their task's tests themselves.
+on:
+  pull_request:
+    branches: [main]
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - name: English string index is current
+        run: node tools/i18n-extract.mjs --check
+      - run: npm run build
+      - name: Node checks (tests/*.mjs)
+        run: for f in tests/*.mjs; do echo "== $f"; node "$f"; done

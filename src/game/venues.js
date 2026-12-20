@@ -14,6 +14,8 @@ import { CAST, BARKS, DINER_MENU, DINER_SIT, JUKEBOX, MOTEL_MENU, MOTEL_WAKE, PR
 import { OY } from './interiors.js';
 import { createSalon } from './salon.js';
 import { BUSY } from './playerState.js';
+import { REPAIR_PRICE } from './tidewell.js';
+import { lifeRoomMenu } from './lifeRooms.js';
 
 const $ = (id) => document.getElementById(id);
 const pickOf = (a, n) => a[((n % a.length) + a.length) % a.length];
@@ -40,8 +42,46 @@ export function createVenues(game) {
     salon,
     diner: {
       title: 'SUNSET STRIP DINER', label: 'ORDER',
-      items: () => DINER_MENU, greet: () => say('diner', n++),
-      pick: (o) => feed(o),
+      items: () => game.story.active ? DINER_MENU : [...DINER_MENU, {
+        id: 'cake_run', name: 'TAKE THE CAKE RUN', note: 'Drive a birthday cake to the Moonlite Motor Inn.',
+      }],
+      greet: () => say('diner', n++),
+      pick(o) {
+        if (o.id !== 'cake_run') return feed(o);
+        api.closeMenu();
+        game.story.askCake();
+        return null;
+      },
+    },
+    twYard: {
+      title: 'TIDEWELL REPAIRS', label: 'ASK',
+      items: () => [{ name: 'HULL REPAIR', note: 'Stop at the berth beside the east ladder.', price: REPAIR_PRICE }],
+      greet: () => 'KIT KEEL: “Bring your boat round. I’ll have a look.”',
+      pick: () => 'AT THE HELM, STOP BY THE EAST LADDER AND CHOOSE REPAIR.',
+    },
+    twMarket: {
+      title: 'TIDEWELL FISH EXCHANGE', label: 'ORDER',
+      items: () => [
+        { id: 'snapper', name: 'QUAYSIDE FISH PLATE', note: 'The morning catch. +25 health.', price: 12, heal: 25 },
+        { id: 'lemonade', name: 'CRUSHED-ICE LEMONADE', note: 'Dot saved the good ice. +10 health.', price: 5, heal: 10 },
+      ],
+      greet: () => 'DOT PIKE: “Going once, going twice… lunch is up!”',
+      pick: feed,
+    },
+    twCourt: {
+      title: 'FIRST LIGHT MOTOR COURT', label: 'REST',
+      items: () => [{ name: 'WAKE AT DAWN', note: 'A short stay and a wake-up call for the market.', tag: '06:06' }],
+      greet: () => 'NELL DIAL: “I’ll ring before the first bid.”',
+      pick() { api.closeMenu(); game.tidewell.wakeAtDawn(); },
+    },
+    twWindow: {
+      title: 'TIDEWELL BURGER WINDOW', label: 'ORDER',
+      items: () => [
+        { id: 'burger', name: 'SHIFT BURGER & FRIES', note: 'Hot off the grill. +30 health.', price: 14, heal: 30 },
+        { id: 'shake', name: 'VANILLA SHAKE', note: 'Thick enough to stand a straw in. +15 health.', price: 7, heal: 15 },
+      ],
+      greet: () => 'ORDER UP! WE SERVE THE EARLY SHIFT AND THE LATE SHIFT.',
+      pick: feed,
     },
     motel: {
       title: 'MOONLITE · ROOM 7', label: 'REST',
@@ -261,7 +301,7 @@ export function createVenues(game) {
   const api = {
     stats, arcade: A, canvas: cv, salon,
     get vest() { return !!save.vest; },
-    menu: (kind) => MENUS[kind] || (game.boats && game.boats.menu(kind)) || (game.homes ? game.homes.menu(kind) : null),
+    menu: (kind) => (game.inside?.lifeDoor && lifeRoomMenu(game, kind)) || MENUS[kind] || (game.boats && game.boats.menu(kind)) || (game.neonYard && game.neonYard.menu(kind)) || (game.homes ? game.homes.menu(kind) : null),
     closeMenu: () => game.places.closeShop(),
     entered(p) {
       sitSeen = null; if (p.room.arcadeScreen) { A.mode = 'attract'; screenT = 0; }
@@ -299,6 +339,7 @@ export function createVenues(game) {
     },
     use(p, u) {
       const k = u.kind || p.key;
+      if (p.lifeDoor) { game.places.openShop(k); return true; }
       if (k === 'escalator') return api.escalator(true);
       if (k === 'boatsales') { game.places.openShop('boatsales'); return true; }
       if (k === 'fitting') { game.places.openShop('boutique'); return true; }

@@ -12,9 +12,11 @@ import { checkBeach, BEACH_ZONES } from '../world/beach.js';
 import { LAMP_BREAK } from '../world/loose.js';
 import { LAMP_GAIN } from '../world/city.js';
 import { CLUB_CROWD } from '../game/story.js';
-import { bedAt, depthAt, islandDist } from '../world/sea.js';
+import { lifeNotice } from '../game/lifeLines.js';
+import { bedAt, depthAt, islandDist, TIDEWELL_LADDERS } from '../world/sea.js';
 import { OY } from '../game/interiors.js';
 import { signal } from '../world/roads.js';
+import { where } from '../world/where.js';
 
 // B-001: opt-in, post-draw recording. No sampling or per-car allocations while stopped.
 // Source hooks label mutations; an absent hook is reported as untagged, never inferred from distance.
@@ -180,6 +182,34 @@ export function installDebug(game, ctx) {
     fwSeek: (t) => fireworks.seek(t),
     fwSchedule: (from = 1, days = 9) => fireworks.schedule(from, days),
     day: (d) => { if (d !== undefined) env.day = d; return env.day; },
+    // Allocate the detailed rosters only on inspection. Count occupied slots
+    // even when one member has finished its path but still belongs to a pair.
+    life() {
+      const { clock, ticks, jumps, skipping } = game.life;
+      const { borrowed, assignments, wet, groups, completed } = peds.routines.snapshot();
+      const roles = {};
+      for (const p of peds.peds) if (p.routine) {
+        const kind = p.routine.group.plan.kind;
+        roles[kind] = (roles[kind] || 0) + 1;
+      }
+      const stops = {};
+      let active = 0, held = 0, served = 0;
+      const plans = traffic.services.snapshot();
+      for (const { id, car, site, held: reserved, completed, skipped, pickups } of plans) {
+        stops[id] = { car, site, held: reserved, completed, skipped, pickups };
+        if (car !== null) active++;
+        if (reserved) held++;
+        served += completed;
+      }
+      // Each dispatch pass checks every plan, including off-duty services.
+      const work = { assignments: skipping ? 0 : assignments, serviceChecks: clock && !skipping ? plans.length : 0 };
+      const notices = clock && {
+        today: lifeNotice(clock.today.id, { wet, closed: clock.hour >= clock.today.end }),
+        tomorrow: lifeNotice(clock.tomorrow.id, { wet }),
+      };
+      return { ticks, jumps, skipping, clock: clock && { ...clock }, notices, wet,
+        borrowed, roles, groups, completed, stops, active, held, served, work };
+    },
     keeperLog: () => game.lantern.keeperLog.entries(),
     counts: () => ({ cars: traffic.count(), carTarget: traffic.target, peds: peds.active, pedTarget: peds.target, animals: animals.count(), ...animals.stats, dog: { ...animals.dog } }),
     interact: () => interact(),
@@ -187,6 +217,7 @@ export function installDebug(game, ctx) {
     sea: () => ({ ...sea.stats(), swim: swim.state(), marine: { ...marine.stats }, sink: { ...sinking.stats }, cam: { x: +camera.position.x.toFixed(1), y: +camera.position.y.toFixed(2), z: +camera.position.z.toFixed(1) } }),
     swim: () => swim.state(),
     breath: (v) => { swim.S.breath = v; return v; },
+    tidewellLadders: () => TIDEWELL_LADDERS.map(l => ({ ...l })),
     seaFn: (x, z) => ({ bed: +bedAt(x, z).toFixed(2), depth: +depthAt(x, z).toFixed(2), d: +islandDist(x, z).toFixed(1) }),
     marineSample: () => marine.sample(),
     marineForce: (s = 5) => marine.force(s),
@@ -231,6 +262,8 @@ export function installDebug(game, ctx) {
     eat: () => eat.state(),
     cherry: () => game.cherry.state(),
     cherryGo: () => { const t = game.L.key.cherryTree; player.pos.set(t.x, 0, t.z - 2.2); player.vel.set(0, 0, 0); player.yaw = 0; return [t.x, t.z]; },
+    neonYard: () => game.neonYard && game.neonYard.state(),
+    neonYardGo: (s) => game.neonYard && game.neonYard.warp(s),
     shot: (a) => {
       game.shotCam = a || null;
       // Traffic runs before the camera system; make a new test view effective before that first tick too.
@@ -301,6 +334,7 @@ export function installDebug(game, ctx) {
     stunts: () => ({ ...stunts.stats, found: stunts.found(), total: stunts.total, scale: stunts.scale, money: game.money, v: game.vehicle && { x: +game.vehicle.x.toFixed(1), y: +game.vehicle.y.toFixed(2), z: +game.vehicle.z.toFixed(1), air: !!game.vehicle.air, hp: Math.round(game.vehicle.hp) } }),
     districts: () => ({ a: districts.showA, b: districts.showB }),
     zone: () => { const f = game.focus(); return zoneName(f.x, f.z); },
+    where: (x, z, options) => where(game, x, z, options),
     nearCount: (r = 150) => { const f = game.focus(); return { cars: vehicles.cars.filter((c) => !c.off && c.ai && Math.hypot(c.x - f.x, c.z - f.z) < r).length, peds: peds.peds.filter((p) => !p.off && Math.hypot(p.x - f.x, p.z - f.z) < r).length, kit: vehicles.cars.filter((c) => !c.off && c.model && c.ai).length }; },
     // ---- the venues (automated checks)
     venue: () => {

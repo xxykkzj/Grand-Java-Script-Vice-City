@@ -23,26 +23,46 @@ import { makeCastNPC, addLook } from './interiors.js';
 import { CAST_ROW, hairPieces } from '../actors/blocky.js';
 import { SUNNY_LINES, SUNNY_LOOK } from './parkLines.js';
 import { ALBUM as SAWGRASS_ALBUM, ALBUM_COMPLETE_REWARD } from './parkAlbum.js';
-import { PALISADE_CHAPTER, palisadeVistas } from './palisadeAlbum.js';
+import { PALISADE_CHAPTER, PHOTO_SPOTS, palisadeVistas } from './palisadeAlbum.js';
+import { TIDEWELL_CHAPTER, TIDEWELL_PHOTO_SPOTS, TIDEWELL_VISTAS, tidewellVistas } from './tidewellAlbum.js';
 import { inPalisade } from '../world/palisade.js';
+import { onTidewell, TIDEWELL_REGION } from '../world/tidewell.js';
 import { parkDefaults } from './saves.js';
 import { localText } from '../i18n/i18n.js';
 import { OUTPOST, SUNNY_AT, TOWER, SLALOM, inPark, onBridge, PARK_ZONES, inIdleZone, RELIC, parkBed } from '../world/park.js';
 
 const SAWGRASS = { pages: SAWGRASS_ALBUM, reward: ALBUM_COMPLETE_REWARD };
-const { pages: PALISADE_ALBUM, reward: PALISADE_REWARD } = PALISADE_CHAPTER;
-const ALBUM = [...SAWGRASS.pages, ...PALISADE_ALBUM];
+// The public quay puts the lift in view from ground level. Keep the TW7 page's
+// ID, place tag and target so saved photos and page callbacks retain their meaning.
+export const tidewellCameraPins = TIDEWELL_PHOTO_SPOTS.map(pin => pin.id === 'gallery'
+  ? { id: pin.id, name: 'West Wall', x: -581, y: 0, z: 403,
+    hint: 'From West Wall, face north-west toward the Lagoon lift.' }
+  : pin);
+const CHAPTERS = {
+  Palisade: { ...PALISADE_CHAPTER, name: 'Palisade Heights', spots: PHOTO_SPOTS, complete: 'PALISADE CHAPTER COMPLETE' },
+  Tidewell: { ...TIDEWELL_CHAPTER, name: TIDEWELL_REGION.name, spots: tidewellCameraPins, complete: 'TIDEWELL CHAPTER COMPLETE' },
+};
+const liftPin = tidewellCameraPins.find(pin => pin.id === 'gallery');
+const liftView = { ...TIDEWELL_VISTAS.find(v => v.spot === liftPin.id), chapter: 'Tidewell', where: liftPin.id, tags: ['view'] };
+const chapterPages = Object.values(CHAPTERS).flatMap(chapter => chapter.pages);
+const ALBUM = [...SAWGRASS.pages, ...chapterPages];
+const spotFor = e => CHAPTERS[e.chapter]?.spots.find(pin => pin.id === e.where);
+const placeFor = e => spotFor(e)?.name || PARK_ZONES[e.where] || e.where || 'anywhere';
+const actionLabel = action => action === 'lift' ? 'TAKEOFF' : (action || 'any').toUpperCase();
 const $ = (id) => document.getElementById(id);
 const WL = -0.6;
 export const ALBUM_KEY = 'neon-coast-album';
 // what the wildlife can be seen doing (actors/parkfauna.js); an entry asking for anything else stays a silhouette
 export const KNOWN = {
-  ...Object.fromEntries(PALISADE_ALBUM.map(e => [e.subject, PALISADE_ALBUM.filter(p => p.subject === e.subject).map(p => p.action)])),
   gator: ['idle', 'basking', 'sliding', 'swim'], spoonbill: ['idle', 'feeding', 'takeoff', 'flying', 'group'], heron: ['idle', 'feeding', 'takeoff', 'flying'],
   pelican: ['flying', 'dive', 'swim', 'idle', 'feeding', 'takeoff'], manatee: ['swim', 'roll', 'idle'], panther: ['silhouette', 'idle'], raccoon: ['idle', 'feeding'],
   // phase 2
   dolphin: ['swim', 'idle', 'leaping'], turtle: ['swim', 'idle'], crab: ['idle', 'group'], ibis: ['feeding', 'idle', 'takeoff', 'flying'], fish: ['leaping', 'swim', 'group'],
 };
+for (const { subject, action } of chapterPages) {
+  const actions = KNOWN[subject] ??= [];
+  if (!actions.includes(action)) actions.push(action);
+}
 // pages that want something more than subject + action + where + when (the animal must carry this tag too): the gator
 // with a heron standing on it, the raccoon in Sunny's hat. When one of these can be had it wins over the plain page.
 export const NEEDS = { gator_heron_ride: 'rider', raccoon_hat: 'hat' };
@@ -222,7 +242,7 @@ export function createPark(game, scene, parkWorld, fauna) {
     player.model.root.visible = false;
     if (kind === 'scope') boost(true);
     overlay(kind === 'scope' ? 'tel' : 'cam');
-    if (kind === 'cam') vf(true, 0, 'FRAME AN ANIMAL IN THE BOX · SPACE TO SNAP');
+    if (kind === 'cam') vf(true, 0, 'FRAME A SUBJECT IN THE BOX · SPACE TO SNAP');
     hud.toast(kind === 'scope' ? 'COIN TELESCOPE · -$1' : 'CAMERA UP', kind === 'scope' ? 'DRAG TO LOOK · WHEEL OR W/S TO ZOOM · SPACE SNAPS · E BACK' : 'DRAG TO LOOK · WHEEL OR W/S TO ZOOM · SPACE SNAPS · B BACK');
     return true;
   }
@@ -277,7 +297,10 @@ export function createPark(game, scene, parkWorld, fauna) {
   function frame() {
     // A snap can follow an aim before the renderer updates the camera (including while paused).
     camera.updateMatrixWorld();
-    const list = [...fauna.sightable(), ...(game.palisadeFauna?.sightable() || []), ...palisadeVistas(game)], when = nowWhen(), cam = camera.position, inBox = [];
+    const when = nowWhen(), cam = camera.position, inBox = [];
+    const list = [...fauna.sightable(), ...(game.palisadeFauna?.sightable() || []), ...palisadeVistas(game),
+      ...(game.tidewell?.fauna?.sightable() || []), ...tidewellVistas(game)];
+    if (Math.hypot(cam.x - liftPin.x, cam.z - liftPin.z) < 2.5 && Math.abs(cam.y - liftPin.y - 1.6) < 2) list.push(liftView);
     const th = Math.tan(camera.fov * PI / 360);
     for (const o of list) {
       _v.set(o.x, o.y, o.z).project(camera);
@@ -287,7 +310,7 @@ export function createPark(game, scene, parkWorld, fauna) {
       if (segBlocked(cam.x, cam.z, o.x, o.z, game.L.solids) && cam.y < 30) continue;
       inBox.push({ ...o, d, apparent });
     }
-    if (!inBox.length) return { any: false, label: 'FRAME AN ANIMAL IN THE BOX', page: null };
+    if (!inBox.length) return { any: false, label: 'FRAME A SUBJECT IN THE BOX', page: null };
     inBox.sort((a, b) => b.apparent - a.apparent);
     let page = null, near = null;
     // (the biggest animal in the frame with a page still to be had wins)
@@ -298,10 +321,11 @@ export function createPark(game, scene, parkWorld, fauna) {
       if (okA && okW && okT) { if (!PK.album[e.id] || !page) { page = { e, o }; if (!PK.album[e.id]) break scan; } }
       else if (!near && !PK.album[e.id]) near = { e, o, okA, okW, okT };
     }
-    const o = inBox[0], name = o.species.toUpperCase();
+    const subject = page || near;
+    const name = subject?.e.action === 'view' ? subject.e.title.toUpperCase() : (subject?.o || inBox[0]).species.toUpperCase();
     if (page && !PK.album[page.e.id]) return { any: true, page, label: 'ALBUM PAGE: ' + page.e.title.toUpperCase() + ' · SPACE!' };
     if (page) return { any: true, page: null, repeat: page, label: `${name} · ALREADY IN THE ALBUM` };
-    if (near) return { any: true, page: null, near, label: `${name} · THE ALBUM WANTS IT ${!near.okA ? String(near.e.action).toUpperCase() : !near.okW ? 'IN THE ' + (PARK_ZONES[near.e.where] || near.e.where).toUpperCase() : 'AT ' + String(near.e.when).toUpperCase()}` };
+    if (near) return { any: true, page: null, near, label: `${name} · THE ALBUM WANTS IT ${!near.okA ? actionLabel(near.e.action) : !near.okW ? 'IN THE ' + placeFor(near.e).toUpperCase() : 'AT ' + String(near.e.when).toUpperCase()}` };
     return { any: true, page: null, label: `${name} · NICE SHOT` };
   }
   // a small snapshot of the frame just drawn (app/loop.js calls game.afterDraw right after rendering)
@@ -335,10 +359,10 @@ export function createPark(game, scene, parkWorld, fauna) {
     }
     hud.toast('NEW ALBUM PAGE: ' + String(e.title).toUpperCase(), [...reward, `${progress()} / ${ALBUM.length}`]);
     audio.pickup();
-    if (progress(SAWGRASS.pages) === SAWGRASS.pages.length) albumComplete();
-    if (progress(PALISADE_ALBUM) === PALISADE_ALBUM.length && !PK.badges.includes(PALISADE_REWARD.badge)) {
-      const prize = grant(PALISADE_REWARD);
-      hud.toast('PALISADE CHAPTER COMPLETE', prize);
+    const chapter = CHAPTERS[e.chapter];
+    if (!chapter && progress(SAWGRASS.pages) === SAWGRASS.pages.length) albumComplete();
+    if (chapter && progress(chapter.pages) === chapter.pages.length && !PK.badges.includes(chapter.reward.badge)) {
+      hud.toast(chapter.complete, grant(chapter.reward));
     }
     game.saves.persistAward(game.money - before);
     if (api.onPage) api.onPage(e);
@@ -403,48 +427,63 @@ export function createPark(game, scene, parkWorld, fauna) {
       case 'spoonbill': case 'ibis': E(92, 52, 20, 13); Ln([[108, 46], [118, 28], [124, 24]], 5); Ln([[124, 24], [146, 32]], 3); E(149, 33, 5, 3); Ln([[86, 64], [84, 94]], 2); Ln([[96, 64], [98, 94]], 2); break;
       case 'heron': E(90, 50, 18, 12); Ln([[104, 44], [112, 30], [104, 18], [114, 12]], 4); Ln([[114, 12], [136, 14]], 3); Ln([[86, 62], [86, 98]], 2); Ln([[94, 62], [96, 98]], 2); break;
       case 'pelican': E(94, 58, 26, 15); E(124, 38, 9, 8); Ln([[130, 38], [160, 46]], 5); Ln([[130, 44], [154, 52]], 6); break;
+      case 'skimmer': E(93, 63, 25, 8); E(119, 58, 10, 6); Ln([[125, 60], [150, 66], [154, 73]], 3); Ln([[99, 61], [81, 37], [53, 27]], 7); break;
       case 'manatee': case 'dolphin': case 'turtle': E(96, 60, 50, 18); E(150, 64, 12, 9); E(38, 60, 14, 10); break;
       case 'panther': E(96, 56, 34, 11); E(140, 44, 11, 9); Ln([[70, 64], [66, 92]], 6); Ln([[84, 64], [86, 92]], 6); Ln([[110, 64], [108, 92]], 6); Ln([[124, 62], [128, 92]], 6); Ln([[62, 52], [38, 60], [28, 78]], 5); break;
       case 'raccoon': E(96, 66, 24, 14); E(126, 58, 11, 10); Ln([[72, 64], [52, 54]], 9); break;
       case 'crab': E(96, 70, 26, 12); E(134, 52, 14, 9, -0.5); Ln([[118, 66], [130, 56]], 5); Ln([[70, 74], [56, 86]], 3); Ln([[78, 78], [68, 92]], 3); Ln([[114, 78], [124, 92]], 3); Ln([[88, 60], [86, 48]], 2); Ln([[102, 60], [104, 48]], 2); break;
+      case 'hermitCrab': E(89, 57, 26, 21, -0.3); E(111, 69, 19, 9); E(136, 57, 11, 7, -0.5); Ln([[120, 69], [134, 59]], 5); Ln([[106, 74], [95, 87]], 3); Ln([[114, 76], [121, 87]], 3); break;
       case 'fish': E(96, 56, 36, 11); Ln([[60, 56], [44, 44]], 5); Ln([[60, 56], [44, 68]], 5); E(124, 54, 3, 3); break;
       default: g.font = '900 54px Trebuchet MS'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('?', 96, 56);
     }
     return c.toDataURL();
   }
   const sil = {};
-  function renderAlbum() {
+  function renderAlbum(revealSelection = false) {
     if (!alEl) return;
     const total = ALBUM.length, have = progress();
     const head = alEl.querySelector('.ah'), grid = alEl.querySelector('.ag'), info = alEl.querySelector('.ai');
     head.textContent = '';
-    const t = document.createElement('b'); t.textContent = 'SAWGRASS KEY + PALISADE PHOTO ALBUM';
+    const t = document.createElement('b'); t.append(localText('ALBUM'));
     const n = document.createElement('span'); n.textContent = `${have} / ${total} PAGES`;
     const fl = document.createElement('span'); fl.className = 'af';
     fl.append(localText(`FILTER: ${PK.filter ? filterLabel(PK.filter) : 'NONE'}`));
     if (PK.filters.length) fl.append(' (F)');
-    const bd = document.createElement('span'); bd.className = 'ab'; bd.textContent = PK.badges.filter((x) => !x.startsWith('outfit:')).map((x) => '★ ' + x.toUpperCase()).join('  ') || 'NO BADGES YET';
+    const bd = document.createElement('span'); bd.className = 'ab';
+    const badges = PK.badges.filter(badge => !badge.startsWith('outfit:'));
+    if (!badges.length) bd.append(localText('NO BADGES YET'));
+    badges.forEach((badge, i) => bd.append(i ? '  ★ ' : '★ ', localText(badge.toUpperCase())));
     head.append(t, n, fl, bd);
+    const scroll = grid.scrollTop;
     grid.textContent = '';
     ALBUM.forEach((e, i) => {
       if (!e) return;
-      const got = PK.album[e.id], card = document.createElement('button'); card.type = 'button'; card.className = 'ac' + (got ? ' got' : '') + (i === alSel ? ' sel' : '');
+      const got = PK.album[e.id], chapter = CHAPTERS[e.chapter];
+      const card = document.createElement('button'); card.type = 'button'; card.className = 'ac' + (got ? ' got' : '') + (i === alSel ? ' sel' : '');
+      card.dataset.page = e.id;
       const im = document.createElement('img'); im.alt = got ? e.title : 'Not photographed yet';
       im.src = got && thumbs[e.id] ? thumbs[e.id] : sil[e.subject] || (sil[e.subject] = silhouette(e.subject));
       if (got) im.style.filter = filterCss(PK.filter);
-      const cap = document.createElement('b'); cap.textContent = (e.chapter ? 'PALISADE / ' : '') + (got ? e.title : '???');
+      const cap = document.createElement('b');
+      if (chapter) cap.append(localText(chapter.name.toUpperCase()), ' / ');
+      cap.append(localText(got ? e.title : '???'));
       const rar = document.createElement('i'); rar.textContent = '★'.repeat(clamp(e.rarity | 0, 1, 3));
       card.append(im, cap, rar);
       card.addEventListener('click', () => { alSel = i; renderAlbum(); });
       grid.appendChild(card);
     });
+    grid.scrollTop = scroll;
+    if (revealSelection) grid.children[alSel]?.scrollIntoView({ block: 'nearest' });
     const e = ALBUM[alSel];
     info.textContent = '';
     if (e) {
       const got = PK.album[e.id], known = KNOWN[e.subject] && KNOWN[e.subject].includes(e.action);
-      const h = document.createElement('b'); h.textContent = (got ? e.title : 'NOT YET PHOTOGRAPHED') + ' · ' + String(e.subject || '?').toUpperCase();
-      const w = document.createElement('span'); w.textContent = `${String(e.action || 'any').toUpperCase()} · ${(PARK_ZONES[e.where] || String(e.where || 'anywhere')).toUpperCase()} · ${String(e.when || 'any').toUpperCase()}`;
-      const hint = document.createElement('p'); hint.textContent = known ? e.hint : 'Not seen on Sawgrass Key yet. Maybe one day.';
+      const h = document.createElement('b');
+      h.append(localText(got ? e.title : 'NOT YET PHOTOGRAPHED'));
+      if (e.action !== 'view') h.append(' · ', localText(e.subject === 'hermitCrab' ? 'HERMIT CRAB' : e.subject.toUpperCase()));
+      const w = document.createElement('span');
+      w.append(localText(actionLabel(e.action)), ' · ', localText(placeFor(e).toUpperCase()), ' · ', localText((e.when || 'any').toUpperCase()));
+      const hint = document.createElement('p'); hint.textContent = known ? (spotFor(e)?.hint || e.hint) : 'Not seen on Sawgrass Key yet. Maybe one day.';
       const note = document.createElement('p'); note.className = 'an'; note.textContent = got ? e.note : '';
       const rw = document.createElement('span'); rw.className = 'ar';
       rw.append(rewardText(e.reward));
@@ -454,7 +493,8 @@ export function createPark(game, scene, parkWorld, fauna) {
   }
   function rewardText(r) {
     if (r?.filter && !r.cash && !r.outfit) return localText(`REWARD: FILTER (${filterLabel(r.filter)})`);
-    const prize = r?.cash ? '$' + r.cash : r?.outfit ? 'OUTFIT (' + r.outfit.toUpperCase() + ')' : r?.badge ? 'BADGE (' + r.badge.toUpperCase() + ')' : '—';
+    if (r?.badge && !r.cash && !r.outfit) return localText(`REWARD: BADGE (${r.badge.toUpperCase()})`);
+    const prize = r?.cash ? '$' + r.cash : r?.outfit ? 'OUTFIT (' + r.outfit.toUpperCase() + ')' : '—';
     return localText(`REWARD: ${prize}`);
   }
   function openAlbum() {
@@ -466,8 +506,10 @@ export function createPark(game, scene, parkWorld, fauna) {
       document.body.appendChild(alEl);
       for (const b of alEl.querySelectorAll('[data-k]')) b.addEventListener('click', (ev) => { ev.stopPropagation(); api.key({ code: b.dataset.k, preventDefault() {} }); });
     }
-    alSel = clamp(alSel, 0, Math.max(0, ALBUM.length - 1));
-    game.busy = BUSY.ALBUM; alEl.hidden = false; renderAlbum(); audio.blip(true);
+    if (onTidewell(player.pos.x, player.pos.z) && ALBUM[alSel].chapter !== 'Tidewell') {
+      alSel = ALBUM.indexOf(TIDEWELL_CHAPTER.pages[0]);
+    }
+    game.busy = BUSY.ALBUM; alEl.hidden = false; renderAlbum(true); audio.blip(true);
     return true;
   }
   function closeAlbum() { if (!alEl || alEl.hidden) return; alEl.hidden = true; game.busy = null; }
@@ -490,7 +532,7 @@ export function createPark(game, scene, parkWorld, fauna) {
     }
     parkWorld.rings.instanceColor.needsUpdate = true;
   }
-  const lastP = { x: 0, z: 0, ok: false };
+  const lastP = { x: 0, z: 0, boat: null };
   function crossed(i, x, z) {
     const g = G[i], fx = Math.sin(g.yaw), fz = Math.cos(g.yaw);
     const a = (lastP.x - g[0]) * fx + (lastP.z - g[1]) * fz, b = (x - g[0]) * fx + (z - g[1]) * fz;
@@ -500,9 +542,15 @@ export function createPark(game, scene, parkWorld, fauna) {
   }
   function slalom(dt) {
     const v = game.vehicle;
-    if (!v || !v.boat) { if (S.slalom) endSlalom(false, 'LEFT THE BOAT'); lastP.ok = false; return; }
+    if (lastP.boat && lastP.boat !== v) {
+      lastP.boat = null;
+      endSlalom(false, 'LEFT THE BOAT');
+    }
+    if (!v?.boat) return;
+    // The hull keeps moving during these views, so an active run needs each simulated tick.
+    if (game.busy && !(S.slalom && (game.busy === BUSY.SCOPE || game.busy === BUSY.ALBUM))) return;
     const x = v.x, z = v.z;
-    if (lastP.ok) {
+    if (lastP.boat) {
       const sl = S.slalom;
       if (!sl) { if (crossed(0, x, z)) { S.slalom = { t: 0, next: 1, missed: 0 }; stats.slaloms++; hud.toast('SAWGRASS SLALOM · GO!', `THROUGH THE RINGS IN ORDER · BEST ${PK.best.slalom ? fmt(PK.best.slalom) : '—'}`); audio.blip(true); paintRings(); } }
       else {
@@ -519,7 +567,7 @@ export function createPark(game, scene, parkWorld, fauna) {
         }
       }
     }
-    lastP.x = x; lastP.z = z; lastP.ok = true;
+    lastP.x = x; lastP.z = z; lastP.boat = v;
     if (S.slalom) { tmEl.hidden = false; tmEl.textContent = `SLALOM ${fmt(S.slalom.t)} · RING ${Math.min(S.slalom.next, NG - 1)} / ${NG - 1}${PK.best.slalom ? ' · BEST ' + fmt(PK.best.slalom) : ''}`; }
   }
   const fmt = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, '0')}`;
@@ -574,7 +622,7 @@ export function createPark(game, scene, parkWorld, fauna) {
     catwalk();
     const up = onCatwalk() || (S.scope && S.scope.kind === 'scope');
     if (up !== viewBoost) boost(up);
-    if (game.started && !game.busy) slalom(dt); else if (game.busy !== BUSY.SCOPE && S.slalom && !game.vehicle) endSlalom(false);
+    if (game.started) slalom(dt);
     if (game.started && S.inPark) { idleZone(dt); relic(); }
   }
   // the relic chest on the bottom of Crystal Springs: dive down to it and it opens (once)
@@ -604,13 +652,16 @@ export function createPark(game, scene, parkWorld, fauna) {
   function key(e) {
     sync();
     if (game.busy === BUSY.ALBUM) {
-      const n = ALBUM.length, cols = 4;
+      const n = ALBUM.length;
       if (e.code === 'Escape' || e.code === 'KeyL' || e.code === 'Backspace') closeAlbum();
       else if (e.code === 'KeyF') cycleFilter();
-      else if (e.code === 'ArrowRight' || e.code === 'KeyD') { alSel = (alSel + 1) % n; renderAlbum(); }
-      else if (e.code === 'ArrowLeft' || e.code === 'KeyA') { alSel = (alSel - 1 + n) % n; renderAlbum(); }
-      else if (e.code === 'ArrowDown' || e.code === 'KeyS') { alSel = Math.min(n - 1, alSel + cols); renderAlbum(); }
-      else if (e.code === 'ArrowUp' || e.code === 'KeyW') { alSel = Math.max(0, alSel - cols); renderAlbum(); }
+      else if (e.code === 'ArrowRight' || e.code === 'KeyD') { alSel = (alSel + 1) % n; renderAlbum(true); }
+      else if (e.code === 'ArrowLeft' || e.code === 'KeyA') { alSel = (alSel - 1 + n) % n; renderAlbum(true); }
+      else if (['ArrowDown', 'KeyS', 'ArrowUp', 'KeyW'].includes(e.code)) {
+        const cols = getComputedStyle(alEl.querySelector('.ag')).gridTemplateColumns.split(' ').length;
+        alSel = clamp(alSel + (e.code === 'ArrowDown' || e.code === 'KeyS' ? cols : -cols), 0, n - 1);
+        renderAlbum(true);
+      }
       return true;
     }
     if (game.busy === BUSY.SCOPE) {
@@ -626,7 +677,7 @@ export function createPark(game, scene, parkWorld, fauna) {
   }
   function hint() {
     if (game.busy === BUSY.SCOPE) return [['Drag / arrows', 'look'], ['Wheel / W S', 'zoom'], ['Space', 'snap'], ['L', 'album'], [S.scope && S.scope.kind === 'cam' ? 'B / Esc' : 'E / Esc', 'lower it']];
-    if (game.busy === BUSY.ALBUM) return [['Arrows', 'pages'], ['F', 'photo filter'], ['L / Esc', 'close']];
+    if (game.busy === BUSY.ALBUM) return [['Arrows', 'pages'], ['F', 'photo filter'], ['L / Esc / Backspace', 'close']];
     if (game.busy || game.vehicle || game.inside) return null;
     if (nearSunny()) return [['E', 'talk to Ranger Sunny'], ['B', 'camera'], ['L', 'album']];
     if (nearScope()) return [['E', 'coin telescope ($1)'], ['B', 'camera'], ['WASD', 'walk the catwalk']];
@@ -635,7 +686,7 @@ export function createPark(game, scene, parkWorld, fauna) {
     return null;
   }
   // The helm can be offshore beyond the district boundary.
-  const cameraActions = () => canCamera() && (game.vehicle?.boat || S.inPark || inPalisade(player.pos.x, player.pos.z, 20));
+  const cameraActions = () => canCamera() && (game.vehicle?.boat || S.inPark || inPalisade(player.pos.x, player.pos.z, 20) || onTidewell(player.pos.x, player.pos.z));
   const parkKeys = () => cameraActions() ? [['B', 'camera'], ['L', 'album']] : [];
   function touchButtons() {
     if (game.busy === BUSY.SCOPE) return [['Space', 'SNAP'], ['KeyW', 'ZOOM +'], ['KeyS', 'ZOOM −'], ['KeyL', 'ALBUM'], ['Escape', 'BACK']];
@@ -650,6 +701,7 @@ export function createPark(game, scene, parkWorld, fauna) {
     if (game.inside) return;
     out.push({ x: OUTPOST.x, z: OUTPOST.z, color: '#ffd166', near: true, sq: true });
     if (S.inPark) out.push({ x: TOWER.x, z: TOWER.z, color: '#ff7a5a', near: true });
+    for (const { x, z } of tidewellCameraPins) out.push({ x, z, color: '#ffe7b0', near: true, sq: true });
     const v = game.vehicle;
     if (v && v.boat && S.inPark) { const i = S.slalom ? Math.min(S.slalom.next, NG - 1) : 0; out.push({ x: G[i][0], z: G[i][1], color: S.slalom ? '#ffe14a' : '#ffffff', near: true, diamond: !!S.slalom }); }
   }

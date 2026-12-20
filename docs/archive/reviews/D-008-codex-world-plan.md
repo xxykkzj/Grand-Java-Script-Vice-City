@@ -6,7 +6,7 @@ The owner chose **B, 4 km × 2.8 km**, as the planning boundary. Open one shore 
 A river brings cargo from the hills. The current keys shelter the harbour. Beyond the last low bridge the water gets rough and the lights run out.
 Keep every existing island, the single tall centre at Solano and the dark gap north of Old Town.
 Give people three ways to know where they are: the skyline, the next change of shoreline and a name small enough to use in a job.
-Phase 1 adds signs and map directions for the walk from Back Bay to Coral Beach. Place names stay in English in both languages. Tide Knot opens in phase 2 as a free walking promenade, with passenger service later.
+Phase 1 adds English street signs and localized map directions for the walk from Back Bay to Coral Beach. Tide Knot opens in phase 2 as a free walking promenade, with passenger service later.
 The atlas proposes **4 regions, 15 districts, 67 neighbourhoods** including 43 on today's map, and 12 landmarks.
 [Field library · 41 precedents](D-008-precedents.md) · [Size comparison](D-008-img/02-scales.jpg) · [Current addresses](D-008-img/03-neighbours.jpg)
 Original survey on local `dcb0af9`. The owner's choices are settled. Lead recommendations and [phase 1 tasks](#board-lines-phase-1) follow §7.
@@ -74,9 +74,9 @@ Keep the other new plots inside their rectangles. Use a 30 m corner bevel for W,
 
 The atlas goes **region → district → neighbourhood → place**. A region groups trips. A district owns a builder or a shared builder handle. A neighbourhood owns a name. A place has an entrance and an action. Example: Crown / Solano Key / Starboard Marina / east rental stand (−785.3,168). Neighbourhood boundaries must survive mesh eviction.
 
-**Naming contract.** Use the English `name` for every place label in both locales, including region, district, neighbourhood, road, water, landmark and stop names. Preserve the surface's casing (SOLANO KEY on signs). Translate instructions, actions and descriptions around the name. Resolve aliases to ids before rendering. Searching 索拉诺岛 returns SOLANO KEY. Chinese text in the tables, drawings and §5 landmark pairs is reference material for search or descriptions only. Keep older mixed-script forms as lookup aliases.
+**Naming contract (owner, 2026-12-20).** This supersedes the English-only UI rule. T-065 carries both display names for each active address, with English in `name` and Chinese in `aliasZh`. Resolve aliases to stable ids before rendering. Use the Chinese name in Chinese directions, HUD labels, mission text and map cards. On the big map put the Chinese name first with the English name in smaller type directly beneath it. The English UI, street signs and shopfronts use the English name, preserving casing for each surface. Searching 索拉诺岛 resolves to Solano Key in either locale and displays 索拉诺岛 in the Chinese UI. Keep older mixed-script forms as lookup aliases.
 
-| Region key | English name | Chinese alias | Membership and bounds |
+| Region key | English name | Chinese name | Membership and bounds |
 |---|---|---|---|
 | Crown | City Crescent | 城湾月牙带 | O K P G W, union of their active footprints and assigned crossings |
 | Reeds | Reed Passage | 芦荡水廊 | S L T B, including the protected marsh water |
@@ -96,7 +96,7 @@ The following table and JSON use [xMin,xMax,zMin,zMax] as inclusive search boxes
 
 ### Districts
 
-| ID | Parent | English name | Chinese alias | x / z (m) | Character and places |
+| ID | Parent | English name | Chinese name | x / z (m) | Character and places |
 |---|---|---|---|---|---|
 | O | Crown | Old Town | 老城区 | -482…303 / -150…253 | Pastel shop streets face the public sand. |
 | K | Crown | Solano Key | 索拉诺岛 | -1080…-480 / -150…239 | The skyline and its working back door. |
@@ -116,7 +116,7 @@ The following table and JSON use [xMin,xMax,zMin,zMax] as inclusive search boxes
 
 ### Neighbourhoods
 
-| ID | Parent | English name | Chinese alias | x / z (m) | Character and places |
+| ID | Parent | English name | Chinese name | x / z (m) | Character and places |
 |---|---|---|---|---|---|
 | O1 | O | Back Bay | 后湾 | -300…300 / -150…-62 | Gardens, motel yards and the long seawall path. |
 | O2 | O | Midtown | 中城区 | -300…300 / -62…4 | Two rows of service alleys behind the lights. |
@@ -281,9 +281,9 @@ Join each neighbourhood's `district` to the district's string key and inherit it
 ### Finding a door
 
 - **Street level.** At the last decision before each crossing show a shape, area name and arrow. A double notch means the city, a reed means the marsh, a curl means the outer sea and a stepped line means upriver. Repeat the same small mark on the *far* kerb. On Back Bay's 591 dark rear-path samples from I-007, start with painted arrows and two pools at the returns to x −100 and 0. Leave the six open parcels open. Reuse poles and the lamp map. Turn an arrow towards the water at the O5 boardwalk mouths.
-- **Map and HUD.** Replace duplicate entries from `bigmap.AREAS` and `LINK_LABELS` with one anchor per id. Preserve English names in standalone labels, compound HUD chips and translated sentence slots. At k < 0.8 show districts, road connections and water. At 0.8–1.6 show the selected address and major areas. Above 1.6 offer all local names with collision rejection, giving objectives, doors and ferry stops priority. Put narrow strips on leader lines. Keep a searchable alias list, click/tap or keyboard focus to see the same card, and pin the reachable entry. Change the HUD after 4 m inside or 0.7 s of stable membership. Debug and jobs resolve immediately.
+- **Map and HUD.** Replace duplicate entries from `bigmap.AREAS` and `LINK_LABELS` with one anchor per id. Apply the naming contract to standalone labels, compound HUD chips and translated sentence slots. Measure both lines of a bilingual map label as one block for collision checks. At k < 0.8 show districts, road connections and water. At 0.8–1.6 show the selected address and major areas. Above 1.6 offer all local names with collision rejection, giving objectives, doors and ferry stops priority. Put narrow strips on leader lines. Keep a searchable alias list, click/tap or keyboard focus to see the same card, and pin the reachable entry. Change the HUD after 4 m inside or 0.7 s of stable membership. Debug and jobs resolve immediately.
 - **Proposed query.** `debug.where(x?,z?,{surface?,phase?,lang?})` defaults to the current actor and active phase. Clamp phase to released content. `lang` can change descriptive text only. Inside a room use its outdoor door. Query the spatial index and apply §3, then choose the nearest enabled landmark anchor by planar metres with stable id as tie-breaker. Include existing landmarks and both anchors for 02. Return distance, compass bearing, nearest accessible door by mode, and build readiness separately. A nearest bearing across water is never a walking route. At phase 2 with 01 active and the actor on the tip, expect `{region:"Crown",district:"old",neighbourhood:"O6",name:"Coral Beach",aliasZh:"珊瑚海滩",place:"Tide Knot",nearest:{id:"01",m:0,bearing:null},surface:"deck",ready:true}`. Probe (40,200) → O7, (272,125) → O8, (−790,211) → K10, (−1004,476) → S6, (494,304) → L1, (−390,53) → O9 on deck and water below. Test ±0.1 m at cuts, exits from interiors, unloaded districts and both languages.
-- **Mission copy.** Store ids and approach modes with the objective. “BACK BAY · FOLLOW THE PINK ARROWS TO CORAL BEACH” / “BACK BAY · 沿粉色箭头前往 CORAL BEACH”. Later, “AUCTION QUAY · GET THE ICE TO FIRST LIGHT BEFORE IT BECOMES WATER” / “AUCTION QUAY · 趁冰还没化，送到 FIRST LIGHT”. Show the district too on first entry or when a name repeats.
+- **Mission copy.** Store ids and approach modes with the objective. “BACK BAY · FOLLOW THE PINK ARROWS TO CORAL BEACH” / “后湾 · 沿粉色箭头前往珊瑚海滩”. Later, “AUCTION QUAY · GET THE ICE TO FIRST LIGHT BEFORE IT BECOMES WATER” / “拍卖码头 · 趁冰还没化，送到晨光里”. Show the district too on first entry or when a name repeats.
 
 ### Phase 1 walk · Back Bay → Coral Beach
 
@@ -368,7 +368,7 @@ Anchor coordinates are for design and map lookup. A view is a proposed camera te
 
 - **World size: B, 4 km × 2.8 km**, as the planning boundary, opened one shore at a time, with a hard stop after phase 2 if a phone tour fails.
 - **Phones: a mid-range phone is the benchmark** (a 2–3-year-old mid-range Android or iPhone). Set its peak memory and longest arrival hold before phase 3.
-- **Place names stay in English in the Chinese version** (for example SOLANO KEY), and only other text is translated. The plan's Chinese names can serve as descriptions or aliases, not as on-screen names.
+- **Place names follow the updated 2026-12-20 naming contract in §3.** The Chinese UI uses Chinese display names and the big map adds smaller English names underneath.
 - **The ring jetty (Tide Knot) opens first as a free walking promenade**; the ferry service comes later.
 
 ## Lead's decisions
@@ -389,7 +389,7 @@ Anchor coordinates are for design and map lookup. A view is a proposed camera te
    - **Depth comes before distance:** D-009, "a living city", runs first.
 
 2. **Target phones:** OnePlus 13 is the main target; **an iPhone 13-class phone is the floor** (A15, 4 GB). Peak memory stays ≤ 512 MiB (provisional 3), which fits that floor. Load to the title is ≤ 8 s on it, and the arrival hold is ≤ 1 s.
-3. **Names stay English on the street.** It's a Miami-style English-speaking city: shopfronts, street signs and place names stay English. Chinese appears only in the UI, the map's labels and the directions, around the English names (T-068 already does this). The owner's real problem is **legibility**: "I can't find the fireworks or weapons shop." That's **T-075**.
+3. **Names stay English on the street.** Shopfronts and street signs use English. The Chinese UI uses Chinese place names, with a smaller English line on the big map, as specified in §3 and T-068. Finding the fireworks and toy blaster shop is **T-075**.
 4. **Tide Knot opens first as a free promenade.** Yes.
 
 ## Board lines (phase 1)
@@ -398,10 +398,10 @@ Paste these six cells per row. The board's trailing Notes cell can stay empty. D
 
 | ID | task | owner | status | branch | files |
 |---|---|---|---|---|---|
-| T-065 | Prepare the §3 phase 1 address data for T-054 with stable ids, English names, aliases, bounds and map anchors. Check parent links and counts. | codex (sol) | todo | — | src/world/addresses.js, tests/addressdata.mjs |
+| T-065 | Prepare the §3 phase 1 address data for T-054 with stable ids, English and Chinese display names, aliases, bounds and map anchors. Check both names for active ids, parent links and counts. | codex (sol) | todo | — | src/world/addresses.js, tests/addressdata.mjs |
 | T-066 | Bind T-065 to REGION after T-039 and T-054. Resolve §3 masks, cuts and deck versus water without loading meshes or changing the display. | codex (astra) | blocked | — | src/world/region.js, src/world/addressZones.js, tests/addressbounds.mjs |
 | T-067 | Expose `debug.where()` after T-066. Test §3 probes, door fallback, both languages and T-039 readiness before and after detail builds. | codex (sol) | blocked | — | src/app/debug.js, src/world/where.js, tests/wheretest.py |
-| T-068 | After T-065, keep English place tokens in Chinese labels, compound text and directions. Test live language changes and preserve English names in interpolated slots. | codex (sol) | blocked | — | src/i18n/i18n.js, src/i18n/zh.js, tests/i18ntest.py |
+| T-068 | After T-065, apply the owner's revised 2026-12-20 naming contract in §3. Use Chinese names in directions, HUD labels, mission text and map cards, with smaller English under Chinese on the big map. Keep physical signs and shopfronts English. Test live language changes with an objective and card open. | codex (sol) | blocked | — | src/i18n/i18n.js, src/i18n/zh.js, tests/i18ntest.py |
 | T-069 | After T-066 and T-068, draw active map anchors once per id, correct K9/K10 and check zoom priority and overlap on phone and desktop. | codex (sol) | blocked | — | src/ui/bigmap.js, tests/bigmaptest.py |
 | T-070 | After T-069, add alias search and reachable map cards for keyboard and touch. Pin both ends of the §3 walk and translate the directions. | codex (sol) | blocked | — | src/ui/bigmap.js, src/i18n/zh.js, src/i18n/strings.en.json, tests/bigmaptest.py |
 | T-071 | After T-067 and T-068, use the resolved name on the HUD with §3 hysteresis. Check boundary jitter against immediate debug results. | codex (sol) | blocked | — | src/ui/hud.js, tests/zonehud.py |

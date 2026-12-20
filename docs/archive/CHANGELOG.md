@@ -2,6 +2,82 @@
 
 `date · id · what · where`. Details are in the linked handoff or review; the full history is in git.
 
+- 2026-12-20 · T-097 · Full district teardown: shadow and quality unregister/rebind; lap-two heap growth halved · PR #177
+- 2026-12-20 · HC6 · Halcyon acceptance: halcyontest, permanent strait cameras, waterfront docs · PR #176
+- 2026-12-20 · HC5 · Halcyon strait: reclaimed banks, nav and maps, assembled waterfront (codex, gpt-6.2-sol and gpt-6.3-astra) · PR #175
+- 2026-12-20 · T-020c · Chinese for Otis's Neon Yard · PR #174
+- 2026-12-20 · T-041 · Far districts disposed after 120 s with pinning; rebuilt and re-packed on return · PR #173
+- 2026-12-20 · HC2 · Halcyon models: six envelopes, corner lights, quay and cheek-wall kit · PR #172
+- 2026-12-20 · A10 · Otis's Neon Yard: breaker rows of retired signs, a repairable OPEN 25 HRS, custom home neon · PR #171
+- 2026-12-20 · R-007 · Lessons from 12-20: less CI, fewer tests, protect the critical path (for the lead) · PR #113
+- 2026-12-20 · T-040 · Static vertex packing 36 to 20 bytes and CPU release; about 25 MB less geometry after a tour · PR #170
+- 2026-12-20 · HC1 · Halcyon plan frozen: banks, cuts, lots, paths, clearances · PR #169
+- 2026-12-20 · T-096 · Every GPS prompt in Chinese: whole-phrase turns, continue, fly, arrival · PR #168
+- 2026-12-20 · T-095 · Tidewell's ground no longer goes black at night: glass colour was fed in as glare (NaN) · PR #167
+- 2026-12-20 · LC13 · Street draws within D-009's +4 limit: shop-sign batches culled by view and distance · PR #166
+- 2026-12-20 · LC12 · Sunburst's evening clerk walks to the 21:10 bus after closing · PR #165
+- 2026-12-20 · LC15 · Sunburst's room inside its memory cap: shared vertices, a smaller sign atlas · PR #164
+- 2026-12-20 · LC10 · Living city acceptance: the lifewalk test, 100 % Chinese, feature map, cost gate · PR #163
+- 2026-12-20 · LC11 · Tidewell's opening hours drive live offers, map stars and GPS; rain moves the market · PR #162
+- 2026-12-20 · T-020c · Chinese for the 12-21 night merges: cruise, interiors, boat schedules, map · PR #161
+- 2026-12-20 · T-094 · Map title moves clear of the toolbar instead of vanishing on small screens · PR #160
+- 2026-12-20 · T-092 · Back Bay walk arrows: the central-return arrow visible at noon, a west cue for the walk back · PR #159
+- 2026-12-20 · T-093 · Drive GPS goes round the marina office: the missing quay link · PR #158
+- 2026-12-20 · LC9 · Tidewell joins the city week: counters, ferry runs, rain sites, job eligibility · PR #157
+- 2026-12-20 · TW18 · Tidewell's shared labels get their own keys; badges translated one by one · PR #156
+- 2026-12-20 · TW15 · Tidewell landing coverage: buses both ways, falls, old saves, the full story route · PR #155
+- 2026-12-20 · T-074 · The Back Bay walk test: both ways, noon and 22:00, both languages · PR #154
+- 2026-12-20 · LC8 · Boats on the city clock: timed departures, blocked retries, evening return · PR #153
+- 2026-12-20 · T-084 · No bridge lift with a tank on the leaf, for every lift source · PR #152
+- 2026-12-20 · TW16 · Tidewell market lamps marked movable for the spur, all within reach of a pool · PR #151
+- 2026-12-20 · T-070 · Map search by name and alias, reachable cards, both ends of the Back Bay walk · PR #150
+- 2026-12-20 · T-032 · The fireworks cruise: two lit boats, $20 from Driftwood Pier, holding for the fireworks · PR #149
+- 2026-12-20 · LC7 · Three interiors wired: bus, clerk and delivery, open hours, visible hand-offs · PR #148
+- 2026-12-20 · T-091 · Return traffic on Lantern Causeway: ramp out of the through lane, rails keep a bus's speed · PR #147
+- 2026-12-20 · TW14 · Lagoon horn: the test now reads the state after the bridge's first update; game unchanged · PR #146
+- 2026-12-20 · T-052 · The long way round with a cake: courier job Old Town to Moonlite, sliding tier · PR #145
+- 2026-12-20 · TW12 · Tidewell acceptance: Chinese, README and tests/README, audit against TW1, milestone run 339/340 · PR #144
+- 2026-12-20 · T-069 · Big map: one anchor per id, K9 and K10 fixed, zoom priority, two-line names · PR #143
+- 2026-12-20 · T-071 · Place names on the HUD with hysteresis, in the player's language · PR #142
+- 2026-12-20 · T-031 · Every boat glows at night; a second loan hull keeps its nav lights · PR #141
+- 2026-12-20 · LC5 · One life tick before traffic; no duplicates on pause, skip or reload; debug.life() · PR #140
+- 2026-12-20 · TW13 · Tidewell back inside TW1's performance budget; TW5's routes checked against the live island · PR #139
+- 2026-12-20 · A11 · Lantern Causeway dressing: pull-outs, buoys, lit signs, detail under the leaves · PR #138
+- 2026-12-20 · TW10 · Tidewell's camera, album and maps: 12 pages, five pins, two-line names in Chinese · PR #137
+- 2026-12-20 · TW11 · Tidewell's story: TW4's three jobs, cast and lines wired; retry and reload resume · PR #136
+- 2026-12-20 · LC6 · Road services: deliveries, buses, taxis, patrols · PR #135
+- 2026-12-20 · T-067 · debug.where(): district, street, place and entrance in both languages · PR #134
+- 2026-12-20 · TW9 · Tidewell's town comes alive: counters, repair, food, wake-up, seats, wildlife lifecycle · PR #133
+- 2026-12-20 · LC3 · Room kits (Sunburst, Spin Wash, Mirabel) and a reversible open/closed sign, in the model lab · PR #132
+- 2026-12-20 · T-073 · Back Bay returns, crossing pairs and beach signs · PR #131
+- 2026-12-20 · A7 · Boat light strips for every boat type and a two-deck harbour cruise boat · PR #130
+- 2026-12-20 · T-068 · The Chinese UI uses Chinese place names; one language contract · PR #129
+- 2026-12-20 · TW8 · Tidewell goes live: activated through REGION, both landings, Lagoon and swim exits · PR #127
+- 2026-12-20 · LC2 · City routines: dawn lap, shift changes, queues, chats, night pairs · PR #128
+- 2026-12-20 · T-086 · The Driftwood jump pays the same at any frame rate · PR #126
+- 2026-12-20 · LC4 · Life lines: seven notices and three activities by id, wet and closed variants · PR #125
+- 2026-12-20 · TW5 · Boat routes clear of Tidewell; the ferry out of 0 m water · PR #124
+- 2026-12-20 · T-025 · Palisade stunts, the Drive-In and course markers · PR #112
+- 2026-12-20 · TW4 · Tidewell story kit, data only, with Chinese lines · PR #111
+- 2026-12-20 · T-072 · Wayfinding models: double-notch arrow and destination panel · PR #123
+- 2026-12-20 · TW6 · Tidewell town assembled off-line · PR #119
+- 2026-12-20 · CI-006 · Go easy on the owner's PC: at most 2 browser tests at once (dispatcher) · PR #118
+- 2026-12-20 · T-066 · Address data bound to REGION · PR #117
+- 2026-12-20 · T-083 · The Marigold keeps continuity through the return hour · PR #116
+- 2026-12-20 · TW3 · Tidewell fauna models: skimmer and hermit crab rigs, pelican reused · PR #115
+- 2026-12-20 · T-075 · Shopfront legibility: lit signs, map icons, nearest-shop GPS · PR #114
+- 2026-12-20 · LC1 · City week clock and life sites (D-009 wave 0) · PR #109
+- 2026-12-20 · T-085 · Slalom keeps timing with the camera open · PR #101
+- 2026-12-20 · TW2 · Tidewell production models + model lab preview · PR #107
+- 2026-12-20 · T-081 · Continue without a world keeps jobs and grants once; restored boats clear a waiting rental · PR #104
+- 2026-12-20 · T-054 · District kit + REGION registry, shared silhouette fade · PR #103
+- 2026-12-20 · D-010 · The archipelago: Rainback and the sheltered keys (provisional) · PR #108
+- 2026-12-20 · D-009 · A living city: design with provisional decisions, LC1-LC10 · PR #106
+- 2026-12-20 · CI-005 · Chinese may lag English by up to 20 % (owner) · PR #105
+- 2026-12-20 · T-082 · The brand on the map; old waypoints renamed on Continue · PR #100
+- 2026-12-20 · T-060 · Scale low spots: 2.2 m doors, raised canopies, the bungalow moved · PR #95
+- 2026-12-20 · T-087 · CI checks: bridgetest required again, lantern and park flakes fixed, Node checks · PR #102
+- 2026-12-20 · TW1 · Tidewell frame: REGION entry, polygon, distance, anchors, budgets; no activation · PR #110
 - 2026-12-20 · CI-004 · Targeted CI: PRs run only what they touch; full suite nightly or with `full-ci` · PR #99
 - 2026-12-20 · T-059 · The courier at 1.80 m, scale standard in AGENTS.md · PR #91
 - 2026-12-20 · T-061 · Old town fixes: seawall break-through, Driftwood rail, Starlight stops, lights · PR #92

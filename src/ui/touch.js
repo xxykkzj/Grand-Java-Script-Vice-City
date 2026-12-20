@@ -127,13 +127,15 @@ export function createTouch(game) {
     if (b === BUSY.ARCADE) return game.venues.touchButtons();
     if (b === BUSY.RIDE) return game.pier.touchButtons();
     { const pt = game.park && game.park.touchButtons(); if (pt) return pt; }
+    { const dt = game.palisade && game.palisade.touchButtons(); if (dt) return dt; }
     if (b) return [];
     // weapons (game/combat.js): FIRE, a firework BANG (DROP behind a vehicle) and SWAP, all with auto-aim
     const wb = game.combat ? game.combat.touchButtons() : [];
     { const bb = game.boats && game.boats.touchButtons(); if (bb) return v?.boat ? [...bb, ...game.park.extraButtons()] : bb; }
     if (v) {
-      if (v.kind === 'car') return [['Space', 'DRIFT'], ['KeyE', 'EXIT'], ['KeyS', 'BRAKE'], ...(game.lantern.canHonk() ? [['KeyB', 'HORN']] : []), ...wb];
-      if (v.kind === 'bike') return [['KeyS', 'BRAKE'], ['KeyE', 'GET OFF'], ...wb];
+      const watchE = game.palisade && game.palisade.canWatch;
+      if (v.kind === 'car') return [['Space', 'DRIFT'], ['KeyE', watchE ? 'WATCH' : 'EXIT'], ['KeyS', 'BRAKE'], ...(game.lantern.canHonk() ? [['KeyB', 'HORN']] : []), ...wb];
+      if (v.kind === 'bike') return [['KeyS', 'BRAKE'], ['KeyE', watchE ? 'WATCH' : 'GET OFF'], ...wb];
       if (v.kind === 'tank') return [['KeyF', 'FIRE'], ['KeyE', 'EXIT']];
       return [['Space', 'UP'], ['KeyC', 'DOWN'], ['KeyE', v.y - (v.floor || 0) > 0.6 ? 'LAND' : 'EXIT']];
     }
@@ -151,6 +153,8 @@ export function createTouch(game) {
     const n = vehicles.nearest(player.pos), pu = game.pier && game.pier.nearUse(), jump = player.vault?.label || 'JUMP';
     if (pu) return [...wb.slice(0, 1), ['Space', jump], ['KeyE', pu.label], ...fb, ...wb.slice(1)];
     if (game.cherry && game.cherry.canPick()) return [...wb.slice(0, 1), ['Space', jump], ['KeyE', 'PICK'], ...fb, ...wb.slice(1)];
+    { const nyE = game.neonYard && game.neonYard.touchLabel(); if (nyE) return [...wb.slice(0, 1), ['Space', jump], ['KeyE', nyE], ...fb, ...wb.slice(1)]; }
+    if (game.palisade && game.palisade.canWatch) return [...wb.slice(0, 1), ['Space', jump], ['KeyE', 'WATCH'], ...fb, ...wb.slice(1)];
     // armed: FIRE is the big button; in Sawgrass Key, the camera and the album
     return [...wb.slice(0, 1), ['Space', jump], ...(n ? [['KeyE', n.ai ? 'TAKE' : n.kind === 'bike' ? 'RIDE' : 'ENTER']] : []), ...fb, ...wb.slice(1), ...(game.park ? game.park.extraButtons() : [])];
   }

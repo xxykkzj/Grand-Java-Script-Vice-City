@@ -18,8 +18,10 @@ import { createGlow } from './glow.js';
 import { footprint, onLand } from './layout.js';
 import { wetDeckMaterial } from './wetDeck.js';
 import { LANTERN, LANTERN_KEY, LANTERN_LADDERS, LINKS, BASCULE_MAX_LIFT, BASCULE_STUNT_MIN, BASCULE_RAMP_MAX, pointAt, profileY, linkHit, linkDist, linkWet, bridgeStop } from './links.js';
+import { TIDEWELL } from './tidewell.js';
 import { createKeeperLog } from '../ui/keeperLog.js';
 import * as LM from './lanternModels.js';
+import * as LMD from './lanternModelsDressing.js';
 
 const LIFT_T = 6, WARN_T = 2.5, HOLD_T = 5, HORN_T = 8, BOAT_RANGE = 70;
 const GATE_T = 1.1, GATE_UP = 1.40;      // barrier arm lowering/raising time (s) and upright angle (~80 deg)
@@ -52,24 +54,31 @@ function dissolve(mat, fade, far) {
 }
 
 // The deck extends beyond the island lamp maps. Bake the same radial falloff at 1 m per texel,
-// with one channel for the common amber colour. Fill between posts and across the special spans.
-function deckLights(C, materials) {
+// with one channel for the common amber colour. Fill between posts, across special spans and onto pull-outs.
+function deckLights(C, materials, extraPools = []) {
   const pools = [], radius = 16, strength = 0.7;
   const { x0, x1, z0, z1 } = C.box, w = x1 - x0, h = z1 - z0;
   const data = new Uint8Array(w * h);
-  for (let s = 12; s < C.len + 10; s += 20) {
-    const p = pointAt(C, s), cx = p.x - x0, cz = p.z - z0;
-    pools.push([p.x, p.z, radius, strength]);
-    for (let z = Math.floor(cz - radius); z < cz + radius; z++) {
-      for (let x = Math.floor(cx - radius); x < cx + radius; x++) {
-        const d = Math.hypot(x + 0.5 - cx, z + 0.5 - cz) / radius;
+  const stamp = (wx, wz, r, str) => {
+    const cx = wx - x0, cz = wz - z0;
+    pools.push([wx, wz, r, str]);
+    for (let z = Math.floor(cz - r); z < cz + r; z++) {
+      if (z < 0 || z >= h) continue;
+      for (let x = Math.floor(cx - r); x < cx + r; x++) {
+        if (x < 0 || x >= w) continue;
+        const d = Math.hypot(x + 0.5 - cx, z + 0.5 - cz) / r;
         if (d >= 1) continue;
         const k = d < 0.45 ? 1 - 0.58 * d / 0.45 : 0.42 * (1 - d) / 0.55;
         const i = z * w + x;
-        data[i] = Math.min(255, data[i] + Math.round(255 * strength * k));
+        data[i] = Math.min(255, data[i] + Math.round(255 * str * k));
       }
     }
+  };
+  for (let s = 12; s < C.len + 10; s += 20) {
+    const p = pointAt(C, s);
+    stamp(p.x, p.z, radius, strength);
   }
+  for (const [wx, wz, r, str] of extraPools) stamp(wx, wz, r, str);
   const tex = new THREE.DataTexture(data, w, h, THREE.RedFormat);
   tex.magFilter = tex.minFilter = THREE.LinearFilter;
   tex.needsUpdate = true;
@@ -91,6 +100,23 @@ function deckLights(C, materials) {
   return pools;
 }
 
+// Keep raised bascule leaves readable at dusk and night (I-006 #7): retro-reflective boost on
+// high-chroma hazard chevrons/edge bands plus a gentle fill on the structural steelwork (+0 calls).
+function leafNightGlow(mat) {
+  const prev = mat.onBeforeCompile;
+  mat.onBeforeCompile = (sh, renderer) => {
+    prev.call(mat, sh, renderer);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `
+      if (uNight > 0.001) {
+        float hi = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b));
+        float lo = min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b));
+        float reflectK = smoothstep(0.28, 0.52, hi - lo);
+        outgoingLight += diffuseColor.rgb * (0.14 + 0.92 * reflectK) * uNight;
+      }
+      #include <opaque_fragment>`);
+  };
+}
+
 export function buildLantern(scene, L) {
   let game = null;                       // (attach() hands it over once the boats and the cars exist)
   const group = new THREE.Group(); group.name = 'lantern';
@@ -98,7 +124,7 @@ export function buildLantern(scene, L) {
   const C = LANTERN, stats = { pieces: 0, tris: 0, lamps: 0 };
   const chunkOf = (s) => (s < C.bascules[0].s ? 0 : s < C.bascules[1].s ? 1 : 2);
   const chunks = [0, 1, 2].map(() => ({ S: [], N: [] }));
-  const glows = [];
+  const glows = [], signFaces = [], extraPools = [];
   // place a piece's geometry (local frame) at (x, y, z) turned by yaw, in chunk k
   const place = (piece, x, y, z, yaw, k) => {
     stats.pieces++;
@@ -109,6 +135,7 @@ export function buildLantern(scene, L) {
     }
     const c = Math.cos(yaw), sn = Math.sin(yaw);
     for (const gw of piece.glows || []) glows.push([x + gw[0] * c + gw[2] * sn, y + gw[1], z - gw[0] * sn + gw[2] * c, gw[3], gw[4], gw[5] || 0]);
+    for (const sf of piece.signs || []) signFaces.push({ ...sf, wx: x, wy: y, wz: z, wyaw: yaw });
     for (const cl of piece.colliders || []) {
       const pts = [[cl.x0, cl.z0], [cl.x1, cl.z0], [cl.x1, cl.z1], [cl.x0, cl.z1]].map(([lx, lz]) => [x + lx * c + lz * sn, z - lx * sn + lz * c]);
       L.solids.push({ x0: Math.min(...pts.map((p) => p[0])), x1: Math.max(...pts.map((p) => p[0])), z0: Math.min(...pts.map((p) => p[1])), z1: Math.max(...pts.map((p) => p[1])), h: y + cl.h, lantern: true });
@@ -118,7 +145,9 @@ export function buildLantern(scene, L) {
   const yawOf = (p) => Math.atan2(p.ux, p.uz);
 
   // ---- the deck: plain runs between the special spans, split at the bends
-  const cuts = [...C.arches.map((a) => [a.s0, a.s1]), ...C.bascules.map((b) => [b.s0, b.s1])].sort((a, b) => a[0] - b[0]);
+  const [east, west] = TIDEWELL.stations.joins;
+  const spans = [...C.arches.map((a) => [a.s0, a.s1]), ...C.bascules.map((b) => [b.s0, b.s1])];
+  const cuts = [...spans, [east, west]].sort((a, b) => a[0] - b[0]);
   const runs = [];
   let s0 = 0;
   for (const [a, b] of cuts) { runs.push([s0, a]); s0 = b; }
@@ -127,7 +156,7 @@ export function buildLantern(scene, L) {
     const lo = Math.max(a, g.s0), hi = Math.min(b, g.s0 + g.len);
     if (hi - lo < 0.5) continue;
     const m = (lo + hi) / 2, p = pointAt(C, m);
-    place(LM.deckSegment(1, hi - lo + 0.02), p.x, 0, p.z, yawOf(p), chunkOf(m));
+    place(LM.deckSegment(1, hi - lo + (hi === east || lo === west ? 0 : 0.02)), p.x, 0, p.z, yawOf(p), chunkOf(m));
   }
   for (let i = 1; i < C.pts.length - 1; i++) {
     const s = C.vs[i];
@@ -214,7 +243,9 @@ export function buildLantern(scene, L) {
   {
     let side = 1;
     for (let s = 12; s < C.len - 8; s += 40) {
-      if (cuts.some(([a, b]) => s > a - 8 && s < b + 8) || C.vs.some((v) => Math.abs(v - s) < 12)) continue;
+      if (spans.some(([a, b]) => s > a - 8 && s < b + 8) || C.vs.some((v) => Math.abs(v - s) < 12)) continue;
+      // Count removed posts so every surviving lamp stays on its original side.
+      if (s > east && s < west) { side = -side; continue; }
       const p = pointAt(C, s), lx = p.x - p.uz * side * (C.hw + 0.2), lz = p.z + p.ux * side * (C.hw + 0.2);
       // the lamp's arm (+X) points across the deck, at the road
       place(LM.lampPost(1), lx, 0, lz, Math.atan2(side * p.ux, side * p.uz), chunkOf(s));
@@ -222,6 +253,80 @@ export function buildLantern(scene, L) {
       stats.lamps++; side = -side;
     }
   }
+  // ---- A11 dressing along the 1 km from Lantern Arch to Lagoon Bascule (clear of Tidewell's landing)
+  // Pull-out bays cantilevered outside the parapet: Bait & Brew kiosk, Driftwood Fishing Bay, Bayview Tackle.
+  const pullouts = [
+    { s: 472, side:  1, kind: 'kiosk',   seed: 1, title: 'ARCHWAY BAIT & BREW',     sub: 'COLD DRINKS · FRESH TACKLE' },
+    { s: 732, side: -1, kind: 'fishing', seed: 2, title: 'DRIFTWOOD FISHING BAY',   sub: 'CAST LINES · NO WAKE ZONE' },
+    { s: 862, side:  1, kind: 'kiosk',   seed: 2, title: 'BAYVIEW TACKLE & COFFEE', sub: 'OPEN LATE · SUNSET OVERLOOK' },
+  ];
+  for (const po of pullouts) {
+    const p = pointAt(C, po.s), edge = C.hw + 0.54;
+    const bx = p.x - p.uz * po.side * edge, bz = p.z + p.ux * po.side * edge;
+    const yaw = Math.atan2(po.side * p.ux, po.side * p.uz);
+    const piece = po.kind === 'fishing'
+      ? LMD.fishingPullout(po.seed, { title: po.title, sub: po.sub })
+      : LMD.kioskPullout(po.seed, { title: po.title, sub: po.sub });
+    place(piece, bx, 0, bz, yaw, chunkOf(po.s));
+    const px = p.x - p.uz * po.side * (edge + 3.1), pz = p.z + p.ux * po.side * (edge + 3.1);
+    extraPools.push([px, pz, 14, 0.78]);
+    footprint('causeway pullout', px, pz, 2.2);
+  }
+  // Lit cantilevered English destination signs + backlit mile markers (all clear of lamps, ladders, and Tidewell).
+  const roadSigns = [
+    { s: 426,  side:  1, accent: '#18f0ff', west: ['DRIFTWOOD BASCULE 220 M', 'TIDEWELL KEY 580 M'],     east: ['LANTERN ARCH AHEAD', 'LANTERN KEY DINER'] },
+    { s: 588,  side: -1, accent: '#ffe152', west: ['DRIFTWOOD BASCULE', 'HORN [B] TO CALL BRIDGE'],      east: ['LANTERN ARCH 300 M', 'PALISADE HEIGHTS'] },
+    { s: 706,  side:  1, accent: '#18f0ff', west: ['TIDEWELL KEY 300 M', 'SAWGRASS KEY 770 M'],          east: ['DRIFTWOOD BASCULE', 'HORN [B] TO CALL BRIDGE'] },
+    { s: 958,  side: -1, accent: '#1ec4b8', west: ['TIDEWELL KEY AHEAD', 'HARBOUR & MARKET'],            east: ['DRIFTWOOD BASCULE 310 M', 'LANTERN KEY 770 M'] },
+    { s: 1300, side:  1, accent: '#8dff5a', west: ['LAGOON BASCULE AHEAD', 'SAWGRASS KEY PARK'],         east: ['TIDEWELL KEY AHEAD', 'LANTERN CAUSEWAY'] },
+  ];
+  roadSigns.forEach((sd, i) => {
+    const p = pointAt(C, sd.s), sx = p.x - p.uz * sd.side * (C.hw + 0.36), sz = p.z + p.ux * sd.side * (C.hw + 0.36);
+    const yaw = Math.atan2(sd.side * p.ux, sd.side * p.uz);
+    // side = +1 aligns local +Z westward (front -Z faces westbound); side = -1 rotates by PI.
+    const piece = LMD.causewaySign(i + 1, {
+      accent: sd.accent,
+      frontTitle: sd.side > 0 ? sd.west[0] : sd.east[0],
+      frontSub:   sd.side > 0 ? sd.west[1] : sd.east[1],
+      backTitle:  sd.side > 0 ? sd.east[0] : sd.west[0],
+      backSub:    sd.side > 0 ? sd.east[1] : sd.west[1],
+    });
+    place(piece, sx, 0, sz, yaw, chunkOf(sd.s));
+    footprint('causeway sign', sx, sz, 0.16);
+  });
+  const mileMarkers = [
+    { s: 516, side: -1, title: 'MILE 1 · CAUSEWAY', sub: 'KEY 0.3 KM · SAWGRASS 1.0 KM' },
+    { s: 758, side:  1, title: 'MILE 2 · CAUSEWAY', sub: 'TIDEWELL 0.2 KM · KEY 0.6 KM' },
+    { s: 912, side: -1, title: 'MILE 3 · CAUSEWAY', sub: 'TIDEWELL 0.1 KM · PARK 0.6 KM' },
+  ];
+  mileMarkers.forEach((mk, i) => {
+    const p = pointAt(C, mk.s), mx = p.x - p.uz * mk.side * (C.hw + 0.36), mz = p.z + p.ux * mk.side * (C.hw + 0.36);
+    place(LMD.mileMarker(i + 1, mk), mx, 0, mz, Math.atan2(mk.side * p.ux, mk.side * p.uz), chunkOf(mk.s));
+    footprint('causeway marker', mx, mz, 0.15);
+  });
+  // Coastal channel & hazard marker buoys flanking the arch, bascule fairways and open spans.
+  const archS = C.arches[0].s, driftS = C.bascules[0].s, lagoonS = C.bascules[1].s;
+  const buoys = [
+    // Lantern Arch navigable channel gate (48 m wide fairway)
+    [archS - 24,  38, 'green'], [archS + 24,  38, 'red'],
+    [archS - 24, -38, 'green'], [archS + 24, -38, 'red'],
+    // East open span (Arch -> Driftwood)
+    [435, -28, 'amber'], [480, -28, 'red'], [515,  28, 'green'], [565, -28, 'amber'], [575,  28, 'red'],
+    // Driftwood Bascule fairway (44 m wide clear lane for Marigold & boats)
+    [driftS - 22,  36, 'green'], [driftS + 22,  36, 'red'],
+    [driftS - 22, -36, 'green'], [driftS + 22, -36, 'red'],
+    [driftS - 22, -72, 'green'], [driftS + 22, -72, 'red'],
+    // West open span (Driftwood -> Tidewell east shore)
+    [710,  28, 'green'], [760,  28, 'amber'], [835, -28, 'red'], [915, -28, 'green'], [925,  28, 'amber'], [965, -28, 'amber'],
+    // Lagoon Bascule channel gate (clear of Tidewell's landing and the Lagoon approach bend)
+    [lagoonS - 22,  38, 'green'], [lagoonS + 22,  38, 'red'],
+    [lagoonS - 22, -46, 'green'], [lagoonS + 28, -56, 'red'],
+  ];
+  buoys.forEach(([s, lat, kind], i) => {
+    const p = pointAt(C, s), bx = p.x - p.uz * lat, bz = p.z + p.ux * lat;
+    place(LMD.markerBuoy(i + 1, kind), bx, TIDEWELL.waterY, bz, yawOf(p), chunkOf(s));
+  });
+
   // ---- Lantern Key: the islet, the diner, the lookout
   let logSpot;
   {
@@ -240,7 +345,8 @@ export function buildLantern(scene, L) {
 
   // ---- the meshes
   const solidMat = wetDeckMaterial('lantern', null);   // wet in the rain like the streets (world/wetDeck.js)
-  const poolLamps = deckLights(C, [solidMat, leafMat]);
+  const poolLamps = deckLights(C, [solidMat, leafMat], extraPools);
+  leafNightGlow(leafMat);
   const neonMat = new THREE.MeshBasicMaterial({ vertexColors: true });
   for (const ch of chunks) {
     for (const [list, mat] of [[ch.S, solidMat], [ch.N, neonMat]]) {
@@ -251,6 +357,11 @@ export function buildLantern(scene, L) {
       stats.tris += g.attributes.position.count / 3;
       group.add(new THREE.Mesh(g, mat));
     }
+  }
+  const signBatch = LMD.causewaySignMesh(signFaces);
+  if (signBatch) {
+    stats.tris += signBatch.mesh.geometry.attributes.position.count / 3;
+    group.add(signBatch.mesh);
   }
   let barsDirty = false;
   let barSolidMesh = null, barNeonMesh = null;
@@ -283,7 +394,9 @@ export function buildLantern(scene, L) {
   glow.commit();
   const silFade = { value: 0 };
   let transition;
-  for (const mat of [solidMat, leafMat, neonMat, glow.points.material]) dissolve(mat, silFade, false);
+  const dissolveMats = [solidMat, leafMat, neonMat, glow.points.material];
+  if (signBatch) dissolveMats.push(signBatch.material);
+  for (const mat of dissolveMats) dissolve(mat, silFade, false);
 
   function updateSignal(b, angle) {
     const s = b.signal, go = angle >= BASCULE_STUNT_MIN && angle <= BASCULE_RAMP_MAX;
@@ -304,7 +417,10 @@ export function buildLantern(scene, L) {
     silBoxes.push([p.x - h, p.x + h, p.z - h, p.z + h, 1.4, '#cfc4b6', 0, y - 1.2]);
   }
   for (const b of C.bascules) for (const sz of [-1, 1]) { const p = pointAt(C, b.s + sz * (b.gap / 2 + 2)); silBoxes.push([p.x - 9, p.x + 9, p.z - 1.5, p.z + 1.5, 14, '#efe6da', 0, 0]); }
-  for (let s = 12; s < C.len - 8; s += 40) { const p = pointAt(C, s); silBoxes.push([p.x - 0.5, p.x + 0.5, p.z - 0.5, p.z + 0.5, 0.8, '#fff2c0', 1, 6]); }
+  for (let s = 12; s < C.len - 8; s += 40) {
+    if (s > east && s < west) continue;
+    const p = pointAt(C, s); silBoxes.push([p.x - 0.5, p.x + 0.5, p.z - 0.5, p.z + 0.5, 0.8, '#fff2c0', 1, 6]);
+  }
   { const K = LANTERN_KEY; silBoxes.push([K.x - K.rx * 0.8, K.x + K.rx * 0.8, K.z - K.rz * 0.8, K.z + K.rz * 0.8, 0.6, '#c9b48a', 0, -0.4], [K.diner.x - 4, K.diner.x + 4, K.diner.z - 6, K.diner.z + 6, 4.6, '#f3e1c7', 1, 0]); }
 
   // ---- the drawbridges
@@ -340,11 +456,14 @@ export function buildLantern(scene, L) {
     if (v) return !v.boat && !v.sink && v.y > -0.3 && v.y < 5 && betweenGates(b, v.x, v.z);
     return p.y > -0.3 && betweenGates(b, p.x, p.z);
   };
-  // the deck between the barriers is clear of cars and of you
+  // All lift requests wait here for the deck between the barriers to clear.
   const clearOf = (b) => {
     if (game) {
       // A swimmer beside a pier is within the traffic buffer but below the deck.
       if (!game.vehicle && playerOnDeck(b)) return false;
+      // The tank is stored separately from the car pool, even when parked.
+      const tank = game.vehicles.tank;
+      if (tank && !tank.off && !tank.sink && tank.y > -0.3 && betweenGates(b, tank.x, tank.z)) return false;
       for (const c of game.vehicles.cars) {
         if (c.off || c.sink) continue;
         // A driver can pull right up to the gate, still six metres short of the hinge.
