@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { timeU, fogU, FOG_PARS } from '../core/util.js';
 import { HX, HZ, KEY } from './layout.js';
-import { WAVE_GLSL, waveU, PARK_RECT } from './waves.js';
+import { HALCYON_SHORE_GLSL, WAVE_GLSL, waveU, PARK_RECT } from './waves.js';
 
 export function createSky(scene) {
   const C = () => ({ value: new THREE.Color() });
@@ -138,6 +138,7 @@ export function createOcean(scene) {
       const float HZ_ = ${HZ.toFixed(1)}, HX_ = ${HX.toFixed(1)};
       uniform float uTime, uFoam;
       ${FOG_PARS}
+      ${HALCYON_SHORE_GLSL}
       varying vec3 vW; varying vec2 vG;
       float hh(vec2 q){ return fract(sin(dot(q, vec2(127.1, 311.7))) * 43758.5453); }
       float vnz(vec2 q){ vec2 i = floor(q), f = fract(q); f = f * f * (3.0 - 2.0 * f);
@@ -155,6 +156,7 @@ export function createOcean(scene) {
       }
       void main(){
         vec2 p = vW.xz;
+        if (halcyonDry(p)) discard;
         #ifdef SPRING_HOLE
           if (length(p - uSpr.xy) < uSpr.z) discard;
         #endif
@@ -213,7 +215,7 @@ export function createOcean(scene) {
           // up the waterline and back, and foam round the pier posts. The beach (south of the old town) starts
           // its waterline 5 m out where the sand slips under; the seawalls start at the wall.
           float wb = smoothstep(HZ_ - 40.0, HZ_, p.y) * (1.0 - smoothstep(HX_ + 2.0, HX_ + 12.0, abs(p.x)));
-          float sd = min(dist - 5.0 * wb, distK);
+          float sd = halcyonShore(p, dist - 5.0 * wb, distK);
           foam = 0.0;
           if (sd < 40.0) {
             float lace = vnz(p * 1.15 + vec2(t * 0.25, -t * 0.18)), lace2 = vnz(p * 3.1 + vec2(-t * 0.4, t * 0.3));
@@ -232,8 +234,9 @@ export function createOcean(scene) {
           float lit = clamp(dot(uShallow, vec3(0.333)) * 1.6 + 0.12, 0.1, 1.0);
           col = mix(col, mix(uSky, vec3(1.0), 0.6) * lit, clamp(foam, 0.0, 1.0) * 0.85);
         } else {
-          foam = smoothstep(0.55, 1.0, sin(dist * 0.8 - t * 1.6 + n * 1.5) * 0.5 + 0.5) * smoothstep(16.0, 0.0, dist);
-          foam += smoothstep(1.6, 0.0, dist) + pEdge * 0.3;
+          float distShore = halcyonShore(p, dist, 1.0e10);
+          foam = smoothstep(0.55, 1.0, sin(distShore * 0.8 - t * 1.6 + n * 1.5) * 0.5 + 0.5) * smoothstep(16.0, 0.0, distShore);
+          foam += smoothstep(1.6, 0.0, distShore) + pEdge * 0.3;
           col = mix(col, vec3(1.0), clamp(foam, 0.0, 1.0) * 0.55);
         }
         float fogF = smoothstep(uFogNear, uFogFar, length(cameraPosition - vW));

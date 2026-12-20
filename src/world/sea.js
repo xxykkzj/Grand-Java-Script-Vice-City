@@ -6,11 +6,13 @@
 //   reef flat out to ~125 m from the island, then the bed drops away into the dark
 //   swimmers are nudged back by a "strong current" past SAFE_D metres from the island
 import * as THREE from 'three';
-import { clamp } from '../core/util.js';
-import { HX, HZ, PIER, CAUSEWAY, KEY, MPIER } from './layout.js';
+import { box, clamp, merge } from '../core/util.js';
+import { HX, HZ, PIER, CAUSEWAY, KEY, MPIER, HALCYON_COPING } from './layout.js';
+import { HALCYON, halcyonShoreDistance, onHalcyon } from './halcyon.js';
+import { halcyonShore } from './waves.js';
 import { DRIFTWOOD_LADDERS } from './driftwood.js';
 export { LADDER_GAP } from './driftwood.js';
-import { CHANNEL_X0, CHANNEL_X1, inChannelX } from './causewaySpan.js';
+import { CHANNEL_X0, CHANNEL_X1, inChannelX, spanY } from './causewaySpan.js';
 import { APIER } from './pier.js';
 import { BW_BOXES, BW_EXTENT, parkBed, parkRectDist, inParkGrid, onBridge, BRIDGE, PARK, SPRING_ROCKS, PARK_DOCK, inSpring } from './park.js';
 import { PALISADE, VIADUCT, VIADUCT_CH, JETTY, JETTY_LADDERS, inViaductChannel, onJetty, headlandSD, palisadeBed, inPalisadeGrid, palisadeRectDist } from './palisade.js';
@@ -30,18 +32,23 @@ const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t 
 const KCX = (KEY.x0 + KEY.x1) / 2, KHX = (KEY.x1 - KEY.x0) / 2, KHZ = (KEY.z1 - KEY.z0) / 2;
 const rectDist = (x, z, hx, hz) => { const qx = Math.abs(x) - hx, qz = Math.abs(z) - hz; return Math.hypot(Math.max(qx, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qz), 0); };
 // (Sawgrass Key counts with its whole rectangle: the shelf, the current and the sea life treat the park as an island)
-export function islandDist(x, z) {
-  const d = Math.min(rectDist(x, z, HX, HZ), rectDist(x - KCX, z, KHX, KHZ), parkRectDist(x, z), palisadeRectDist(x, z));
+function coastDist(x, z, surface) {
+  const town = rectDist(x, z, HX, HZ), key = rectDist(x - KCX, z, KHX, KHZ);
+  const d = Math.min(surface ? halcyonShore(x, z, town, key) : Math.min(town, key), parkRectDist(x, z), palisadeRectDist(x, z));
   // Skip the polygon outside its possible reach on the large water grids.
   const b = T.rect;
   return x < b.x0 - d || x > b.x1 + d || z < b.z0 - d || z > b.z1 + d
     ? d : Math.min(d, tidewellSD(x, z));
 }
+export const islandDist = (x, z) => coastDist(x, z, true);
 // the nearest point on dry land (any island), for currents that push swimmers home
 export function nearestLand(x, z) {
   const a = rectDist(x, z, HX, HZ), b = rectDist(x - KCX, z, KHX, KHZ), c = parkRectDist(x, z), d = palisadeRectDist(x, z);
   const m = Math.min(a, b, c, d), q = {};
-  if (tidewellSD(x, z, q) < m) return [q.x, q.z];
+  const fill = halcyonShoreDistance(x, z, q);
+  const shore = [q.x, q.z];
+  if (tidewellSD(x, z, q) < Math.min(m, fill)) return [q.x, q.z];
+  if (fill < m) return shore;
   if (m === d) return [clamp(x, PALISADE.x0, PALISADE.x1), clamp(z, PALISADE.z0, PALISADE.z1)];
   if (m === c) return [clamp(x, PARK.x0, PARK.x1), clamp(z, PARK.z0, PARK.z1)];
   return a <= b ? [clamp(x, -HX, HX), clamp(z, -HZ, HZ)] : [clamp(x, KEY.x0, KEY.x1), clamp(z, KEY.z0, KEY.z1)];
@@ -73,7 +80,9 @@ function mouthBed(x, z, bed) {
 }
 
 export function bedAt(x, z) {
-  const distance = islandDist(x, z);
+  // Reclamation adds a retaining wall above the original shelf. The strait's
+  // bed and the draft below the crown still use the surveyed pre-fill coast.
+  const distance = coastDist(x, z, false);
   if (distance <= 0 && onTidewell(x, z)) return T.groundY;
   const d = Math.max(0, distance);
   // The mainland beach profile must end before the vertical east quay.
@@ -98,6 +107,7 @@ export const onDeck = (x, z) => onBridge(x, z, 0.2) || onJetty(x, z) || (x > PD.
 export function depthAt(x, z) {
   if (Math.abs(x) <= HX && Math.abs(z) <= HZ) return 0;
   if (x >= KEY.x0 && x <= KEY.x1 && z >= KEY.z0 && z <= KEY.z1) return 0;
+  if (onHalcyon(x, z)) return 0;
   const C = CAUSEWAY;
   if (x < -HX && x > C.x0 - 2 && z > C.z0 - 1 && z < C.z1 + 1 && !inChannelX(x)) return 0;   // (the sea runs under the arched span)
   if (x > HX && x < VIADUCT.x1 + 2 && z > VIADUCT.z0 - 1 && z < VIADUCT.z1 + 1 && !inViaductChannel(x)) return 0; // (boat arch under Lumina East Viaduct)
@@ -135,6 +145,53 @@ export function nearLadder(x, z, reach = 2.2) {
 export const RIPRAP = 1.35;
 const OLD = RIPRAP - 0.2, QUAY = RIPRAP + 0.2;
 
+const marineBanks = HALCYON.banks.map((bank, i) => {
+  const [north, face, south, step, back] = bank.edges;
+  const legacyX = bank.shoreX + bank.dir * (i ? OLD : QUAY);
+  const fenderX = i ? CHANNEL_X1 : CHANNEL_X0;
+  const z0 = HALCYON.deck.z0 - 0.5, z1 = HALCYON.deck.z1 + 0.5;
+  const join = e => {
+    const end = e.a0 === bank.shoreX ? e.a1 : e.a0;
+    return { ...e, a0: Math.min(legacyX, end), a1: Math.max(legacyX, end) };
+  };
+  const acrossFender = (fixed, nz) => ({ alongX: true, fixed, nz, nx: 0,
+    a0: Math.min(face.fixed, fenderX), a1: Math.max(face.fixed, fenderX) });
+  const edges = [
+    { ...face, fixed: legacyX, a0: -HZ, a1: north.fixed },
+    join(north), { ...face, a1: z0 }, acrossFender(z0, -1),
+    { ...face, fixed: fenderX, a0: z0, a1: z1 }, acrossFender(z1, 1),
+    { ...face, a0: z1 }, south, step, join(back),
+    { ...face, fixed: legacyX, a0: back.fixed, a1: HZ },
+  ];
+  return { bank, legacyX, fenderX, z0, z1, edges };
+});
+
+// In the strip the seawall, fill and fenders form one outline. Projecting
+// against three overlapping boxes here would leave seams across the turns.
+function pushHalcyon(p, r, b) {
+  const { bank, legacyX, fenderX, z0, z1, edges } = b;
+  let hit = false;
+  for (let i = 0; i < 4; i++) {
+    let x, z, nx, nz, best = Infinity;
+    for (const e of edges) {
+      const a = clamp(e.alongX ? p.x : p.z, e.a0, e.a1);
+      const px = e.alongX ? a : e.fixed, pz = e.alongX ? e.fixed : a;
+      const d2 = (p.x - px) ** 2 + (p.z - pz) ** 2;
+      if (d2 < best) { best = d2; x = px; z = pz; nx = e.nx; nz = e.nz; }
+    }
+    const d = Math.sqrt(best);
+    const inside = (p.x - legacyX) * bank.dir <= 0 || onHalcyon(p.x, p.z) ||
+      (p.z >= z0 && p.z <= z1 && (p.x - fenderX) * bank.dir < 0);
+    if (!inside && d >= r - 1e-7) break;
+    // Use the radial normal at a corner. A second projection can be needed
+    // where a concave return is also within the circle.
+    const sd = inside ? -d : d;
+    if (d > 1e-7) { nx = (p.x - x) / sd; nz = (p.z - z) / sd; }
+    p.x = x + nx * r; p.z = z + nz * r; hit = true;
+  }
+  return hit;
+}
+
 // Push a swimmer or hull out of walls, rocks, piers and causeways. Returns true when it moved.
 export function pushFromSolids(p, r, feetY = -2) {
   let hit = false;
@@ -144,8 +201,14 @@ export function pushFromSolids(p, r, feetY = -2) {
     if (m === l) p.x = x0 - r; else if (m === rt) p.x = x1 + r; else if (m === n) p.z = z0 - r; else p.z = z1 + r;
     hit = true;
   };
-  out(-HX - OLD, HX + OLD, -HZ - OLD, HZ);
-  out(KEY.x0 - QUAY, KEY.x1 + QUAY, KEY.z0 - QUAY, KEY.z1 + QUAY);
+  const [west, east] = marineBanks;
+  const cut = p.z > west.bank.main.z0 - r && p.z < west.bank.shoulder.z1 + r;
+  const byWest = cut && p.x > west.legacyX - r && p.x < west.fenderX + r;
+  const byEast = cut && p.x < east.legacyX + r && p.x > east.fenderX - r;
+  if (byWest) hit = pushHalcyon(p, r, west);
+  else out(KEY.x0 - QUAY, KEY.x1 + QUAY, KEY.z0 - QUAY, KEY.z1 + QUAY);
+  if (byEast) hit = pushHalcyon(p, r, east) || hit;
+  else out(-HX - OLD, HX + OLD, -HZ - OLD, HZ);
   // The beach groynes widen beyond the rails. Leave the sloping beach open between them.
   if (p.z > 78 - r && Math.abs(p.x) > HX - 3 - r) {
     // Alongside the island, projecting onto the inner edge would put us back inside land.
@@ -156,9 +219,6 @@ export function pushFromSolids(p, r, feetY = -2) {
   if (feetY < -0.25) { out(PD.x0 - 0.1, PD.x1 + 0.1, PD.z0 - 0.1, PD.z1 + 0.1); out(PIER.x0 - 0.15, PIER.x1 + 0.15, PIER.z0 - 1, PIER.z1 + 0.2); out(MPIER.x0 - 0.15, MPIER.x1 + 0.15, MPIER.z0 - 1, MPIER.z1 + 0.2); out(APIER.x0 - 0.15, APIER.x1 + 0.15, HZ - 1, APIER.z1 + 0.2); }
   // Sawgrass Key's boardwalk: its posts and deck stand in the marsh, solid for swimmers and boats
   if (feetY < 0.4 && p.x > BW_EXTENT.x0 - 3 && p.x < BW_EXTENT.x1 + 3 && p.z > BW_EXTENT.z0 - 3 && p.z < BW_EXTENT.z1 + 3) for (const b of BW_BOXES) out(b[0], b[1], b[2], b[3]);
-  const C = CAUSEWAY;
-  // the causeway, except under the arched span's crown: the channel between its piers' fenders is open water
-  out(C.x0, CHANNEL_X0, C.z0 - 0.5, C.z1 + 0.5); out(CHANNEL_X1, -HX, C.z0 - 0.5, C.z1 + 0.5);
   // Lumina East Viaduct approaches (40 m boat channel under the arch stays open water)
   out(HX, VIADUCT_CH.x0, VIADUCT.z0 - 0.5, VIADUCT.z1 + 0.5); out(VIADUCT_CH.x1, PALISADE.x0, VIADUCT.z0 - 0.5, VIADUCT.z1 + 0.5);
   // South Cove Jetty pilings (below deck)
@@ -199,9 +259,45 @@ export function pushFromSolids(p, r, feetY = -2) {
   return hit;
 }
 
-// ---- the sand shelf where the beach runs into the sea: dry-ish sand that sinks below the surface.
-// Returned as a vertex-coloured, non-indexed geometry (position, normal, color) to be merged into the city
-// mesh, so it costs no extra draw call. It sits 2 cm under the real bed so the seabed shader wins underwater.
+function halcyonGroundGeometry() {
+  const pos = [], col = [], bottom = HALCYON.wallBottomY;
+  const stone = new THREE.Color('#bcaeaa'), pavement = new THREE.Color('#c9bfba');
+  const quad = (a, b, c, d, color, flip) => {
+    for (const p of flip ? [a, c, b, b, c, d] : [a, b, c, b, d, c]) {
+      pos.push(...p); col.push(color.r, color.g, color.b);
+    }
+  };
+  const face = (e, a, b, topA, topB) => {
+    const point = (s, y) => e.alongX ? [s, y, e.fixed] : [e.fixed, y, s];
+    quad(point(a, bottom), point(b, bottom), point(a, topA), point(b, topB), stone,
+      e.alongX ? e.nz < 0 : e.nx > 0);
+  };
+  for (const bank of HALCYON.banks) {
+    for (const { x0, x1, z0, z1 } of bank.slabs) {
+      const y = HALCYON.groundY;
+      quad([x0, y, z0], [x0, y, z1], [x1, y, z0], [x1, y, z1], pavement, false);
+    }
+    for (const e of bank.edges) face(e, e.a0, e.a1, HALCYON.groundY, HALCYON.groundY);
+    // Follow the underside of the rise. The roadway and its piers are still
+    // the bridge batch, so there is no overlapping road surface.
+    for (const e of bank.cheeks) for (let a = e.a0; a < e.a1; a += 2) {
+      const b = Math.min(e.a1, a + 2);
+      face(e, a, b, Math.max(bottom, spanY(a, e.fixed) - 0.3), Math.max(bottom, spanY(b, e.fixed) - 0.3));
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  return merge([g, ...HALCYON_COPING.map(({ x0, x1, z0, z1, y0, h, rail }) => {
+    const y = Math.max(y0, HALCYON.groundY);
+    return box(x1 - x0, h - y, z1 - z0, (x0 + x1) / 2, (y + h) / 2, (z0 + z1) / 2,
+      rail ? '#6d6772' : '#ddd1c8');
+  })]);
+}
+
+// Static coastal ground is merged into the city body, including the dry fill.
+// The beach shelf sits 2 cm under the bed so the seabed shader wins underwater.
 export function shelfGeometry() {
   const xs = [], zs = [HZ, HZ + 2.5, HZ + 5, HZ + 7.5, HZ + 10, HZ + 14];
   for (let x = -HX - 12; x <= HX + 12.01; x += 10) xs.push(x);
@@ -223,5 +319,5 @@ export function shelfGeometry() {
   g.setIndex(idx);
   g.computeVertexNormals();
   g = g.toNonIndexed();
-  return g;
+  return merge([g, halcyonGroundGeometry()]);
 }

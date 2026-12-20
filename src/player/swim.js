@@ -11,7 +11,8 @@
 // mapping these names, nothing more.
 import { clamp, damp, angleDelta, PI, reducedMotion, timeU } from '../core/util.js';
 import { waveAt } from '../world/waves.js';
-import { HZ, HX, PIER, KEY, MPIER, CAUSEWAY, APIER, onLand, onRoad } from '../world/layout.js';
+import { HZ, HX, PIER, KEY, MPIER, CAUSEWAY, APIER, HALCYON_COPING, onLand, onRoad } from '../world/layout.js';
+import { HALCYON } from '../world/halcyon.js';
 import { onTidewell } from '../world/tidewell.js';
 import { onLinkLand, lanternShelter, lanternLadderAt, clearSwimmer } from '../world/links.js';
 import { WL, FLOAT_Y, WADE_MAX, SAFE_D, LIMIT_D, bedAt, depthAt, islandDist, onDeck, pushFromSolids, nearLadder, nearestLand } from '../world/sea.js';
@@ -27,7 +28,7 @@ const HIP = 0.96;                  // rig units above the feet
 // Describe their two coping strips and central rail here, keeping world placement
 // read-only. Kit bays use the actual placed bounds from waterfrontBuilder.
 function traversalWorld(game) {
-  const { L, player: P } = game, edges = [];
+  const { L, player: P } = game, edges = [...HALCYON_COPING];
   function wall(alongX, fixed, a0, a1, top = 0.99, half = 0.725, railHalf = 0.045, railTop = 1.85) {
     if (a1 <= a0) return;
     const part = (lo, hi, h, rail = false) => edges.push(alongX
@@ -35,13 +36,14 @@ function traversalWorld(game) {
       : { x0: fixed + lo, x1: fixed + hi, z0: a0, z1: a1, h, y0: rail ? top : -3, shore: true, rail });
     part(-half, -railHalf, top); part(railHalf, half, top); part(-railHalf, railHalf, railTop, true);
   }
+  const [west, east] = HALCYON.banks;
   const runs = [
     [false, HX - 0.2, -HZ - 0.4, 78, 'old'],
-    [false, -HX + 0.2, -HZ - 0.4, CAUSEWAY.z0 - 0.3, 'old'],
-    [false, -HX + 0.2, CAUSEWAY.z1 + 0.3, 78, 'old'],
+    [false, east.cut.fixed, -HZ - 0.4, east.cut.a0, 'old'],
+    [false, east.cut.fixed, east.cut.a1, 78, 'old'],
     [true, -HZ + 0.2, -HX - 0.4, HX + 0.4, 'old'],
-    [false, KEY.x1 + 0.2, KEY.z0, CAUSEWAY.z0 - 0.3, 'key'],
-    [false, KEY.x1 + 0.2, CAUSEWAY.z1 + 0.3, KEY.z1, 'key'],
+    [false, west.cut.fixed, KEY.z0, west.cut.a0, 'key'],
+    [false, west.cut.fixed, west.cut.a1, KEY.z1, 'key'],
     [false, KEY.x0 - 0.2, KEY.z0, KEY.z1, 'key'],
     [true, KEY.z0 - 0.2, KEY.x0, KEY.x1, 'key'],
     [true, KEY.z1 + 0.2, KEY.x0, BRIDGE.x - BRIDGE.w / 2 - 0.3, 'key'],
