@@ -6,11 +6,11 @@ import { keyZone } from './key.js';
 import { PARK, BRIDGE, parkZoneName } from './park.js';
 import { PALISADE, palisadeZoneName } from './palisade.js';
 import { LINKS, linkDist, linkZoneName } from './links.js';
-import * as THREE from 'three';
 import { VIEW, beatU } from '../core/util.js';
 import { progressive } from '../app/progressive.js';
 import { archiveBatch, rebuildBatch, waitFor, staticPack } from './staticPack.js';
-import { shadowStatic } from './shadows.js';
+import { quality } from '../core/quality.js';
+import { bindHalcyonBatches } from './halcyonWorld.js';
 import { navGrid } from '../game/nav.js';
 import { timed } from '../app/boot.js';
 import { planModels } from './detail.js';
@@ -50,7 +50,16 @@ export async function registerDistricts({ scene, L, renderer, ocean, town, key }
   const trestle = rectDist({ x0: BRIDGE.x - 6, x1: BRIDGE.x + 6, z0: BRIDGE.z0, z1: BRIDGE.z1 });
   function sliced(steps) {
     const world = steps.next().value;
-    return { world, steps };
+    // Park vegetation subscribes during a later slice, after registration.
+    function* detail() {
+      const next = () => steps.next();
+      for (;;) {
+        const step = quality.scoped(world.group, next);
+        if (step.done) return step.value;
+        yield step.value;
+      }
+    }
+    return { world, steps: detail() };
   }
   const ctx = {
     scene, L, renderer, ocean, sliced,
@@ -108,6 +117,10 @@ function silhouettes(horizon, entries) {
 }
 
 function updateEntry(e, x, z) {
+  if (e.fitShadows && e.group.parent && quality.high) {
+    e.fitShadows();
+    e.fitShadows = null;
+  }
   const { show, hide, start, end } = e.region.cull;
   const distance = e.group.parent ? e.dist(x, z) / VIEW.far : Infinity;
   e.on = distance < (e.on ? hide : show);
@@ -142,43 +155,47 @@ function owners(game) {
     }
   };
   game.scene.traverse(visit);
-  for (const e of game.districts.entries) if (!e.group.parent) e.group.traverse(visit);
+  for (const e of game.districts.entries) if (!e.group.parent) {
+    e.group.traverse(visit);
+    for (const child of e.cold?.children || []) child.traverse(visit);
+  }
   return counts;
 }
 
 function retire(game, e) {
-  const { group } = e, refs = owners(game);
+  const { group } = e;
+  // Before the first High pass the original bridge callback still has these
+  // mesh handles queued. Never join the same set of tile indices twice.
+  e.refit ||= group.children.some(o => o.userData.waterfront && o.userData.shadowTiles);
+  game.shadows.unregister(group);
+  quality.unregister(group);
+  e.fitShadows = null;
+  const refs = owners(game);
   const last = r => {
     const n = refs.get(r) - 1;
     refs.set(r, n);
     return n === 0;
   };
-  const batches = [], maps = [], tiles = [], materials = new Set();
-  if (e.name === 'tidewell') {
-    // Keep the registered floor and solids. The builder owns only these
-    // drawables once the local wildlife has left.
-    for (const mesh of group.children) {
-      if (mesh.isBatchedMesh || mesh.isInstancedMesh) mesh.dispose();
-      if (!mesh.isBatchedMesh) mesh.geometry.dispose();
-      if (last(mesh.material)) {
-        mesh.material.tidePools?.dispose();
-        mesh.material.dispose();
-      }
-    }
-    group.clear();
-    e.lighting = null;
-  }
+  const batches = [], maps = [], materials = new Set();
   group.traverse(mesh => {
     const g = mesh.geometry, m = mesh.material;
-    if (!mesh.isMesh || mesh.isInstancedMesh || mesh.isBatchedMesh || mesh.isSkinnedMesh ||
+    // Replaying Tidewell's builder permanently registers another wet material
+    // with the environment light. Both draw paths have immutable vertices.
+    // Keep the batch ranges / quay transforms and reuse the original uniforms.
+    const tide = m?.tidePools;
+    if (!mesh.isMesh || (!tide && (mesh.isInstancedMesh || mesh.isBatchedMesh)) || mesh.isSkinnedMesh ||
         !mesh.layers.isEnabled(0) || !m || Array.isArray(m) || mesh === e.overlap) return;
     // The bridge signals write the colour stream even with the deck hidden.
-    const fixed = mesh.userData.shadowStatic === true || mesh.userData.waterfront ||
+    const fixed = tide || mesh.userData.shadowStatic === true || mesh.userData.waterfront ||
       (e.name === 'lantern' && mesh.parent === group && !m.isMeshBasicMaterial) ||
       (['park', 'palisade'].includes(e.name) && mesh.parent === group && g.attributes.position.count > 3000);
     if (fixed && refs.get(g) === 1) {
       batches.push({ mesh, batch: archiveBatch(g) });
-      for (const tile of mesh.userData.shadowTiles || []) tiles.push(tile);
+      // The landing's render callbacks close over the original geometry.
+      if (mesh.userData.waterfront?.district === 'old') {
+        delete mesh.onBeforeRender;
+        delete mesh.onAfterRender;
+      }
       mesh.geometry = null;
       mesh.castShadow = false;
       g.dispose();
@@ -193,42 +210,27 @@ function retire(game, e) {
       t.image = null;
     }
   });
-  for (const tile of tiles) {
-    tile.removeFromParent();
-    tile.geometry.dispose();
-    if (last(tile.material)) materials.add(tile.material);
+  for (const m of materials) {
+    m.tidePools?.dispose();
+    m.dispose();
   }
-  game.shadows.stats.tiles -= tiles.length;
-  for (const { mesh } of batches) if (mesh.userData.shadowTiles) {
-    delete mesh.userData.shadowTiles;
-    delete mesh.userData.shadowProxied;
-    mesh.castShadow = false;
-    shadowStatic(mesh);
-  }
-  for (const m of materials) m.dispose();
   group.removeFromParent();
   group.visible = e.on = false;
   e.fade.value = 1;
   e.sil.visible = true;
   if (e.overlap) e.overlap.visible = false;
-  e.cold = { batches, maps };
+  // Game systems retain the registration group. Leave that handle empty,
+  // then reconnect its actors and mesh slots in the original sibling order.
+  e.cold = { batches, maps, children: group.children.slice() };
+  group.clear();
   e.farSince = null;
 }
 
 function* rebuild(game, e) {
-  if (e.name === 'tidewell') {
-    const scene = new THREE.Group();
-    const steps = buildTidewell({ scene, L: { solids: [] } });
-    const world = steps.next().value;
-    // The two shore bounds already belong to the original registration.
-    const empty = { group: new THREE.Group() };
-    world.attach({ renderer: game.renderer, city: empty, parkWorld: empty });
-    yield* steps;
-    e.group.add(...world.group.children);
-    e.lighting = world.setLights;
-    e.fade = world.silFade;
+  for (const { mesh, batch } of e.cold.batches) {
+    mesh.geometry = yield* rebuildBatch(batch);
+    if (mesh.material.tidePools) mesh.material.tidePools.needsUpdate = true;
   }
-  for (const { mesh, batch } of e.cold.batches) mesh.geometry = yield* rebuildBatch(batch);
   for (const { texture, bytes } of e.cold.maps) {
     const blob = yield* waitFor(bytes);
     const image = yield* waitFor(createImageBitmap(blob));
@@ -241,7 +243,15 @@ function* rebuild(game, e) {
     texture.needsUpdate = true;
     yield 'texture';
   }
+  const { group, cold } = e;
+  for (const child of cold.children) group.add(child);
   e.cold = null;
+  quality.rebind(group);
+  game.shadows.rebind(group);
+  if (e.name === 'town' || e.refit) {
+    const fit = bindHalcyonBatches(group, game.L.halcyon.coastStart);
+    if (e.refit) e.fitShadows = fit;
+  }
 }
 
 // Keep boot completion latched. Reuse the T-039 scheduler, curtain, live
@@ -280,6 +290,14 @@ function returns(game) {
     queue.pump();
     game.worldBuildError = runtime.worldBuildError;
     // Repeated circuits must not accumulate boot diagnostics.
+    for (const name of runtime.worldBuild.order) {
+      const id = 'neon:boot:detail/' + name;
+      const [first] = performance.getEntriesByName(id, 'measure');
+      performance.clearMarks(id + ':start');
+      performance.clearMarks(id + ':end');
+      performance.clearMeasures(id);
+      if (first) performance.measure(id, { start: first.startTime, duration: first.duration });
+    }
     runtime.worldBuild.order.length = 0;
     if (runtime.worldBuild.trace) runtime.worldBuild.trace.length = 0;
   }
