@@ -267,6 +267,113 @@ def tidewell_labels(page):
     print('PASS the original Tidewell job ID still shows 叫早还是叫价', flush=True)
 
 
+def gps_prompts(page):
+    turns = [
+        (60, -60, 10, '立即向左稍转'),
+        (60, 60, 10, '立即向右稍转'),
+        (0, -60, 10, '立即向左转弯'),
+        (0, 60, 10, '立即向右转弯'),
+        (60, -60, 80, '80 米后向左稍转'),
+        (60, 60, 80, '80 米后向右稍转'),
+        (0, -60, 80, '80 米后向左转弯'),
+        (0, 60, 80, '80 米后向右转弯'),
+    ]
+
+    def route(distance, *, turn=None, tail=0, mode='walk', ok=True):
+        return page.evaluate('''({ distance, turn, tail, mode, ok }) => {
+            const game = __neon, { gps, vehicle } = game;
+            const { x, y, z } = gps.here();
+            const corner = x + distance;
+            const pts = [[x, z], [corner, z]], cum = [0, distance];
+            if (turn) {
+                pts.push([corner + turn[0], z + turn[1]]);
+                cum.push(distance + Math.hypot(...turn));
+            }
+            const [endX, endZ] = pts[pts.length - 1];
+            const target = [endX + tail, endZ];
+            if (mode !== 'walk') game.vehicle = { x, y, z, kind: mode === 'fly' ? 'heli' : 'car' };
+            try {
+                if (mode === 'fly') {
+                    // Exercise the real direct route, which stores its distance in the tail.
+                    gps.set(...target);
+                } else {
+                    // Use fixed legs for ground routes so road layout cannot change a fixture.
+                    Object.assign(gps.S, {
+                        wp: { x: target[0], z: target[1], kind: 'pin' },
+                        r: { pts, tail: tail ? target : null, ok }, cum, mode, seg: 1, uiT: 0,
+                    });
+                }
+                gps.update(0);
+                return ['#gpsi', '#gpsd'].map(selector => document.querySelector(selector).textContent);
+            } finally {
+                gps.clear();
+                game.vehicle = vehicle;
+            }
+        }''', dict(distance=distance, turn=turn, tail=tail, mode=mode, ok=ok))
+
+    for forward, side, distance, expected in turns:
+        prompt, _ = route(distance, turn=[forward, side])
+        assert prompt == expected, (expected, prompt)
+        print(f'PASS GPS banner {expected}', flush=True)
+
+    for options, expected in [
+        (dict(distance=480), ['继续直行 480 米', '480 米 · 1 分钟']),
+        (dict(distance=1260), ['继续直行 1.3 公里', '1.3 公里 · 3 分钟']),
+        (dict(distance=480, mode='fly'), ['继续飞行 480 米', '480 米 · 不到 1 分钟']),
+        (dict(distance=1960, mode='fly'), ['继续飞行 2.0 公里', '2.0 公里 · 1 分钟']),
+        (dict(distance=30), ['即将到达', '30 米 · 不到 1 分钟']),
+        (dict(distance=20, tail=60, mode='drive'), ['离开车道 · 前方请步行', '80 米 · 不到 1 分钟']),
+        (dict(distance=20, tail=60), ['直行，离开步道', '80 米 · 不到 1 分钟']),
+        (dict(distance=20, tail=60, ok=False),
+         ['直行，离开步道', '80 米 · 不到 1 分钟 · 无可用路线，直线导航']),
+    ]:
+        actual = route(**options)
+        assert actual == expected, (expected, actual)
+        print(f'PASS GPS banner and details {expected}', flush=True)
+
+    toasts = page.evaluate('''() => {
+        const game = __neon, { gps, mission, story } = game;
+        const { x, z } = gps.here();
+        const { starState, J } = story;
+        const { sideOpen } = J;
+        const toast = document.querySelector('#toast');
+        const read = () => [toast.firstChild.textContent, toast.querySelector('small').textContent];
+        try {
+            story.starState = () => ({ target: null });
+            J.sideOpen = () => [];
+            gps.toObjective();
+            const noObjective = read();
+
+            story.starState = () => ({ target: [x + 80, z] });
+            game.mission = null;
+            gps.toObjective();
+            const objective = read();
+
+            story.starState = () => ({ target: null });
+            J.sideOpen = () => [{ giver: 'mart', title: 'FIZZ RUN' }];
+            gps.toObjective();
+            const sideJob = read();
+
+            gps.set(x, z);
+            gps.update(0);
+            return [noObjective, objective, sideJob, read()];
+        } finally {
+            gps.clear();
+            story.starState = starState;
+            J.sideOpen = sideOpen;
+            game.mission = mission;
+        }
+    }''')
+    for actual, expected in zip(toasts, [
+        ['目前没有进行中的目标', '按 M 打开地图并点选任意地点设置导航'],
+        ['导航已设定', '当前目标'],
+        ['导航已设定', '支线委托 · 汽水急送'],
+        ['已抵达目的地', '路径点'],
+    ], strict=True):
+        assert actual == expected, (expected, actual)
+        print(f'PASS GPS toast {expected}', flush=True)
+
+
 def check(browser, phone, shots):
     w, h = (390, 844) if phone else (1280, 720)
     page = browser.new_page(viewport={'width': w, 'height': h}, has_touch=phone,
@@ -334,8 +441,10 @@ def check(browser, phone, shots):
         '+$1,500 · 照片滤镜：即显（在图鉴中按 F 切换） · 徽章：崖岸高地博物家'
     )
     js("""() => __neon.hud.toast('TURN LEFT IN 80 M', 'KEEP THIS IN THE ALBUM')""")
-    assert '80 M' in chinese('#toast') and '转弯' in chinese('#toast')
+    assert '80 米后向左转弯' in chinese('#toast')
     assert page.locator('#toast small').inner_text() == 'KEEP THIS IN THE ALBUM'
+    if not phone:
+        gps_prompts(page)
     click('#bmap')
     page.wait_for_function('__neon.bigmap.open')
     chinese('#bmhead')
