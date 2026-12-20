@@ -98,9 +98,12 @@ export function nearLadder(x, z, reach = 2.2) {
   return null;
 }
 
-// push a swimmer (or anything in the water) out of what is solid out there: the seawall, the pier
-// footprint (below the deck), the causeway. Returns true when it moved.
-const WALLR = { x0: -HX - 0.8, x1: HX + 0.8, z0: -HZ - 0.8, z1: HZ };
+// Measured from the rail centre. With a swimmer's 0.5 m radius the coping is
+// still within the 1.2 m mantle reach. The old rails are inset, the key's outset.
+export const RIPRAP = 1.35;
+const OLD = RIPRAP - 0.2, QUAY = RIPRAP + 0.2;
+
+// Push a swimmer or hull out of walls, rocks, piers and causeways. Returns true when it moved.
 export function pushFromSolids(p, r, feetY = -2) {
   let hit = false;
   const out = (x0, x1, z0, z1) => {
@@ -109,8 +112,15 @@ export function pushFromSolids(p, r, feetY = -2) {
     if (m === l) p.x = x0 - r; else if (m === rt) p.x = x1 + r; else if (m === n) p.z = z0 - r; else p.z = z1 + r;
     hit = true;
   };
-  out(WALLR.x0, WALLR.x1, WALLR.z0, WALLR.z1);
-  out(KEY.x0 - 0.8, KEY.x1 + 0.8, KEY.z0 - 0.8, KEY.z1 + 0.8);
+  out(-HX - OLD, HX + OLD, -HZ - OLD, HZ);
+  out(KEY.x0 - QUAY, KEY.x1 + QUAY, KEY.z0 - QUAY, KEY.z1 + QUAY);
+  // The beach groynes widen beyond the rails. Leave the sloping beach open between them.
+  if (p.z > 78 - r && Math.abs(p.x) > HX - 3 - r) {
+    // Alongside the island, projecting onto the inner edge would put us back inside land.
+    const inner = p.z < HZ ? 0 : HX - 3;
+    if (p.x > 0) out(inner, HX + 7, 78, HZ + 11);
+    else out(-HX - 7, -inner, 78, HZ + 11);
+  }
   if (feetY < -0.25) { out(PD.x0 - 0.1, PD.x1 + 0.1, PD.z0 - 0.1, PD.z1 + 0.1); out(PIER.x0 - 0.15, PIER.x1 + 0.15, PIER.z0 - 1, PIER.z1 + 0.2); out(MPIER.x0 - 0.15, MPIER.x1 + 0.15, MPIER.z0 - 1, MPIER.z1 + 0.2); out(APIER.x0 - 0.15, APIER.x1 + 0.15, HZ - 1, APIER.z1 + 0.2); }
   // Sawgrass Key's boardwalk: its posts and deck stand in the marsh, solid for swimmers and boats
   if (feetY < 0.4 && p.x > BW_EXTENT.x0 - 3 && p.x < BW_EXTENT.x1 + 3 && p.z > BW_EXTENT.z0 - 3 && p.z < BW_EXTENT.z1 + 3) for (const b of BW_BOXES) out(b[0], b[1], b[2], b[3]);

@@ -9,8 +9,10 @@
 // Autosaves: every AUTOSAVE_S of play, soon after you go in or out of a place, a job step, a respawn, getting
 // in or out of a vehicle, on every purchase / haircut (game.persist), when the tab is hidden and on pagehide.
 // The motel bed is the manual save. Settings has Export / Import (a code with a checksum, or a .json file).
-import { onLand, onRoad, zoneName } from '../world/layout.js';
-import { spanY } from '../world/causewaySpan.js';
+// Get unstuck and world snapshots share a once-per-second, in-memory fallback for unsafe positions.
+import { onLand, onRoad, seaPull, zoneName } from '../world/layout.js';
+import { depthAt, onDeck, WL } from '../world/sea.js';
+import { nextSolidIndex, pushOut } from '../core/util.js';
 import { WEATHER } from '../world/environment.js';
 import { STORY_LINE, OUTFITS, SIDE_JOBS, PERKS } from './story.js';
 import { DEFAULT_HAIR, fixHair } from './salon.js';
@@ -198,6 +200,101 @@ export function createSaves(game) {
   // a migrated save: write it in the new slot and retire the old key (only once the new one is safely written)
   if (loaded.from === 'v1' && storage && write()) { try { localStorage.removeItem(OLD_KEY); } catch (e) { /* ignore */ } }
 
+  // Recovery points live only for this run. Recheck them before use (a bridge can open,
+  // and a spot you skated through may be too tight for the car you're driving now).
+  let lastLand = null, lastBoat = null, sampleIn = 1;
+  function blocked(x, y, z, r) {
+    const { solids, props } = game.L, p = { x, z };
+    for (let i = nextSolidIndex(solids, p, r); i >= 0; i = nextSolidIndex(solids, p, r, i)) {
+      const b = solids[i];
+      if (y > b.h) continue;
+      if (pushOut(p, r, b)) return true;
+    }
+    return props.collide(p, r, y) > 0;
+  }
+  function landSpot(p, v, yaw) {
+    const { x, z } = p;
+    if (!fin(x) || !fin(z)) return null;
+    // A query capped at the player's feet misses the entire hill when already buried.
+    const surf = game.L.surf, y = surf.at(x, z);
+    if (surf.last?.bascule || (!y && !onLand(x, z))) return null;
+    // Heightless searches (road nodes and nearby pavement) must not climb onto buildings.
+    if (p.y === undefined && surf.last?.tag === 'roof') return null;
+    if (p.y !== undefined && (!fin(p.y) || Math.abs(p.y - y) > 0.35)) return null;
+    const spot = { x, y, z, yaw };
+    if (v) {
+      const body = { ...spot, kind: v.kind, shape: v.shape };
+      for (const [cx, cz, r] of game.vehicles.circlesOf(body)) if (blocked(cx, y, cz, r)) return null;
+    } else if (blocked(x, y, z, 0.45)) return null;
+    return spot;
+  }
+  function recoverySpot(v) {
+    const remembered = lastLand && landSpot(lastLand, v, lastLand.yaw);
+    if (remembered) return remembered;
+    const f = game.focus(), yaw = game.heading();
+    let best = null, distance = Infinity;
+    for (const n of game.R.nodes) {
+      const d = (n.x - f.x) ** 2 + (n.z - f.z) ** 2;
+      if (d >= distance) continue;
+      const spot = landSpot(n, v, yaw);
+      if (spot) { best = spot; distance = d; }
+    }
+    return best || { ...START, y: 0 };
+  }
+  function afloat(b, p) {
+    return depthAt(p.x, p.z) > b.spec.draft + 0.2 && !onDeck(p.x, p.z) &&
+      seaPull(p.x, p.z).over < -40 && !blocked(p.x, WL, p.z, b.radius);
+  }
+  function boatSpot(b) {
+    if (!b.air && !b.down && Math.abs(b.y - WL) < 1 && afloat(b, b)) return { x: b.x, z: b.z, yaw: b.yaw };
+    return null;
+  }
+  const boatFallback = b => lastBoat?.boat === b && afloat(b, lastBoat) ? lastBoat : b.home;
+  function remember() {
+    const { busy, inside, vehicle: v, player, boats, swim } = game;
+    if (busy || inside || swim.wet) return;
+    const b = v?.boat ? v : boats.aboard?.boat;
+    if (b) {
+      const spot = boatSpot(b);
+      if (spot) lastBoat = { boat: b, ...spot };
+    } else if (v ? !v.air && !v.sink && !v.wreck : player.onGround) {
+      const spot = landSpot(game.focus(), v, game.heading());
+      if (spot) lastLand = spot;
+    }
+  }
+  function unstuck() {
+    const { vehicle: v, player, cam, boats, inside } = game;
+    game.act.reset();
+    player.vault.reset();
+    game.swim.sleep(cam);
+    if (inside) {
+      const r = inside.room;
+      game.places.enterRoom(inside.key, ...(r.spawn || [0, r.hz - 2.6]));
+      return;
+    }
+    const a = boats.aboard;
+    let p;
+    if (v?.boat || a) {
+      const b = v || a.boat, { x, z, yaw } = boatFallback(b);
+      Object.assign(b, { x, z, yaw, y: WL, speed: 0, vx: 0, vy: 0, vz: 0, yawRate: 0, heave: 0, tx: 0, tz: 0, air: false, airVy: 0, onRamp: null });
+      b.wk.last = null;
+      if (a) a.vx = a.vz = 0;
+      p = v || boats.toWorld(b, a.lx, a.ly, a.lz, {});
+      player.floor = v ? 0 : p.y;
+    } else {
+      p = recoverySpot(v);
+      if (v) Object.assign(v, p, { gy: p.y, speed: 0, vx: 0, vy: 0, vz: 0, spin: 0, tvx: 0, tvz: 0, tx: 0, tz: 0,
+        air: false, vyRamp: 0, surf: null, flipA: 0 });
+      if (v?.kind === 'heli') v.floor = p.y;
+      player.floor = 0;
+      player.yaw = p.yaw;
+    }
+    player.pos.set(p.x, p.y, p.z);
+    player.vel.set(0, 0, 0);
+    Object.assign(player, { speed: 0, vy: 0, sy: p.y - player.floor, fallFrom: p.y, onGround: true, leap: false });
+    cam.yaw = game.heading(); cam.pitch = 0.2; cam.snap(game.focus());
+  }
+
   // ---- is now a clean moment to take the world snapshot? null when it is, else why not
   function unsafe() {
     const g = game;
@@ -211,35 +308,40 @@ export function createSaves(game) {
     const ob = g.boats && g.boats.aboardOwned();
     if (ob) return ob.moving ? 'boat moving' : null;
     if (g.boats && g.boats.aboard) return 'water';
+    // A fall through the terrain can leave the airborne flag set indefinitely.
+    const buried = p => p.y < g.L.surf.at(p.x, p.z) - 0.35;
     const v = g.vehicle;
     if (v) {
       if (v.boat) return 'water';
       if (v.wreck || v.burn > 0 || v.sink || v.jacking) return 'vehicle';
-      if (v.kind === 'heli' ? v.y - (v.floor || 0) > 0.6 : v.air) return 'airborne';
-      if (v.kind !== 'heli' && !onLand(v.x, v.z)) return 'water';
+      if ((v.kind === 'heli' ? v.y - (v.floor || 0) > 0.6 : v.air) && !buried(v)) return 'airborne';
+      if (v.kind !== 'heli' && !onLand(v.x, v.z) && !g.L.surf.at(v.x, v.z)) return 'water';
     } else if (!g.inside && !(g.spire && g.spire.on)) {
       if (g.swim && g.swim.wet) return 'water';
-      if (!g.player.onGround) return 'airborne';
-      if (!onLand(g.player.pos.x, g.player.pos.z)) return 'water';
+      const p = g.player.pos;
+      if (!g.player.onGround && !buried(p)) return 'airborne';
+      if (!onLand(p.x, p.z) && !g.L.surf.at(p.x, p.z)) return 'water';
     }
     return null;
   }
   function snapshot() {
-    const g = game, { player, env } = g;
+    const g = game, { env } = g;
     const w = { cash: Math.floor(g.money), health: Math.round(g.health), tod: +env.tod.toFixed(3), day: env.day || 1, weather: env.weather, zone: '', venue: null, pos: null, vehicle: null, boat: null };
     const p = g.inside;
     if (p) { const k = p.up || p.key, q = g.places.byKey(k) || p; w.venue = k; w.zone = String(q.name || '').toUpperCase(); }
     else if (g.spire && g.spire.on) { w.venue = 'spire'; w.zone = 'THE SOLSTICE SPIRE'; }
-    else if (g.boats && g.boats.aboardOwned()) {
-      const b = g.boats.snapshot();
+    else if (g.boats?.aboardOwned()) {
+      const boat = g.vehicle || g.boats.aboard.boat, b = g.boats.snapshot();
+      const { x, z, yaw } = boatSpot(boat) || boatFallback(boat);
+      Object.assign(b, { x, z, yaw });
       w.boat = b; w.pos = { x: b.x, y: 0, z: b.z, yaw: b.yaw }; w.zone = zoneName(b.x, b.z);
     } else {
       const v = g.vehicle;
+      const f = landSpot(g.focus(), v, g.heading()) || recoverySpot(v);
       if (v && (v.kind === 'car' || v.kind === 'bike' || v.kind === 'heli') && !v.police) {
-        w.vehicle = { kind: v.kind, type: v.type || null, color: typeof v.color === 'string' ? v.color : null, x: +v.x.toFixed(2), z: +v.z.toFixed(2), yaw: +v.yaw.toFixed(3), y: +(v.kind === 'heli' ? v.floor || 0 : v.y || 0).toFixed(2), hi: v.hi === 1 ? 1 : 0 };
+        w.vehicle = { kind: v.kind, type: v.type || null, color: typeof v.color === 'string' ? v.color : null, ...f, hi: v.hi === 1 ? 1 : 0 };
       }
-      const f = g.focus();
-      w.pos = { x: +f.x.toFixed(2), y: +(v ? 0 : player.pos.y).toFixed(2), z: +f.z.toFixed(2), yaw: +g.heading().toFixed(3) };
+      w.pos = f;
       w.zone = zoneName(f.x, f.z);
     }
     return w;
@@ -263,37 +365,39 @@ export function createSaves(game) {
   }
 
   // ---- resume -------------------------------------------------------------------------------------
-  const inSolid = (x, z, r) => game.L.solids.some((b) => x > b.x0 - r && x < b.x1 + r && z > b.z0 - r && z < b.z1 + r);
-  const footOK = (x, z) => onLand(x, z) && !inSolid(x, z, 0.8) && !onRoad(x, z, 0.4);
   // a spot to stand: the saved one if it is on a roof / deck or on dry land off the carriageways, else the nearest
   // such spot within 90 m, else the start
   function safeFoot(p) {
-    const L = game.L;
-    if (p.y > 0.3) { const g = L.surf.at(p.x, p.z, p.y + 0.6); if (g > 0.3 && Math.abs(g - p.y) < 0.5) return { x: p.x, y: g, z: p.z, snapped: false }; }
-    if (footOK(p.x, p.z)) return { x: p.x, y: 0, z: p.z, snapped: false };
+    const here = landSpot(p, null, p.yaw);
+    if (here && (here.y > 0.3 || !onRoad(p.x, p.z, 0.4))) return { ...here, snapped: false };
     for (let r = 1.5; r <= 90; r += 1.5) {
       const n = Math.max(8, Math.round(r * 2));
-      for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2, x = p.x + Math.cos(a) * r, z = p.z + Math.sin(a) * r; if (footOK(x, z)) return { x, y: 0, z, snapped: true }; }
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2, x = p.x + Math.cos(a) * r, z = p.z + Math.sin(a) * r;
+        if (onRoad(x, z, 0.4)) continue;
+        const spot = landSpot({ x, z }, null, p.yaw);
+        if (spot) return { ...spot, snapped: true };
+      }
     }
     return { x: START.x, y: 0, z: START.z, snapped: true };
   }
   function restoreVehicle(sv) {
     const { vehicles, player, cam } = game;
-    if (sv.kind !== 'heli' && (!onLand(sv.x, sv.z) || inSolid(sv.x, sv.z, 0.6))) return false;
+    // Old slots may predate raised roads. Only resume on a roof if the slot was already up there.
+    const T = vehicles.VTYPES[sv.type];
+    const type = T && T.kind === sv.kind ? sv.type : (sv.kind === 'bike' ? 'comet' : 'sedan');
+    const body = { kind: sv.kind, shape: sv.kind === 'heli' ? 'heli' : type };
+    const spot = landSpot(sv, body, sv.yaw) || landSpot({ x: sv.x, z: sv.z }, body, sv.yaw);
+    if (!spot) return false;
+    const { y } = spot;
     let c = null;
     if (sv.kind === 'heli') {
-      if (!onLand(sv.x, sv.z) && sv.y < 0.3) return false;
-      c = vehicles.spawnHeli(sv.x, sv.z, sv.yaw, sv.hi, sv.y);
+      c = vehicles.spawnHeli(sv.x, sv.z, sv.yaw, sv.hi, y);
     } else {
-      const T = vehicles.VTYPES[sv.type], type = T && T.kind === sv.kind ? sv.type : (sv.kind === 'bike' ? 'comet' : 'sedan');
       c = vehicles.cars.find((k) => k.spare && k.kind === sv.kind && k.off && !k.driven) || vehicles.cars.find((k) => k.spare && k.kind === sv.kind && !k.driven);
       if (!c) return false;
       vehicles.setType(c, type, sv.color);
-      let y = 0;
-      if (sv.y > 0.3) { const g = game.L.surf.at(sv.x, sv.z, sv.y + 0.6); if (Math.abs(g - sv.y) < 0.5) y = g; }
-      // saved on the old flat causeway, where the arched span now stands: put it on the deck
-      if (y < 0.3) y = spanY(sv.x, sv.z);
-      Object.assign(c, { off: false, x: sv.x, z: sv.z, y, yaw: sv.yaw, vx: 0, vy: 0, vz: 0, spin: 0, tvx: 0, tvz: 0, air: false, park: { x: sv.x, z: sv.z, yaw: sv.yaw }, wreck: false, burn: 0 });
+      Object.assign(c, { off: false, ...spot, gy: y, vx: 0, vy: 0, vz: 0, spin: 0, tvx: 0, tvz: 0, air: false, park: { x: sv.x, z: sv.z, yaw: sv.yaw }, wreck: false, burn: 0 });
       vehicles.retint(c);
     }
     c.driven = true; game.vehicle = c; game.mode = c.kind;
@@ -327,7 +431,7 @@ export function createSaves(game) {
     else if (w.pos) {
       const s = safeFoot(w.vehicle ? { x: w.vehicle.x + Math.cos(w.vehicle.yaw) * 3, y: 0, z: w.vehicle.z - Math.sin(w.vehicle.yaw) * 3 } : w.pos);
       places.putOutside(s.x, s.z, w.pos.yaw);
-      if (s.y > 0.3) { player.pos.y = s.y; player.fallFrom = s.y; player.onGround = true; g.cam.snap(player.pos); }
+      player.pos.y = player.sy = player.fallFrom = s.y; player.onGround = true; g.cam.snap(player.pos);
       where = s.snapped ? 'snapped' : 'foot';
     }
     stats.restored = where;
@@ -336,6 +440,7 @@ export function createSaves(game) {
 
   // ---- the profile: REWIND and NEW GAME clear the same things
   function resetProfile() {
+    lastLand = lastBoat = null; sampleIn = 1;
     Object.assign(save, profileDefaults());
     const g = game;
     if (g.combat) g.combat.reset();
@@ -410,6 +515,7 @@ export function createSaves(game) {
   addEventListener('beforeunload', flush);
   function tick(dt) {
     if (!game.started || game.paused) return;
+    if ((sampleIn -= dt) <= 0) { sampleIn = 1; remember(); }
     const A = game.story && game.story.active, v = game.vehicle;
     const key = (game.inside ? game.inside.key : '-') + '|' + (game.busy || '') + '|' + (A ? (A.m.id || A.m.title) + ':' + A.si : '') + '|' + save.story + '|' + (v ? v.kind + (v.idx ?? '') : '') + '|' + (game.spire && game.spire.on ? 1 : 0) + '|' + (game.boats ? game.boats.saveKey() : '');
     if (key !== lastKey) { lastKey = key; soon = Math.min(soon, 1.2); }
@@ -419,7 +525,7 @@ export function createSaves(game) {
 
   const api = {
     save, stats, attempt, write, unsafe, resume, resetProfile, newGame, summary, ago, tick,
-    exportCode, exportFile, parseImport, importText, safeFoot,
+    exportCode, exportFile, parseImport, importText, safeFoot, unstuck,
     get has() { return has && !!(world || savedAt || slot); },
     get storage() { return storage; },
     get world() { return world; },

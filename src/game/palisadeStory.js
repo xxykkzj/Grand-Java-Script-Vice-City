@@ -1,8 +1,7 @@
 // NEON COAST — PALISADE HEIGHTS: story data, cast, landmarks, counter lines and perks.
-// Follows src/game/story2.js and src/game/story.js shapes exactly so T-027 can wire it with minimal glue.
-// Not yet imported by the game; T-027 merges CAST_PALISADE, PALISADE_LANDMARKS, PALISADE_FOLLOW_PATHS,
-// PALISADE_JOBS, PALISADE_PERKS, PALISADE_OUTFITS, PALISADE_BARKS, PALISADE_COUNTER_LINES and PALISADE_BARK_AFTER.
-//
+// story.js merges this chain with the side jobs. jobs2.js stages the cast and gates their counter lines.
+import { palisadeY, VIADUCT, HELIPAD, LANDMARKS } from '../world/palisade.js';
+
 // Synopsis. Picks up right after Act II's Sunbowl finale (sunbowl_encore). With the Lumina East Viaduct open east
 // of Lumina Boulevard, DJ Kilowatt sends Skye up the switchbacks of Palisade Heights to deliver his Sunbowl remix
 // to DJ Roxy at Wave 86 FM's cliffside observatory. Marty Glitz tries to hijack Roxy's sunset frequency with a
@@ -24,68 +23,48 @@
 //   CARMEN  Carmen Crest, retired 1970s stunt driver living at Cascada Cliffside Villas: silver aviator shades,
 //           white driving gloves, coral silk scarf. Dry wit; clocks every car and scooter climbing the switchbacks.
 //
-// New place keys (for T-027 to register as givers / counters alongside existing places):
-//   'drivein'      Starlite Drive-In Kiosk (Milo)
-//   'observatory'  Wave 86 FM Observatory (DJ Roxy)
-//
-// Coordinate note:
-//   Fixed from docs/collab/briefs/PALISADE.md:
-//     - Lumina East Viaduct: x +300..+460, z 44..62 (centreline z = 53, 6.5 m boat arch around x = 380)
-//     - South Cove Jetty: (+540, +170)
-//     - Observatory Summit Helipad: (+735, -15)
-//     - District headland footprint: x +460..+820, z -150..+170, three tiers y 0 / 14 / 28-32 m.
-//   Landmarks marked `provisional: true` (Drive-In, Observatory, switchback hairpins, Cascada Villas, cove buoys)
-//   use sensible points inside the brief's bounds and should be snapped to T-024's final layout when wired.
-
 export const CAST_PALISADE = {
   ROXY: { name: 'DJ ROXY', color: '#ff6ae0', voice: 1.12 },
   MILO: { name: 'MILO', color: '#78e6ff', voice: 0.92 },
   CARMEN: { name: 'CARMEN CREST', color: '#ffd466', voice: 0.88 },
 };
 
-// Every Palisade Heights place referenced by a job step, in story2.js LANDMARKS shape.
-// `s`: 'foot' | 'roof' | 'air' | 'water'. Entries with `provisional: true` await T-024's exact terrain coordinates.
+// Stand clear of the kiosk canopy, rotunda pillars and Villa Sol's separate home entrance.
+const ground = (x, z) => ({ at: [x, z], y: palisadeY(x, z), s: 'foot' });
+const { driveIn, observatory, villas } = LANDMARKS;
 export const PALISADE_LANDMARKS = {
-  // Lumina East Viaduct (brief: x +300..+460, z 44..62)
-  'LUMINA VIADUCT WEST': { at: [315, 53], y: 0, s: 'foot' },
-  'LUMINA VIADUCT ARCH': { at: [380, 53], y: 6.5, s: 'foot' },
-  'VIADUCT BOAT ARCH': { at: [380, 53], s: 'water' },
-  'VIADUCT SKY ARCH': { at: [380, 53], y: 34, s: 'air' },
-  // Switchbacks and overlooks (provisional inside x +460..+820, z -150..+170)
-  'PALISADE LOWER HAIRPIN': { at: [495, 53], y: 7, s: 'foot', provisional: true },
-  'PALISADE UPPER HAIRPIN': { at: [650, -5], y: 22, s: 'foot', provisional: true },
-  'PALISADE TERRACE OVERLOOK': { at: [625, 92], y: 14, s: 'foot', provisional: true },
-  // Starlite Drive-In (mid-terrace y = 14 m, provisional)
-  'STARLITE DRIVE-IN SCREEN': { at: [580, 40], y: 20, s: 'foot', provisional: true },
-  'STARLITE DRIVE-IN APRON': { at: [580, 62], y: 14, s: 'foot', provisional: true },
-  'STARLITE DRIVE-IN KIOSK': { at: [580, 78], y: 14, s: 'foot', provisional: true },
-  // Wave 86 FM Observatory & Summit Helipad (summit y = 30 m; helipad fixed at +735, -15)
-  'WAVE 86 OBSERVATORY': { at: [710, -40], y: 30, s: 'foot', provisional: true },
-  'OBSERVATORY BALCONY': { at: [696, -34], y: 30, s: 'foot', provisional: true },
-  'OBSERVATORY HELIPAD': { at: [735, -15], y: 30, s: 'roof' },
-  'OBSERVATORY HELIPAD (AIR)': { at: [735, -15], y: 36, s: 'air' },
-  'SUMMIT SKY MARK': { at: [755, -75], y: 52, s: 'air', provisional: true },
-  // Cascada Cliffside Villas (south bluff, provisional)
-  'CASCADA VILLA OVERLOOK': { at: [660, 118], y: 22, s: 'foot', provisional: true },
-  'CASCADA VILLA SOL': { at: [690, 128], y: 22, s: 'foot', provisional: true },
-  'PIRATE REPEATER DISH': { at: [648, 134], y: 25, s: 'foot', provisional: true },
-  'VILLA CLIFF AIR': { at: [670, 138], y: 46, s: 'air', provisional: true },
-  // South Cove Jetty (fixed at +540, +170) and open cove / channel waters
-  'SOUTH COVE JETTY': { at: [540, 170], y: 0, s: 'foot' },
+  'LUMINA VIADUCT WEST': ground(315, VIADUCT.z),
+  'LUMINA VIADUCT ARCH': ground(380, VIADUCT.z),
+  'VIADUCT BOAT ARCH': { at: [380, VIADUCT.z], s: 'water' },
+  'VIADUCT SKY ARCH': { at: [380, VIADUCT.z], y: 34, s: 'air' },
+  'PALISADE LOWER HAIRPIN': ground(522, -88),
+  'PALISADE UPPER HAIRPIN': ground(665, -95),
+  'PALISADE TERRACE OVERLOOK': ground(558, 88),
+  'STARLITE DRIVE-IN SCREEN': { at: [driveIn.screen.x, driveIn.screen.z + 0.62], y: driveIn.y + 12.6, s: 'foot' },
+  'STARLITE DRIVE-IN APRON': ground(556, 40),
+  'STARLITE DRIVE-IN KIOSK': ground(driveIn.kiosk.x, driveIn.kiosk.z - 7),
+  'WAVE 86 OBSERVATORY': ground(observatory.x + 13, observatory.z),
+  'OBSERVATORY BALCONY': ground(700, -40),
+  'OBSERVATORY HELIPAD': ground(HELIPAD.x, HELIPAD.z),
+  'OBSERVATORY HELIPAD (AIR)': { at: [HELIPAD.x, HELIPAD.z], y: HELIPAD.y + 6, s: 'air' },
+  'SUMMIT SKY MARK': { at: [755, -75], y: 52, s: 'air' },
+  'CASCADA VILLA OVERLOOK': ground(629, 97),
+  'CASCADA VILLA SOL': ground(villas[1].x - 3, 97),
+  'PIRATE REPEATER DISH': { at: [606, 88], y: 17.2, s: 'foot' },
+  'VILLA CLIFF AIR': { at: [670, 138], y: 46, s: 'air' },
+  'SOUTH COVE JETTY': ground(540, 170),
   'SOUTH COVE JETTY WATER': { at: [540, 186], s: 'water' },
-  'PALISADE COVE BUOY': { at: [440, 165], s: 'water', provisional: true },
-  'STARLIGHT CHANNEL MARKER': { at: [380, 118], s: 'water', provisional: true },
-  'CHANNEL RETURN BUOY': { at: [435, 115], s: 'water', provisional: true },
+  'PALISADE COVE BUOY': { at: [440, 165], s: 'water' },
+  'STARLIGHT CHANNEL MARKER': { at: [380, 118], s: 'water' },
+  'CHANNEL RETURN BUOY': { at: [435, 115], s: 'water' },
 };
 
-// Follow path for Job 1 (story2.js FOLLOW_PATHS shape; provisional spline until T-024's switchbacks land)
+// Follow the terrace road to the north hairpin before descending to South Cove.
 export const PALISADE_FOLLOW_PATHS = {
   "GLITZ'S SIGNAL VAN": {
-    pts: [[648, 134], [625, 92], [580, 62], [495, 53], [490, 120], [540, 162]],
-    speed: 11.5,
-    color: '#7a3fd0',
-    type: 'van',
-    provisional: true,
+    pts: [[606, 88], [545, 88], [540, 83], [540, -83], [535, -88], [510, -88],
+      [505, -83], [505, 131], [510, 136], [535, 136], [540, 141], [540, 162]],
+    speed: 11.5, color: '#7a3fd0', type: 'van', height: palisadeY,
   },
 };
 
@@ -179,8 +158,7 @@ export const PALISADE_JOBS = [
         ],
       },
       {
-        // Note for T-027: lend the jet ski off SOUTH COVE JETTY for this job rather than Starboard Marina.
-        type: 'boat_route', boat: 'jetski',
+        type: 'boat_route', boat: 'jetski', from: 'SOUTH COVE JETTY WATER',
         points: ['PALISADE COVE BUOY', 'STARLIGHT CHANNEL MARKER', 'VIADUCT BOAT ARCH', 'CHANNEL RETURN BUOY', 'SOUTH COVE JETTY WATER'],
         text: 'Ride the water scooter under the viaduct boat arch and snag the drifting film reel',
         time: 85, bonus: 12, checkpoint: true, ashore: 'SOUTH COVE JETTY',
@@ -192,7 +170,7 @@ export const PALISADE_JOBS = [
         ],
       },
       {
-        type: 'buy', place: 'arms', item: 'QUARTZ CINEMA BULB', price: 40,
+        type: 'buy', place: 'arms', item: 'QUARTZ CINEMA BULB', note: 'For the Starlite projector.', price: 40, leave: true,
         text: 'Buy a Quartz Cinema Bulb from Zizi at Volt & Spark Supply', checkpoint: true,
         talk: [
           ['ZIZI', 'One quartz arc bulb! Bright enough to tan a billboard, certified theater-safe!', 'cu', 'point'],
@@ -202,7 +180,7 @@ export const PALISADE_JOBS = [
       },
       {
         type: 'drop', at: 'STARLITE DRIVE-IN KIOSK',
-        text: 'Rush the film reel and quartz bulb back to Milo at the Starlite Drive-In', time: 80,
+        text: 'Rush the film reel and quartz bulb back to Milo at the Starlite Drive-In', time: 80, checkpoint: true,
         talk: [
           ['MILO', 'Lens clear, bulb glowing, Reel Two threaded! Look at that neon chrome shine!', 'wide', 'wave'],
           ['SKYE', 'Not a drop of salt water on the chase scene. How is the buttered popcorn?', 'ots', 'nod'],
@@ -238,7 +216,7 @@ export const PALISADE_JOBS = [
         ],
       },
       {
-        type: 'route',
+        type: 'route', heli: 'OBSERVATORY HELIPAD',
         points: ['SUMMIT SKY MARK', 'VILLA CLIFF AIR', 'VIADUCT SKY ARCH', 'OBSERVATORY HELIPAD (AIR)'],
         text: "Fly a chopper from the Summit Helipad through Vex's 4 aerial camera marks",
         time: 85, bonus: 12, checkpoint: true,
@@ -253,10 +231,10 @@ export const PALISADE_JOBS = [
         text: "Hop on Carmen's tuned stunt scooter outside the Observatory (E)", checkpoint: true,
       },
       {
-        type: 'route',
+        type: 'route', scooter: true,
         points: ['PALISADE UPPER HAIRPIN', 'STARLITE DRIVE-IN APRON', 'PALISADE LOWER HAIRPIN', 'PALISADE TERRACE OVERLOOK', 'CASCADA VILLA SOL'],
         text: 'Carve the Palisade switchbacks through all 5 stunt marks to Villa Sol',
-        time: 75, bonus: 10, checkpoint: true,
+        time: 75, bonus: 10,
         talk: [
           ['CARMEN', 'Textbook apexes! Marty tried to wave a flag and dropped his clipboard in the pool!', 'wide', 'wave'],
           ['VAUGHN', 'Extraordinary free marketing for Villa Sol. Fifteen percent off the listing, Skye.', 'two', 'nod'],
@@ -330,7 +308,7 @@ export const PALISADE_PERKS = {
   starlite_jacket: 'The Starlite Premiere jacket is yours at Zigzag Threads',
 };
 
-// Palisade outfit reward (story2.js ACT2_OUTFITS shape; merged into OUTFITS by T-027)
+// Palisade outfit reward (story2.js ACT2_OUTFITS shape; merged into OUTFITS)
 export const PALISADE_OUTFITS = [
   {
     id: 'starlite',

@@ -115,7 +115,34 @@ const LOOKS = {
         K.B(0.1, 0.1, 0.06, 0.12, 0.4, 0.07, '#ff2bd1'), K.B(0.04, 0.04, 0.02, 0.12, 0.4, 0.105, '#ffe14a'));
     } },
 };
-Object.assign(LOOKS, VENUE_LOOKS, HOME_LOOKS, ACT2_LOOKS);
+// Reuse the animated atlas rows under the headland cast's own hair and eyewear.
+Object.assign(CAST_ROW, { ROXY: CAST_ROW.JUNE, MILO: CAST_ROW.TOKEN, CARMEN: CAST_ROW.BRENDA });
+Object.assign(LOOKS, VENUE_LOOKS, HOME_LOOKS, ACT2_LOOKS, {
+  ROXY: { skin: '#a56b43', top: '#ff655a', legs: '#33245a', cuff: '#ffd466', shoe: '#27e8ff',
+    wear(K, P) {
+      P.head.push(K.B(0.34, 0.15, 0.31, 0, 0.36, -0.02, BLK, 'hair'), K.B(0.38, 0.36, 0.15, 0, 0.2, -0.13, BLK, 'hair'),
+        K.B(0.34, 0.094, 0.035, 0, 0.208, 0.17, CHROME), K.B(0.32, 0.066, 0.02, 0, 0.208, 0.19, '#27e8ff'),
+        K.B(0.42, 0.04, 0.08, 0, 0.45, 0, '#ff6ae0'));
+      for (const d of [-1, 1]) P.head.push(K.B(0.04, 0.24, 0.08, d * 0.19, 0.32, 0, '#ff6ae0'),
+        K.B(0.09, 0.18, 0.17, d * 0.2, 0.19, 0, '#532478'), K.B(0.04, 0.09, 0.04, d * 0.18, 0.048, 0, '#ffd466'));
+    } },
+  MILO: { skin: '#de9966', top: '#78e6ff', legs: '#292750', shoe: '#fff6ec', cuff: '#ff524c',
+    wear(K, P) {
+      P.head.push(K.B(0.35, 0.13, 0.31, 0, 0.36, -0.02, '#512818', 'hair'), K.B(0.31, 0.024, 0.03, 0, 0.215, 0.16, BLK));
+      for (const d of [-1, 1]) {
+        P.head.push(K.B(0.126, 0.11, 0.03, d * 0.08, 0.2, 0.163, BLK), K.B(0.095, 0.076, 0.02, d * 0.08, 0.2, 0.186, '#a4edff'));
+        P.body.push(K.B(0.06, 0.43, 0.02, d * 0.12, 1.24, 0.139, '#ff524c'));
+      }
+    } },
+  CARMEN: { skin: '#bf8057', top: '#fff5dc', legs: '#372e49', shoe: '#ff605b', cuff: '#fcfaf5',
+    wear(K, P) {
+      P.head.push(K.B(0.35, 0.15, 0.32, 0, 0.36, -0.02, '#e2d7cf', 'hair'), K.B(0.36, 0.27, 0.16, 0, 0.2, -0.12, '#e2d7cf', 'hair'),
+        K.B(0.34, 0.032, 0.036, 0, 0.235, 0.165, CHROME));
+      for (const d of [-1, 1]) P.head.push(K.B(0.135, 0.09, 0.035, d * 0.081, 0.2, 0.169, '#424167'));
+      P.body.push(K.B(0.31, 0.08, 0.29, 0, 1.52, 0, '#ff605b'), K.B(0.08, 0.3, 0.024, 0.1, 1.35, 0.154, '#ff605b', 'plain', { rz: 0.36 }));
+      P.arms(() => [K.B(0.115, 0.15, 0.12, 0, -0.518, 0, '#fcfaf5')]);
+    } },
+});
 
 // Characters indoors are lit (Lambert) with a soft rim light so they stand out from light walls too.
 export const rimU = { value: new THREE.Color('#000000') };

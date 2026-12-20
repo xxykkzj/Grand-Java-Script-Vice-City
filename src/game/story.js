@@ -19,8 +19,15 @@
 // Place keys: bar (The Velvet Flamingo) · club (Club Prism) · wear (Zigzag Threads) · mart (Pelican Pantry 24)
 // Act II (its seven jobs, the eleven side jobs, the new step types, the landmarks and the new cast) lives in
 // story2.js; this file merges it in below (STORY_LINE is Act I followed by Act II).
-import { CAST2, ACT2_JOBS, SIDE_JOBS, ACT2_OUTFITS } from './story2.js';
-export { ACT2_JOBS, SIDE_JOBS, LANDMARKS, FOLLOW_PATHS, PERKS, COUNTER_LINES_ACT2, BARK_AFTER } from './story2.js';
+import { CAST2, ACT2_JOBS, SIDE_JOBS as sides, ACT2_OUTFITS, LANDMARKS as landmarks, FOLLOW_PATHS as paths, PERKS as perks } from './story2.js';
+import { CAST_PALISADE, PALISADE_LANDMARKS, PALISADE_FOLLOW_PATHS, PALISADE_JOBS, PALISADE_PERKS, PALISADE_OUTFITS, PALISADE_BARKS } from './palisadeStory.js';
+export { ACT2_JOBS, COUNTER_LINES_ACT2, BARK_AFTER } from './story2.js';
+
+// Keep the finale and the chapter count stable for existing saves. The headland chain uses save.side.
+export const SIDE_JOBS = [...sides, ...PALISADE_JOBS];
+export const LANDMARKS = { ...landmarks, ...PALISADE_LANDMARKS };
+export const FOLLOW_PATHS = { ...paths, ...PALISADE_FOLLOW_PATHS };
+export const PERKS = { ...perks, ...PALISADE_PERKS };
 
 export const CAST = {
   SKYE: { name: 'SKYE', color: '#27e8ff', voice: 1.25 },
@@ -50,7 +57,7 @@ export const CAST = {
   SHOPPER: { name: 'SHOPPER', color: '#ffd166', voice: 1.2 },
   SHOPKEEP: { name: 'SHOPKEEPER', color: '#ff9ac8', voice: 1.05 },
   // Act II (story2.js): BEEP-86, Coraline, Vex Navarro, Marmalade
-  ...CAST2,
+  ...CAST2, ...CAST_PALISADE,
 };
 
 export const MISSIONS = [
@@ -217,6 +224,7 @@ export const ODD_JOB = {
 
 // One-liners from the people behind the counters.
 export const BARKS = {
+  ...PALISADE_BARKS,
   boutique: ['LEO', ['Laurent, at your service. Velvet Rope Couture dresses for the second act.', 'Step onto the podium. The mirror is honest; I am merely kind.', 'Tailored this morning, pressed this afternoon, admired all night.']],
   wear: ['MIMI', ["Darling! Those shorts are a cry for help. Step up.", 'Zigzag Threads: if it clashes, it matches.', 'New jacket, new you. Same wheels, sadly.']],
   mart: ['GUS', ['Welcome to Pelican Pantry, please do not lean on the slush machine.', 'The hot dogs are from today. Mostly.', "You didn't see a shoebox. There is no shoebox."]],
@@ -286,7 +294,7 @@ export const OUTFITS = [
   { id: 'stage', shop: 'boutique', name: 'GOLD STAGE SEQUINS', note: 'A sequinned gold showstopper. The spotlight finds you by itself.', price: 850, bottom: 'dress', jacket: '#e8c040', trim: '#ff2bd1', light: '#fff6ec', skirt: '#e8c040', len: 0.34, flare: 0.3, sequin: true, boot: '#ff2bd1', bag: '#ff2bd1' },
   { id: 'royale', name: 'FLAMINGO ROYALE', note: "Dee's 1979 roller-disco jacket. Pink and gold.", price: 750, jacket: '#ff5fa8', trim: '#ffcf3a', light: '#fff6ec', bag: '#ffcf3a', gift: 'Finish the story and Dee gives it to you' },
   // Act II (story2.js): the Broadcast Bomber, the Rhinestone Cowboy vest, the Chrome Roller
-  ...ACT2_OUTFITS,
+  ...ACT2_OUTFITS, ...PALISADE_OUTFITS,
   // Sawgrass Key (game/parkAlbum.js rewards): a park ranger's jacket and safari shorts
   { id: 'campaign', name: 'CAMPAIGN HAT', note: 'Olive-tan wide-brimmed ranger hat with a green band, khaki shirt and field shorts. Sunny approves.', price: 300, jacket: '#c9b27a', trim: '#2f6b3a', light: '#e8dcc0', bag: '#6b4a2a', gift: 'A page of the Sawgrass Key wildlife album earns it' },
   { id: 'ranger', name: 'RANGER JACKET', note: 'Khaki field jacket with a teal park patch and a brass badge. Very official.', price: 420, jacket: '#b8a26a', trim: '#2a6f63', light: '#e8dcc0', bag: '#5a3a22', gift: 'A page of the Sawgrass Key wildlife album earns it' },

@@ -1,4 +1,4 @@
-"""T-005: merged waterfront geometry, placements and retained water/road access.
+"""T-005 / T-030: merged waterfront geometry, navigation lights and water/road access.
 
 python tests/waterfronttest.py --geometry  # Node only; no build, browser or Python packages
 python tests/waterfronttest.py             # also checks the built game using common.py
@@ -13,38 +13,88 @@ ROOT = Path(__file__).resolve().parents[1]
 # Kept here so the same geometry check is available in the offline sandbox and to the dispatcher.
 GEOMETRY = r"""
 import * as THREE from 'three';
-import { merge } from './src/core/util.js';
+import { merge, rng } from './src/core/util.js';
 import { makeLayout, footprintsOnRoad, propsOnRoad, ROAD_RECTS, PIER, MPIER } from './src/world/layout.js';
-import { LADDERS, nearLadder, pushFromSolids, WL } from './src/world/sea.js';
+import { LADDERS, nearLadder, pushFromSolids, WL, bedAt } from './src/world/sea.js';
+import { waveAt } from './src/world/waves.js';
+import { createGlow } from './src/world/glow.js';
 import { BRIDGE } from './src/world/park.js';
 import { CHANNEL_X0, CHANNEL_X1 } from './src/world/causewaySpan.js';
 import { BERTHS, RENTAL_SITES, ROUTES } from './src/vehicles/boatmodels.js';
 import { addEdges, addCauseway } from './src/world/edges.js';
-import { WATERFRONT_RUNS, waterfrontBuilder, addWaterfrontFurniture, outsideBays } from './src/world/waterfront.js';
+import { WATERFRONT_RUNS, waterfrontBuilder, addWaterfrontFurniture, outsideBays, waterfrontCuts,
+  KEY_WALLS, addKeyEdging, bindChannelMarkers, tagWaterfront } from './src/world/waterfront.js';
 const results = [];
 const check = (name, pass, detail = '') => results.push([name, !!pass, pass ? '' : detail]);
 const L = makeLayout(), previousProps = L.props.cols.slice();
 const arrays = { old: [[], []], causeway: [[], []], key: [[], []] };
 addEdges(arrays.old[0], [], [], L, arrays.old[1]);
-addCauseway(arrays.causeway[0], arrays.causeway[1], [], [], L);
+const spanGlows = [], keyGlows = [], lamps = [], rand = rng(5150);
+addCauseway(arrays.causeway[0], arrays.causeway[1], spanGlows, [], L);
 const withWin = g => { g.setAttribute('aWin', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count), 1)); return g; };
 const w = waterfrontBuilder(L, 'key', ...arrays.key, withWin);
-WATERFRONT_RUNS.key.forEach(w.wall);
-addWaterfrontFurniture(w, 'key');
+for (const run of KEY_WALLS) {
+  const cuts = waterfrontCuts('key', ...run), [along, fixed, lo, hi, gap] = run;
+  cuts.forEach(w.wall);
+  if (gap) cuts.push({a0:gap[0],a1:gap[1]});
+  const parts = outsideBays(lo, hi, cuts);
+  addKeyEdging(g=>arrays.key[0].push(withWin(g)), keyGlows, lamps, rand, parts, ...run);
+}
+addWaterfrontFurniture(w, 'key', keyGlows);
 const all = Object.values(L.waterfront).flatMap(s => s.pieces);
-check('47 A2 pieces across three owners', all.length === 47, all.length);
-check('8 seawalls, 20 rails, 2 channel markers', ['seawallStraight','waterfrontRailing','channelBuoy'].map(m => all.filter(p => p.model === m).length).join() === '8,20,2');
+check('74 pieces across three owners', all.length === 74, all.length);
+check('8 seawalls, 20 rails, 4 channel markers', ['seawallStraight','waterfrontRailing','channelBuoy'].map(m => all.filter(p => p.model === m).length).join() === '8,20,4');
+for (const district of ['old','key']) {
+  const rocks = arrays[district][0].filter(g => ['IcosahedronGeometry','OctahedronGeometry'].includes(g.type));
+  check(district + ': rock count including groynes or lower row', rocks.length === (district==='old'?715:1176),rocks.length);
+  check(district + ': every rock reaches its local seabed', rocks.every(g=>{
+    const p = g.attributes.position;
+    for(let i=0;i<p.count;i++) if(p.getY(i)<=bedAt(p.getX(i),p.getZ(i))) return true;
+    return false;
+  }),rocks.length);
+  check(district + ': all stone vertices inside the solid edge',rocks.every(g=>{
+    const a=g.attributes.position;
+    for(let i=0;i<a.count;i++) if(!pushFromSolids({x:a.getX(i),z:a.getZ(i)},0.001))return false;
+    return true;
+  }));
+}
+check('swimmer and hull clear riprap, coping within 1.2 m swim reach',[
+  [299.8,-60,1,0],[-299.8,19,-1,0],[-3,-149.8,0,-1],[-773,-150.2,0,-1],
+  [-1080.2,0,-1,0],[-479.8,79,1,0],[-910,150.2,0,1]
+].every(([x,z,nx,nz])=>[0.5,0.85,1.4].every(r=>{
+  const p={x:x+nx,z:z+nz};
+  if(!pushFromSolids(p,r))return false;
+  const d=(p.x-x)*nx+(p.z-z)*nz;
+  return d>=1.3+r && (r!==0.5 || d-0.725<=1.2);
+})));
+check('lit key walls within 25 m, no lamp in a bay or opening', lamps.length>=44 && KEY_WALLS.every(run=>{
+  const [along,fixed,lo,hi,gap]=run, cuts=waterfrontCuts('key',...run);
+  if(gap)cuts.push({a0:gap[0],a1:gap[1]});
+  const row=lamps.filter(l=>Math.abs((along?l.z:l.x)-fixed)<0.3).map(l=>along?l.x:l.z).filter(a=>a>=lo&&a<=hi);
+  for(let a=lo;a<=hi;a++)if(!row.some(v=>Math.abs(a-v)<=25))return false;
+  return row.every(a=>!cuts.some(c=>a>=c.a0&&a<=c.a1));
+}),lamps);
+check('harbour beacon has a green halo at its lens',keyGlows.some(([x,y,z,c,r])=>
+  x===-483&&z===146&&Math.abs(y-4.05)<0.05&&c==='#3dff8b'&&r>=3));
+const runs=[p=>p.z===-147.6,p=>p.z===-147,p=>p.x===-1077,p=>p.x===-483,p=>p.x===297.5,p=>p.x===-297.5,p=>p.z===147];
+check('long walls mix furniture and vary adjacent rescue stands',runs.every(onRun=>{
+  const row=all.filter(p=>p.collider&&onRun(p)).sort((a,b)=>a.x-b.x||a.z-b.z);
+  const rings=row.filter(p=>p.model==='lifebuoyStand');
+  return row.some(p=>p.model==='warningSign') && rings.length>0 &&
+    rings.every((p,i)=>!i || p.seed!==rings[i-1].seed);
+}));
 check('no unusable stair geometry', all.every(p => p.model !== 'seawallStairs'));
 check('wall cuts retain the trestle opening', JSON.stringify(outsideBays(-1080, -796.2,
   [...WATERFRONT_RUNS.key.filter(r => r.alongX), {a0: -884.3, a1: -875.7}])) ===
   JSON.stringify([[-1080,-1028],[-1020,-884.3],[-875.7,-860],[-852,-796.2]]));
-const snapshots = {};
+const snapshots = {}, span = new THREE.Group();
+span.name = 'Halcyon Causeway';
 for (const [district, [S,N]] of Object.entries(arrays)) {
   const solids = merge(S), glow = merge(N), stats = L.waterfront[district];
   check(district + ': non-indexed merge and finite attributes', [solids,glow].every(g => g && !g.index &&
     ['position','normal','color'].every(k => g.attributes[k] && [...g.attributes[k].array].every(Number.isFinite))));
   check(district + ': zero new meshes and bounded triangles', stats.extraMeshes === 0 &&
-    stats.solidTris + stats.glowTris <= ({old:6200, causeway:2300, key:8100})[district], stats);
+    stats.solidTris + stats.glowTris <= ({old:10300, causeway:3600, key:14500})[district], stats.solidTris+stats.glowTris);
   const boundsOK = stats.pieces.every(p => {
     const [start,count] = p.solid, attr = solids.attributes.position;
     const b = [Infinity,-Infinity,Infinity,-Infinity,Infinity,-Infinity];
@@ -65,8 +115,32 @@ for (const [district, [S,N]] of Object.entries(arrays)) {
     }
     return h;
   };
+  const heights = (g,[start,count])=>Array.from({length:count},(_,i)=>g.attributes.position.getY(start+i));
   snapshots[district] = stats.pieces.map(p=>({model:p.model,x:p.x,y:p.y,z:p.z,
-    solid:hash(solids,p.solid),glow:p.glow ? hash(glow,p.glow) : null}));
+    solid:hash(solids,p.solid),glow:p.glow ? hash(glow,p.glow) : null,
+    rest:p.model==='channelBuoy'?[heights(solids,p.solid),heights(glow,p.glow)]:null}));
+  if(district==='causeway') {
+    span.add(tagWaterfront(new THREE.Mesh(solids),district,'solid'),tagWaterfront(new THREE.Mesh(glow),district,'glow'));
+    const lights=createGlow(span,spanGlows.length);
+    spanGlows.forEach(g=>lights.add(...g));
+    const tick=bindChannelMarkers(span,stats), markers=stats.pieces.filter(p=>p.model==='channelBuoy');
+    check('paired green and red navigation halos north and south',[23,83].every(z=>
+      [CHANNEL_X0-3,CHANNEL_X1+3].every((x,i)=>markers.some(p=>p.z===z&&p.x===x&&
+        spanGlows[p.halo][3]===(i?'#ff384c':'#3dff8b')&&spanGlows[p.halo][4]>=3))));
+    const base=solids.attributes.position.getY(0);
+    let synced=true;
+    for(const t of [0,0.5,2,5,9,0]){
+      tick(t);
+      for(const p of markers){
+        const dy=waveAt(p.x,p.z,t), rest=snapshots.causeway[stats.pieces.indexOf(p)].rest;
+        const moved=(g,[start],ys)=>ys.every((y,i)=>Math.abs(g.attributes.position.getY(start+i)-y-dy)<1e-5);
+        synced &&= moved(solids,p.solid,rest[0]) && moved(glow,p.glow,rest[1]) &&
+          Math.abs(lights.points.geometry.attributes.position.getY(p.halo)-p.y-2.85-dy)<1e-5;
+      }
+    }
+    check('body, lens and halo ride swell together without moving bridge',synced && solids.attributes.position.getY(0)===base &&
+      markers.every(p=>Math.abs(waveAt(p.x,p.z,0)-waveAt(p.x,p.z,2))>0.001));
+  }
 }
 check('registered footprints off roads', footprintsOnRoad().length===0, footprintsOnRoad());
 check('registered props and seats off roads', propsOnRoad(L).length===0, propsOnRoad(L));
@@ -105,12 +179,21 @@ console.log(JSON.stringify({results,snapshots,stats:Object.fromEntries(Object.en
 BROWSER_GEOMETRY = r"""expected => {
     const g=__neon, rows=[], check=(n,c,d='')=>rows.push([n,!!c,c?'':d]), meshes={};
     g.scene.traverse(o=>{const t=o.userData.waterfront;if(t)(meshes[t.district+':'+t.batch]||=[]).push(o);});
-    const hash=(geo,range)=>{
+    const hash=(geo,range,rest,dy)=>{
         let h=2166136261;
         for(const k of ['position','normal','color']){
             const a=geo.attributes[k];
             if(!a || range[0]+range[1]>a.count) return null;
-            const bytes=new Uint8Array(a.array.buffer,a.array.byteOffset+range[0]*a.itemSize*4,range[1]*a.itemSize*4);
+            let bytes=new Uint8Array(a.array.buffer,a.array.byteOffset+range[0]*a.itemSize*4,range[1]*a.itemSize*4);
+            // Verify every animated height before restoring the rest pose in a private copy for the byte check.
+            if(k==='position' && rest){
+                bytes=bytes.slice();
+                const xyz=new Float32Array(bytes.buffer);
+                for(let i=0;i<rest.length;i++){
+                    if(Math.abs(xyz[3*i+1]-rest[i]-dy)>1e-5)return null;
+                    xyz[3*i+1]=rest[i];
+                }
+            }
             for(const v of bytes)h=Math.imul(h^v,16777619)>>>0;
         }
         return h;
@@ -123,8 +206,13 @@ BROWSER_GEOMETRY = r"""expected => {
         check(district+': one material, no extra geometry groups', !Array.isArray(s.material) && !Array.isArray(n.material) &&
             s.geometry.groups.length===0 && n.geometry.groups.length===0 && stats.extraMeshes===0);
         check(district+': all placed vertices and colours match Node geometry',stats.pieces.length===expected[district].length &&
-            stats.pieces.every((p,i)=>{const e=expected[district][i];return p.model===e.model && p.x===e.x && p.y===e.y && p.z===e.z &&
-                hash(s.geometry,p.solid)===e.solid && (p.glow ? hash(n.geometry,p.glow) : null)===e.glow;}));
+            stats.pieces.every((p,i)=>{
+                const e=expected[district][i];
+                const dy=e.rest?s.parent.children.find(o=>o.isPoints&&o.geometry.attributes.aSize)
+                    .geometry.attributes.position.getY(p.halo)-p.y-2.85:0;
+                return Number.isFinite(dy) && Math.abs(dy)<=0.51 && p.model===e.model && p.x===e.x && p.y===e.y && p.z===e.z &&
+                    hash(s.geometry,p.solid,e.rest?.[0],dy)===e.solid &&
+                    (p.glow ? hash(n.geometry,p.glow,e.rest?.[1],dy) : null)===e.glow;}));
         if(district==='key')check('key aWin: all waterfront vertices are plain solids',stats.pieces.every(p=>{
             const a=s.geometry.attributes.aWin;if(!a)return false;
             for(let i=p.solid[0];i<p.solid[0]+p.solid[1];i++)if(a.getX(i)!==0)return false;return true;
@@ -135,7 +223,7 @@ BROWSER_GEOMETRY = r"""expected => {
         old.parent!==key.parent && key.parent!==bridge.parent && old.parent!==bridge.parent && bridge.parent.name==='Halcyon Causeway');
     const furniture=Object.values(g.L.waterfront||{}).flatMap(s=>s.pieces).filter(p=>p.collider);
     const overlap=(p,b)=>p.bounds[0]<b.x1 && p.bounds[1]>b.x0 && p.bounds[4]<b.z1 && p.bounds[5]>b.z0;
-    check('furniture clear after all district builders run',furniture.length===16 && furniture.every(p=>
+    check('furniture clear after all district builders run',furniture.length===41 && furniture.every(p=>
         g.L.solids.every(b=>!overlap(p,b)) && g.L.props.cols.filter(c=>c.tag!=='waterfront' && !c.off &&
             (c.y0===undefined || c.y0<p.bounds[3])).every(c=>!overlap(p,c.c?
                 {x0:c.x-c.r,x1:c.x+c.r,z0:c.z-c.r,z1:c.z+c.r}:c))));
@@ -179,6 +267,28 @@ def main():
                         state = page.evaluate('__neon.boats.debug.sim(4,1,0)')
                         check('boat through channel ' + ('south' if south else 'north'),
                               state['b']['z'] > 65 if south else state['b']['z'] < 40, state['b'])
+                    # I-002 east fender and its mirror, both ways at cruising speed.
+                    passes = page.evaluate("""() => {
+                        const g=__neon, d=g.boats.debug, rows=[];
+                        // Return the ski at the pontoon so the next interaction rents the airboat.
+                        d.put(-802.7,161,0);
+                        d.e();
+                        if(d.rent(2)?.on!=='airboat') throw Error('airboat rental failed');
+                        for(const x of [-369,-411])for(const dir of [1,-1]){
+                            d.put(x,53-dir*40,dir>0?0:Math.PI);
+                            const hp=g.vehicle.hp;
+                            g.vehicle.vz=dir*30;
+                            const s=d.sim(2.8,1);
+                            rows.push([x,dir,hp,s.b]);
+                        }
+                        d.put(-776.6,165,0);
+                        d.e();
+                        return rows;
+                    }""")
+                    for x, direction, hp, b in passes:
+                        check(f'airboat fender x={x} direction={direction}', b and hp > 0 and
+                              b['hp'] == hp and not b['down'] and abs(b['x']-x) < 0.1 and
+                              (b['z']-53)*direction > 30, b)
                     # Check the actual E interaction at each original ladder, not just its registry.
                     page.evaluate('__neon.debug.leave()')
                     for x, z, side in [(34,175,-1),(46,200,1),(34,227,-1),(-784,196,1),(-796,214,-1)]:

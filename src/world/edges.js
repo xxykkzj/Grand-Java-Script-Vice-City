@@ -1,10 +1,11 @@
 // The old town's seawall, A2 waterfront accents, riprap and dead ends merge into the town. The two approaches, arched span
 // and gateway have their own batches so the causeway survives either shore switching to a silhouette.
 import * as THREE from 'three';
-import { box, cyl, tint, rng, PI } from '../core/util.js';
+import { box, cyl, rng, PI } from '../core/util.js';
 import { HX, HZ, SIDE_X, ROADS, CAUSEWAY, EDGE_SIGNS, footprint } from './layout.js';
 import { SPAN_X0, SPAN_X1, spanGeometry } from './causewaySpan.js';
-import { waterfrontBuilder, waterfrontCuts, outsideBays, addWaterfrontFurniture, addChannelMarkers } from './waterfront.js';
+import { waterfrontBuilder, waterfrontCuts, outsideBays, addWaterfrontFurniture, addChannelMarkers,
+  wallRock, bedRock, rockFooting } from './waterfront.js';
 
 const WALL_C = '#e9d8c4', COPING = '#27c9bf', RAIL = '#fbf7f0', INK = '#1d1630', ASPH = '#3b3548';
 const ROCK = ['#9a8f86', '#b0a497', '#857a72', '#a89a88'];
@@ -53,16 +54,19 @@ export function addEdges(S, glows, signs, L, N) {
       glows.push([x, TOP + 4.1, z, '#ffcf8a', 5.5, 0]);
     }
     // riprap at the foot, out in the water
+    S.push(rockFooting(alongX, fixed, Math.sign(fixed), a0, a1));
     for (let a = a0; a < a1; a += 2.4) {
-      const o = 1.2 + r() * 2.2, s = 0.8 + r() * 0.9;
-      const sgn = alongX ? Math.sign(fixed) : Math.sign(fixed);
-      rock(alongX ? a + r() : fixed + sgn * o, -0.5 + r() * 0.3, alongX ? fixed + sgn * o : a + r(), s);
+      const o = r(), s = 0.8 + r() * 0.9;
+      // The original x/y/z draws were in opposite order on the side walls.
+      const u = r(), v = r();
+      S.push(wallRock(rock(s), alongX, fixed, Math.sign(fixed), a + (alongX ? u : v),
+        a0, a1, -0.5 + (alongX ? v : u) * 0.3, rockColor(), o * 0.17));
     }
   }
-  function rock(x, y, z, s) {
+  const rockColor = () => ROCK[Math.floor(r() * ROCK.length)];
+  function rock(s) {
     const g = new THREE.IcosahedronGeometry(s, 0);
-    g.scale(1 + r() * 0.5, 0.55 + r() * 0.3, 1 + r() * 0.5); g.rotateY(r() * 6.28); g.translate(x, y, z);
-    S.push(tint(g, ROCK[Math.floor(r() * ROCK.length)]));
+    return g.scale(1 + r() * 0.5, 0.55 + r() * 0.3, 1 + r() * 0.5).rotateY(r() * 6.28);
   }
   const E = HX - 0.2;                                       // wall centre: from HX - 0.8 (inner face) to HX + 0.4
   wall(false, E, -HZ - 0.4, C.z0 - 0.3);                    // east, north of the Lumina East Viaduct
@@ -74,7 +78,11 @@ export function addEdges(S, glows, signs, L, N) {
   // the beach meets the sides of the island at a bank of big rocks (a groyne running into the surf)
   for (const sx of [-1, 1]) {
     for (let z = 78; z < HZ + 8; z += 1.7) {
-      for (let k = 0; k < 3; k++) rock(sx * (HX - 0.4 + k * 2 + r()), -0.2 + (k === 0 ? 0.45 : 0) + r() * 0.3, z + r(), 0.9 + r() * 0.8);
+      for (let k = 0; k < 3; k++) {
+        const x = sx * (HX - 0.4 + k * 2 + r()), y = -0.2 + (k === 0 ? 0.45 : 0) + r() * 0.3;
+        const at = z + r(), g = rock(0.9 + r() * 0.8);
+        S.push(bedRock(g, x, y, Math.max(at, 80.2), rockColor()));
+      }
     }
   }
 
@@ -130,7 +138,7 @@ export function addCauseway(S, N, glows, signs, L) {
     for (const x of [a0 + 8, a1 - 8]) S.push(box(3, 9, wz - 4, x, -5.6, BZ, '#cbbfb0'));
   }
   spanGeometry(S, N, glows);
-  addChannelMarkers(waterfront);
+  addChannelMarkers(waterfront, glows);
   // Keep the pastel gate on the key end with the span, even when the key becomes a silhouette.
   const kx = C.x0 + 1.5;
   for (const z of [C.z0 - 1.6, C.z1 + 1.6]) {
