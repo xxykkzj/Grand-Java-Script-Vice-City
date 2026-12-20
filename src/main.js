@@ -73,7 +73,7 @@ import { createCat } from './actors/cat.js';
 import { createCherryTree } from './world/cherrytree.js';
 import { BUSY, createPlayerState } from './game/playerState.js';
 import { createRenderer } from './app/renderer.js';
-import { createLoop } from './app/loop.js';
+import { createLifeClock, createLoop } from './app/loop.js';
 import { createHints } from './app/hints.js';
 import { createAudioMixer } from './app/audioMixer.js';
 import { installDebug } from './app/debug.js';
@@ -216,6 +216,7 @@ async function boot() {
   await progress(0.84, 'FILLING THE STREETS…');
   const traffic = game.traffic = timed('createTraffic', () => createTraffic(roads, vehicles, grid, game));
   const peds = game.peds = timed('createPeds', () => createPeds(scene, roads, grid, game));
+  game.life = createLifeClock(game);
   const animals = game.animals = timed('createAnimals', () => createAnimals(scene, game));
   const loose = game.loose = timed('createLoose', () => createLoose(scene, game, city, fx, audio));
   game.persist = () => { if (!game.arrivalHold) saves.persist(); };
