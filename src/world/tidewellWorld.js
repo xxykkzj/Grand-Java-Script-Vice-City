@@ -1,6 +1,6 @@
 ﻿// Tidewell district. The registry runs the first slice before any detail is needed.
 import * as THREE from 'three';
-import { glareU, invalidateSolids, timeU, tint } from '../core/util.js';
+import { box, glareU, invalidateSolids, merge, timeU, tint } from '../core/util.js';
 import { hdr } from '../core/quality.js';
 import { batch, mergeSteps } from './detail.js';
 import { createGlow } from './glow.js';
@@ -13,6 +13,20 @@ import { wetDeckMaterial } from './wetDeck.js';
 
 const ASPHALT = '#353244', WALK = '#cabfa9', FILL = '#777d70', COPING = '#a3a09a';
 const AMBER = '#ffc174', GREEN = '#70f6a9';
+// Match the cream handrails on the tank kit. The north returns meet the lift shaft.
+const GALLERY_RAILS = [
+  [-3.7, 6.55, 0.095, 8.7], [3.7, 6.55, 0.095, 8.7],
+  [0, 10.84, 7.48, 0.095],
+  [-2.9045, 2.26, 1.64, 0.095], [2.9045, 2.26, 1.64, 0.095],
+];
+
+function guardedTank() {
+  const kit = M.waterTank();
+  // Enamel kick rails tie the existing posts into the deck and mark its edge at night.
+  const kickRails = GALLERY_RAILS.map(([x, z, w, d]) => box(w, 0.16, d, x, T.anchors.galleryY + 0.08, z, '#508473'));
+  return { ...kit, solid: merge([kit.solid, ...kickRails]) };
+}
+
 const { main, market, loop } = T.streets;
 const { joins } = T.stations;
 const [east, junction, west] = main.vertices;
@@ -484,7 +498,7 @@ export function* buildTidewell({ scene, L }) {
   place(M.yardHull, ...mid(P.hull), Math.PI, 0, 'hull');
   place(M.fishExchange, ...mid(P.market), 0, 0, 'exchange');
   for (const x of [P.nets[0] + 6, P.nets[1] - 6]) place(M.netShed, x, mid(P.nets)[1], 0, 0, 'shed');
-  place(M.waterTank, ...A.tank, 0, 0, 'tank');
+  place(guardedTank, ...A.tank, 0, 0, 'tank');
   for (let i = 0; i < 4; i++) place(() => F.shiftHouse(i), P.rooms[0] + (i + 0.5) * 21, mid(P.rooms)[1], Math.PI, 0, 'house');
   const courtAt = place(F.motorCourt, A.breezeway[0], mid(P.court[0])[1], Math.PI, 0, 'court');
   place(F.burgerWindow, ...mid(P.burger), 0, 0, 'burger');
@@ -499,6 +513,11 @@ export function* buildTidewell({ scene, L }) {
   for (const [x, z] of green) place(M.inletLamp, x, z, 0, 0, 'inlet lamp');
 
   surfaces.rect(A.tank[0] - 3.8, A.tank[0] + 3.8, A.tank[1] + 2.1, A.tank[1] + 11, A.galleryY, 'gallery');
+  // Use elevated props so the guards stop a skater or a normal hop while the square stays open below.
+  const galleryGuards = L.props ? GALLERY_RAILS.map(([x, z, w, d]) => {
+    const rail = L.props.box(A.tank[0] + x, A.tank[1] + z, w, d, A.galleryY + 1.6, 0, A.galleryY);
+    return Object.assign(rail, { rail: true, noTraverse: true });
+  }) : [];
   for (const [i, side] of [1, -1].entries()) {
     const [x0, x1] = P.court[i];
     const y = 3.3, run = 5.32, sign = -side;
@@ -520,6 +539,7 @@ export function* buildTidewell({ scene, L }) {
 
   const api = {
     group, rect, silBoxes: farBoxes(), silFade, pools, name: 'tidewell',
+    galleryLift: { x: A.tank[0], y: A.galleryY, z: A.tank[1] + 3 },
     attach({ renderer, city, parkWorld }) {
       multiDraw = renderer.extensions.has('WEBGL_multi_draw');
       restoreBounds = boundShoreInstances(city, parkWorld);
@@ -564,6 +584,8 @@ export function* buildTidewell({ scene, L }) {
       const registered = new Set(solids);
       for (let i = L.solids.length - 1; i >= 0; i--) if (registered.has(L.solids[i])) L.solids.splice(i, 1);
       invalidateSolids(L.solids);
+      for (const rail of galleryGuards) L.props.cols.splice(L.props.cols.indexOf(rail), 1);
+      if (galleryGuards.length) L.props.build();
       for (const s of levels) s.off = true;
       surfaces = null;
       for (const list of [solids, pieces, solid, emissive, glows]) list.length = 0;
