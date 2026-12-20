@@ -22,7 +22,7 @@ export function createCarRecorder(game, gpu) {
   const causes = ['recycle/retype', 'LOD', 'hero pool', 'setType elsewhere', 'untagged'];
   const fields = ['type', 'model', 'lod', 'hero'];
   const frustum = new THREE.Frustum(), projection = new THREE.Matrix4(), matrix = new THREE.Matrix4();
-  const sphere = new THREE.Sphere();
+  const sphere = new THREE.Sphere(), previousFrustum = new THREE.Frustum();
   let recording = null, last = null, originalDraw = null, wrappedDraw = null;
   const previous = new Map(), pending = new Map(), hooks = new Map(), swaps = new Map();
 
@@ -37,7 +37,7 @@ export function createCarRecorder(game, gpu) {
       recording.sourceCounts[cause] = (recording.sourceCounts[cause] || 0) + 1;
     };
   }
-  function visible(c, visual) {
+  function visible(c, visual, view = frustum) {
     const { camera } = game, { mesh, parts } = visual;
     if (c.off || !camera.layers.test(mesh.layers)) return false;
     for (let obj = mesh; obj; obj = obj.parent) if (!obj.visible) return false;
@@ -52,7 +52,7 @@ export function createCarRecorder(game, gpu) {
         sphere.copy(mesh.geometry.boundingSphere);
       }
       sphere.applyMatrix4(matrix).applyMatrix4(mesh.matrixWorld);
-      if (frustum.intersectsSphere(sphere)) return true;
+      if (view.intersectsSphere(sphere)) return true;
     }
     return false;
   }
@@ -72,8 +72,13 @@ export function createCarRecorder(game, gpu) {
       const inRange = Math.hypot(c.x - camera.position.x, (c.y || 0) - camera.position.y, c.z - camera.position.z) <= 400;
       if (inRange) { rows.push(row); if (onScreen) r.visibleSamples++; }
       const prev = previous.get(c.idx), sources = pending.get(c.idx) || [];
-      // Either endpoint catches a visible car recycled away; never compare across an unobserved interval.
-      if (prev && (inRange || prev.inRange) && (prev.row[7] || onScreen)) {
+      // Traffic places cars before the follow camera moves. A newly revealed
+      // pool slot is a different car only if BOTH ends were outside the old view.
+      // Keep catching visible departures and arrivals inside the previous frame.
+      const placed = sources.some(s => s.cause === 'recycle/retype' && s.detail === 'place');
+      const hiddenReuse = placed && prev && !prev.row[7] && !visible(c, visual, previousFrustum);
+      if (hiddenReuse) swaps.delete(c.idx);
+      if (prev && !hiddenReuse && (inRange || prev.inRange) && (prev.row[7] || onScreen)) {
         const changes = [];
         for (let i = 0; i < fields.length; i++) {
           if (row[i + 1] === prev.row[i + 1]) continue;
@@ -96,6 +101,7 @@ export function createCarRecorder(game, gpu) {
       }
       previous.set(c.idx, { row, inRange });
     }
+    previousFrustum.copy(frustum);
     pending.clear();
     r.frames.push({ t, gameTime: r.gameSeconds, rows });
     if (t >= r.seconds) stop();

@@ -20,17 +20,23 @@ No dictionary fetch or font download is needed.
 
 ## CI
 
-GitHub Actions builds the game and runs each headless regression check in its own
-job on every pull request targeting `main`. The owner's PC is no longer needed
-for the regression run. A failed check uploads its log and any screenshots it
-wrote. The bridge check remains visible and can fail without blocking the run
-because it can time out on slow runners.
+GitHub Actions skips documentation-only pull requests to `main`. Other pull
+requests build the game once and run every standalone `tests/*.mjs` with Node
+in the build job, using the project's installed dependencies. Each script must
+exit nonzero on failure. Keep imported helpers in a subdirectory. Run a single
+check locally with e.g. `node tests/addressdata.mjs`.
+
+Each Python regression runs in its own job and uploads its log and screenshots
+on failure. All checks block on failure. `bridgetest` requires an ordinary
+traffic car to cross both ramps and the crown at deck height. `midspan`
+separately checks the story marker and scripted convertible.
 
 Open **Actions → Headless tests**. Select an existing run and choose **Re-run
 jobs**, or choose **Run workflow** and select a branch. Leave **test** blank
-for the full matrix or enter one exact name without `.py`, such as `parktest`.
-The latter runs the shared build and just that test. Unknown names fail the build.
-Pull requests always run the full matrix.
+for the full run or enter one exact name without `.py` or `.mjs`, such as
+`parktest` or `addressdata`. Only matching tests run after the shared build.
+A Node-only selection skips the browser setup and matrix. Unknown names fail
+the build.
 
 The build job discovers runnable files directly under `tests/*.py`. CI picks up
 new test files automatically. The workflow documents each excluded helper or
