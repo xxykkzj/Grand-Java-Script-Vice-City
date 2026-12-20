@@ -15,6 +15,8 @@ const finishedStatus = /^(?:merged|done|dropped)\b/i;
 const numberedId = /^([A-Z]+-?)(\d+)$/;
 const logEntry = /^- (\d{4}-\d{2}-\d{2}) · /;
 const reviewNumber = /^review\s*\(\[#([1-9]\d*)\]/i;
+const syncStatus = /^(?:review|claimed|in[ -]progress)\b/i;
+const linkedPr = /\[#([1-9]\d*)\]\([^)]+\)/g;
 
 function readDocument(path) {
   const url = new URL(`../${path}`, import.meta.url);
@@ -192,29 +194,23 @@ function syncMerges(board, archive, changelog, path) {
   const byNumber = new Map(merges.map(merge => [merge.pr, merge]));
   const byBranch = new Map(merges.map(merge => [merge.branch, merge]));
   const taskIds = new Map();
-  function remember(pr, id) {
-    if (!taskIds.has(pr)) taskIds.set(pr, []);
-    taskIds.get(pr).push(id);
-  }
 
-  for (const row of readTable(archive).rows) {
-    const pr = row.status.match(/^merged \(PR #(\d+)\)$/)?.[1];
-    if (byNumber.has(pr)) remember(pr, row.id);
-  }
   for (const row of readTable(board).rows) {
-    if (finishedStatus.test(row.status)) continue;
-    // A linked review identifies the PR even when a branch name was reused.
-    const reviewed = row.status.match(reviewNumber)?.[1];
-    const merge = byNumber.get(reviewed) ?? byBranch.get(row.branch);
+    // Partial and recurring tasks can reuse a merged branch or link an older PR.
+    if (!syncStatus.test(row.status)) continue;
+    const linked = [...row.status.matchAll(linkedPr)].map(([, pr]) => byNumber.get(pr)).find(Boolean);
+    const merge = linked ?? byBranch.get(row.branch);
     if (!merge) continue;
-    remember(merge.pr, row.id);
+    if (!taskIds.has(merge.pr)) taskIds.set(merge.pr, []);
+    taskIds.get(merge.pr).push(row.id);
     markMerged(board, row, merge.pr);
   }
 
   const recorded = loggedPrs(changelog);
   for (const { pr, title, time } of merges) {
-    if (recorded.has(pr)) continue;
-    addMergeLog(changelog, pr, title, taskIds.get(pr) ?? [], new Date(time).toISOString().slice(0, 10));
+    const ids = taskIds.get(pr);
+    if (!ids || recorded.has(pr)) continue;
+    addMergeLog(changelog, pr, title, ids, new Date(time).toISOString().slice(0, 10));
     recorded.add(pr);
   }
   tidy(board, archive);

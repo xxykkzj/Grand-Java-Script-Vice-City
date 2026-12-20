@@ -30,8 +30,15 @@ The workflow runs for merged PRs targeting `main` and on manual dispatch. It sta
 - `npm run build` passed after the dispatcher installed dependencies. The regenerated HTML was 3,279,005 bytes versus 3,284,691 bytes tracked, a decrease of 5,686 bytes after the update from main. `python tests/smoke.py` passed 23 checks and failed 0 in the specified Chrome against the fresh build. The build rewrote the README music credits. Both README and HTML were restored to their original bytes.
 - The fresh build passed all four `viewperf.py` street geometry gates in the specified Chrome and SwiftShader, compared with the initial baseline above. Low held at 76 calls and 621,778 triangles. High held at 109 calls and 725,136 triangles. Both tiers had a 0% draw-call and triangle delta.
 
+## Round 2
+
+- `sync` now considers only rows starting with `review`, `claimed`, `in progress`, or `in-progress`. An eligible row still needs a link to a merged PR in its status or an exact branch match. Partial and recurring rows stay open. `tidy` still moves rows already marked finished.
+- `sync` records a missing CHANGELOG entry only when it archives rows for that PR. The merge-event `merged` command still records the triggering PR even when it has no board row. The tests cover reused branches, a linked claim, and a 100-PR list with unlogged history.
+- `node tests/boardtool.mjs` passed 16 tests and failed 0. The supplied `../gjsvc-CI-003.merged.json` contained 85 PR records. The real dry run exited 0 and showed only two row moves, T-063 and T-080 to the archive as `merged (PR #90)`, and one new CHANGELOG entry for #90. Byte checks confirmed that the fixture, board, archive and changelog stayed intact.
+- `npm run build` passed in a temporary workspace copy. The resulting HTML was 3,280,475 bytes versus 3,284,691 bytes tracked, a decrease of 4,216 bytes. The tracked HTML and README stayed intact. The fresh build passed 23 of 23 Chrome smoke checks and all four SwiftShader street geometry gates. Low held at 76 calls and 621,778 triangles. High held at 109 calls and 725,136 triangles. Both tiers had a 0% geometry delta against the Round 1 baseline.
+
 ## For the dispatcher
 
 - GitHub-hosted execution, token permissions, branch rules and an actual push remain unverified. The merge-trigger token is read-only for fork PRs under the default settings. If Pages publishes from a branch, bot commits using `GITHUB_TOKEN` do not trigger a Pages build. [Pull request event permissions](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request) · [GitHub token behavior](https://docs.github.com/en/actions/concepts/security/github_token)
-- The sync window is limited to the 100 PRs returned by the query. Older gaps can be repaired with a JSON fixture for the missing PRs. The first run may add changelog entries for PRs in that window that were never logged.
+- The sync window is limited to the PRs returned by the query, up to 100. A supplemental JSON fixture can recover older PRs with eligible rows still on the board.
 - The requested handoff is the only file outside the board claim. `docs/COLLAB.md` §9 still describes the older manual board and rebuild steps.

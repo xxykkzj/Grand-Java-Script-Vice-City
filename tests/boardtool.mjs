@@ -187,9 +187,42 @@ test('sync repairs board rows for PRs already in a combined changelog entry with
   example.run(0, 'sync', '--merged-json', file);
   assert.equal(example.read(board), boardDocument([]));
   assert.match(example.read(archive), /\| T-079 \| .* \| merged \(PR #88\) \|/);
-  assert.equal(example.read(changelog), document([
-    ...logHeader, '- 2026-12-04 · — · Routine maintenance · PR #89', combined, previous,
+  assert.equal(example.read(changelog), logDocument(combined));
+});
+
+test('sync leaves partial, recurring, and blocked rows open despite merged branches or links', t => {
+  const partial = row('T-025', 'T-025a done (PR #62); T-025b still to do', 'palisade');
+  const recurring = row('T-020c', 'todo (recurring; batch 2 = PR #51)', 'translation');
+  const blocked = row('T-101', 'blocked after [#90](https://example.test/pull/90)', 'radio');
+  const claimed = row('T-063', 'claimed for [#90](https://example.test/pull/90)', 'different');
+  const progress = row('T-080', 'in-progress', 'radio');
+  const example = fixture(t, { [board]: boardDocument([partial, recurring, blocked, claimed, progress]) });
+  const file = example.mergedJson([
+    pull(51, 'translation', 'T-020c Batch 2', '2026-12-02T09:00:00Z'),
+    pull(62, 'palisade', 'T-025a Finish the first part', '2026-12-03T09:00:00Z'),
+    pull(90, 'radio', 'T-063 Restore the radio and save', '2026-12-04T09:00:00Z'),
+  ]);
+  example.run(0, 'sync', '--merged-json', file);
+  assert.equal(example.read(board), boardDocument([partial, recurring, blocked]));
+  assert.equal(example.read(archive), archiveDocument([
+    row('T-063', 'merged (PR #90)', 'different'), row('T-080', 'merged (PR #90)', 'radio'),
   ]));
+  assert.equal(example.read(changelog), logDocument('- 2026-12-04 · T-063, T-080 · Restore the radio and save · PR #90'));
+});
+
+test('sync with 100 PRs logs only the PR whose row it archives in this run', t => {
+  const alreadyArchived = row('A12', 'merged (PR #60)', 'past-60');
+  const task = row('T-063', 'review', 'radio');
+  const example = fixture(t, { [board]: boardDocument([task]), [archive]: archiveDocument([alreadyArchived]) });
+  const merged = Array.from({ length: 100 }, (_, index) =>
+    pull(index + 1, `past-${index + 1}`, 'Historical work', '2026-11-30T09:00:00Z'));
+  merged[89] = pull(90, 'radio', 'T-063 Restore the radio', '2026-12-04T09:00:00Z');
+  const file = example.mergedJson(merged);
+  example.run(0, 'sync', '--merged-json', file);
+  assert.equal(example.read(board), boardDocument([]));
+  assert.equal(example.read(archive), archiveDocument([alreadyArchived, row('T-063', 'merged (PR #90)', 'radio')]));
+  assert.equal(example.read(changelog), logDocument('- 2026-12-04 · T-063 · Restore the radio · PR #90'));
+  assert.equal(example.run(0, 'sync', '--merged-json', file).trim(), 'No changes.');
 });
 
 test('triggering a shared branch leaves a different linked review for sync', t => {
