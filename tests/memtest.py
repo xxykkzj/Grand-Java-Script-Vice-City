@@ -1,4 +1,4 @@
-"""Static stream lifetime and recovery. --baseline PATH adds a seeded comparison.
+"""Static stream lifetime, recovery and two district round trips. --baseline PATH adds a seeded comparison.
 
 Use --cold-gc with --baseline to compare the retained title heap without starting the tour.
 """
@@ -18,6 +18,7 @@ INIT = """(() => {
     // InterleavedBuffer UUIDs consume Math.random during registration. Start
     // the live traffic and particle sequence independently of allocation.
     window.seedTour = () => { seed = 42; };
+    window.advanceTour = ms => { tick += ms; };
     Math.random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
     const raf = requestAnimationFrame;
     window.requestAnimationFrame = fn => raf(now => {
@@ -60,7 +61,54 @@ MEM = """() => {
         vertices += position.count;
     });
     return {...boot, geometry:m.total.geometryBytes, textures:m.total.textureBytes, heap:m.heap?.used,
+            gpu:{...g.renderer.info.memory}, shadowTiles:g.shadows.stats.tiles,
             batches, vertices, backup, released, probes, tiles};
+}"""
+
+# Move the real player and camera, then wait for the first submitted frame.
+# A fixed number of animation callbacks would also count frames behind the cover.
+VISIT = """async ([x,z,advance]) => {
+    const g = __neon, d = g.debug;
+    const at = g.player.pos.clone().set(x, 0, z), focus = g.focus;
+    g.focus = () => at;
+    d.foot(x, 0, z);
+    d.shot([x, 5, z, x+6, 1, z+8]);
+    advanceTour(advance);
+    g.paused = false;
+    try {
+        for (let i = 0; i < 2400; i++) {
+            await new Promise(requestAnimationFrame);
+            if (g.worldBuildError) throw Error(g.worldBuildError);
+            if (g.arrivalHold) continue;
+            const near = g.districts.entries.filter(e => e.dist(x,z) < e.show * d.view().far);
+            for (const e of near) {
+                if (!e.group.parent || !e.on || !e.group.visible || e.steps || e.work)
+                    throw Error('incomplete first frame ' + e.name);
+            }
+            return g.districts.entries.filter(e => !e.group.parent).map(e => e.name);
+        }
+        throw Error('arrival timed out at ' + x + ',' + z);
+    } finally { g.paused = true; g.focus = focus; }
+}"""
+
+INVENTORY = """() => {
+    const g = __neon, out = {};
+    for (const e of g.districts.entries) {
+        const rows = [];
+        e.group.traverse(o => {
+            if (!o.geometry || o.layers.mask === 1<<7) return;
+            const {position:p,normal:n,color:c} = o.geometry.attributes;
+            // Ignore transient actor counts. Compare topology and sampled positions
+            // for the fixed batches, including the quay and the two approaches.
+            if (!p || p.count < 3000 || o.isInstancedMesh) return;
+            let hash = 0;
+            for (let i = 0; i < p.array.length; i += 97)
+                hash = Math.imul(31, hash) + Math.round(p.array[i] * 1000) | 0;
+            rows.push([p.count, o.geometry.index?.count, n?.normalized, c?.normalized, hash]);
+        });
+        out[e.name] = rows.sort();
+    }
+    return out;
 }"""
 
 SHOT = """async view => {
@@ -145,6 +193,68 @@ def cold_gc(browser, html, level):
         page.close()
 
 
+def round_trips(page, level, cold, full, failures):
+    cdp = page.context.new_cdp_session(page)
+    fixed = page.evaluate(INVENTORY)
+
+    def visit(x, z, advance=0):
+        return set(page.evaluate(VISIT, [x, z, advance]))
+
+    def dwell(x, z):
+        visit(x, z)
+        return visit(x, z, 120100)
+
+    def retained():
+        cdp.send('HeapProfiler.collectGarbage')
+        usage = cdp.send('Runtime.getHeapUsage')
+        return usage['usedSize'] + usage['backingStorageSize']
+
+    before = retained()
+    previous = None
+    for lap in (1, 2):
+        # The two extremes and the north shore also exercise the urban
+        # districts. End at spawn with the distant crossing detached.
+        visit(800, 20)
+        if lap == 1 and visit(800, 20, 119000):
+            failures.append('premature eviction')
+        east = visit(800, 20, 120100)
+        if not {'key', 'park', 'tidewell'} <= east:
+            failures.append(f'east {lap}: {east}')
+        visit(-443, 410)
+        visit(-905, 336)
+        visit(-740, 53)
+        west = dwell(-1200, -305)
+        if not {'town', 'palisade', 'lantern'} <= west:
+            failures.append(f'west {lap}: {west}')
+        for x, z in [(-905, 336), (-443, 410), (-390, 53), (40, 405), (540, 170)]:
+            visit(x, z)
+        current = page.evaluate(INVENTORY)
+        for name, rows in fixed.items():
+            if not rows or current[name] != rows:
+                failures.append(f'{name} geometry {lap}: {rows} vs {current[name]}')
+        dwell(800, 20)
+        dwell(-130, -605)
+        visit(-10, 67)
+        visit(-10, 67)
+        used = retained()
+        end = page.evaluate(MEM)
+        print(level, 'lap', lap, end, 'retained', used, 'full', before, flush=True)
+        # Small permanent additions include actor pools and the marsh water mask.
+        for key in ('geometry', 'textures'):
+            if end[key] > cold[key] + 2_000_000 or end[key] >= full[key]:
+                failures.append(f'{key} above cold bound {lap}')
+        if used >= before - 10_000_000:
+            failures.append(f'no heap release {lap}')
+        if previous:
+            old, size = previous
+            if used > size + 2_000_000:
+                failures.append('retained heap grew on second lap')
+            for key in ('geometry', 'textures', 'backup', 'tiles', 'shadowTiles'):
+                if end[key] > old[key] + (65536 if key in ('geometry', 'textures') else 0):
+                    failures.append(f'{key} grew on second lap')
+        previous = end, used
+
+
 def tour(browser, html, level, packed, reference=None):
     page, errors = open_title(browser, html, level)
     cold = page.evaluate(MEM)
@@ -181,6 +291,7 @@ def tour(browser, html, level, packed, reference=None):
         if (end['batches'] < 6 or end['probes'] != 2 or end['released'] != end['vertices'] * 8
                 or end['released'] <= end['backup']):
             failures.append('packing/release')
+        round_trips(page, level, cold, end, failures)
         if not page.evaluate(RESTORE):
             failures.append('restore')
         restored = page.evaluate(MEM)
