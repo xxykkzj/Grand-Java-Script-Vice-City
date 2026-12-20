@@ -423,11 +423,14 @@ export function createSaves(game) {
     const w = world, g = game;
     if (!w) return { where: 'start' };
     const { env, places, player } = g;
-    g.money = w.cash; g.health = w.health; g.wanted = 0;
+    g.health = w.health; g.wanted = 0;
     if (g.stats) g.stats.jobs = jobs0;
-    if (repairBoat(w)) write();
-    // one-off top-up for saves made before the starting bankroll went up to $150,000
-    if (!save.bankroll) { g.money = Math.max(g.money, START_CASH); save.bankroll = 1; }
+    const repaired = repairBoat(w), topUp = !save.bankroll;
+    // Profile-only writes reuse this world. Keep the one-time grant and its flag
+    // together even if a purchase or a page hide precedes the first clean snapshot.
+    if (topUp) { w.cash = Math.max(w.cash, START_CASH); save.bankroll = 1; }
+    g.money = w.cash;
+    if (repaired || topUp) write();
     env.tod = w.tod; env.day = w.day || 1; env.target = null;
     env.setWeather(w.weather, 3);
     const W = WEATHER[w.weather]; for (const k in env.w) if (k in W) env.w[k] = W[k];

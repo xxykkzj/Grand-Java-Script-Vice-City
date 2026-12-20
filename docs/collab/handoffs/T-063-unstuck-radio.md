@@ -43,7 +43,45 @@ All 16 comparisons passed the +10% limit. Calls stayed flat and the largest tria
 - The preset preference lasts for the current session. REWIND locks playback immediately, earning the perk again restores the previous on/off choice, and New Game clears it. No persistent preference field was added.
 - No open questions.
 
+## Round 1
+
+### CI crash and T-080
+
+The stack in the supplied CI log ends in the test immediately after Continue. The visible title already follows `createBoats` and `ensureOwned`. Continue runs synchronously on click. When the loaded world has no boat, restoring on foot is valid and `game.vehicle` stays null. The game already checks for missing or inactive boats and uses a checked location before boarding.
+
+The two old fixtures used page-wide init scripts guarded by session storage. They stayed registered for every later reload. With the guard missing, the motel script removed the current slot and installed the $250 fixture again. The version 6 script could then set `slot.v` on a missing slot. Only the test performs that assignment.
+
+I replayed the original init scripts in Chrome against the pre-fix build. A successful save stored $12,345 with the grant flag set. A normal reload kept both. Removing just the motel guard before reloading reproduced the $250 migration and the $150,000 balance. Repeating this after seeding the Zipfin also loaded the motel, with no owned boat and a null vehicle. This demonstrates the failure mechanism. The trace does not identify why the guard was absent on the runner.
+
+I found a separate progress-loss path in the game. After continuing the old motel slot, live cash was $150,000. A profile-only save under heat wrote $250 with the grant flag already set. The next load would skip the grant. The old code updated live cash without updating the retained world.
+
+- `src/game/saves.js` now updates the retained cash and flag together and writes them on Continue, combining that write with any boat repair. Schema 7 stays unchanged.
+- `tests/savetest.py` stages each fixture once in the outgoing page using the existing import guard against unload writes. The spend and reload path still runs ordinary save handlers. Assertions check the profile-only write, spent balance and grant flag on disk, loaded balance before cancelling New Game, and boat ownership before Continue. The first physics tick stays under test control. No sleeps or retries were added.
+
+### Local verification
+
+I ran the installed Chrome with SwiftShader against a fresh `npm run build` in this worktree. Each suite reported zero page errors.
+
+| Run | Passed | Failed |
+| --- | ---: | ---: |
+| `python tests/savetest.py` solo 1 | 57 | 0 |
+| Solo 2 | 57 | 0 |
+| Solo 3 | 57 | 0 |
+| Concurrent with `python tests/smoke.py` | 57 | 0 |
+| Concurrent smoke suite | 23 | 0 |
+
+The concurrent processes launched together. Smoke exited successfully at 31.7 s while savetest was still running. Savetest exited successfully at 100.2 s.
+
+Round 1 built at 3,280,157 bytes, up 23 bytes from the pre-round build of 3,280,134. I repeated the short `viewperf.py` run above with `--views key-east street`. All eight calls and triangles comparisons passed with 0% change. Each tier returned six empty placement results on both builds.
+
+| View | Low calls / triangles before → after | High calls / triangles before → after |
+| --- | --- | --- |
+| key-east | 106 / 870928 → 106 / 870928 | 141 / 989933 → 141 / 989933 |
+| street | 76 / 621858 → 76 / 621858 | 109 / 717310 → 109 / 717310 |
+
 ## For the dispatcher
+
+- Round 1 folds in T-080. Only saves, savetest and this handoff changed this round. The four local runs passed. The hosted Linux runner remains unverified.
 
 - The review body labels the radio issue #10. Its #7 concerns cake scoring. The decision, board row and task description all name the radio, so this change covers the radio and #1.
 - Unstuck lives in the claimed saves file. The requested regression suite and this handoff are the only additions outside the two source paths on the board.

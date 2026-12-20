@@ -103,10 +103,9 @@ def saves(page, check):
     check('Continue restores world and profile', js("""[__neon.money, __neon.health, __neon.env.day,
         __neon.env.weather, __neon.save.story, __neon.save.homes]"""), [43210, 72, 4, 'rain', 1, ['villa']])
 
-    # Load a real v6 slot, then verify the next write upgrades it in place.
-    page.add_init_script(r"""(() => {
-        if (sessionStorage.getItem('six-seeded')) return;
-        sessionStorage.setItem('six-seeded', '1');
+    # Seed once in the outgoing document, with the same unload protection as Import.
+    # Page init scripts would run again on every subsequent navigation.
+    js(r"""() => {
         const key = 'neon-coast-save-2', slot = JSON.parse(localStorage.getItem(key));
         slot.v = 6;
         delete slot.palisade;
@@ -120,8 +119,9 @@ def saves(page, check):
                 gator_bask: {d: 2, h: 10.5, w: 'banks', f: 'sepia'}
             }
         });
+        __neon.importing = true;
         localStorage.setItem(key, JSON.stringify(slot));
-    })()""")
+    }""")
     page.reload(timeout=180000)
     title()
     check('schema 6 loads with empty trials and visits', js('__neon.save.palisade'),
@@ -152,16 +152,14 @@ def saves(page, check):
         return [profile.palisade.driveInVisits, profile.stunts];
     }"""), [3, ['driftwood']])
 
-    # Seed after the outgoing page's final save, before the next game's load().
-    # Only the first reload gets the legacy fixture.
-    page.add_init_script("""(() => {
-        if (sessionStorage.getItem('legacy-seeded')) return;
-        sessionStorage.setItem('legacy-seeded', '1');
+    # Only this navigation should ever load the old motel save.
+    js("""() => {
+        __neon.importing = true;
         localStorage.removeItem('neon-coast-save-2');
         localStorage.setItem('neon-coast-save-1', JSON.stringify({
             story: 2, arcade: 1234, motel: {cash: 250, tod: 8}
         }));
-    })()""")
+    }""")
     page.reload(timeout=180000)
     title()
     check('legacy motel migrated and old slot retired', js("""() => {
@@ -171,10 +169,26 @@ def saves(page, check):
     }"""), [True, None, current_version, 250, 8, 2, 1234])
     resume()
     check('old bankroll topped up', js('[__neon.money, __neon.save.bankroll]'), [150000, 1])
+    check('a profile-only write keeps the grant with its flag', js("""() => {
+        const g = __neon;
+        g.debug.wanted(1);
+        g.persist();
+        g.debug.wanted(0);
+        const slot = JSON.parse(localStorage.getItem('neon-coast-save-2'));
+        return [g.saves.world.cash, slot.world.cash, slot.bankroll];
+    }"""), [150000, 150000, 1])
     page.wait_for_function('!__neon.saves.unsafe()')
-    check('save after spending', js('() => { __neon.money = 12345; return __neon.debug.saveNow(); }'))
+    check('save after spending', js("""() => {
+        __neon.money = 12345;
+        const ok = __neon.debug.saveNow();
+        const slot = JSON.parse(localStorage.getItem('neon-coast-save-2'));
+        return [ok, slot.world.cash, slot.bankroll];
+    }"""), [True, 12345, 1])
     page.reload(timeout=180000)
     title()
+    check('title loaded the spent balance without another migration',
+          js('[__neon.saves.world.cash, __neon.save.bankroll, __neon.saves.stats.migrated]'),
+          [12345, 1, False])
     js("document.querySelector('#newg').click()")
     check('new game needs confirmation', page.locator('#newconf').is_visible())
     js("document.querySelector('#newno').click()")
@@ -247,12 +261,18 @@ def saves(page, check):
     }""")
     page.reload(timeout=180000)
     title()
-    # Observe Continue before a frame can hide a bad placement by pushing it out.
+    # The title appears after owned boats are built. Check the loaded fixture before
+    # clicking Continue, then observe the hull before any frame can push it out.
+    check('title loaded the old shoreline slot and created its boat', js("""() => {
+        const g = __neon;
+        return [g.saves.world.boat?.id, g.saves.world.boat?.x, g.boats.own.jetski?.off];
+    }"""), ['jetski', -479, False])
     restored = js("""() => {
         const g = __neon;
         document.querySelector('#go').click();
         g.paused = true;
         const b = g.vehicle, w = JSON.parse(localStorage.getItem('neon-coast-save-2')).world;
+        if (!b) throw Error('Expected a helm on Continue, restored ' + g.saves.stats.restored);
         const {x, z, yaw} = b;
         g.boats.debug.sim(1/30);
         return [g.saves.stats.restored, b.type, x > -476.962 && x < -476.95, z, yaw === -Math.PI/2,
