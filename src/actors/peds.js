@@ -229,6 +229,7 @@ export function createPeds(scene, R, grid, game) {
     mesh.setMatrixAt(idx, M.multiplyMatrices(B, Lm));
   };
   const closeUp = p => (p.x - game.camera.position.x) ** 2 + (p.z - game.camera.position.z) ** 2 < 35 ** 2;
+  const sepNear = p => (p.x - game.camera.position.x) ** 2 + (p.z - game.camera.position.z) ** 2 < 45 ** 2;
   // Scratch pose shared by instanced walkers and jointed counter staff. The clock
   // keeps running outside the close LOD so a line never restarts in sync.
   const idle = {};
@@ -568,6 +569,102 @@ export function createPeds(scene, R, grid, game) {
     AV[0] = lane; AV[2] = 1;
     return AV;
   }
+  // Light pedestrian-to-pedestrian separation for ordinary walkers within 45 m of the camera.
+  // Side-steps around oncoming, slower, or waiting people (keeping right when head-on), and
+  // slows down when a crossing path or narrow pinch leaves no clear lateral room.
+  const PED_GAP = 1.05, PED_SEP = 0.88, PED_LOOK = 4.0;
+  const PB = Array.from({ length: 12 }, () => [0, 0, 0, 0, 0]);
+  const PCAND = new Float64Array(28);
+  const PAV = [0, Infinity, 1];
+  function pedPointOK(fx, fz, tx, tz, cross) {
+    if (!onLand(tx, tz)) return false;
+    if (!cross && onRoad(tx, tz, PR)) return false;
+    if (segBlocked(fx, fz, tx, tz, solids)) return false;
+    if (nVB && carPush(tx, tz)) return false;
+    return true;
+  }
+  function pedAvoid(p, ax, az, ux, uz, baseL, L, cross) {
+    PAV[0] = baseL; PAV[1] = Infinity; PAV[2] = 1;
+    if (!sepNear(p)) return PAV;
+    const pv = p.v || p.speed, py = p.gy || 0;
+    let n = 0, near = Infinity, blocked = false;
+    for (const other of peds) {
+      if (other === p || other.off || other.state === DOWN || other.state === LIE || other.state === SIT || other.state === ACT) continue;
+      if (Math.abs((other.gy || 0) - py) > 1.2) continue;
+      const rx = other.x - p.x, rz = other.z - p.z;
+      if (rx > 4.6 || rx < -4.6 || rz > 4.6 || rz < -4.6) continue;
+      const bx = other.x - ax, bz = other.z - az;
+      const da = bx * ux + bz * uz - p.d;
+      if (da < -0.55 || da > PED_LOOK) continue;
+      const cl = -bx * uz + bz * ux;
+      const ov = other.state === WALK ? (other.v || 0) : 0;
+      const ovx = ov > 0.05 ? Math.sin(other.yaw) * ov : 0;
+      const ovz = ov > 0.05 ? Math.cos(other.yaw) * ov : 0;
+      const relA = pv - (ovx * ux + ovz * uz);
+      if (da > 1.0 && relA <= 0.12) continue;
+      const ovL = -ovx * uz + ovz * ux;
+      const tc = relA > 0.15 && da > 0 ? clamp(da / relA, 0, 2.0) : 0;
+      const clPred = cl + ovL * tc;
+      const lo = Math.min(cl, clPred) - PED_GAP, hi = Math.max(cl, clPred) + PED_GAP;
+      if ((baseL > lo && baseL < hi) || (L > lo && L < hi)) {
+        blocked = true;
+        if (da < near) near = Math.max(0, da);
+      }
+      if (n < PB.length) {
+        const b = PB[n++];
+        b[0] = da; b[1] = cl; b[2] = clPred; b[3] = relA; b[4] = ovL;
+      }
+    }
+    if (!blocked || !n) return PAV;
+    let nearIdx = 0;
+    for (let k = 1; k < n; k++) if (PB[k][0] < PB[nearIdx][0]) nearIdx = k;
+    const nb = PB[nearIdx];
+    PAV[1] = near;
+    if (nb[0] > 0.55 && Math.abs(nb[4]) > 0.75) {
+      PAV[0] = L;
+      PAV[2] = clamp((nb[0] - 0.75) / 1.4, 0.12, 0.75);
+      return PAV;
+    }
+    let nc = 0;
+    PCAND[nc++] = baseL;
+    PCAND[nc++] = L;
+    for (let k = 0; k < n; k++) {
+      const c = PB[k][1];
+      PCAND[nc++] = c + PED_GAP + 0.08;
+      PCAND[nc++] = c - PED_GAP - 0.08;
+    }
+    const checkD = clamp(p.d + Math.max(0, Math.min(nb[0], 2.2)), 0, p.e.len);
+    let best = NaN, bestScore = Infinity;
+    for (let c = 0; c < nc; c++) {
+      const l = PCAND[c];
+      if (Math.abs(l) > LATMAX) continue;
+      let ok = true;
+      for (let k = 0; k < n; k++) {
+        if (Math.abs(l - PB[k][1]) < PED_GAP - 0.02) { ok = false; break; }
+      }
+      if (!ok) continue;
+      let score = Math.abs(l - L) + Math.abs(l - baseL) * 0.2;
+      if (Math.abs(L - nb[1]) < 0.35 && l > nb[1]) score -= 0.35;
+      if (score >= bestScore) continue;
+      const x0 = ax + ux * p.d - uz * l, z0 = az + uz * p.d + ux * l;
+      if (!pedPointOK(p.x, p.z, x0, z0, cross)) continue;
+      if (checkD > p.d + 0.15) {
+        const x1 = ax + ux * checkD - uz * l, z1 = az + uz * checkD + ux * l;
+        if (!pedPointOK(x0, z0, x1, z1, cross)) continue;
+      }
+      best = l; bestScore = score;
+    }
+    if (best === best) {
+      PAV[0] = best;
+      if (near < 1.35 && Math.abs(L - nb[1]) < PED_GAP * 0.85) {
+        PAV[2] = clamp((near - 0.45) / 0.95, 0.15, 0.75);
+      }
+    } else {
+      PAV[0] = L;
+      PAV[2] = near < 1.5 ? clamp((near - 0.65) / 1.1, 0.1, 0.7) : 0.75;
+    }
+    return PAV;
+  }
   // A free mover (the beach crowd, walking straight at a goal): the direction to take so as not to run into a
   // fixed prop. Rays along the wanted direction, then bent to either side in steps until one is clear for `look`.
   // Props at the goal (gx, gz) or at the spot the person is using / leaving (p.use) are exempt.
@@ -677,21 +774,38 @@ export function createPeds(scene, R, grid, game) {
     p.slow = 1;
     const tc = performance.now();
     nearCars(p.x, p.z, 7); nearProps(p.x, p.z, 6);
+    const free = p.state === WALK && Math.hypot(p.ox, p.oz) <= 0.25;
+    let baseL = p.lane, hasAvoid = false;
     if (nVB) {
-      const free = p.state === WALK && Math.hypot(p.ox, p.oz) <= 0.25;
       if (free || p.state === WAIT) {
         const L = p.lane + p.sx, av = avoid(p, a.x, a.z, ux, uz, p.d, L, 2.2 + p.speed * 0.6, !!e.cross);
-        const want = av[0] - p.lane, gap = Math.abs(want - p.sx);
+        baseL = av[0];
+        const want = baseL - p.lane, gap = Math.abs(want - p.sx);
         if (want !== 0 && gap > 0.02) stats.sidesteps++;
         // close to a car with the sidestep not done yet: mostly step sideways, barely forwards
         if (av[1] < 1.4 && gap > 0.12) p.slow = 0.12 + 0.6 * clamp(av[1] / 1.4, 0, 1) * 0.3;
         // a prop (or a car) across the whole way, no room to step round it: stop short of it, then turn round
         if (av[2]) { p.slow = Math.min(p.slow, clamp(av[1] / 1.2, 0, 1)); if (av[1] < 0.6) stats.blocked++; }
-        const st = clamp(want - p.sx, -1.9 * dt, 1.9 * dt); p.sx += st; p.sxv = dt > 0 ? st / dt : 0;
         p.stuck = (av[1] < 0.3 && gap > 0.12 && free) || (av[2] && av[1] < 0.6) ? (p.stuck || 0) + dt : 0;
+        hasAvoid = true;
       }
       else p.sxv = 0;
-    } else { const st = clamp(-p.sx, -1.2 * dt, 1.2 * dt); p.sx += st; p.sxv = dt > 0 ? st / dt : 0; p.stuck = 0; }
+    } else p.stuck = 0;
+    if (free && dt > 0) {
+      const L = p.lane + p.sx;
+      const pav = pedAvoid(p, a.x, a.z, ux, uz, baseL, L, !!e.cross);
+      if (pav[1] < Infinity) {
+        baseL = pav[0];
+        p.slow = Math.min(p.slow, pav[2]);
+        hasAvoid = true;
+      }
+    }
+    if (hasAvoid) {
+      const want = baseL - p.lane;
+      const st = clamp(want - p.sx, -1.9 * dt, 1.9 * dt); p.sx += st; p.sxv = dt > 0 ? st / dt : 0;
+    } else if (!nVB) {
+      const st = clamp(-p.sx, -1.2 * dt, 1.2 * dt); p.sx += st; p.sxv = dt > 0 ? st / dt : 0;
+    }
     p.x = a.x + ux * p.d - uz * (p.lane + p.sx) + p.ox; p.z = a.z + uz * p.d + ux * (p.lane + p.sx) + p.oz;
     if (nVB && carPush(p.x, p.z)) {
       stats.pushes++;
@@ -704,6 +818,43 @@ export function createPeds(scene, R, grid, game) {
       }
       p.d = Math.max(-2, Math.min(p.e.len + 0.5, p.d));
       p.x += cx; p.z += cz;
+    }
+    // Safety-net separation if two nearby walkers still converge around a blind corner.
+    if (free && dt > 0 && sepNear(p)) {
+      const py = p.gy || 0;
+      for (const other of peds) {
+        if (other === p || other.off || other.state === DOWN || other.state === LIE || other.state === SIT || other.state === ACT) continue;
+        if (Math.abs((other.gy || 0) - py) > 1.2) continue;
+        const rx = p.x - other.x, rz = p.z - other.z;
+        const d2 = rx * rx + rz * rz;
+        if (d2 >= PED_SEP * PED_SEP) continue;
+        const dist = Math.sqrt(d2);
+        const fixed = !!(other.routine || other.serviceWalk || other.hang?.still || other.state === WAIT);
+        const push = Math.min(PED_SEP - dist, 2.2 * dt) * (fixed ? 1 : 0.6);
+        let nx, nz;
+        if (dist < 0.05) {
+          const opp = other.state === WALK && other.v > 0.1 && (Math.sin(other.yaw) * ux + Math.cos(other.yaw) * uz < -0.2);
+          const side = opp || p.i < other.i ? 1 : -1;
+          nx = -uz * side; nz = ux * side;
+        } else {
+          const ax2 = rx / dist, az2 = rz / dist;
+          const lat = -ax2 * uz + az2 * ux;
+          if (Math.abs(lat) < 0.35) {
+            const opp = other.state === WALK && other.v > 0.1 && (Math.sin(other.yaw) * ux + Math.cos(other.yaw) * uz < -0.2);
+            const side = Math.abs(lat) > 0.05 ? Math.sign(lat) : (opp || p.i < other.i ? 1 : -1);
+            nx = ax2 * 0.35 - uz * side * 0.94; nz = az2 * 0.35 + ux * side * 0.94;
+            const nl = Math.hypot(nx, nz) || 1;
+            nx /= nl; nz /= nl;
+          } else { nx = ax2; nz = az2; }
+        }
+        const tx = p.x + nx * push, tz = p.z + nz * push;
+        const dL = (-nx * uz + nz * ux) * push;
+        if (Math.abs(p.lane + p.sx + dL) <= LATMAX && pedPointOK(p.x, p.z, tx, tz, !!e.cross)) {
+          p.d = Math.max(-2, Math.min(p.e.len + 0.5, p.d + (nx * ux + nz * uz) * push));
+          p.sx += dL;
+          p.x = tx; p.z = tz;
+        }
+      }
     }
     // boxed in for a while (a car right across the way with no side to step to): turn round
     if (p.stuck > 3) {
@@ -939,7 +1090,7 @@ export function createPeds(scene, R, grid, game) {
     S: { WALK, DOWN, LIE, SIT, FLINCH, ACT } });
   const all = () => (beach.on ? [...peds, ...beach.list] : peds);
   const api = {
-    peds, count: N, beach, routines, post, roomFor, carStats: stats, collide: true, avoidProps: true, props: PROPS,
+    peds, count: N, beach, routines, post, idlePose, roomFor, carStats: stats, collide: true, avoidProps: true, props: PROPS,
     // A scripted entrance borrows a hidden slot within the crowd target.
     serviceActor(at, colors) {
       const free = p => !p.routine && !p.serviceWalk && !p.hang && !p.evt && !p.evtLock;
