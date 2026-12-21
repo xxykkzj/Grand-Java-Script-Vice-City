@@ -2,6 +2,7 @@
 
 `date · id · what · where`. Details are in the linked handoff or review; the full history is in git.
 
+- 2026-12-21 · T-115 · Causeway junctions: one road surface each, no depth fighting · PR #197
 - 2026-12-21 · T-100 · Browser tests consolidated to 32 files, every check kept or mapped · PR #196
 - 2026-12-21 · T-113 · No cap brim through the near plane, Sawgrass far shoreline, hazy lit skylines at night · PR #195
 - 2026-12-21 · T-114 · Pedestrians keep apart; Otis and Ranger Sunny idle · PR #194
