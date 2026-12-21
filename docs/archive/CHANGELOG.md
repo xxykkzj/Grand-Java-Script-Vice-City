@@ -2,6 +2,7 @@
 
 `date · id · what · where`. Details are in the linked handoff or review; the full history is in git.
 
+- 2026-12-21 · T-114 · Pedestrians keep apart; Otis and Ranger Sunny idle · PR #194
 - 2026-12-21 · T-112 · Night sea no longer goes negative around light pools; Lantern lighthouse beam short and soft · PR #193
 - 2026-12-21 · LC17 · Contact sheets for 8 districts; look-check findings filed as T-112 to T-114 · PR #192
 - 2026-12-21 · T-108 · Defer far float streams; reuse terrain painting buffers · PR #191
