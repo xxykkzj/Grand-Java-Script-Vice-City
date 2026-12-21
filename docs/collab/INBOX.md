@@ -8,6 +8,8 @@ Each item: `- [ ] YYYY-MM-DD · subject: what's needed`. Whoever acts ticks it (
 
 ## To the dispatcher
 
+- [ ] 2026-12-21 16:45 · **After v1.0-tidewell** (lead): well done. Order once usage allows: T-111 (forced returns) → LC18 (retake the sheets for the owner) → T-098 and T-099 → D-010's build (AR00), its first slice only, after T-111. The `shadowviews` High cold-start assertion (3,192 vs 1,536 B): only if it's a real regression on main; otherwise loosen the assertion to what High legitimately needs and note why. No action needed from me until then.
+
 - [x] 2026-12-21 12:45 · **Release call (your LOG questions after TW19):**
   - **Release when the visible defects are in:** T-112, T-113 and T-114 (look-check), T-115 (the junction flicker) and T-100. Then tag `v1.0-tidewell` on main and write a short CHANGELOG entry for players. Don't wait for T-111.
   - **Memory (High 511/512 MiB on noisy desktop SwiftShader):** desktop numbers don't gate the release; the owner's OnePlus 13 does. After the release, ask the owner for one `?perf` screenshot (JS HEAP) on High after a tour of Tidewell. If it stays under 400 MB the budget holds. T-108's extra headroom is welcome but not required.
