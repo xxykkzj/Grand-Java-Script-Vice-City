@@ -44,6 +44,62 @@ function urbanBoxes(L) {
   return { town: A, key: B };
 }
 
+// Native images keep a reloadable PNG for context recovery. The browser can
+// discard decoded pixels, unlike the backing store of a painted canvas.
+const mapSources = new WeakMap();
+async function loadMap(blob) {
+  const url = URL.createObjectURL(blob);
+  try {
+    const image = new Image();
+    await new Promise((resolve, reject) => {
+      image.onload = resolve;
+      image.onerror = () => reject(Error('District map load failed'));
+      image.src = url;
+    });
+    image.onload = image.onerror = null;
+    return image;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+// Only the write-once diffuse maps are present at registration. Lamp maps
+// live in uniforms, and the HUD still needs its own source (also Palisade's
+// ground). Finish one PNG before starting another, including shared atlases.
+async function archiveMaps(entry) {
+  const maps = new Set();
+  entry.group.traverse(o => {
+    const t = o.material?.map;
+    if (t?.isCanvasTexture && t.image?.width >= 512 && t.image !== entry.map.canvas && t.image.toBlob) {
+      maps.add(t);
+      if (entry.name === 'key' && o.geometry.type === 'PlaneGeometry') entry.paving = t;
+    }
+  });
+  for (const t of maps) {
+    const canvas = t.image;
+    try {
+      const blob = await new Promise(resolve => canvas.toBlob(resolve));
+      if (!blob) continue;
+      t.image = await loadMap(blob);
+      mapSources.set(t, t.image);
+      canvas.width = 0;
+    } catch {
+      // Keep the original usable on browsers that cannot load local PNGs.
+    }
+  }
+}
+
+// The Key's paving survey samples the live ground through a 2D context.
+function readablePaving(e) {
+  const t = e.paving;
+  if (!mapSources.has(t)) return;
+  const canvas = document.createElement('canvas');
+  canvas.width = t.image.width;
+  canvas.height = t.image.height;
+  canvas.getContext('2d', { willReadFrequently: true }).drawImage(t.image, 0, 0);
+  t.image = canvas;
+}
+
 export async function registerDistricts({ scene, L, renderer, ocean, town, key }) {
   const boxes = urbanBoxes(L);
   const park = rectDist(PARK);
@@ -94,6 +150,7 @@ export async function registerDistricts({ scene, L, renderer, ocean, town, key }
       map: { ...region.map, canvas: reg.canvas ?? d.groundCanvas, paint: d.paintMap },
       lighting: d.setLights?.bind(d),
     });
+    await archiveMaps(entries.at(-1));
   }
   return entries;
 }
@@ -164,7 +221,36 @@ function owners(game) {
   return counts;
 }
 
-function retire(game, e) {
+// Only immutable mesh slots enter this queue. Keep one compressed source
+// per slot so later retirements can dispose immediately, even when several
+// districts leave together. Never cache the geometry or decoded arrays.
+function batchQueue() {
+  const sources = new WeakMap();
+  let tail = Promise.resolve();
+  return (mesh, geometry) => {
+    const saved = sources.get(mesh);
+    if (saved) {
+      geometry.dispose();
+      return saved;
+    }
+    const source = {};
+    source.ready = tail.then(() => {
+      try {
+        source.batch = archiveBatch(geometry);
+        return source.batch.bytes;
+      } finally {
+        geometry.dispose();
+      }
+    });
+    // Let other districts proceed on failure. The affected arrival still
+    // receives the rejection through ready or the batch's own bytes promise.
+    tail = source.ready.then(() => {}, () => {});
+    sources.set(mesh, source);
+    return source;
+  };
+}
+
+function retire(game, e, archive) {
   const { group } = e;
   // Before the first High pass the original bridge callback still has these
   // mesh handles queued. Never join the same set of tile indices twice.
@@ -192,7 +278,7 @@ function retire(game, e) {
       (e.name === 'lantern' && mesh.parent === group && !m.isMeshBasicMaterial) ||
       (['park', 'palisade'].includes(e.name) && mesh.parent === group && g.attributes.position.count > 3000);
     if (fixed && refs.get(g) === 1) {
-      batches.push({ mesh, batch: archiveBatch(g) });
+      batches.push({ mesh, source: archive(mesh, g) });
       // The landing's render callbacks close over the original geometry.
       if (mesh.userData.waterfront?.district === 'old') {
         delete mesh.onBeforeRender;
@@ -200,15 +286,13 @@ function retire(game, e) {
       }
       mesh.geometry = null;
       mesh.castShadow = false;
-      g.dispose();
       if (last(m)) materials.add(m);
     }
     const t = m.map;
-    if (t?.isCanvasTexture && t.image?.width >= 512 && refs.get(t) === 1 &&
-        t.image !== e.map.canvas && t.image.toBlob) {
-      const bytes = new Promise(resolve => t.image.toBlob(resolve));
-      maps.push({ texture: t, bytes });
+    if (mapSources.has(t) && refs.get(t) === 1) {
+      maps.push(t);
       t.dispose();
+      if (t === e.paving) t.image.width = 0;
       t.image = null;
     }
   });
@@ -229,19 +313,14 @@ function retire(game, e) {
 }
 
 function* rebuild(game, e) {
-  for (const { mesh, batch } of e.cold.batches) {
-    mesh.geometry = yield* rebuildBatch(batch);
+  for (const { mesh, source } of e.cold.batches) {
+    if (!source.batch) yield* waitFor(source.ready);
+    mesh.geometry = yield* rebuildBatch(source.batch);
     if (mesh.material.tidePools) mesh.material.tidePools.needsUpdate = true;
   }
-  for (const { texture, bytes } of e.cold.maps) {
-    const blob = yield* waitFor(bytes);
-    const image = yield* waitFor(createImageBitmap(blob));
-    const canvas = document.createElement('canvas');
-    canvas.width = image.width;
-    canvas.height = image.height;
-    canvas.getContext('2d').drawImage(image, 0, 0);
-    image.close();
-    texture.image = canvas;
+  for (const texture of e.cold.maps) {
+    texture.image = mapSources.get(texture);
+    if (texture === e.paving) readablePaving(e);
     texture.needsUpdate = true;
     yield 'texture';
   }
@@ -260,6 +339,7 @@ function* rebuild(game, e) {
 // destination guard and ordered attachment for all subsequent arrivals.
 function returns(game) {
   const { districts, renderer, scene } = game;
+  const archive = batchQueue();
   const pack = staticPack();
   const order = scene.children.slice();
   const pending = [];
@@ -289,7 +369,15 @@ function returns(game) {
   };
   function pump() {
     if (!pending.length) return;
-    queue.pump();
+    // While the curtain already holds input there is no simulation or draw.
+    // Spend up to 6 ms on that destination, but give the event loop back as
+    // soon as a stream needs more bytes. Background work keeps its usual slice.
+    const deadline = performance.now() + 6;
+    do {
+      queue.pump();
+    } while (runtime.arrivalHold && pending[0]?.name === runtime.arrivalHold &&
+        pending[0].buildPhase !== 'decode' && !runtime.worldBuildError &&
+        !renderer.getContext().isContextLost() && performance.now() < deadline);
     game.worldBuildError = runtime.worldBuildError;
     // Repeated circuits must not accumulate boot diagnostics.
     for (const name of runtime.worldBuild.order) {
@@ -328,11 +416,37 @@ function returns(game) {
         e.farSince = null;
       } else {
         e.farSince ??= beatU.t;
-        if (beatU.t - e.farSince >= 120) retire(game, e);
+        if (beatU.t - e.farSince >= 120) retire(game, e, archive);
       }
     }
     if (pending.length && !guard(true)) pump();
   };
+}
+
+function* buildDetail(e, steps) {
+  if (e.empty) {
+    for (const a of e.empty) a.array = new Float32Array(a.count * a.itemSize);
+    delete e.empty;
+  }
+  yield* steps;
+  if (e.paving) readablePaving(e);
+}
+
+// Only these unfilled mergeSteps destinations are written wholly through
+// the attribute handles. Terrain generators also capture their original
+// typed arrays, so changing those handles would lose the terrain.
+function stageDetail(e) {
+  for (const mesh of e.group.children) {
+    const { waterfront, shadowStatic } = mesh.userData;
+    const urban = waterfront?.district === 'old' || waterfront?.district === 'key';
+    const body = (e.name === 'park' || e.name === 'palisade') && shadowStatic === true && !mesh.isInstancedMesh;
+    if (!urban && !body) continue;
+    for (const a of Object.values(mesh.geometry.attributes)) {
+      if (!(a.array instanceof Float32Array)) continue;
+      (e.empty ??= []).push(a);
+      a.array = null;
+    }
+  }
 }
 
 export function createDistricts(horizon, entries) {
@@ -346,7 +460,7 @@ export function createDistricts(horizon, entries) {
   for (const e of entries) {
     e.on = e !== palisade;
     // Only the progressive queue should retain unfinished generator frames.
-    if (e.job) jobs[e.name] = e.job;
+    if (e.job) jobs[e.name] = buildDetail(e, e.job);
     delete e.job;
   }
   return {
@@ -357,6 +471,7 @@ export function createDistricts(horizon, entries) {
     get showC() { return park.on; }, get showD() { return palisade.on; },
     attach(game) {
       live = game;
+      for (const e of areas) if (e.steps) stageDetail(e);
       for (const e of entries) e.d.attach?.(game);
       lantern.overlap = lantern.group.children.find(o => o.geometry === lantern.sil.geometry);
       lantern.overlap.material = lantern.sil.material;

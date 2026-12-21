@@ -183,8 +183,7 @@ export function createRenderer(canvas) {
     if (bloom.on) renderer.setRenderTarget(null);
   };
 
-  const streams = new WeakMap();
-  function* warmBuffers(buffers, reserved) {
+  function* warmBuffers(buffers) {
     // r187 uploads geometry before it tests material visibility. Feed one shared
     // attribute at a time, with no colour clear, draw, sort or shadow pass.
     const upload = new THREE.Mesh();
@@ -193,21 +192,11 @@ export function createRenderer(canvas) {
     upload.frustumCulled = false;
     for (const attr of buffers) {
       upload.geometry.setAttribute('position', attr);
-      const buffer = attr.isInterleavedBufferAttribute ? attr.data : attr;
-      const length = buffer.array.length;
-      const chunk = reserved ? 65536 / buffer.array.BYTES_PER_ELEMENT : length;
-      for (let offset = 0; offset < length; offset += chunk) {
-        yield 'buffers';
-        if (reserved) {
-          if (offset + chunk >= length) buffers.delete(attr);
-          buffer.addUpdateRange(offset, Math.min(chunk, length - offset));
-          buffer.needsUpdate = true;
-        }
-        const clear = renderer.autoClear, sort = renderer.sortObjects;
-        renderer.autoClear = renderer.sortObjects = false;
-        try { renderer.render(upload, view); }
-        finally { renderer.autoClear = clear; renderer.sortObjects = sort; }
-      }
+      yield 'buffers';
+      const clear = renderer.autoClear, sort = renderer.sortObjects;
+      renderer.autoClear = renderer.sortObjects = false;
+      try { renderer.render(upload, view); }
+      finally { renderer.autoClear = clear; renderer.sortObjects = sort; }
     }
     // The attributes belong to the real geometry. Disposing the scratch object
     // with one still attached would also free that buffer.
@@ -215,27 +204,34 @@ export function createRenderer(canvas) {
     upload.geometry.dispose();
     upload.material.dispose();
   }
-  // Texture conversion and initial bufferData cannot be interrupted. Prepare
-  // the registered streams here so later updates use bounded bufferSubData.
+  // Compile needs the registered layouts and materials only. Remember the
+  // original meshes before shadow proxies arrive, without reading empty arrays.
+  const streams = new WeakMap();
   R.reserveGroups = (groups) => {
     for (const root of groups) {
-      const buffers = new Set(), replacements = pack.prepare(root);
+      const geometries = new Set(), maps = new Set();
       root.traverse(o => {
-        if (o.material?.map) renderer.initTexture(o.material.map);
-        if (o.geometry) for (const a of Object.values(o.geometry.attributes)) {
-          if (a.array?.byteLength >= 65536) buffers.add(replacements.get(a)?.attr ?? a);
-        }
+        if (o.material?.map) maps.add(o.material.map);
+        if (o.geometry) geometries.add(o.geometry);
       });
-      for (const _ of warmBuffers(buffers, false)) { /* allocate behind the title */ }
-      // Drop empty staging arrays until this district is ready to encode.
-      for (const { attr } of replacements.values()) attr.data.array = null;
-      streams.set(root, { buffers, replacements });
+      streams.set(root, { geometries, maps });
     }
   };
   R.warmGroup = function* (root) {
-    const { buffers, replacements } = streams.get(root);
-    yield* pack.finish(replacements, buffers);
-    yield* warmBuffers(buffers, true);
+    const { geometries, maps } = streams.get(root);
+    yield* pack.finish(pack.prepare(root));
+    // Each initial bufferData gets the final stream once. The packer's upload
+    // callback can release its CPU bytes immediately, even on the first visit.
+    const buffers = new Set();
+    for (const g of geometries) for (const a of Object.values(g.attributes)) {
+      const data = a.isInterleavedBufferAttribute ? a.data : a;
+      if (data.array?.byteLength >= 65536) buffers.add(a);
+    }
+    yield* warmBuffers(buffers);
+    for (const t of maps) {
+      yield 'texture';
+      renderer.initTexture(t);
+    }
     streams.delete(root);
   };
 
