@@ -98,10 +98,9 @@ python tests/parktest.py
 
 ### Feature & system checks
 
-- **Offline Node logic suites (no browser needed):** `python tests/camfollow.py --logic` (camera follow) and `python tests/vaulttest.py --node` (vault & climb probe). Both also run full browser tests without the flag.
-- **Districts & links:** `tests/backrowtest.py`, `tests/bridgetest.py`, `tests/palisadetest.py`, `tests/lanterntest.py`, `tests/lanternmodels.py`, `tests/lagoontest.py`, `tests/waterfronttest.py`.
-- **Vehicles, props & nav:** `tests/herotest.py`, `tests/heroalloc.py`, `tests/carflicker.py`, `tests/driverslots.py`, `tests/propstest.py`, `tests/solidpairs.py`, `tests/popin.py`, `tests/navtest.py`.
-- **Graphics & performance:** `tests/viewperf.py` (before/after Low & High draw calls and triangles across standard camera views), `tests/postviews.py`, `tests/shadowviews.py`.
+- **Offline Node logic suite (no browser needed):** `python tests/vaulttest.py --node` (vault, climb and camera follow).
+- **Browser test files:** about 30 since T-100 (12-21); each starts with a one-line statement of what it protects, and [`tests/README.md`](../../tests/README.md) lists them by area.
+- **Graphics & performance:** `tests/viewperf.py` (before/after Low & High draw calls and triangles across standard camera views) and `tests/shadowviews.py` (shadows and bloom).
 - **Internationalisation:** `node tools/i18n-extract.mjs`, then `python tests/i18ntest.py` (plus `smoke.py` and `savetest.py` under `NEON_LOCALE=en-US` and `NEON_LOCALE=zh-CN`; see [tests/README.md](../../tests/README.md)).
 
 ### Required placement checks

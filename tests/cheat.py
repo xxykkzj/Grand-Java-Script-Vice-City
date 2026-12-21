@@ -1,10 +1,12 @@
-"""Console input, feedback, buttons and effects in the running game."""
+"""Protect the cheat console, touch controls, and vehicle-mounted tank impacts."""
 import json
 from pathlib import Path
 
+from common import run_cases
 from smoke import run
 
 
+# Console and localized feedback
 def localized_toasts(page, check):
     cases = [
         ('HEAVYMETAL', 'DISCO TANK DELIVERED', '迪斯科坦克已送达'),
@@ -167,5 +169,66 @@ def cheat(page, check):
     localized_toasts(page, check)
 
 
+# Tank aim and impacts at different elevations
+TANK = """() => {
+    const g=__neon, vs=g.vehicles, puff=g.fx.puff, rows=[];
+    g.debug.leave();
+    let muzzle;
+    g.fx.puff=(x,y,z)=>{muzzle=[x,y,z]};
+    try {
+        for(const [x,y,z] of [[-10,0,67],[540,14,42],[700,30,-95]]) {
+            const t=vs.spawnTank(x,z,0,y);
+            t.cool=0; t.recoil=0; t.elev=.1; t.turretYaw=.4;
+            vs.update(0,{throttle:0,steer:0},g.cam,g.player);
+            t.barrel.geometry.computeBoundingBox();
+            const end=t.barrel.localToWorld(t.group.position.clone().set(0,0,t.barrel.geometry.boundingBox.max.z));
+            rows.push(vs.fire() && Math.abs(t.y-y)<.1 && end.distanceTo(end.clone().set(...muzzle))<.05);
+        }
+    } finally {g.fx.puff=puff; vs.removeTank();}
+    return rows;
+}"""
+
+IMPACTS = """() => {
+    const g=__neon, vs=g.vehicles, ctl={throttle:0,steer:0}, old=vs.onBoom;
+    const rows=[];
+    let hit;
+    vs.onBoom=(x,y,z)=>{hit=[x,y,z]};
+    function shoot(x,y,z,yaw) {
+        hit=null;
+        const t=vs.spawnTank(x,z,yaw,y);
+        Object.assign(t,{elev:.02,turretYaw:0,cool:0,recoil:0});
+        if(!vs.fire()) throw Error('no shell');
+        for(let i=0;i<120 && !hit;i++) vs.update(1/30,ctl,g.cam,g.player);
+        return hit;
+    }
+    try {
+        // A short target in the same lane at three elevations. Only the normal
+        // solid query can intercept the shell at this range.
+        for(const [x,y,z] of [[-10,0,67],[540,14,42],[700,30,-95]]) {
+            const block={x0:x-1,x1:x+1,z0:z+10,z1:z+12,h:y+4};
+            g.L.solids.push(block);
+            try {
+                const q=shoot(x,y,z,0);
+                rows.push(!!q && q[2]>block.z0 && q[2]<block.z1 && q[1]>y+2);
+            } finally {g.L.solids.pop();}
+        }
+        const slope=shoot(505,0,43,Math.PI);
+        rows.push(!!slope && slope[1]>1 && Math.abs(g.L.surf.at(slope[0],slope[2])-slope[1])<.3);
+        const under=shoot(-390,0,81,Math.PI);
+        rows.push(!!under && under[2]<45);
+    } finally {vs.onBoom=old; vs.removeTank();}
+    return rows;
+}"""
+
+
+def tank_collision(page, check):
+    js = page.evaluate
+    check('muzzle matches barrel on street, terrace and summit', js(TANK), [True]*3)
+    check('street, terrace, summit targets, slope impact and deck clearance', js(IMPACTS), [True]*5)
+
+
 if __name__ == '__main__':
-    run(cheat)
+    run_cases(
+        ('console', lambda _: run(cheat)),
+        ('tank-collision', lambda _: run(tank_collision)),
+    )

@@ -1,3 +1,4 @@
+// Protect address data, aliases, street vocabulary and localized names.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {

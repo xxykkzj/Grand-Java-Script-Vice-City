@@ -1,19 +1,21 @@
 # Local checks by area
 
 From the repository root, use the installed npm dependencies, Python Playwright
-and Chrome. After English UI edits, run `node tools/i18n-extract.mjs` before
-`npm run build`. The browser checks open the local `dist/index.html`.
+and Chrome. Run `npm run build` to generate the local `dist/index.html` and the
+English string index. The browser checks open the built page or a local fixture.
 
 Pick the check for the change and run it and `smoke.py` once each, one at a
-time. The table lists alternatives. Run `viewperf.py` only for added geometry
-or models. If a check fails, rerun it once after fixing the cause. Include
-pass and failure counts in the handoff. For example, on Windows a change to
-Tidewell's counters uses the following PowerShell commands.
+time. A file with multiple cases runs them all in order by default. Each case
+starts its own fixture. Use `--case <name>` before any case-specific options
+when you need a single case. Use `--help` to list cases in a combined file.
+Run `viewperf.py` only for added geometry or models. If a check fails, rerun it
+once after fixing the cause. Include pass and failure counts in the handoff.
+For a change to Tidewell's counters, use these PowerShell commands.
 
 ```powershell
 $env:CHROME = 'C:\Program Files\Google\Chrome\Application\chrome.exe'
 npm run build
-python tests/tidewellplay.py
+python tests/tidewellplay.py --case town
 python tests/smoke.py
 ```
 
@@ -22,35 +24,35 @@ executable if it differs from the default `/usr/bin/google-chrome`.
 
 | Area | Local check by feature |
 | --- | --- |
-| Boot and placement | `smoke` for startup, controls, placement and Fizz Run. `bootprog` for progressive loading, `boottimes` for cold-start profiling |
-| Saves, UI and input | `savetest` for slots, imports and migrations, `i18ntest` for language, `cheat` for the console, `camfollow` for camera follow |
-| World, map and directions | `regiontest` for registration, `wheretest` for addresses, `navtest` for GPS, `shopsigns` for shop routing, `signstest` for placed signs, `wayfindingmodels` for sign models |
-| Old Town and Coral Beach | `backrowtest` for Back Avenue 2, `oldtownfix` for collision and lighting, `beach` for beach life, `propstest` for street fixtures |
-| Solano and Halcyon | `solanofix` for island regressions, `bridgetest` for the span, `midspan` for Act II bridge heights, `halcyontest` for the reclaimed waterfront |
-| Sawgrass | `parktest` for the park and album, `lagoontest` for the park lagoon, `r004fixes` for crossing regressions |
-| Palisade Heights | `palisadetest` for terrain and routes, `palisadeplay` for activities and shops, `palisadefauna` for wildlife and photos, `palisadejobs` for side jobs, `unstuck` for recovery |
-| Lantern Causeway | `lanterntest` for road, lifts and swim exits, `lanternmodels` for the model kit, `marigold` for the evening crossing and keeper's log |
-| Tidewell Key · ground and water | `tidewelltest` for live registration, road joins, GPS, ladders and Lagoon passage, `tidewellboats` for the four traffic loops and draft margins |
-| Tidewell Key · town and jobs | `tidewellplay` for counters, repair, tower, seat and wildlife lifetime, `tidewellstory` for the three jobs, retry and reload |
-| Tidewell Key · photos and models | `tidewellfauna` for camera, map pins, album, escapes and rewards, `tidewellmodels` for the kit, isolated district, lighting and disposal |
-| Waterfront and movement | `waterfronttest` for waterfront models and lights, `jettytest` for water entry, `vaulttest` for vaults and climbs, `couriertest` for courier contacts, `scaletest` for dimensions |
-| Traffic and street life | `routines` for pedestrians, `driverslots` for crowd and vehicle IDs, `services` for scheduled vehicle stops, `solidpairs` for collision pairs |
-| Living city · schedules | `lifeclock` for tick order, jumps and reload, `lifeboats` for scheduled trips and holds, `lifeweek` for notices, Tidewell offers and the Thursday crowd |
-| Living city · visits | `liferooms` for road hand-offs, doors, activities and eviction, `lifewalk` for a full Thursday and a timed walk through opening and close in English and Chinese with keys and touch |
-| Vehicles and rendering | `herotest` for hero cars, `heroalloc` for allocations, `carflicker` for visibility, `popin` for causeway transitions, `postviews` for bloom, `shadowviews` for shadow proxies |
+| Boot and placement | `smoke` covers startup, controls, placement and Fizz Run. `bootprog` covers progressive loading and cold-start timings. `memtest` covers static stream lifetime and recovery. |
+| Saves, language and console | `savetest` covers slots, imports and migrations. `i18ntest` covers language. `cheat` covers the console and tank impact probes. |
+| Addresses, atlas and signs | `wheretest` covers registration, address resolution, the HUD seam and the bilingual walk. `bigmaptest` covers the atlas and GPS. `shopsigns` covers shop routes, installed signs and sign models. |
+| Old Town and Coral Beach | `backrowtest` covers shops, waterfront collision and crossing lights. `beach` covers beach life. `propstest` covers street fixtures and dimensions. |
+| Halcyon and Solano | `halcyontest` covers reclamation, the span, Act II heights and district transitions. `waterfronttest` covers coastal fixtures, Solano seawall clearance, boat lights and navigation halos. |
+| Sawgrass | `parktest` covers park wildlife, the album, Lagoon travel, the slalom, campfire weather and Driftwood Leap rewards. |
+| Palisade Heights | `palisadetest` covers terrain, dressing and recovery. `palisadeplay` covers shops, side jobs, hillclimb and wildlife photography. |
+| Lantern Causeway | `lanterntest` covers road and water crossings, lift safety, deck lighting and the keeper's log. `lanternmodels` covers the model kit. |
+| Tidewell Key travel | `tidewelltest` covers registration, road joins, GPS, landings, Lagoon passage and the four boat traffic loops. |
+| Tidewell Key activities | `tidewellplay` covers counters, repairs, tower, seat, wildlife lifetime and the three jobs. |
+| Tidewell Key wildlife and models | `tidewellfauna` covers camera, map pins, album, escapes and rewards. `tidewellmodels` covers the kit, isolated district, lighting and disposal. |
+| Water access and courier movement | `jettytest` covers water entry, the Driftwood cruise and fireworks. `vaulttest` covers vaults, climbs, courier contacts and camera follow. |
+| Vehicles and traffic | `herotest` covers hero cars, allocation, visibility and collision parity. `routines` covers pedestrians, driver IDs and scheduled service stops. |
+| Living city schedules and visits | `lifeclock` covers tick order, jumps, reload, weekly offers and boat schedules. `liferooms` covers road hand-offs, doors, eviction and the bilingual Thursday visit. |
+| Rendering | `shadowviews` covers shadow proxies and bloom. `viewperf` profiles fixed views on Low and High. |
+| Side jobs and home | `caketest` covers diner delivery. `neonyard` covers the yard, repair and custom home signs. |
 
-`lifewalk` reports known failures separately for each language and input
-combination. Include the `XFAIL` lines in the handoff alongside the pass count.
-See [LC10](../docs/collab/handoffs/LC10-life-accept.md) for the corresponding
-board entries and the Low and High cost comparison.
+The `thursday` case of `liferooms` runs each language and input combination in
+its own page. The acceptance handoff records the Low and High cost comparison.
+[LC10 handoff](../docs/collab/handoffs/LC10-life-accept.md)
 
 The TW12 milestone runs a longer sequence once, in order. Run
-`tidewelltest`, `tidewellplay`, `tidewellfauna`, `tidewellstory`, `tidewellboats`,
-`tidewellmodels`, `i18ntest`, then `smoke`. The last entry covers the usual smoke run.
+`tidewelltest --case landings`, `tidewellplay --case town`, `tidewellfauna`,
+`tidewellplay --case story`, `tidewelltest --case boat-loops`, `tidewellmodels`,
+`i18ntest`, then `smoke`. The last entry covers the usual smoke run.
 
 ## Halcyon waterfront
 
-Run `python tests/halcyontest.py` after building. It checks the new quays,
+Run `python tests/halcyontest.py --case waterfront` after building. It checks the new quays,
 the road and foot crossings, pedestrian loops, both water modes, the
 regatta turn, full ambient boat laps, and shoreline saves. It also checks
 submerged wall joins, the district silhouette transitions and the geometry
@@ -64,6 +66,20 @@ the current one in the same Chrome session. Both tiers use the standard
 tour plus `halcyon-north` and `halcyon-south`, which are also available through
 `--views`. The six near views enforce +4 calls and +15,000 triangles, with
 the +10% ceiling applied to every sampled view.
+
+## Focused modes
+
+| Command | Options |
+| --- | --- |
+| `bootprog --case progressive` | `--resume` for a remote save, `--times` for repeated startup timing, `--hardware` to use the GPU |
+| `bootprog --case timings` | `--runs <count>` to set the number of fresh browser launches per tier |
+| `herotest --case hero-models` | `--node-only` for offline model and pool checks |
+| `herotest --case allocation` | `--baseline` for allocation comparison |
+| `palisadetest --case terrain` and `parktest --case lagoon` | `--viewperf` for fixed-camera profiles |
+| `shopsigns --case models` | `--shots <directory>` for the wayfinding model kit |
+| `vaulttest --case vaults` | `--node` for the offline physics fixtures |
+| `vaulttest --case camera` | `--logic` for the offline camera logic |
+| `waterfronttest --case shoreline` | `--geometry` for geometry without Chrome |
 
 ## Cake delivery
 
@@ -94,8 +110,13 @@ No dictionary fetch or font download is needed.
 
 ## CI
 
-The pull request [Build check](../.github/workflows/check.yml) runs the build,
-the string-index check and the `tests/*.mjs` Node checks. These cover address
-data and bounds, the board tool, city week, activity lines, Tidewell's frame
-and its offline fauna. For an assigned Node check, use a command such as
-`node --test tests/tidewellframe.mjs`. Browser checks run locally.
+The Build check runs the build, the string-index check and each Node file.
+Those files cover address data and bounds, the board tool, city week, activity
+lines, Halcyon’s plan and models, and Tidewell’s frame and offline fauna. Browser
+checks run locally. [Build workflow](../.github/workflows/check.yml)
+
+Run each Node file with its own Node process, matching the Build check.
+
+```powershell
+Get-ChildItem tests/*.mjs | ForEach-Object { node $_.FullName }
+```

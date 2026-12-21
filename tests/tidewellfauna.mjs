@@ -1,3 +1,4 @@
+// Protect Tidewell fauna state, reactions and disposal without a renderer.
 // Run with node --test tests/tidewellfauna.mjs. The production batches need no renderer here.
 import test from 'node:test';
 import assert from 'node:assert/strict';

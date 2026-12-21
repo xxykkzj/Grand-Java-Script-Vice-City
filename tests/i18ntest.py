@@ -1,4 +1,4 @@
-"""Run after extraction and build. Use --shots DIR for the two handoff views."""
+"""Protect translation coverage, localized controls and place labels, and locale persistence."""
 import argparse
 import json
 import re

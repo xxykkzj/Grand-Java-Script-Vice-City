@@ -71,7 +71,7 @@ npm run build        # bundles src/ into dist/index.html and refreshes music cre
 npm run dev          # unminified watch build while editing src/
 ```
 
-Automated checks live in `tests/` (Python Playwright + Chrome with SwiftShader, plus offline Node checks like `python tests/camfollow.py --logic` and `python tests/vaulttest.py --node`). See [Building & testing](docs/guide/building-and-testing.md) and [tests/README.md](tests/README.md).
+Automated checks live in `tests/` (Python Playwright + Chrome with SwiftShader, plus offline Node checks like `python tests/vaulttest.py --node`). See [Building & testing](docs/guide/building-and-testing.md) and [tests/README.md](tests/README.md).
 
 ## Credits
 

@@ -1,3 +1,4 @@
+// Protect Halcyon model bounds, colliders, geometry costs and packing.
 // D-007 slice 2 model invariants: bounds against HC1 lots & banks, triangle/memory
 // limits, I-005 scale checks, aWin contract, and anchor clearances in pure Node.
 import test from 'node:test';

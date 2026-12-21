@@ -1,13 +1,16 @@
-"""T-029: python tests/vaulttest.py --node (offline), or without --node after build.
-
-The Node cases import the production probe without Three.js or npm dependencies.
-Browser cases use common.boot/smoke.run and advance the same movement branches as
-app/loop.js while paused, so software rendering cannot hide a short animation.
-"""
-from pathlib import Path
+"""Protect vaulting, climbing, courier dimensions and contacts, and camera follow."""
+import argparse
+import json
+import re
 import subprocess
 import sys
+from pathlib import Path
 
+from common import run_cases
+from smoke import enter, run
+
+
+# Vault and climb physics, including offline Node fixtures
 ROOT = Path(__file__).resolve().parents[1]
 
 NODE_CASES = r"""
@@ -316,8 +319,302 @@ def browser_suite(page, check):
         check(method, js('__neon.debug.' + method), [])
 
 
-if __name__ == '__main__':
-    if '--node' in sys.argv:
+def vaults_case(argv):
+    if '--node' in argv:
         raise SystemExit(subprocess.run(['node', '--input-type=module'], input=NODE_CASES, text=True, cwd=ROOT).returncode)
-    from smoke import run
     run(browser_suite)
+
+
+# Courier dimensions and world-space contacts
+def courier(page, check):
+    js = page.evaluate
+    check('mart doorway admits the courier', enter(page, 'mart')[0], 'mart')
+    js('__neon.debug.exitRoom()')
+    page.wait_for_function('!__neon.inside && !__neon.busy && !__neon.cut.active')
+
+    js(SETUP)
+    height = js("""() => {
+        const t = vaultTest, p = t.P, m = p.model;
+        t.warp(20, 0, 130);
+        p.speed = p.phase = p.lean = 0;
+        p.animate(0, 0);
+        // A raw bounding box also counts unused hairstyles. Include the base
+        // mesh and cap (slot 47), using the same slot encoding as blocky.js.
+        t.bounds = () => {
+            m.root.updateMatrixWorld(true);
+            const mesh = m.mesh, a = mesh.geometry.attributes.aAlt, v = p.pos.clone();
+            let bottom = Infinity, cap = -Infinity;
+            for (let i = 0; i < a.count; i++) {
+                const slot = Math.floor(a.getX(i) / 4) - 1;
+                if (slot >= 0 && slot !== 47) continue;
+                mesh.getVertexPosition(i, v).applyMatrix4(mesh.matrixWorld);
+                bottom = Math.min(bottom, v.y);
+                if (slot === 47) cap = Math.max(cap, v.y);
+            }
+            return {bottom, cap, height: cap - bottom};
+        };
+        return t.bounds();
+    }""")
+    print('Standing (m)', height)
+    check('skate wheels on the ground', abs(height['bottom']) < .005)
+    check('wheel to cap button 1.80 m', abs(height['height'] - 1.8) < .001)
+
+    frames = js("""() => {
+        const {g, P} = vaultTest, {cam, camera} = g, frames = [];
+        cam.snap(P.pos);
+        cam.pitch = .2;
+        for (let i = 0; i < 3; i++, cam.cycleView()) {
+            if (cam.first) continue;
+            for (let n = 0; n < 90; n++)
+                cam.update(1/30, {lastDrag: 0}, 'foot', P.pos, 0, 0, {shake: 0}, 0);
+            camera.updateMatrixWorld();
+            const {bottom, cap} = vaultTest.bounds();
+            const project = y => P.pos.clone().setY(y).project(camera).y;
+            frames.push([cam.view.id, cam.dist, camera.position.y, project(bottom), project(cap)]);
+        }
+        return frames;
+    }""")
+    print('View, distance, camera Y, wheel/cap NDC', frames)
+    check('both chase views', sorted(row[0] for row in frames), ['close', 'third'])
+    for view, distance, y, bottom, cap in frames:
+        check(view + ' full figure in frame', -1 < bottom < 0 < cap < 1 and y > 1.8
+              and abs(distance - (6.4 if view == 'third' else 3.328)) < .01)
+
+    js("""() => {
+        const t = vaultTest, d = t.g.debug;
+        t.car = d.car(d.asType('coupe', 20, 130));
+        d.drive(t.car);
+        t.g.paused = false;
+    }""")
+    page.wait_for_function('__neon.player.model.root.visible && __neon.vehicle?.driven')
+    check('hips just above the convertible seat', js("""() => {
+        const {P, car} = vaultTest, m = P.model;
+        const hip = m.legL.getWorldPosition(P.pos.clone());
+        return Math.abs(hip.y - car.y - car.spec.seat[1] - .08) < .02;
+    }"""))
+    page.keyboard.press('KeyE')
+    check('exit beside the car on solid ground', js("""() => {
+        const t = vaultTest, {g, P, car} = t;
+        g.paused = true;
+        t.tick();
+        const side = Math.hypot(P.pos.x - car.x, P.pos.z - car.z);
+        return g.mode === 'foot' && !g.vehicle && !P.hidden && P.onGround && t.clear()
+            && side > car.spec.w / 2 + .4 && side < 4 && Math.abs(t.bounds().bottom) < .01;
+    }"""))
+
+    check('vault a street bench and land beyond it', js("""() => {
+        const t = vaultTest;
+        for (const b of t.g.L.loose) {
+            if (b.kind !== 'bench' || b.hz < 35 || b.hz > 78 || Math.abs(b.hx) > 280) continue;
+            for (const side of [-1, 1]) {
+                t.warp(b.hx, 0, b.hz + side * 1.15, side < 0 ? 0 : Math.PI);
+                if (t.P.vault.probe()?.kind !== 'vault') continue;
+                const result = t.press();
+                return result.started && !result.active && t.P.onGround && t.clear()
+                    && (t.P.pos.z - b.hz) * side < 0;
+            }
+        }
+        return false;
+    }"""))
+    deck = js("""() => {
+        const t = vaultTest, boats = t.g.boats;
+        boats.gift('runabout', '#008899');
+        // The normal frame loop is paused. Give the new hull its first water pose.
+        boats.debug.sim(.1);
+        const board = boats.debug.board('runabout');
+        if (!board?.aboard) return {board};
+        t.tick();
+        const a = boats.aboard, deck = boats.toWorld(a.boat, a.lx, a.ly, a.lz, {});
+        return {board: board.on, wet: t.g.swim.wet, wheels: t.bounds().bottom, floor: deck.y};
+    }""")
+    print('Deck (m)', deck)
+    check('skates stand on the runabout deck', deck['board'] == 'runabout' and not deck['wet']
+          and abs(deck['wheels'] - deck['floor']) < .01)
+    check('seat height stays in world metres', js("""() => {
+        const {g, P, idle} = vaultTest;
+        g.boats.drop();
+        g.act.sit({kind: 'bench', x: 20, z: 130, y: .5, floorY: 0, yaw: 0});
+        for (let i = 0; i < 90; i++) g.act.update(1/60, idle);
+        const hip = P.model.legL.getWorldPosition(P.pos.clone()).y;
+        g.act.reset();
+        return Math.abs(hip - .56) < .01;
+    }"""))
+
+    swim = js("""() => {
+        const t = vaultTest, {P, g} = t, s = g.swim.S;
+        t.warp(0, -1.7, 168, 0, true);
+        const shallow = g.swim.state();
+        P.pos.z = 171;
+        for (let i = 0; i < 120; i++) t.tick();
+        const deep = g.swim.state(), eyes = P.model.eyes.getWorldPosition(P.pos.clone()).y;
+        P.pos.z = 220;
+        for (let i = 0; i < 80; i++) t.tick({...t.idle, down: true});
+        const dive = s.submerged && s.breath < .99;
+        for (let i = 0; i < 150; i++) t.tick({...t.idle, up: true});
+        return {shallow, deep, eyes, dive, recovered: !s.submerged && s.breath > .99};
+    }""")
+    print('Water', swim)
+    check('wade below the deep-water threshold', swim['shallow']['mode'], 'wade')
+    check('swim above the threshold', swim['deep']['mode'], 'swim')
+    check('eyes clear the water while treading', -.6 < swim['eyes'] < -.35
+          and not swim['deep']['submerged'] and swim['deep']['breath'] == 1)
+    check('dive and regain breath on surfacing', swim['dive'] and swim['recovered'])
+
+
+# Camera follow logic and real mode transitions
+CAMERA_ROOT = Path(__file__).resolve().parents[1]
+
+SUITE = r"""cam => {
+    const rows = [], check = (name, pass) => rows.push([name, !!pass]);
+    const focus = {x: 0, y: 0, z: 0}, fx = {shake: 0};
+    let input, game, mode, speed, heading, elapsed;
+    function reset() {
+        cam.setFollow('auto'); cam.yaw = 0; cam.pitch = .2; cam.shoulder = 0;
+        while (cam.view.id !== 'third') cam.cycleView();
+        input = {dragDX: 0, dragDY: 0, dragging: false, lastDrag: -10};
+        game = {started: true}; mode = 'foot'; speed = 4; heading = 0; elapsed = 10;
+    }
+    function step(dt = 1/60) {
+        input.lastDrag = performance.now()/1000 - elapsed;
+        cam.update(dt, input, mode, focus, heading, speed, fx, 0, game);
+        elapsed = input.dragging || input.dragDX || input.dragDY ? 0 : elapsed + dt;
+    }
+    function run(seconds) { for (let i = 0; i < Math.round(seconds*60); i++) step(); }
+    reset(); input.dragDX = -(2*Math.PI/3)/.0055; input.dragDY = 200; input.dragging = true;
+    step(); input.dragDX = input.dragDY = 0; run(2);
+    check('held drag preserves yaw and pitch', Math.abs(cam.yaw-2*Math.PI/3)<1e-9 && Math.abs(cam.pitch-1)<1e-9);
+    input.dragging = false; run(1.5);
+    check('release waits 1.5 seconds', Math.abs(cam.yaw-2*Math.PI/3)<1e-9);
+    run(1.5);
+    check('120 degree orbit returns within 3 seconds of release (15 degrees)', Math.abs(cam.yaw)<Math.PI/12);
+    run(1.5); check('pitch returns slowly toward default', cam.pitch>.2 && cam.pitch<.28);
+    reset(); cam.yaw = Math.PI; run(3);
+    check('toward the lens does not spin yaw', cam.yaw === Math.PI);
+    reset(); cam.yaw = 1; speed = 1.19; run(3);
+    check('stationary/slow yaw holds', cam.yaw === 1);
+    reset(); cam.yaw = 1; speed = 0; game.boats = {aboard: {boat: {vx: 0, vz: 8}}}; run(3);
+    check('standing on a moving deck follows', cam.yaw < .02);
+    reset(); cam.yaw = 1; speed = 2; game.swim = {wet: true}; run(3);
+    check('swimming follows', cam.yaw < .02);
+    reset(); cam.yaw = 1; speed = 13; run(1); const fast = cam.yaw;
+    reset(); cam.yaw = 1; run(1); check('sprint/skate catches up faster', fast < cam.yaw);
+    for (const view of ['third', 'close', 'first']) {
+        reset(); while (cam.view.id !== view) cam.cycleView();
+        mode = 'car'; speed = 9; game.vehicle = {vx: 0, vz: -9}; cam.yaw = 1; run(3);
+        check(view + ' reverse holds yaw despite unsigned loop speed', cam.yaw === 1);
+        game.vehicle.vz = 9; cam.yaw = Math.PI-.02; heading = -Math.PI+.02;
+        game.vehicle.vx = Math.sin(heading)*9; game.vehicle.vz = Math.cos(heading)*9;
+        const before = cam.yaw; step(.5);
+        check(view + ' hard turn crosses wrap without overshoot', cam.yaw>before && cam.yaw<Math.PI+.02);
+        cam.setFollow('manual'); cam.yaw = 1; cam.pitch = 1; run(3);
+        check(view + ' Manual disables vehicle yaw and pitch', cam.yaw === 1 && cam.pitch === 1);
+    }
+    reset(); cam.setFollow('manual'); cam.yaw = cam.pitch = 1; run(3);
+    check('Manual disables foot yaw and pitch', cam.yaw === 1 && cam.pitch === 1);
+    input.dragDX = 10; step(); check('Manual retains drag control', cam.yaw < 1);
+    for (const busy of ['scope', 'album', 'cut', 'door', 'stairs', 'ride', 'shop', 'climb']) {
+        reset(); game.busy = busy; cam.yaw = cam.pitch = 1; run(3);
+        check(busy + ' blocks recenter', cam.yaw === 1 && cam.pitch === 1);
+    }
+    for (const owner of ['cut', 'cine', 'park', 'spire', 'pier', 'stunts']) {
+        reset(); game[owner] = {active: true, camOn: true, cam: true}; cam.yaw = cam.pitch = 1; run(3);
+        check(owner + ' owns camera', cam.yaw === 1 && cam.pitch === 1);
+    }
+    reset(); game.inside = {}; cam.yaw = cam.pitch = 1; run(3);
+    check('rooms block recenter', cam.yaw === 1 && cam.pitch === 1);
+    reset(); cam.shoulder = .5; cam.yaw = cam.pitch = 1; run(3);
+    check('aiming blocks recenter', cam.yaw === 1 && cam.pitch === 1);
+    reset(); mode = 'car'; game.combat = {inv: {cur: 'pop'}, armedContext: () => true};
+    cam.yaw = cam.pitch = 1; run(3);
+    check('vehicle aiming blocks recenter', cam.yaw === 1 && cam.pitch === 1);
+    cam.shoulder = 0; cam.setFollow('auto');
+    return rows;
+}"""
+
+
+def logic():
+    # Load actual camera/math sources, substituting only rendering/platform dependencies.
+    source = (CAMERA_ROOT / 'src/player/camera.js').read_text(encoding='utf-8')
+    source = re.sub(r'^import .*?;\n', '', source, flags=re.M).replace('export ', '')
+    util = (CAMERA_ROOT / 'src/core/util.js').read_text(encoding='utf-8')
+    util = util[util.index('export const PI'):util.index('// Small seeded')].replace('export ', '')
+    harness = r"""
+        const store = new Map();
+        const localStorage = {getItem: k => store.get(k), setItem: (k,v) => store.set(k,v)};
+        const reducedMotion = true;
+        class Vector3 { constructor(x=0,y=0,z=0) { this.set(x,y,z); } set(x,y,z) {Object.assign(this,{x,y,z}); return this;} }
+        const THREE = {Vector3};
+        const camera = {position: new Vector3(), fov: 62, lookAt() {}, updateProjectionMatrix() {}};
+    """
+    tail = r"""
+        const make = () => createFollowCamera(camera, []);
+        const cam = make(); const rows = suite(cam);
+        cam.setFollow('manual'); rows.push(['Manual survives camera recreation', make().follow === 'manual']);
+        store.set('neon-camfollow', 'invalid'); rows.push(['invalid storage defaults Auto', make().follow === 'auto']);
+        localStorage.getItem = () => {throw Error('unavailable');};
+        rows.push(['blocked storage defaults Auto', make().follow === 'auto']);
+        console.log(JSON.stringify(rows));
+    """
+    result = subprocess.run(['node', '--input-type=module'], input=harness+util+source+'\nconst suite = '+SUITE+';'+tail,
+                            text=True, capture_output=True, check=True, cwd=CAMERA_ROOT)
+    return json.loads(result.stdout)
+
+
+def browser():
+    from common import boot, sync_playwright
+    with sync_playwright() as p:
+        b, pg, errors = boot(p)
+        try:
+            rows = pg.evaluate('() => ('+SUITE+')(__neon.cam)')
+            pg.evaluate('__neon.touch.openSettings(true)')
+            pg.locator('[data-camfollow="manual"]').click()
+            rows.append(['settings persists Manual', pg.evaluate("__neon.cam.follow === 'manual' && localStorage.getItem('neon-camfollow') === 'manual'")])
+            pg.locator('[data-camfollow="auto"]').focus()
+            pg.keyboard.press('Enter')
+            rows.append(['keyboard selects Auto', pg.evaluate("__neon.cam.follow === 'auto'")])
+            pg.evaluate('__neon.touch.openSettings(false)')
+            rows.append(['live loop supplies camera context', pg.evaluate("""async () => {
+                const g = __neon, update = g.cam.update; let seen = false;
+                g.cam.update = (...args) => { seen ||= args[8] === g; return update(...args); };
+                try { for (let i=0; i<4; i++) await new Promise(requestAnimationFrame); }
+                finally { g.cam.update = update; }
+                return seen;
+            }""")])
+            # Real owner dispatch: orbit angles must stay unchanged through rendered frames.
+            for key, kind in [('KeyB', 'cam'), ('scope', 'scope')]:
+                pg.evaluate("__neon.debug.park.key('Escape')")
+                if key == 'scope':
+                    pg.evaluate('__neon.debug.park.toScope(); __neon.debug.park.e()')
+                else:
+                    pg.evaluate("__neon.debug.park.key('KeyB')")
+                rows.append([kind+' camera opens', pg.evaluate('__neon.debug.park.state().scope?.kind') == kind])
+                rows.append([kind+' leaves follow orbit untouched', pg.evaluate("""async () => {
+                    const g = __neon; g.cam.yaw = 1; g.cam.pitch = .9;
+                    for (let i=0; i<40; i++) await new Promise(requestAnimationFrame);
+                    return g.cam.yaw === 1 && g.cam.pitch === .9;
+                }""")])
+            rows.append(['no page errors', not errors])
+            return rows
+        finally:
+            b.close()
+
+
+def camera_case(argv):
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--logic', action='store_true')
+    args = parser.parse_args(argv)
+    rows = logic() if args.logic else browser()
+    for name, passed in rows:
+        print(('PASS ' if passed else 'FAIL ')+name)
+    failed = sum(not passed for _, passed in rows)
+    print(f'{len(rows)-failed} passed, {failed} failed')
+    raise SystemExit(bool(failed))
+
+
+if __name__ == '__main__':
+    run_cases(
+        ('vaults', vaults_case),
+        ('courier', lambda _: run(courier)),
+        ('camera', camera_case),
+        default_options='vaults',
+    )
