@@ -292,6 +292,9 @@ export function createEnvironment(scene, sky, ocean, city, camera, audio) {
       if (env.viewFog > 1.001) { cur.fogNear *= env.viewFog; cur.fogFar *= env.viewFog; }
       fogU.uFogColor.value.copy(scene.fog.color); fogU.uFogNear.value = cur.fogNear; fogU.uFogFar.value = cur.fogFar;
       scene.fog.near = cur.fogNear; scene.fog.far = cur.fogFar;
+      // The land needs a little contrast against the sea and sky where their horizon haze is fully opaque.
+      const nightHaze = clamp((cur.stars - 0.1) / 0.9, 0, 1);
+      scene.fog.color.lerp(cur.mid, 0.36 * nightHaze * (1 - w.fog));
 
       sun.color.copy(cur.sun); sun.intensity = cur.sunI + fl * 2;
       sun.position.copy(lightDir).multiplyScalar(100);

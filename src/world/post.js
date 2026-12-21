@@ -20,6 +20,12 @@ import * as THREE from 'three';
 // built-in materials encode to sRGB in a render target too (identical to before on the screen, where the output
 // colour space is sRGB anyway). Must run before the first shader compiles: this module is imported (by app/renderer.js) before main.js boots.
 THREE.ShaderChunk.colorspace_fragment = 'gl_FragColor = sRGBTransferOETF( gl_FragColor );';
+// Three supplies linear fog to the off-screen target and encoded fog to the canvas.
+// Its fog chunk runs after our forced sRGB encode, so both operands must be sRGB there.
+THREE.ShaderChunk.fog_fragment = THREE.ShaderChunk.fog_fragment.replace(
+  'fogColor, fogFactor',
+  '(linearToOutputTexel(vec4(0.5)).r < 0.6 ? sRGBTransferOETF(vec4(fogColor, 1.0)).rgb : fogColor), fogFactor',
+);
 
 const VERT = /* glsl */`
   varying vec2 vUv;
