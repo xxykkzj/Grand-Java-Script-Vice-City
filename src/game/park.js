@@ -599,15 +599,29 @@ export function createPark(game, scene, parkWorld, fauna) {
     const inside = !game.inside && inPark(cp.x, cp.z, 10) ? 1 : 0;
     S.music = damp(S.music, inside, inside > S.music ? 0.8 : 1.4, dt);
     S.marsh = damp(S.marsh, !game.inside && inPark(cp.x, cp.z, 40) ? 1 : 0, 1, dt);
-    // Sunny: breathes, turns to you when you come up, talks, raises the megaphone when she shouts
-    if (parkWorld.group.visible) {
-      const d = Math.hypot(player.pos.x - SX, player.pos.z - SZ), t = timeU.value;
-      const want = d < 9 ? angleDelta(OUTPOST.yaw, Math.atan2(player.pos.x - SX, player.pos.z - SZ)) : 0;
-      sunny.head.rotation.y = damp(sunny.head.rotation.y, clamp(want, -0.9, 0.9), 4, dt);
-      sunny.g.position.y = OUTPOST.floor + Math.sin(t * 1.6) * 0.004;
-      const mega = bubble.classList.contains('mega') && S.sayT > 0;
-      sunny.armR.rotation.x = damp(sunny.armR.rotation.x, mega ? -1.55 : -0.25 + Math.sin(t * 0.7) * 0.05, 6, dt);
-      sunny.armL.rotation.x = damp(sunny.armL.rotation.x, S.talkT > 0 && !mega ? -0.5 + Math.sin(t * 5) * 0.2 : -0.1, 5, dt);
+    // Sunny: shifts weight, glances around, turns to you, gestures, and raises the megaphone when she shouts
+    if (parkWorld.group.visible && !game.paused && !game.arrivalHold) {
+      const camD = Math.hypot(cp.x - SX, cp.z - SZ);
+      if (camD < 35) {
+        const d = Math.hypot(player.pos.x - SX, player.pos.z - SZ), t = timeU.value;
+        const seed = SX + SZ * 0.7;
+        const mega = bubble.classList.contains('mega') && S.sayT > 0;
+        const talking = S.talkT > 0 && !mega;
+        const gesture = talking || (!mega && Math.sin(t * 0.8 + seed) > 0.52);
+        const pose = game.peds.idlePose(seed, gesture, false);
+        const want = d < 9 ? clamp(angleDelta(OUTPOST.yaw, Math.atan2(player.pos.x - SX, player.pos.z - SZ)), -0.85, 0.85) : 0;
+        const look = d < 9 ? want + pose.look * (talking ? 1.4 : 0.55) : pose.look;
+        sunny.g.rotation.z = damp(sunny.g.rotation.z, pose.lean * 0.85, 6, dt);
+        sunny.g.rotation.y = damp(sunny.g.rotation.y, OUTPOST.yaw + pose.lean * 1.15, 4, dt);
+        sunny.g.position.y = OUTPOST.floor + Math.sin(t * 1.6) * 0.006;
+        sunny.head.rotation.y = damp(sunny.head.rotation.y, clamp(look, -0.95, 0.95), 5, dt);
+        sunny.head.rotation.x = damp(sunny.head.rotation.x, mega ? -0.06 : pose.nod, 6, dt);
+        sunny.head.rotation.z = damp(sunny.head.rotation.z, -pose.lean, 6, dt);
+        sunny.armR.rotation.x = damp(sunny.armR.rotation.x, mega ? -1.55 : -0.26 + Math.sin(t * 1.3 + seed) * 0.14 + pose.lean * 0.5, 6, dt);
+        sunny.armR.rotation.z = damp(sunny.armR.rotation.z, mega ? -0.06 : -0.14 - pose.lean, 6, dt);
+        sunny.armL.rotation.x = damp(sunny.armL.rotation.x, mega ? -0.3 : (gesture ? pose.arm : -0.18 + pose.arm), 6, dt);
+        sunny.armL.rotation.z = damp(sunny.armL.rotation.z, 0.14 + pose.lean, 6, dt);
+      }
       sunny.talking = S.talkT > 0; sunny.tickFace(dt);
     }
     // (the line stays up for its reading time in real seconds, whatever the clock or the frame rate does)
