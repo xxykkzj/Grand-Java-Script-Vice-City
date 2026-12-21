@@ -170,11 +170,16 @@ function fleetFallback(batch, dentData) {
     envPaint(sh);
     lampPatch(sh);
   };
-  const mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat);
+  const geometry = new THREE.BufferGeometry();
+  const bounds = geometry.boundingBox = new THREE.Box3();
+  const fleetSphere = geometry.boundingSphere = new THREE.Sphere();
+  const mesh = new THREE.Mesh(geometry, mat);
+  // Visibility is decided per instance below. Three still needs a center for render sorting.
   mesh.frustumCulled = false;
   mesh.receiveShadow = batch.receiveShadow;
   const view = new THREE.Matrix4(), frustum = new THREE.Frustum();
   const pose = new THREE.Matrix4(), sphere = new THREE.Sphere(), paint = new THREE.Vector4();
+  const instanceBounds = new THREE.Box3();
   const ranges = [], visible = new Int32Array(batch.maxInstanceCount).fill(-1);
 
   function prepare(camera) {
@@ -182,6 +187,7 @@ function fleetFallback(batch, dentData) {
     frustum.setFromProjectionMatrix(view, camera.coordinateSystem, camera.reversedDepth);
     const count = batch.instanceCount;
     let vertices = 0, changed = false;
+    bounds.makeEmpty();
     for (let i = 0; i < count; i++) {
       let id = -1;
       if (batch.getVisibleAt(i)) {
@@ -198,24 +204,35 @@ function fleetFallback(batch, dentData) {
           state[offset + 20] = dentData[d];
           state[offset + 21] = dentData[d + 1];
           state[offset + 22] = dentData[d + 2];
+          if (dentData[d] > 0) {
+            // Pad the rendered bounds by the maximum displacement in dentOffset.
+            const displacement = Math.hypot(0.08, 0.22 * dentData[d + 2] / 1.6, 0.16 * dentData[d + 1] / 2.26);
+            sphere.radius += dentData[d] * displacement * pose.getMaxScaleOnAxis();
+          }
+          bounds.union(sphere.getBoundingBox(instanceBounds));
         }
       }
       changed ||= visible[i] !== id;
       visible[i] = id;
     }
     mesh.visible = vertices > 0;
+    if (!mesh.visible) {
+      bounds.min.set(0, 0, 0);
+      bounds.max.set(0, 0, 0);
+    }
+    // Poses change even when the vertex lookup stream can be reused.
+    bounds.getBoundingSphere(fleetSphere);
     if (!vertices) return;
     instances.needsUpdate = true;
     if (!changed) return;
     // Only rebuild the stream when culling or an LOD transition changes its contents.
-    const geometry = mesh.geometry;
     let stream = geometry.getAttribute('aFleetVertex');
     if (!stream || stream.count < vertices) {
       geometry.dispose();
       stream = new THREE.BufferAttribute(new Uint32Array(2 ** Math.ceil(Math.log2(vertices))), 1);
       stream.setUsage(THREE.DynamicDrawUsage);
       geometry.setAttribute('aFleetVertex', stream);
-      // Three and the geometry inventory use position.count to bound non-indexed draws.
+      // Keep position.count for non-indexed draws and inventory. Bounds come from the posed models.
       geometry.setAttribute('position', stream);
     }
     let cursor = 0;
