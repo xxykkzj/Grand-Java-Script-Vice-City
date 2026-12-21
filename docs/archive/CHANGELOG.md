@@ -2,6 +2,7 @@
 
 `date · id · what · where`. Details are in the linked handoff or review; the full history is in git.
 
+- 2026-12-21 · T-109 · Combined main passes all TW19 draw gates (464/464) · PR #188
 - 2026-12-20 · T-106 · District returns decode into final streams; no float expansion or double copy · PR #187
 - 2026-12-20 · T-104 · Tidewell picks its mesh path from renderer capability at registration · PR #186
 - 2026-12-20 · T-103 · Fallback renderer: merge visible vehicles into one draw · PR #185
