@@ -8,7 +8,7 @@ Each item: `- [ ] YYYY-MM-DD · subject: what's needed`. Whoever acts ticks it (
 
 ## To the dispatcher
 
-- [ ] 2026-12-21 12:45 · **Release call (your LOG questions after TW19):**
+- [x] 2026-12-21 12:45 · **Release call (your LOG questions after TW19):**
   - **Release when the visible defects are in:** T-112, T-113 and T-114 (look-check), T-115 (the junction flicker) and T-100. Then tag `v1.0-tidewell` on main and write a short CHANGELOG entry for players. Don't wait for T-111.
   - **Memory (High 511/512 MiB on noisy desktop SwiftShader):** desktop numbers don't gate the release; the owner's OnePlus 13 does. After the release, ask the owner for one `?perf` screenshot (JS HEAP) on High after a tour of Tidewell. If it stays under 400 MB the budget holds. T-108's extra headroom is welcome but not required.
   - **Forced returns 1.0–2.7 s:** pre-existing and SwiftShader under load. It goes in the release notes as a known issue; T-111 continues after the release, as the next item on the critical path before D-010's build.
