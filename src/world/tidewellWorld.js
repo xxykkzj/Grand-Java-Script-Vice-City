@@ -32,7 +32,7 @@ const { joins } = T.stations;
 const [east, junction, west] = main.vertices;
 const mainAt = s => { const p = pointAt(LANTERN, s); return [p.x, p.z]; };
 const mainZ = x => {
-  const g = LANTERN.segs[x >= T.streets.signal.centre[0] ? junction : west - 1];
+  const g = LANTERN.segs[x >= T.streets.signal.centre[0] ? east : west - 1];
   return g.az + (x - g.ax) * g.uz / g.ux;
 };
 const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
@@ -245,7 +245,22 @@ function shore() {
       walks.push([...edge, ...inset.reverse()]);
     } else walks.push([a, b, inner[j], inner[i]]);
   }
-  return { pieces, walks };
+  // Keep the wall below the landfall, and stop the coping at the slab edges.
+  let coping = walks;
+  for (const [i, s] of joins.entries()) {
+    const p = pointAt(LANTERN, s);
+    const along = ([x, z]) => ((x - p.x) * p.ux + (z - p.z) * p.uz) * (i === 0 ? -1 : 1);
+    const across = ([x, z]) => (z - p.z) * p.ux - (x - p.x) * p.uz;
+    const slabEdge = LANTERN.hw + 0.5;
+    coping = coping.flatMap(walk => {
+      if (!walk.some(v => along(v) > 0) || !walk.some(v => across(v) < slabEdge) ||
+          !walk.some(v => across(v) > -slabEdge)) return [walk];
+      const seaward = clip(walk, along);
+      return [clip(walk, v => -along(v)), clip(seaward, v => across(v) - slabEdge),
+        clip(seaward, v => -across(v) - slabEdge)].filter(points => points.length >= 3);
+    });
+  }
+  return { pieces, walks: coping };
 }
 
 function farBoxes() {
@@ -381,7 +396,7 @@ function bodyMaterial(texture, night, fade, level) {
     sh.fragmentShader = 'uniform sampler2D uTidePools; uniform float uTideNight, uTideGlare, uTideNeon;\n' +
       'varying float vTideEmissive;\n' +
       sh.fragmentShader.replace('#include <opaque_fragment>', `
-        if (uTideNight > 0.001 && vWD.y > -0.02 && vWD.y < 3.0) {
+        if (uTideNight > 0.001 && vWD.y > -0.08 && vWD.y < 3.0) {
           vec2 uvPool = (vWD.xz - vec2(${x0}.0, ${z0}.0)) / vec2(${width}.0, ${height}.0);
           vec2 light = texture2D(uTidePools, uvPool).rg * uTideNight * (1.0 - 0.85 * uTideGlare);
           outgoingLight += diffuseColor.rgb * (vec3(1.0, 0.78, 0.51) * light.r
@@ -595,7 +610,7 @@ export function* buildTidewell({ scene, L, multiDraw = false }) {
 
   function* details() {
     const add = (points, y, color) => solid.push(own(face(points, y, color)));
-    add(T.polygon, T.groundY, FILL);
+    const fill = own(face(T.polygon, T.groundY - 0.075, FILL));
     for (const points of quay.walks) add(points, 0.003, COPING);
     yield 'shore fill';
     for (const points of road.roads) add(points, road.asphaltY, ASPHALT);
@@ -641,7 +656,7 @@ export function* buildTidewell({ scene, L, multiDraw = false }) {
       if (length === 12 && !ladder && !riprap) repeat.push([x, z, yaw]);
       else {
         const kit = M.quay({ length, ladder, riprap });
-        solid.push(own(kit.solid.rotateY(yaw).translate(x, -0.01, z)));
+        solid.push(own(kit.solid.rotateY(yaw).translate(x, -0.05, z)));
         kit.neon.dispose();
       }
       yield 'quay';
@@ -652,6 +667,10 @@ export function* buildTidewell({ scene, L, multiDraw = false }) {
     texture.minFilter = texture.magFilter = THREE.LinearFilter;
     yield* bakePools(texture, pools);
     const mat = own(bodyMaterial(texture, night, silFade, level));
+    const fillMat = own(bodyMaterial(texture, night, silFade, level));
+    Object.assign(fillMat, { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+    fill.setAttribute('aTideEmissive', new THREE.BufferAttribute(new Float32Array(fill.attributes.position.count), 1));
+    group.add(new THREE.Mesh(fill, fillMat));
     // The same material handles the quay, buildings, signs and fixture faces.
     for (const geo of [...solid, quayKit.solid, ...emissive]) {
       const mask = new Float32Array(geo.attributes.position.count);
@@ -678,7 +697,7 @@ export function* buildTidewell({ scene, L, multiDraw = false }) {
       const quayId = mesh.addGeometry(quayKit.solid);
       quayKit.solid.dispose();
       for (const [x, z, yaw] of repeat) {
-        mesh.setMatrixAt(mesh.addInstance(quayId), matrix.makeRotationY(yaw).setPosition(x, -0.01, z));
+        mesh.setMatrixAt(mesh.addInstance(quayId), matrix.makeRotationY(yaw).setPosition(x, -0.05, z));
       }
       mesh.computeBoundingSphere();
       group.add(mesh);
@@ -688,7 +707,7 @@ export function* buildTidewell({ scene, L, multiDraw = false }) {
       yield* mergeSteps(solid, body);
       const instances = own(new THREE.InstancedMesh(quayKit.solid, mat, repeat.length));
       for (const [i, [x, z, yaw]] of repeat.entries()) {
-        instances.setMatrixAt(i, matrix.makeRotationY(yaw).setPosition(x, -0.01, z));
+        instances.setMatrixAt(i, matrix.makeRotationY(yaw).setPosition(x, -0.05, z));
       }
       instances.computeBoundingSphere();
       group.add(new THREE.Mesh(body, mat), instances);

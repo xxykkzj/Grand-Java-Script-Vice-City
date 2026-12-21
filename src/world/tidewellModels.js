@@ -192,7 +192,9 @@ export function quay({ length = 12, walkWidth = 4, ladder = false, riprap = fals
       const w = Math.min(length / bays * 0.97, 1.8);
       parts.push(shaped(w, 0.79, 1.27, x, -1.04, 0.52, STONE, (lx, y, z) => [y > 0 ? lx * 0.48 : lx, y, y > 0 ? z * 0.57 - 0.18 : z]));
     } else if (i % 2 === 0) {
-      parts.push(box(0.24, 1.68, 0.32, x, -0.84, 0.14, CEDAR), box(0.26, 0.12, 0.34, x, -0.4, 0.14, STEEL));
+      // Meet the coping slab at its seaward edge so the flush post top has
+      // no shared area with the stone surface.
+      parts.push(box(0.24, 1.68, 0.32, x, -0.84, 0.16, CEDAR), box(0.26, 0.12, 0.34, x, -0.4, 0.16, STEEL));
     }
   }
   if (ladder) {

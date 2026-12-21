@@ -10,6 +10,7 @@
 import { batch, mergeSteps, placeParts } from './detail.js';
 import { phases } from '../app/boot.js';
 import * as THREE from 'three';
+import { LANTERN_LANDFALLS, lanternAbutmentBed } from './links.js';
 import { box, cyl, merge, rng, PI, clamp } from '../core/util.js';
 import { quality, texScale, hdr } from '../core/quality.js';
 import { shaped } from '../vehicles/models.js';
@@ -163,6 +164,9 @@ function paintGround(G) {
     if (rd.x1 <= 462) continue;
     rect(rd.x0, rd.z0, rd.x1, rd.z1, '#3b3548');
   }
+  const { cove } = LANTERN_LANDFALLS;
+  rect(496.8, 141, 513.2, cove.z, '#dfd4c4');
+  rect(498, 141, 512, cove.z, '#3b3548');
   // Centre yellow markings
   g.fillStyle = '#ffd35c';
   for (const rd of PALISADE_ROAD_RECTS) {
@@ -224,7 +228,7 @@ function groundGeometry(G) {
     for (let i = 0; i < nx; i++) {
       const x = G.x0 + i * ST, k = j * nx + i;
       pos[k * 3] = x;
-      pos[k * 3 + 1] = Math.max(palisadeBed(x, z), -5.0);
+      pos[k * 3 + 1] = Math.max(lanternAbutmentBed(LANTERN_LANDFALLS.cove, x, z, palisadeBed(x, z)), -5.0);
       pos[k * 3 + 2] = z;
       uv[k * 2] = (i * ST) / G.w;
       uv[k * 2 + 1] = 1 - (j * ST) / G.h;
@@ -980,6 +984,7 @@ export function* buildPalisade(scene, L, renderer) {
 
 
   const ground = new THREE.Mesh(groundGeo, groundMaterial(gtex, lampTex, G.x0, G.z0, G.w, G.h, false));
+  Object.assign(ground.material, { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
   ground.frustumCulled = false;
   group.add(ground);
   stats.groundTris = Math.round(groundGeo.index.count / 3);

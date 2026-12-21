@@ -521,9 +521,8 @@ export function bascule(seed = 0, gap = 26, opts = {}) {
     S.push(
       box(HW * 2 + 5.2, 7.6, 2.6, 0, -4.15, pierZ + sz * 0.9, C.concreteMid),
       box(HW * 2 + 6.2, 1.4, 4.8, 0, -0.85, pierZ, C.tidal),
-      // Rear abutment deck slab tying smoothly into the approaching causeway run
-      box(HW * 2 + 1.0, 0.90, 2.2, 0, -0.47, pierZ + sz * 1.1, C.concrete),
-      box(HW * 2 - 2.0, 0.04, 2.2, 0, 0.00, pierZ + sz * 1.1, C.asphalt),
+      // The approaching run owns the road, slab and fascia above this support.
+      box(HW * 2 + 1.0, 0.90, 2.2, 0, -0.72, pierZ + sz * 1.1, C.concrete),
       // Flanking pier cheek walls supporting the hinge trunnions at x = ±(HW + 1.4)
       box(2.4, 7.6, 4.4, -(HW + 1.4), -3.85, pierZ, C.concrete),
       box(2.4, 7.6, 4.4,  (HW + 1.4), -3.85, pierZ, C.concrete),
@@ -1190,9 +1189,8 @@ export function eastGate(seed = 0) {
 // ===========================================================================
 // 9. ISLET GROUND — Lantern Key sculpted reef islet, sand terrace, rocky
 // revetment skirt, forecourt apron, and clear-of-road coastal palms & bollards.
-// Local frame: centred at LANTERN_KEY (482, 324), yaw = 0, top <= y = +0.005
-// so the causeway asphalt (y = +0.02) always rides cleanly above with zero
-// z-fighting.
+// Local frame: centred at LANTERN_KEY (482, 324), yaw = 0, with clearance
+// below the road even where the forecourt runs under the deck.
 // ===========================================================================
 function pushCoastalPalm(S, x, z, h, leanX, leanZ, yaw, r) {
   const segs = 5;
@@ -1232,13 +1230,13 @@ function distToSeg2D(x, z, ax, az, bx, bz) {
   return Math.hypot(x - (ax + dx * t), z - (az + dz * t));
 }
 
-export function isletGround(seed = 0, rx = 34, rz = 30) {
+export function isletGround(seed = 0, rx = 34, rz = 30, { separateGround = false } = {}) {
   const RX = Math.max(8, Number(rx) || 34);
   const RZ = Math.max(8, Number(rz) || 30);
   const r = seeded(0xA809, seed);
   const S = [], N = [], glows = [];
 
-  // Organic scalloped coral-sand island plateau (top at y = -0.025, below deck asphalt y = +0.02)
+  // The plateau sits at least 5 cm under the forecourt and turf.
   const top = new THREE.CylinderGeometry(1.0, 1.18, 2.2, 28, 1);
   const pos = top.attributes.position;
   for (let i = 0; i < pos.count; i++) {
@@ -1247,7 +1245,7 @@ export function isletGround(seed = 0, rx = 34, rz = 30) {
     const wave = 1 + 0.035 * Math.sin(ang * 3 + 0.7) + 0.02 * Math.cos(ang * 5 - 0.4);
     pos.setXYZ(i, vx * RX * wave, vy, vz * RZ * wave);
   }
-  top.translate(0, -1.125, 0);
+  top.translate(0, -1.19, 0);
   top.computeVertexNormals();
   S.push(tint(top, C.sand));
 
@@ -1257,21 +1255,22 @@ export function isletGround(seed = 0, rx = 34, rz = 30) {
   reef.translate(0, -2.75, 0);
   S.push(tint(reef, C.rockDk));
 
-  // Sunlit coastal turf patch on the east/south-east side (kept below deck height, clear of road)
+  // Shorten the north edge so the turf ends before the forecourt.
   const turf = new THREE.CylinderGeometry(0.56, 0.60, 0.035, 22, 1);
-  turf.scale(RX, 1, RZ);
-  turf.translate(RX * 0.24, -0.012, RZ * 0.06);
+  turf.scale(RX, 1, RZ * 0.75);
+  turf.translate(RX * 0.24, -0.0575, RZ * 0.18);
   S.push(tint(turf, C.turf));
 
   // Paved sandy-terracotta forecourt pad tying the causeway road to the Lamplighter Diner
   // (matches LANTERN_KEY.pad x 478..486, z 297..316 relative to centre 482, 324 => dx -4..+4, dz -27..-8)
   if (RX >= 24 && RZ >= 20) {
     S.push(
-      box(14.5, 0.03, 19.5, 2.5, -0.014, -17.5, C.walk),
+      box(14.5, 0.05, 19.5, 2.5, -0.065, -17.5, C.walk),
       // Low stepped coastal kerb edging the back/south rim of the diner forecourt
       box(11.0, 0.14, 0.36, 4.5, 0.05, -8.1, C.concrete)
     );
   }
+  const ground = separateGround ? merge(S.splice(0)) : null;
 
   // Clearance helper against Lantern Key's road segments, diner/forecourt, lookout, and lighthouse
   // (in islet-local coordinates around (482, 324))
@@ -1334,6 +1333,7 @@ export function isletGround(seed = 0, rx = 34, rz = 30) {
   }
 
   return out(S, N, {
+    ground,
     glows,
     anchors: {
       rx: RX,
