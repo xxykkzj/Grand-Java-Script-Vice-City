@@ -162,7 +162,7 @@ function silhouettes(horizon, entries) {
   // material. Switch its uniform per draw so consecutive districts can share it.
   let material;
   for (const e of entries) {
-    e.sil = horizon.silhouette(e.silBoxes);
+    e.sil = horizon.silhouette(e.silBoxes, e.d.silTerrain?.());
     if (e.d.fadeSil) material = e.d.fadeSil(e.sil).material;
   }
   for (const e of entries) {

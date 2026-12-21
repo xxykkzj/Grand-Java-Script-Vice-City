@@ -17,12 +17,13 @@ export function createHorizon(scene, blinkers) {
   const r = rng(2024);
   const parts = [];
   // tag every vertex: aWin (1 = façade that gets windows at night), aMove (1 = part of the ship)
-  const add = (g, win = 0, move = 0) => {
+  const tag = (g, win = 0, move = 0) => {
     const n = g.attributes.position.count;
     g.setAttribute('aWin', new THREE.BufferAttribute(new Float32Array(n).fill(win), 1));
     g.setAttribute('aMove', new THREE.BufferAttribute(new Float32Array(n).fill(move), 1));
-    parts.push(g);
+    return g;
   };
+  const add = (g, win, move) => parts.push(tag(g, win, move));
   const L = { pos: [], col: [], size: [], kind: [], seed: [], b: [] };
   // kind: 0 lamp (on at night), 1 twinkle, 2 blink, 3 causeway car, 4 ship light
   const light = (x, y, z, hex, size, kind, seed = Math.random(), b = [x, y, z]) => {
@@ -129,6 +130,15 @@ export function createHorizon(scene, blinkers) {
         vec3 N = normalize(vN);
         vec3 col = vCol * (uAmb + uSunC * max(dot(N, uSunD), 0.0));
         float d = length(cameraPosition - vW), hz = haze(d);
+        float dark = smoothstep(0.35, 1.0, uNight);
+        // The far shoreline meets the same night haze as the sea, while roofs retain their outline.
+        float shore = 1.0 - smoothstep(0.0, 32.0, vW.y);
+        hz = mix(hz, max(hz, smoothstep(uFogNear, uFogFar, d)), dark * shore);
+        if (vWin > 0.5) {
+          vec3 nightWall = mix(col * 0.55, uFogColor * vec3(0.48, 0.72, 0.76), 0.6);
+          col = mix(col, nightWall, dark);
+          hz *= 1.0 - dark * (1.0 - shore) * (1.0 - smoothstep(1800.0, 2400.0, d)) * 0.28;
+        }
         vec3 glow = vec3(0.0);
         if (vWin > 0.5 && abs(N.y) < 0.5) {
           vec2 cell = vec2(floor((vW.x + vW.z) / 5.0), floor(vW.y / 4.5));
@@ -136,9 +146,9 @@ export function createHorizon(scene, blinkers) {
           float s = h2(cell), on = step(s, uNight * 0.55) * step(0.25, f.x) * step(f.x, 0.8) * step(0.3, f.y) * step(f.y, 0.8);
           on *= step(0.12, h2(cell + floor(uTime * 0.07 + s * 9.0)));        // a few switch on and off: twinkle
           glow = mix(vec3(1.0, 0.78, 0.45), vec3(0.6, 0.9, 1.0), step(0.75, fract(s * 7.3))) * on * 1.1;
-          col = mix(col, col * 0.7, uNight);
         }
-        col = mix(col, uFogColor, hz) + glow * (1.0 - hz * 0.55);
+        float windowReach = 1.0 - 0.68 * dark * smoothstep(650.0, 1450.0, d);
+        col = mix(col, uFogColor, hz) + glow * (1.0 - hz * 0.55) * windowReach;
         gl_FragColor = vec4(col, 1.0);
         #include <colorspace_fragment>
       }`,
@@ -226,14 +236,10 @@ export function createHorizon(scene, blinkers) {
 
   // A whole district as a cheap far-away silhouette (a few boxes, the same haze and night windows):
   // shown instead of its detailed meshes when the camera is far from it (see world/districts.js).
-  const silhouette = (boxes) => {
-    const ps = boxes.map(([x0, x1, z0, z1, h, hex, win = 1, y0 = 0]) => {
-      const g = box(x1 - x0, h, z1 - z0, (x0 + x1) / 2, y0 + h / 2, (z0 + z1) / 2, hex);
-      const n = g.attributes.position.count;
-      g.setAttribute('aWin', new THREE.BufferAttribute(new Float32Array(n).fill(win), 1));
-      g.setAttribute('aMove', new THREE.BufferAttribute(new Float32Array(n), 1));
-      return g;
-    });
+  const silhouette = (boxes, terrain) => {
+    const ps = boxes.map(([x0, x1, z0, z1, h, hex, win = 1, y0 = 0]) =>
+      tag(box(x1 - x0, h, z1 - z0, (x0 + x1) / 2, y0 + h / 2, (z0 + z1) / 2, hex), win));
+    if (terrain) ps.push(tag(terrain));
     const m = new THREE.Mesh(merge(ps), mat);
     m.frustumCulled = false; m.visible = false;
     scene.add(m);
