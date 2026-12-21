@@ -1,3 +1,4 @@
+// Protect the offline city-week schedules, offers and site resolution.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { cityWeek, shiftDay } from '../src/game/cityWeek.js';

@@ -2,8 +2,8 @@
 from common import boot, sync_playwright
 
 
-def run(suite):
-    """Shared by the four restored scripts. A failed check must fail the process."""
+def run(suite, vw=480, vh=270):
+    """Run a check-based callback in a fresh browser at the requested viewport."""
     results = []
 
     def check(label, actual, expected=True):
@@ -13,7 +13,7 @@ def run(suite):
         print(('PASS ' if passed else 'FAIL ') + label + detail, flush=True)
 
     with sync_playwright() as p:
-        browser, page, errors = boot(p, 480, 270)
+        browser, page, errors = boot(p, vw, vh)
         try:
             suite(page, check)
         finally:

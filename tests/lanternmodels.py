@@ -1,4 +1,4 @@
-"""A8 Lantern Causeway models verification & screenshot harness.
+"""Protect the Lantern Causeway kit geometry, lift pivots, and browser rendering.
 
 Checks:
   1. Node parity & geometry check: every export in src/world/lanternStubs.js exists in

@@ -1,3 +1,4 @@
+// Protect neighborhood boundaries, anchors and address resolver seams.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { REGIONS, DISTRICTS, NEIGHBOURHOODS, getAddress } from '../src/world/addresses.js';

@@ -1,19 +1,18 @@
-"""Palisade Heights (T-024) checks: driving over viaduct & switchbacks, walking all tiers,
-boat under arch & stopped by bluffs, jetty swim exit, summit helipad, GPS routing, district
-culling, placement checks, plus optional --viewperf (Palisade Low/High stats) and --shots.
-T-048: overlook gaps reachable on foot (and the north one by car), the Grand Stair walk surface against
-the real treads, the 14 m night lamp-pool probe on the lanes, softer pools, the silhouette fade band.
-A9: headland dressing props grounded, dry, clear of roads/rims/overlook gaps/lamps/helipad/stairs."""
+"""Protect Palisade Heights terrain, routes, placement, and recovery below ground."""
 import argparse
 import json
 import os
 import sys
 from pathlib import Path
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common import boot, sync_playwright, ROOT, ARGS, CHROME
+from common import ARGS, CHROME, ROOT, boot, run_cases, sync_playwright
+from smoke import run
 
-# Palisade internal views for --viewperf (as tests/lagoontest.py does; does not edit viewperf.py)
+
+# Viaduct, switchbacks, tiers, and optional profiling
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+# Palisade internal views for the fixed-camera profiler.
 PALISADE_VIEWS = {
     'palisade-viaduct': [12, 'clear', [340, 4.0, 53], [322, 11, 68, 430, 8, 50]],
     'palisade-switchbacks': [16, 'clear', [540, 14, 10], [492, 26, 70, 610, 14, -40]],
@@ -618,15 +617,162 @@ def run_viewperf(frames=30, warmup=15, seed=1986):
         vp.VIEWS = orig_views
 
 
-if __name__ == '__main__':
-    ap = argparse.ArgumentParser(description=__doc__)
+def terrain_case(argv):
+    ap = argparse.ArgumentParser()
     ap.add_argument('--viewperf', action='store_true', help='measure calls/tris inside Palisade (Low & High)')
     ap.add_argument('--frames', type=int, default=30)
     ap.add_argument('--warmup', type=int, default=15)
     ap.add_argument('--seed', type=int, default=1986)
     ap.add_argument('--shots', type=str, help='optional directory to save 4 handoff screenshots')
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
     if args.viewperf:
         run_viewperf(args.frames, args.warmup, args.seed)
     else:
         raise SystemExit(0 if run_checks(args.shots) else 1)
+
+
+# Recovery from below the surface, including a persisted slot
+def unstuck(page, check):
+    js = page.evaluate
+    page.wait_for_function('!__neon.busy && !__neon.saves.unsafe()')
+    cash = js('__neon.money')
+
+    def recover():
+        page.locator('#sunstuck').click()
+        page.wait_for_function('!__neon.paused && !document.querySelector("#fade").classList.contains("on")')
+
+    # Sample, bury and pause in one turn. The normal movement code must not
+    # get a chance to snap the player back before the button is pressed.
+    check('buried 5 m below Palisade', js("""() => {
+        const g = __neon, d = g.debug;
+        d.foot(704, d.ground(704, 78), 78);
+        g.player.onGround = true;
+        g.saves.tick(1);
+        d.foot(766, d.ground(766, 78) - 5, 78);
+        g.player.vy = -15;
+        g.saves.tick(1);
+        document.getElementById('bgear').click();
+        return g.paused && d.ground(766, 78) - g.player.pos.y === 5;
+    }"""))
+    recover()
+    standing = """() => {
+        const g = __neon, p = g.player, {x, y, z} = p.pos;
+        return !g.vehicle && p.onGround && Math.hypot(x - 704, z - 78) < 0.5 &&
+            y > 20 && Math.abs(y - g.debug.ground(x, z)) < 0.05 && p.vy === 0;
+    }"""
+    check('back on foot at the last safe point', js(standing))
+    check('buried car saves the safe height for car and rider', js("""() => {
+        const g = __neon, d = g.debug, c = d.car(d.asType('sedan', 540, -88));
+        d.drive(c);
+        c.y = c.gy = d.ground(c.x, c.z);
+        g.saves.tick(1);
+        c.x = 656; c.z = -95; c.y = c.gy = d.ground(c.x, c.z) - 5;
+        c.vy = -12; c.vx = 8;
+        d.foot(c.x, c.y, c.z);
+        g.saves.tick(1);
+        g.touch.openSettings(true);
+        if (!d.saveNow()) return false;
+        const w = JSON.parse(localStorage.getItem('neon-coast-save-2')).world;
+        return [w.vehicle, w.pos].every(p => p && p.x === 540 && p.z === -88 && p.y === d.ground(540, -88));
+    }"""))
+    recover()
+    check('still driving, stopped on the road', js("""() => {
+        const g = __neon, c = g.vehicle;
+        return c?.driven && c.type === 'sedan' && !c.air && Math.hypot(c.x - 540, c.z + 88) < 0.5 &&
+            Math.abs(c.y - g.debug.ground(c.x, c.z)) < 0.05 && Math.hypot(c.vx, c.vy, c.vz) < 0.1;
+    }"""))
+    check('free on foot and in a car', js('__neon.money'), cash)
+
+    check('boat and skipper return to open water together', js("""() => {
+        const g = __neon;
+        g.debug.leave();
+        g.boats.gift('jetski', '#11ccee');
+        g.boats.resumeAboard({id: 'jetski', x: -850, z: 225, yaw: 0, helm: true});
+        const b = g.vehicle;
+        g.saves.tick(1);
+        b.x = 540; b.z = -88; b.y = -5;
+        g.saves.tick(1);
+        g.saves.unstuck();
+        return b === g.vehicle && b.driven && b.x === -850 && b.z === 225 && b.y > -1 &&
+            g.player.pos.x === b.x && g.player.pos.z === b.z;
+    }"""))
+    check('a solid cannot replace the last good point', js("""() => {
+        const g = __neon, d = g.debug;
+        g.boats.drop();
+        d.foot(704, d.ground(704, 78), 78);
+        g.player.onGround = true;
+        g.saves.tick(1);
+        const b = g.L.solids.find(s => s.b);
+        d.foot((b.x0 + b.x1) / 2, 0, (b.z0 + b.z1) / 2);
+        g.saves.tick(1);
+        return d.saveNow() && g.saves.world.pos.x === 704;
+    }"""))
+    check('autosave while buried writes fresh cash and safe coordinates', js("""() => {
+        const g = __neon, d = g.debug;
+        d.foot(766, d.ground(766, 78) - 5, 78);
+        g.player.onGround = false;
+        g.money = 12345;
+        g.touch.openSettings(true);
+        if (!g.saves.attempt('auto', true)) return false;
+        const w = JSON.parse(localStorage.getItem('neon-coast-save-2')).world;
+        return w.cash === 12345 && !w.vehicle && w.pos.x === 704 && w.pos.z === 78 &&
+            w.pos.y === d.ground(704, 78) && g.player.pos.x === 766;
+    }"""))
+    page.reload(timeout=180000)
+    page.wait_for_function("""window.__neon?.debug && !__neon.started &&
+        !document.querySelector('#go').disabled && document.querySelector('#go').offsetParent""",
+                           timeout=180000)
+    js("""() => {
+        document.getElementById('go').click();
+        __neon.touch.openSettings(true);
+    }""")
+    page.wait_for_function('__neon.saves.stats.restored')
+    check('Continue stands on Palisade ground', js(standing))
+    check('Continue restores the fresh snapshot', js('__neon.money'), 12345)
+    check('before the first sample, use the nearest road node', js("""() => {
+        const g = __neon, d = g.debug;
+        d.foot(765, d.ground(765, 78) - 5, 78);
+        g.saves.unstuck();
+        const {x, y, z} = g.player.pos;
+        return x === 766 && z === 78 && y === d.ground(x, z);
+    }"""))
+
+
+# Rotated fixture footprints and regional exclusions
+DRESSING = """() => {
+    const g=__neon, data=g.debug.palisadePlacement?.();
+    if(!data?.props.length || !data.exclusions.length) return ['missing footprints or exclusions'];
+    const failures=[];
+    for(const p of data.props) {
+        const c=Math.cos(p.yaw), s=Math.sin(p.yaw);
+        const {x0,x1,z0,z1}=p.bounds;
+        const corners=[[x0,z0],[x0,z1],[x1,z1],[x1,z0]].map(([x,z])=>[p.x+c*x+s*z,p.z-s*x+c*z]);
+        const heights=corners.map(([x,z])=>g.L.surf.at(x,z,99));
+        if(!(x1>x0 && z1>z0) || corners.some(([x,z])=>g.debug.seaFn(x,z).depth>0)
+            || p.y-Math.min(...heights)>.3 || (!p.allowSlope && Math.max(...heights)-p.y>.9))
+            failures.push([p.kind,p.x,p.z,p.y,heights]);
+        for(const r of data.exclusions) {
+            const box=[[r.x0,r.z0],[r.x0,r.z1],[r.x1,r.z1],[r.x1,r.z0]];
+            const apart=[[1,0],[0,1],[c,-s],[s,c]].some(([u,v])=>{
+                const project=([x,z])=>x*u+z*v, a=corners.map(project), b=box.map(project);
+                return Math.min(...a)>=Math.max(...b) || Math.min(...b)>=Math.max(...a);
+            });
+            if(!apart) failures.push([p.kind,p.x,p.z,r.name]);
+        }
+    }
+    return failures;
+}"""
+
+
+def dressing_exclusions(page, check):
+    js = page.evaluate
+    check('rotated dressing footprints and region exclusions', js(DRESSING), [])
+
+
+if __name__ == '__main__':
+    run_cases(
+        ('terrain', terrain_case),
+        ('recovery', lambda _: run(unstuck)),
+        ('dressing-exclusions', lambda _: run(dressing_exclusions)),
+        default_options='terrain',
+    )

@@ -1,3 +1,4 @@
+// Protect Tidewell’s fixed frame, road and water topology.
 // Run with node --test tests/tidewellframe.mjs. No renderer or active district required.
 import test from 'node:test';
 import assert from 'node:assert/strict';
