@@ -188,20 +188,40 @@ export function createHorizon(scene, blinkers) {
   scene.add(pts);
 
   // ---------------------------------------------------------------- lighthouse beam
-  const beamG = [];
+  const beamG = [], reach = 84;
   for (const s of [1, -1]) {
-    const c = new THREE.ConeGeometry(16, 300, 12, 1, true);
-    c.translate(0, -150, 0); c.rotateZ(s * PI / 2);                    // apex at the lamp, opening outwards
+    const c = new THREE.ConeGeometry(7, reach, 12, 1, true);
+    c.translate(0, -reach / 2, 0); c.rotateZ(s * PI / 2);              // apex at the lamp, opening outwards
     beamG.push(c);
   }
   const bg = merge(beamG.map((g) => { g.deleteAttribute('normal'); return g; }));
   const BU = { uK: { value: 0 } };
   const beam = new THREE.Mesh(bg, new THREE.ShaderMaterial({
-    uniforms: BU, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
-    vertexShader: 'varying float vD; void main(){ vD = abs(position.x) / 300.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: 'uniform float uK; varying float vD; void main(){ gl_FragColor = vec4(vec3(1.0, 0.93, 0.7) * uK * pow(1.0 - vD, 1.6) * 0.32, 1.0); }',
+    uniforms: BU, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
+    vertexShader: /* glsl */`
+      varying vec3 vEye, vRadial;
+      varying float vD;
+      void main(){
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        vEye = -mv.xyz;
+        vRadial = mat3(modelViewMatrix) * vec3(0.0, position.yz);
+        vD = 1.0 - uv.y;
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: /* glsl */`
+      uniform float uK;
+      varying vec3 vEye, vRadial;
+      varying float vD;
+      void main(){
+        // Approximate the length of the sightline through the shaft on its front face.
+        // Grazing rays, end-on views and the last few metres by the lens fade away.
+        float chord = max(0.0, dot(normalize(vEye), vRadial) / max(length(vRadial), 0.001));
+        float haze = smoothstep(0.1, 1.0, chord * chord) * smoothstep(2.0, 12.0, length(vEye));
+        float falloff = smoothstep(0.0, 0.08, vD) * (1.0 - smoothstep(0.08, 1.0, vD));
+        gl_FragColor = vec4(vec3(1.0, 0.93, 0.7) * uK * haze * falloff * 0.22, 1.0);
+      }`,
   }));
-  beam.position.set(LX, 28, LZ); beam.frustumCulled = false; beam.renderOrder = 5;
+  beam.position.set(LX, 28, LZ); beam.renderOrder = 5;
   scene.add(beam);
 
   // A whole district as a cheap far-away silhouette (a few boxes, the same haze and night windows):
@@ -226,7 +246,7 @@ export function createHorizon(scene, blinkers) {
       const c = env.cur;
       U.uAmb.value.copy(c.hemiS).multiplyScalar(c.hemiI * 0.42).lerp(c.hor, 0.25);
       U.uSunC.value.copy(c.sun).multiplyScalar(c.sunI * 0.32);
-      BU.uK.value = env.indoor ? 0 : nightU.value * (1 - env.w.fog * 0.8);
+      BU.uK.value = env.indoor ? 0 : Math.max(0, nightU.value - 0.1) * (1 - env.w.fog * 0.8);
       beam.visible = BU.uK.value > 0.02;
       beam.rotation.y = reducedMotion ? 0.6 : timeU.value * 0.7;
     },
