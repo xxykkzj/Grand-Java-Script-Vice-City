@@ -1,3 +1,4 @@
+// Protect the living city’s bilingual activity lines.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { cityWeek } from '../src/game/cityWeek.js';

@@ -1,3 +1,4 @@
+// Protect Halcyon’s reclamation plan, live bridge and story joins.
 // D-007 plan invariants, including the live span and story. No district boot.
 import test from 'node:test';
 import assert from 'node:assert/strict';

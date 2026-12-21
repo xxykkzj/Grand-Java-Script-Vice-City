@@ -1,3 +1,4 @@
+// Protect task board parsing, synchronization and merge bookkeeping.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';

@@ -411,16 +411,27 @@ export function createNeonYard(game) {
     // Distance cull Otis so distant views spend 0 draw calls on him.
     const camD = Math.hypot(camera.position.x - OA.x, camera.position.z - OA.z);
     otis.g.visible = keyGroup.visible && camD < 140;
-    if (otis.g.visible) {
-      const t = timeU.value;
-      const pd = Math.hypot(player.pos.x - OA.x, player.pos.z - OA.z);
-      const wantYaw = pd < 10 ? angleDelta(OA.yaw, Math.atan2(player.pos.x - OA.x, player.pos.z - OA.z)) : 0;
-      otis.head.rotation.y = damp(otis.head.rotation.y, clamp(wantYaw, -0.85, 0.85), 4, dt);
-      otis.g.position.y = OA.y + Math.sin(t * 1.5) * 0.004;
+    if (otis.g.visible && !game.paused && !game.arrivalHold) {
       if (S.talkT > 0) S.talkT = Math.max(0, S.talkT - dt);
       const talking = S.talkT > 0 || game.places?.shop === 'neonyard';
-      otis.armR.rotation.x = damp(otis.armR.rotation.x, talking ? -0.65 + Math.sin(t * 5.2) * 0.18 : -0.22 + Math.sin(t * 0.8) * 0.05, 5, dt);
-      otis.armL.rotation.x = damp(otis.armL.rotation.x, talking ? -0.45 + Math.cos(t * 4.4) * 0.14 : -0.14, 5, dt);
+      if (camD < 35) {
+        const t = timeU.value, seed = OA.x + OA.z * 0.7;
+        const gesture = talking || Math.sin(t * 0.85 + seed) > 0.52;
+        const pose = game.peds.idlePose(seed, gesture, false);
+        const pd = Math.hypot(player.pos.x - OA.x, player.pos.z - OA.z);
+        const wantYaw = pd < 10 ? clamp(angleDelta(OA.yaw, Math.atan2(player.pos.x - OA.x, player.pos.z - OA.z)), -0.85, 0.85) : 0;
+        const look = pd < 10 ? wantYaw + pose.look * (talking ? 1.4 : 0.55) : pose.look;
+        otis.g.rotation.z = damp(otis.g.rotation.z, pose.lean * 0.85, 6, dt);
+        otis.g.rotation.y = damp(otis.g.rotation.y, OA.yaw + pose.lean * 1.15, 4, dt);
+        otis.g.position.y = OA.y + Math.sin(t * 1.5) * 0.006;
+        otis.head.rotation.y = damp(otis.head.rotation.y, clamp(look, -0.95, 0.95), 5, dt);
+        otis.head.rotation.x = damp(otis.head.rotation.x, pose.nod, 6, dt);
+        otis.head.rotation.z = damp(otis.head.rotation.z, -pose.lean, 6, dt);
+        otis.armL.rotation.x = damp(otis.armL.rotation.x, gesture ? pose.arm : -0.18 + pose.arm, 6, dt);
+        otis.armL.rotation.z = damp(otis.armL.rotation.z, 0.14 + pose.lean, 6, dt);
+        otis.armR.rotation.x = damp(otis.armR.rotation.x, talking ? -0.78 - 0.32 * Math.cos(t * 2.7 + seed) : -0.22 + Math.sin(t * 1.15 + seed) * 0.14 + pose.lean * 0.5, 6, dt);
+        otis.armR.rotation.z = damp(otis.armR.rotation.z, -0.14 - pose.lean, 6, dt);
+      }
       otis.talking = talking;
       otis.tickFace(dt);
     }

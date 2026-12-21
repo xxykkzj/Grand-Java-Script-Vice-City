@@ -60,6 +60,7 @@ export function createLoop(game, { gpu, signals, cockpit, keyCity, horizon, heat
   state.on(MODE.RIDE, { enter() { riding = true; }, exit() { riding = false; } });
   state.onBusy(BUSY.CUT, { enter() { inScene = true; }, exit() { inScene = false; } });
 
+  const shotHead = camera.position.clone();
   const SYSTEMS = [
     // the clock: stunts can slow it down (a jump in the air), so can TOTALLED; the shared music clock free-runs on
     // real time and is pulled onto the synth's own position when there is sound
@@ -194,7 +195,10 @@ export function createLoop(game, { gpu, signals, cockpit, keyCity, horizon, heat
       cockpit.update(dt, v, cam.first && !cut.active && !game.inside && !!v, ctl.steer);
       vehicles.firstPerson = cam.first && !cut.active && !game.inside && !!v;
       // (indoors in first person too: game/places.js fpOn; menus, sitting, scenes and dancing frame her in third person)
-      const hideBody = cam.first && !cut.active && game.mode === 'foot' && (!game.inside || places.fpOn);
+      // A fixed shot can start inside the courier's head, leaving the brim beyond the near plane.
+      const headShot = game.shotCam && !game.deathCam && !game.inside && game.mode === 'foot' && !cut.active &&
+        player.model.head.localToWorld(shotHead.set(0, 0.2, 0)).distanceToSquared(camera.position) < 0.25;
+      const hideBody = headShot || (cam.first && !cut.active && game.mode === 'foot' && (!game.inside || places.fpOn));
       if (player.model.root.visible === hideBody && !player.hidden) player.model.root.visible = !hideBody;
     }],
     // the view: high up (the Solstice Terrace, the Starlight Wheel: the view boost is on) the near plane moves out, so

@@ -153,13 +153,17 @@ def main():
             counter = page.locator('#shopl li').filter(has_text=re.compile('TAKE THE CAKE RUN|接下蛋糕配送'))
             mirror = page.locator('#cakemirror')
 
-            def touch_button(label):
+            def touch_button(label, deliver=False):
                 button = page.locator('#tbtns button').filter(has_text=re.compile(label))
-                button.evaluate("""b => {
+                return button.evaluate("""(b, deliver) => {
+                    // Keep the stop, touch exit, and delivery check in one frame.
+                    const parked = deliver && cakeTest.stop();
                     const touch = {bubbles: true, cancelable: true, pointerType: 'touch', pointerId: 1};
                     b.dispatchEvent(new PointerEvent('pointerdown', touch));
                     b.dispatchEvent(new PointerEvent('pointerup', touch));
-                }""")
+                    if (deliver) cakeTest.tick();
+                    return parked;
+                }""", deliver)
 
             def pickup(touch=False):
                 run('cakeTest.useCounter()')
@@ -178,13 +182,14 @@ def main():
                 page.wait_for_function('!__neon.busy')
 
             def exit_at_lot(touch=False):
-                check('stopped inside the Moonlite target', run('cakeTest.stop()'))
                 if touch:
                     run('__neon.touch.update()')
-                    touch_button('EXIT|离开')
+                    parked = touch_button('EXIT|离开', deliver=True)
                 else:
+                    parked = run('cakeTest.stop()')
                     page.keyboard.press('e')
-                run('cakeTest.tick()')
+                    run('cakeTest.tick()')
+                check('stopped inside the Moonlite target', parked)
                 page.wait_for_function('__neon.cut.active')
 
             def settle_and_check(title, payout, method='skip', touch=False):

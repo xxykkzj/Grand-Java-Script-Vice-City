@@ -142,7 +142,7 @@ The lead keeps an ordered **Dispatch queue** at the bottom of `docs/collab/BOARD
 - **Codex speed tiers** (12-20, caught by the dispatcher: a run meant to be "ultrafast" ran slower than normal): `service_tier = "priority"` in `~/.codex/config.toml` is fast mode, and every run already uses it. `ultrafast` is accepted but silently recorded as `default`; `flex` is rejected. Check the tier in the session log (`"service_tier":"…"` in `~/.codex/sessions/…jsonl`), not by the run succeeding.
 - **A member edits BOARD.md on its branch** (12-20, Codex added its own row because the dispatcher hadn't claimed the task): drop the branch's board change, claim on `main`, and treat it as the dispatcher's miss: see step 1.
 - **Sound off:** every browser started for a test, a measurement or an inspection pass runs with `--mute-audio` (it's in `tests/common.py` `ARGS`; add it to any browser you launch yourself), so nothing plays out of the owner's speakers.
-- **Known flaky (ignore when it is the only failure, note it in the PR):** `tests/bridgetest.py` timing out at line 62 (`!__neon.saves.unsafe()`), and parktest's "airboat engine sound profile".
+- **Known flaky (ignore when it is the only failure, note it in the PR):** `tests/halcyontest.py` (was bridgetest) timing out at the saves check (`!__neon.saves.unsafe()`), and parktest's "airboat engine sound profile".
 - **A member fails twice:** set the task to `blocked` with the reason in LOG, and move on to the next entry.
 - **Anything that needs the owner** (a sign-in, a design choice, a cost decision): write it in LOG with `@owner` and stop that task.
 - **Never** force-push, never rewrite `main`. Merge only as the integrator rules above allow.

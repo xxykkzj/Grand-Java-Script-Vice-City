@@ -50,6 +50,33 @@ const cache = {};
 const model = (name, fn) => cache[name] ||= fn();
 
 // ---------------------------------------------------------------- the ground
+function farShore({ x0, z0, w, h }) {
+  const step = 8, cols = Math.ceil((w - 1) / step) + 1, rows = Math.ceil((h - 1) / step) + 1;
+  const positions = [], colors = [], indices = [];
+  const grass = new THREE.Color('#6b7a44'), mud = new THREE.Color('#928459'), sand = new THREE.Color('#d5c399');
+  for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+    const x = x0 + Math.min(i * step, w - 1), z = z0 + Math.min(j * step, h - 1);
+    const y = parkBed(x, z), kind = parkKind(x, z);
+    positions.push(x, y, z);
+    const color = kind === K.SAND ? sand : y > -0.3 ? grass : mud;
+    colors.push(color.r, color.g, color.b);
+  }
+  // Let the water cover the submerged sides of shore triangles and the channels between hammocks.
+  for (let j = 0; j < rows - 1; j++) for (let i = 0; i < cols - 1; i++) {
+    const a = j * cols + i, b = a + 1, c = a + cols, d = c + 1;
+    if (Math.max(positions[a * 3 + 1], positions[c * 3 + 1], positions[b * 3 + 1]) >= WL) indices.push(a, c, b);
+    if (Math.max(positions[b * 3 + 1], positions[c * 3 + 1], positions[d * 3 + 1]) >= WL) indices.push(b, c, d);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  const shore = geo.toNonIndexed();
+  geo.dispose();
+  return shore;
+}
+
 function paintGround(G) {
   const PXM = 2.6, CW = Math.round(G.w * PXM), CH = Math.round(G.h * PXM), tk = texScale();
   const cv = document.createElement('canvas'); cv.width = Math.round(CW * tk); cv.height = Math.round(CH * tk);
@@ -735,11 +762,10 @@ export function* buildPark(scene, L, renderer, ocean) {
   for (const pc of SPRING_ROCKS.pieces) if (pc.id === 'ledge') P.circle(pc.x - Math.sin(pc.yaw) * 0.9, pc.z - Math.cos(pc.yaw) * 0.9, 2.2, 2.2);
   for (const [x, z] of TIDEPOOLS) P.circle(x, z, 1.9, 0.4);
   // ---------------------------------------------------------------- the far-away silhouette (world/districts.js)
-  const silBoxes = [[PARK.x0 + 30, PARK.x1 - 20, PARK.z0 + 20, PARK.z1 - 25, 0.35, '#6b7a44', 0], [-935, -846, 280, 388, 0.7, '#6f9a4a', 0], [-1034, -980, 296, 366, 0.7, '#6f9a4a', 0],
-    [TOWER.x - 2.5, TOWER.x + 2.5, TOWER.z - 2.5, TOWER.z + 2.5, 21, '#6e4e32', 0], [O.x - 6, O.x + 6, O.z - 4, O.z + 4, 5.2, '#b88b5a', 0], [BRIDGE.x - 4, BRIDGE.x + 4, BRIDGE.z0, BRIDGE.z1, 2.6, '#5c4028', 0],
+  const silBoxes = [[TOWER.x - 2.5, TOWER.x + 2.5, TOWER.z - 2.5, TOWER.z + 2.5, 21, '#6e4e32', 0], [O.x - 6, O.x + 6, O.z - 4, O.z + 4, 5.2, '#b88b5a', 0], [BRIDGE.x - 4, BRIDGE.x + 4, BRIDGE.z0, BRIDGE.z1, 2.6, '#5c4028', 0],
     [BW.xW - 6, BW.xE + 4, BW.zN - 6, BW.zS + 6, 8.5, '#587d3a', 0], [-1030, -990, 300, 360, 8, '#587d3a', 0], [-1060, -990, 418, 440, 4.5, '#2e6b38', 0]];
   const api = {
-    group, rings, rails, stats, silBoxes, bins, setLid, lidA, nightLamps, poolLamps, bankStakes,
+    group, rings, rails, stats, silBoxes, silTerrain: () => farShore(G), bins, setLid, lidA, nightLamps, poolLamps, bankStakes,
     groundCanvas: map, update() {}, setLights() {},
     // the park's own placement check (debug.beachCheck adds it): nothing growing or standing where it must not
     //   the road, the plaza and the car park; the slalom rings and the dock ramps' run-ups; the airboat dock and its

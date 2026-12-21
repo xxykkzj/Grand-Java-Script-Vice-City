@@ -1,4 +1,4 @@
-"""Fixed-camera frame gaps. Run after npm run build, on the same machine for both builds.
+"""Measure fixed-camera frame gaps, draw calls, and triangles against their baselines.
 
 python3 tests/viewperf.py --out /tmp/before.json
 python3 tests/viewperf.py --baseline /tmp/before.json --out /tmp/after.json
