@@ -2,6 +2,7 @@
 
 `date · id · what · where`. Details are in the linked handoff or review; the full history is in git.
 
+- 2026-12-21 · LC17 · Contact sheets for 8 districts; look-check findings filed as T-112 to T-114 · PR #192
 - 2026-12-21 · T-108 · Defer far float streams; reuse terrain painting buffers · PR #191
 - 2026-12-21 · T-110 · Fallback fleet gets finite bounds; no NaN bounding sphere · PR #190
 - 2026-12-21 · T-107 · District canvases become native images; peak memory under 512 MiB on both tiers · PR #189
