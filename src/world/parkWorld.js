@@ -55,7 +55,9 @@ function paintGround(G) {
   const cv = document.createElement('canvas'); cv.width = Math.round(CW * tk); cv.height = Math.round(CH * tk);
   const g = cv.getContext('2d', { willReadFrequently: true });
   const W = cv.width, H = cv.height, s = W / G.w, invS = 1 / s;
-  const img = g.createImageData(W, H), d = img.data, bed = G.bed, kind = G.kind;
+  // Keep one stripe of pixels alongside the canvas instead of a second full image.
+  const rows = Math.min(32, H);
+  const img = g.createImageData(W, rows), d = img.data, bed = G.bed, kind = G.kind;
   const cR = new Int16Array([186, 92, 118, 72, 104, 58, 176, 236, 206]);
   const cG = new Int16Array([168, 102, 150, 64, 86, 70, 164, 228, 214]);
   const cB = new Int16Array([128, 58, 74, 46, 60, 46, 88, 208, 196]);
@@ -70,7 +72,8 @@ function paintGround(G) {
     const z = py * invS, wz = G.z0 + z, j = Math.min(G.h - 1, Math.round(z)), rowO = j * G.w;
     const rN = fN.row(py), rN2 = fN2.row(py), rDry = fDry.row(py);
     const sdz = wz - SANDBAR.z, nearSbZ = sdz > -20 && sdz < 20;
-    let p = py * W * 4;
+    const stripeRow = py % rows;
+    let p = stripeRow * W * 4;
     for (let px = 0; px < W; px++) {
       const o = rowO + ixTab[px], k = kind[o], b = bed[o];
       const n = rN[px], n2 = rN2[px];
@@ -103,8 +106,9 @@ function paintGround(G) {
       d[p + 3] = 255;
       p += 4;
     }
+    if (stripeRow === rows - 1 || py === H - 1)
+      g.putImageData(img, 0, py - stripeRow, 0, 0, W, stripeRow + 1);
   }
-  g.putImageData(img, 0, 0);
   const X = (x) => (x - G.x0) * s, Z = (z) => (z - G.z0) * s;
   const rect = (x0, z0, x1, z1, col) => { g.fillStyle = col; g.fillRect(X(x0), Z(z0), (x1 - x0) * s, (z1 - z0) * s); };
   const r = rng(77);
@@ -771,12 +775,11 @@ export function* buildPark(scene, L, renderer, ocean) {
   const bodyMat = shadowTag(new THREE.MeshLambertMaterial({ vertexColors: true }), true, true);
   bodyMat.customProgramCacheKey = () => 'lamp-lambert';
   bodyMat.onBeforeCompile = (sh) => lampPatch(sh);          // the lamp pools at night (world/lamplight.js: the park's map)
-  const body = shadowStatic(new THREE.Mesh(batch(S), bodyMat));   // casts through tiles (world/shadows.js)
+  const body = shadowStatic(new THREE.Mesh(batch(S, true), bodyMat));   // casts through tiles (world/shadows.js)
   body.name = 'park-structures'; body.frustumCulled = false; group.add(body);
   const neonMat = new THREE.MeshBasicMaterial({ vertexColors: true });
-  const neon = new THREE.Mesh(batch(N), neonMat); neon.name = 'park-emissive'; neon.frustumCulled = false; group.add(neon);
-  // Reserve the lagoon streams alongside the main batches so every shader
-  // variant can compile with the title. Vertex placement stays in the queue.
+  const neon = new THREE.Mesh(batch(N, true), neonMat); neon.name = 'park-emissive'; neon.frustumCulled = false; group.add(neon);
+  // Register the lagoon layouts so their shaders can compile with the title.
   const lagoon = detailPlan();
   const glow = createGlow(group, glows.length + 6);
   for (const gw of glows) glow.add(gw[0], gw[1], gw[2], gw[3], gw[4], gw[5]);

@@ -63,20 +63,26 @@ function boxRecipe(...args) {
   return args[0] > 0 && args[1] > 0 && args[2] > 0 ? new BoxPart(args) : makeBox(...args);
 }
 
-// Reserve the final non-indexed streams while the placement pass still owns the
-// recipes. The renderer can allocate the matching GPU buffers behind the title.
-// Fill directly into them, so temporary geometries die one at a time.
-export function batch(list) {
+// Queued batches need their attribute layout and vertex counts for shader
+// compilation and registration. Their final streams can wait for the merge.
+export function batch(list, deferred = false) {
   const geometry = new THREE.BufferGeometry();
   let vertices = 0;
   for (const part of list) vertices += part.attributes.position.count;
   const first = list[0];
+  const length = deferred ? 0 : vertices;
   for (const [name, a] of Object.entries(first.attributes)) {
-    const data = new a.array.constructor(vertices * a.itemSize);
+    const data = new a.array.constructor(length * a.itemSize);
     geometry.setAttribute(name, new THREE.BufferAttribute(data, a.itemSize, a.normalized));
   }
   if (first instanceof BoxPart && first.win !== undefined)
-    geometry.setAttribute('aWin', new THREE.BufferAttribute(new Float32Array(vertices), 1));
+    geometry.setAttribute('aWin', new THREE.BufferAttribute(new Float32Array(length), 1));
+  if (deferred) {
+    for (const a of Object.values(geometry.attributes)) {
+      a.count = vertices;
+      a.array = null;
+    }
+  }
   return geometry;
 }
 
@@ -102,6 +108,11 @@ function* boundsSteps(positions) {
 
 export function* mergeSteps(list, target = batch(list)) {
   const attributes = Object.entries(target.attributes);
+  for (const [name, a] of attributes) {
+    if (a.array !== null) continue;
+    const Type = list[0].attributes[name]?.array.constructor ?? Float32Array;
+    a.array = new Type(a.count * a.itemSize);
+  }
   const view = new THREE.BufferGeometry();
   // Reuse the attribute wrappers across placement windows. Only the typed
   // array views change. This geometry never reaches the renderer.
@@ -144,7 +155,7 @@ export function* mergeSteps(list, target = batch(list)) {
 export function detailPlan() {
   const jobs = [];
   const merge = (list, phase = 'merge') => {
-    const g = batch(list);
+    const g = batch(list, true);
     jobs.push({ phase, steps: mergeSteps(list, g) });
     return g;
   };

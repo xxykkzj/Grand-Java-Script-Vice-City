@@ -280,7 +280,10 @@ function ensure() {
       let f = Math.min(core1, sdRR(x, z, -942, -846, 279, 392, 22) + fn);
       f = Math.min(f, core2, sdRR(x, z, -1040, -978, 290, 372, 20) + fn);
       if (inBridgeZ && Math.abs(x - BRIDGE.x) < 10) f = Math.min(f, z - 279.5);
-      for (const h of HUMMOCKS) f = Math.min(f, sdE(x, z, ...h) + fn * 0.25);
+      for (let hi = 0; hi < HUMMOCKS.length; hi++) {
+        const h = HUMMOCKS[hi];
+        f = Math.min(f, sdE(x, z, h[0], h[1], h[2], h[3]) + fn * 0.25);
+      }
       const dxS = x - SPRING.x, dzS = z - SPRING.z, dS2 = dxS * dxS + dzS * dzS, dS = Math.sqrt(dS2);
       {
         const ring = Math.max(dS - SPRING.bank - fn * 0.6, SPRING.r + 0.6 - dS);
