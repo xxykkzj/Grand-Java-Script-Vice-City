@@ -36,36 +36,38 @@ function paintGround(G) {
   cv.width = CW; cv.height = CH;
   const g = cv.getContext('2d', { willReadFrequently: true });
   const s = CW / G.w, invS = 1 / s;
-  const img = g.createImageData(CW, CH), d = img.data;
+  const rows = Math.min(32, CH);
+  const img = g.createImageData(CW, rows), d = img.data;
 
   const fSd1 = createPalisadeFbmGrid(CW, G.x0, invS, G.z0, invS, 0.022, 0, 0);
   const fSd2 = createPalisadeFbmGrid(CW, G.x0, invS, G.z0, invS, 0.065, 4, -3);
   const fN = createPalisadeFbmGrid(CW, G.x0, invS, G.z0, invS, 0.12, 0, 0);
   const fN2 = createPalisadeFbmGrid(CW, G.x0, invS, G.z0, invS, 0.55, 3, -2);
 
-  // When 1.5 m is an exact integer number of pixels (High: s = 2 -> step = 3), precompute palisadeTierY
-  // once per grid cell so central-difference slopes do 5 array reads instead of 5 function calls.
+  // High's 1.5 m slope offsets land on pixel centres. Reuse just the padded
+  // rows within that stencil, rounding each sample to Float32 as before.
   const step = Math.round(1.5 * s);
   const useTierGrid = Math.abs(1.5 * s - step) < 1e-4 && step >= 1;
-  let tierY = null, tierStride = 0;
-  if (useTierGrid) {
-    tierStride = CW + step * 2;
-    const th = CH + step * 2;
-    tierY = new Float32Array(tierStride * th);
-    for (let ty = 0; ty < th; ty++) {
-      const wz = G.z0 + (ty - step) * invS, rowO = ty * tierStride;
-      for (let tx = 0; tx < tierStride; tx++) {
-        tierY[rowO + tx] = palisadeTierY(G.x0 + (tx - step) * invS, wz);
-      }
+  const tierStride = CW + step * 2, tierRows = step * 2 + 1;
+  const tierY = useTierGrid ? new Float32Array(tierStride * tierRows) : null;
+  function fillTierRow(row) {
+    const wz = G.z0 + (row - step) * invS, offset = row % tierRows * tierStride;
+    for (let tx = 0; tx < tierStride; tx++) {
+      tierY[offset + tx] = palisadeTierY(G.x0 + (tx - step) * invS, wz);
     }
+  }
+  if (useTierGrid) {
+    for (let row = 0; row < tierRows; row++) fillTierRow(row);
   }
 
   for (let py = 0; py < CH; py++) {
     const wz = G.z0 + py * invS;
     const rSd1 = fSd1.row(py), rSd2 = fSd2.row(py), rN = fN.row(py), rN2 = fN2.row(py);
-    const tRow = useTierGrid ? (py + step) * tierStride + step : 0;
-    const tDz = useTierGrid ? step * tierStride : 0;
-    let o = py * CW * 4;
+    const tRow = (py + step) % tierRows * tierStride + step;
+    const tPrev = py % tierRows * tierStride + step;
+    const tNext = (py + step * 2) % tierRows * tierStride + step;
+    const stripeRow = py % rows;
+    let o = stripeRow * CW * 4;
     for (let px = 0; px < CW; px++) {
       const wx = G.x0 + px * invS;
       const sd = headlandSDWithNoise(wx, wz, (rSd1[px] - 0.5) * 14 + (rSd2[px] - 0.5) * 4);
@@ -84,7 +86,7 @@ function paintGround(G) {
           const ti = tRow + px;
           y = tierY[ti];
           gx = tierY[ti + step] - tierY[ti - step];
-          gz = tierY[ti + tDz] - tierY[ti - tDz];
+          gz = tierY[tNext + px] - tierY[tPrev + px];
         } else {
           y = palisadeTierY(wx, wz);
           gx = palisadeTierY(wx + 1.5, wz) - palisadeTierY(wx - 1.5, wz);
@@ -111,8 +113,10 @@ function paintGround(G) {
       d[o + 3] = 255;
       o += 4;
     }
+    if (stripeRow === rows - 1 || py === CH - 1)
+      g.putImageData(img, 0, py - stripeRow, 0, 0, CW, stripeRow + 1);
+    if (useTierGrid && py + 1 < CH) fillTierRow(py + tierRows);
   }
-  g.putImageData(img, 0, 0);
 
   const X = (x) => (x - G.x0) * s, Z = (z) => (z - G.z0) * s;
   const rect = (x0, z0, x1, z1, col) => { g.fillStyle = col; g.fillRect(X(x0), Z(z0), (x1 - x0) * s, (z1 - z0) * s); };
@@ -984,12 +988,12 @@ export function* buildPalisade(scene, L, renderer) {
   const bodyMat = shadowTag(new THREE.MeshLambertMaterial({ vertexColors: true }), true, true);
   bodyMat.customProgramCacheKey = () => 'lamp-lambert';
   bodyMat.onBeforeCompile = (sh) => lampPatch(sh);
-  const body = shadowStatic(new THREE.Mesh(batch(S), bodyMat));
+  const body = shadowStatic(new THREE.Mesh(batch(S, true), bodyMat));
   body.frustumCulled = false;
   group.add(body);
 
   const neonMat = new THREE.MeshBasicMaterial({ vertexColors: true });
-  const neon = new THREE.Mesh(batch(N), neonMat);
+  const neon = new THREE.Mesh(batch(N, true), neonMat);
   neon.frustumCulled = false;
   group.add(neon);
 
