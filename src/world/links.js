@@ -119,6 +119,27 @@ export function linkHit(L, x, z, reach = 0) {
 prepare(LANTERN);
 export const LINKS = [LANTERN];
 
+// The two textured land approaches take over once the full deck width is on flat ground.
+// Keep these visual cuts independent of the wet table used by traffic and collision.
+export const LANTERN_LANDFALLS = {
+  cove: { s: 12, inland: -1 },
+  park: { s: LANTERN.len - 30, inland: 1 },
+};
+for (const landing of Object.values(LANTERN_LANDFALLS)) {
+  Object.assign(landing, pointAt(LANTERN, landing.s));
+}
+
+export function lanternAbutmentBed(landing, x, z, y) {
+  const dx = x - landing.x, dz = z - landing.z;
+  const across = Math.abs(dz * landing.ux - dx * landing.uz);
+  const inland = landing.inland * (dx * landing.ux + dz * landing.uz);
+  // Reserve clearance under the short overlap at the abutment. Blend back over one
+  // terrain cell so the texture and the shoulder continue across the road seam.
+  const weight = clamp((10 - across) / 3, 0, 1) * clamp((4 - inland) / 3, 0, 1)
+    * clamp((inland + 17) / 3, 0, 1);
+  return y - Math.max(0, y + 0.06) * weight;
+}
+
 // Include the water at the bends and across the moving leaves, even when the deck is open.
 export function lanternShelter(x, z) {
   const B = LANTERN.box;

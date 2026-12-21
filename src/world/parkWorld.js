@@ -17,7 +17,7 @@ import { groundMaterial, palmMesh, smallCopy } from './city.js';
 import { shadowTag, shadowStatic } from './shadows.js';
 import { createGlow } from './glow.js';
 import { footprint, footBox } from './layout.js';
-import { linkHit, LANTERN } from './links.js';
+import { linkHit, LANTERN, LANTERN_LANDFALLS, lanternAbutmentBed } from './links.js';
 import { boards, P as PAINT } from '../game/dress.js';
 import * as SM from './sawgrassModels.js';
 import * as SM2 from './sawgrassModels2.js';
@@ -156,6 +156,9 @@ function paintGround(G) {
   { const gr = g.createRadialGradient(X(CLEARING.x), Z(CLEARING.z), 0, X(CLEARING.x), Z(CLEARING.z), CLEARING.r * s); gr.addColorStop(0, 'rgba(196,180,104,.75)'); gr.addColorStop(1, 'rgba(196,180,104,0)'); g.fillStyle = gr; g.fillRect(X(CLEARING.x - CLEARING.r), Z(CLEARING.z - CLEARING.r), CLEARING.r * 2 * s, CLEARING.r * 2 * s); }
   // the road, the plaza and the car park: worn asphalt with a sandy edge, the trestle's abutment
   const ASPH = '#4a4452';
+  const { park } = LANTERN_LANDFALLS;
+  rect(PROAD.x1 - 1, park.z - LANTERN.hw, park.x, park.z + LANTERN.hw, '#b9a98a');
+  rect(PROAD.x1 - 1, park.z - LANTERN.road, park.x, park.z + LANTERN.road, ASPH);
   rect(PROAD.x0 - 0.6, BRIDGE.z1, PROAD.x1 + 0.6, PROAD.z1 + 2, '#b9a98a');
   rect(PROAD.x0, BRIDGE.z1, PROAD.x1, PROAD.z1 + 2, ASPH);
   rect(PLAZA.x0 - 0.6, PLAZA.z0 - 0.6, PLAZA.x1 + 0.6, PLAZA.z1 + 0.6, '#b9a98a'); rect(PLAZA.x0, PLAZA.z0, PLAZA.x1, PLAZA.z1, ASPH);
@@ -201,7 +204,8 @@ function* groundGeometry(G) {
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
     if (!i) yield;
     const x = G.x0 + i * ST, z = G.z0 + j * ST, k = j * nx + i;
-    pos[k * 3] = x; pos[k * 3 + 1] = Math.max(bedAt(x, z), -6); pos[k * 3 + 2] = z;      // (the sea's own bed: the same as the underwater seabed's)
+    const bed = lanternAbutmentBed(LANTERN_LANDFALLS.park, x, z, bedAt(x, z));
+    pos[k * 3] = x; pos[k * 3 + 1] = Math.max(bed, -6); pos[k * 3 + 2] = z;
     uv[k * 2] = (i * ST) / (G.w - 1); uv[k * 2 + 1] = 1 - (j * ST) / (G.h - 1);
   }
   for (let j = 0; j < nz - 1; j++) for (let i = 0; i < nx - 1; i++) {
@@ -796,6 +800,7 @@ export function* buildPark(scene, L, renderer, ocean) {
     const t = lampMap(LG, [...poolLamps, ...TRESTLE_POOLS]); setLampMap('park', t, LG.x0, LG.z0, LG.w, LG.h); }
   const terrain = groundGeometry(G), groundGeo = terrain.next().value;
   const ground = new THREE.Mesh(groundGeo, groundMaterial(gtex, lampTex, G.x0, G.z0, G.w, G.h, false));
+  Object.assign(ground.material, { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
   ground.frustumCulled = false; group.add(ground);
   // ---------------------------------------------------------------- the meshes
   const bodyMat = shadowTag(new THREE.MeshLambertMaterial({ vertexColors: true }), true, true);

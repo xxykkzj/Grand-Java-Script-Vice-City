@@ -17,7 +17,7 @@ import { hdr } from '../core/quality.js';
 import { createGlow } from './glow.js';
 import { footprint, onLand } from './layout.js';
 import { wetDeckMaterial } from './wetDeck.js';
-import { LANTERN, LANTERN_KEY, LANTERN_LADDERS, LINKS, BASCULE_MAX_LIFT, BASCULE_STUNT_MIN, BASCULE_RAMP_MAX, pointAt, profileY, linkHit, linkDist, linkWet, bridgeStop } from './links.js';
+import { LANTERN, LANTERN_KEY, LANTERN_LADDERS, LANTERN_LANDFALLS, LINKS, BASCULE_MAX_LIFT, BASCULE_STUNT_MIN, BASCULE_RAMP_MAX, pointAt, profileY, linkHit, linkDist, linkWet, bridgeStop } from './links.js';
 import { TIDEWELL } from './tidewell.js';
 import { createKeeperLog } from '../ui/keeperLog.js';
 import * as LM from './lanternModels.js';
@@ -149,19 +149,32 @@ export function buildLantern(scene, L) {
   const spans = [...C.arches.map((a) => [a.s0, a.s1]), ...C.bascules.map((b) => [b.s0, b.s1])];
   const cuts = [...spans, [east, west]].sort((a, b) => a[0] - b[0]);
   const runs = [];
-  let s0 = 0;
+  const { cove, park } = LANTERN_LANDFALLS;
+  let s0 = cove.s;
   for (const [a, b] of cuts) { runs.push([s0, a]); s0 = b; }
-  runs.push([s0, C.len]);
+  runs.push([s0, park.s]);
   for (const [a, b] of runs) for (const g of C.segs) {
     const lo = Math.max(a, g.s0), hi = Math.min(b, g.s0 + g.len);
     if (hi - lo < 0.5) continue;
     const m = (lo + hi) / 2, p = pointAt(C, m);
-    place(LM.deckSegment(1, hi - lo + (hi === east || lo === west ? 0 : 0.02)), p.x, 0, p.z, yawOf(p), chunkOf(m));
-  }
-  for (let i = 1; i < C.pts.length - 1; i++) {
-    const s = C.vs[i];
-    if (cuts.some(([a, b]) => s > a - 1 && s < b + 1)) continue;
-    place(LM.deckJoint(1), C.pts[i][0], 0, C.pts[i][1], 0, chunkOf(s));
+    const piece = LM.deckSegment(1, hi - lo);
+    const half = (hi - lo) / 2;
+    // The two strips meet on the angle bisector. A cap would put its walk
+    // across the lane and leave two surfaces at road height.
+    const mitre = other => other ?
+      (g.ux * other.uz - g.uz * other.ux) / (1 + g.ux * other.ux + g.uz * other.uz) : 0;
+    const start = mitre(lo === g.s0 && lo > a ? C.segs[g.i - 1] : null);
+    const end = mitre(hi === g.s0 + g.len && hi < b ? C.segs[g.i + 1] : null);
+    for (const geo of [piece.solid, piece.neon]) {
+      const pos = geo.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        const z = pos.getZ(i);
+        if (Math.abs(z + half) < 0.0001) pos.setZ(i, -half + pos.getX(i) * start);
+        if (Math.abs(z - half) < 0.0001) pos.setZ(i, half + pos.getX(i) * end);
+      }
+      if (start || end) geo.computeVertexNormals();
+    }
+    place(piece, p.x, 0, p.z, yawOf(p), chunkOf(m));
   }
   // ---- the arch
   for (const a of C.arches) {
@@ -236,8 +249,12 @@ export function buildLantern(scene, L) {
   // ---- the Sawgrass East Gate
   for (const sp of C.spans.filter((q) => q.kind === 'gate')) {
     const p = pointAt(C, sp.s);
-    place(LM.eastGate(1), p.x, 0, p.z, yawOf(p), chunkOf(sp.s));
-    for (const sx of [-1, 1]) footprint('east gate pylon', p.x - p.uz * sx * (C.hw + 0.9), p.z + p.ux * sx * (C.hw + 0.9), 0.5);
+    // The booth is on the park side of the bend. Align its spur to the
+    // outgoing walkway so its platform stays outside the mitred deck.
+    const approach = pointAt(C, sp.s + 1);
+    place(LM.eastGate(1), p.x, 0, p.z, yawOf(approach), chunkOf(sp.s));
+    for (const sx of [-1, 1]) footprint('east gate pylon',
+      p.x - approach.uz * sx * (C.hw + 0.9), p.z + approach.ux * sx * (C.hw + 0.9), 0.5);
   }
   // ---- lamps: every 40 m, alternating sides, not on the arch, a bascule's gap or a bend
   {
@@ -328,10 +345,12 @@ export function buildLantern(scene, L) {
   });
 
   // ---- Lantern Key: the islet, the diner, the lookout
-  let logSpot;
+  let logSpot, isletGround;
   {
     const K = LANTERN_KEY;
-    place(LM.isletGround(1, K.rx, K.rz), K.x, 0, K.z, 0, 0);
+    const islet = LM.isletGround(1, K.rx, K.rz, { separateGround: true });
+    isletGround = islet.ground.translate(K.x, 0, K.z);
+    place(islet, K.x, 0, K.z, 0, 0);
     place(LM.tollPlazaDiner(1), K.diner.x, 0, K.diner.z, K.diner.yaw, 0);
     const { x, z, yaw } = K.lookout, lookout = LM.lookout(1);
     place(lookout, x, 0, z, yaw, 0);
@@ -345,7 +364,11 @@ export function buildLantern(scene, L) {
 
   // ---- the meshes
   const solidMat = wetDeckMaterial('lantern', null);   // wet in the rain like the streets (world/wetDeck.js)
-  const poolLamps = deckLights(C, [solidMat, leafMat], extraPools);
+  const groundMat = wetDeckMaterial('lantern-ground', null);
+  Object.assign(groundMat, { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+  const poolLamps = deckLights(C, [solidMat, groundMat, leafMat], extraPools);
+  group.add(new THREE.Mesh(isletGround, groundMat));
+  stats.tris += isletGround.attributes.position.count / 3;
   leafNightGlow(leafMat);
   const neonMat = new THREE.MeshBasicMaterial({ vertexColors: true });
   for (const ch of chunks) {
@@ -394,7 +417,7 @@ export function buildLantern(scene, L) {
   glow.commit();
   const silFade = { value: 0 };
   let transition;
-  const dissolveMats = [solidMat, leafMat, neonMat, glow.points.material];
+  const dissolveMats = [solidMat, groundMat, leafMat, neonMat, glow.points.material];
   if (signBatch) dissolveMats.push(signBatch.material);
   for (const mat of dissolveMats) dissolve(mat, silFade, false);
 
@@ -412,7 +435,7 @@ export function buildLantern(scene, L) {
   // bascules' towers, the islet and the diner, and a small lit box on each lamp (night windows: a string of lights)
   const silBoxes = [];
   for (let s = 5; s < C.len; s += 10) {
-    if (!linkWet(C, s)) continue;
+    if (s < cove.s || s > park.s || !linkWet(C, s)) continue;
     const p = pointAt(C, s), y = profileY(C, s), h = 5.4;
     silBoxes.push([p.x - h, p.x + h, p.z - h, p.z + h, 1.4, '#cfc4b6', 0, y - 1.2]);
   }
@@ -421,7 +444,7 @@ export function buildLantern(scene, L) {
     if (s > east && s < west) continue;
     const p = pointAt(C, s); silBoxes.push([p.x - 0.5, p.x + 0.5, p.z - 0.5, p.z + 0.5, 0.8, '#fff2c0', 1, 6]);
   }
-  { const K = LANTERN_KEY; silBoxes.push([K.x - K.rx * 0.8, K.x + K.rx * 0.8, K.z - K.rz * 0.8, K.z + K.rz * 0.8, 0.6, '#c9b48a', 0, -0.4], [K.diner.x - 4, K.diner.x + 4, K.diner.z - 6, K.diner.z + 6, 4.6, '#f3e1c7', 1, 0]); }
+  { const K = LANTERN_KEY; silBoxes.push([K.x - K.rx * 0.8, K.x + K.rx * 0.8, K.z - K.rz * 0.8, K.z + K.rz * 0.8, 0.6, '#c9b48a', 0, -0.5], [K.diner.x - 4, K.diner.x + 4, K.diner.z - 6, K.diner.z + 6, 4.6, '#f3e1c7', 1, 0]); }
 
   // ---- the drawbridges
   let toastT = 0;
