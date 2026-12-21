@@ -1,6 +1,6 @@
 // Sky dome (gradient, striped synthwave sun, stars, moon) and the animated ocean.
 import * as THREE from 'three';
-import { timeU, fogU, FOG_PARS } from '../core/util.js';
+import { timeU, nightU, fogU, FOG_PARS } from '../core/util.js';
 import { HX, HZ, KEY } from './layout.js';
 import { HALCYON_SHORE_GLSL, WAVE_GLSL, waveU, PARK_RECT } from './waves.js';
 
@@ -110,7 +110,7 @@ export function createOcean(scene) {
     // (a: clear turquoise water where it is low: Crystal Springs, the sandbar's shallows; uSpr: x, z, r, on: the hole
     // left for Crystal Springs' own clear water disc while it is drawn)
     uSpr: { value: new THREE.Vector4(0, 0, 0, 0) },
-    uFoam: { value: 1 },
+    uFoam: { value: 1 }, uNight: nightU,
     uTime: timeU, uWaveA: waveU, ...fogU,
   };
   const mat = new THREE.ShaderMaterial({
@@ -136,7 +136,7 @@ export function createOcean(scene) {
       uniform vec3 uDeep, uShallow, uSky, uSunCol, uSunDir;
       uniform vec2 uIsle; uniform vec4 uKey, uPMaskR, uSpr; uniform sampler2D uPMask;
       const float HZ_ = ${HZ.toFixed(1)}, HX_ = ${HX.toFixed(1)};
-      uniform float uTime, uFoam;
+      uniform float uTime, uFoam, uNight;
       ${FOG_PARS}
       ${HALCYON_SHORE_GLSL}
       varying vec3 vW; varying vec2 vG;
@@ -185,9 +185,14 @@ export function createOcean(scene) {
           #include <colorspace_fragment>
           return;
         }
-        vec3 col = mix(uDeep, uShallow, 0.25 + 0.2 * n);
+        // n reaches -2. Extrapolating past uDeep turns the night palette negative.
+        // Round the lowest troughs down to zero weight, keeping the daylight curve.
+        float tint = 0.25 + 0.2 * n;
+        float trough = max(0.15 - tint, 0.0);
+        tint += smoothstep(0.15, 0.35, uNight) * trough * trough / 0.6;
+        vec3 col = mix(uDeep, uShallow, tint);
         col = mix(uShallow * 1.25, col, smoothstep(0.0, 70.0, dist));
-        float fres = pow(1.0 - max(dot(V, N), 0.0), 3.0);
+        float fres = pow(1.0 - clamp(dot(V, N), 0.0, 1.0), 3.0);
         col = mix(col, uSky, fres * 0.65);
         vec3 R = reflect(-V, N);
         col += uSunCol * (pow(max(dot(R, uSunDir), 0.0), 90.0) * 1.4 + pow(max(dot(R, uSunDir), 0.0), 12.0) * 0.18);
